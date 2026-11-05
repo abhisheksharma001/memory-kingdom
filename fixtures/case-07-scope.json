@@ -1,0 +1,32 @@
+{
+  "case": 7,
+  "owner": "FAUNA",
+  "query": {
+    "principal": "principal_a",
+    "audience": "audience_a"
+  },
+  "memories": [
+    {
+      "memory_id": "mem_in",
+      "principal": "principal_a",
+      "audience": "audience_a",
+      "text": "billing service uses stripe",
+      "embedding": [0.2, 0.4, 0.6]
+    },
+    {
+      "memory_id": "mem_other_principal",
+      "principal": "principal_b",
+      "audience": "audience_a",
+      "text": "billing service uses stripe",
+      "embedding": [0.2, 0.4, 0.6]
+    },
+    {
+      "memory_id": "mem_other_audience",
+      "principal": "principal_a",
+      "audience": "audience_b",
+      "text": "billing service uses stripe",
+      "embedding": [0.2, 0.4, 0.6]
+    }
+  ],
+  "expected_memory_ids": ["mem_in"]
+}

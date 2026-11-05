@@ -296,7 +296,7 @@ Biological tests are engineering fixtures inspired by the cited behavior, not pr
 | D5 — SP profile | Places, landmarks, route edges, redaction, re-anchoring | Beats no-memory baseline without more wrong-place actions [RESEARCH R-5] |
 | D6 — Standalone server | Postgres/MCP/REST/workers only after applicable demand and design gates | Owner-approved continuation plus security, isolation, and load evidence [RESEARCH R-1] |
 
-D-stages are sequencing milestones, not PR-sized tasks. Only a filled standalone ticket may start implementation. F-01 is done. F-02 names the owner of each core contract case. No production implementation ticket is ready. Later tickets must name dependencies, blocks, research, model, confidence, files, acceptance, verification, and safety limits.
+D-stages are sequencing milestones, not PR-sized tasks. Only a filled standalone ticket may start implementation. F-01 is done. F-02 names the owner of each core contract case. F-03 freezes the case 7 offline scope fixture. No production Rust implementation ticket is ready. Later tickets must name dependencies, blocks, research, model, confidence, files, acceptance, verification, and safety limits.
 
 ## 11. Decisions and remaining questions
 

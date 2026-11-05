@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. Neither ticket is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. None of these tickets is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01 and F-02 do not authorize a Rust implementation ticket until a later standalone step specifies one FAUNA-owned behavior.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, and F-03 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture.
 
 ## Bug log
 
@@ -93,3 +93,30 @@ Pass means the script prints `ok 11` and exits 0. After the commit, delete the O
 **Confidence after:** 0.93 — the checker printed `ok 11`. Deleting the case 4 Owner line made it fail with keys 1, 2, 3, 5–11. Restoring the committed file returned `ok 11`. This checks the document, not a running FAUNA service.
 
 No next step ID is pre-allocated. F-02 does not start a Rust engine. The next ticket, when written, must be one FAUNA-owned case with an offline fixture. It is not this step.
+
+### F-03 — Freeze the case 7 offline scope fixture
+
+**Status:** done. Learned: case 7 is principal and audience together. A memory is visible only when both match the query scope. Identical text and an identical embedding do not admit the other principal or the other audience. The reference MVP already filters by `tenant` in `../mvp/faunamem/store.py`; that tenant filter is not this fixture and was not changed. NFR-5 also names tenant, account, and environment. Those axes are not in this fixture.
+**PR:** one.
+**Depends on:** F-02 done; case 7 owner line is FAUNA alone; Abhishek chose case 7 as the first offline fixture on 2026-11-06.
+**Blocks:** any retrieval ticket that treats a text or embedding match as enough to return another principal or audience.
+**Research:** none · the exclusion is the case 7 sentence. Missing principal, missing audience, and shared-memory marks stay unspecified.
+**Model:** strongest available — the fixture must stay a contract check and must not be written as the Rust engine or as a change to the MVP tenant filter.
+**Confidence:** 0.88 — case 7 and the section 1 owner were read, and Abhishek selected case 7. Shared memory and blank scope fields are left out rather than guessed.
+**Serves:** PRD v3 NFR-5 for the principal and audience axes named by contract case 7, and the D1 requirement that one standalone offline test exist.
+**Files:** `fixtures/case-07-scope.json`, `contract/scope.py`, `contract/test_case07_scope.py`, `contract/__init__.py`, `docs/steps.md`, `PRD.md`, `.claude/CLAUDE.md`. The root README is gitignored and is not part of this PR. `mvp/` is not part of this PR.
+**Today:** case 7 says retrieval excludes another principal or audience even when embedding or text matches, and F-02 names FAUNA as the only owner. No fixture encodes that pair. The MVP filters by tenant only.
+**Change:** Add one JSON fixture with three memories that share one text and one embedding: in scope, other principal, other audience. Add `visible_memory_ids` so a memory is returned only when both principal and audience equal the fixture query. Do not rank, embed, call a model, or edit `mvp/`.
+**Acceptance:** WHEN the case 7 fixture is loaded THEN the visible ids SHALL be `mem_in` only, while `mem_other_principal` and `mem_other_audience` remain in the fixture with the same text and the same embedding.
+**Verify:** from the repo root, run:
+
+```bash
+python3 -m pytest contract/test_case07_scope.py -q
+```
+
+Pass means `1 passed` and exit 0. After the commit, in `contract/scope.py` append every memory id and delete the principal/audience condition, rerun, and confirm `test_case07_excludes_other_principal_and_audience` fails; restore that file with `git checkout -- contract/scope.py` and rerun to `1 passed`.
+**Must not:** change the case 7 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, implement case 4 or case 10, compute an embedding, make a paid or model call, or add a GitHub landing README.
+**Patch or fix:** Fix — case 7 named the exclusion without an executable fixture, so a later retrieval ticket could treat a text or embedding match as inclusion. The fixture and `visible_memory_ids` remove that reading for this one case.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case07_scope.py -q` printed `1 passed`. Returning every memory id made that one test fail. Restoring `contract/scope.py` returned `1 passed`. This checks the offline fixture, not the MVP and not a Rust service.
+
+No next step ID is pre-allocated. F-03 does not start a Rust engine. Cases 4 and 10 still have no fixture. The next ticket, when written, must be one remaining FAUNA-owned case or a named production slice. It is not this step.

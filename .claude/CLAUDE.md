@@ -13,6 +13,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - F-B1 is fixed in the reference MVP by F-01: confidence is returned separately and does not change the retrieval score. That correction is not the production Rust core.
 - The Light Harness integration contract is proposed, not implemented.
 - F-02 names the owner of each of the eleven core contract cases. Cases 1, 2, 3, and 8 belong to Pi or the Rust authority core. No production implementation ticket is ready.
+- F-03 freezes the case 7 offline fixture in `../fixtures/case-07-scope.json`. Same text and the same embedding still exclude another principal or audience. That check is not the production Rust core and does not change `../mvp/`.
 - Buyer-demand gates in `../TRIAGE.md` remain separate from internal Light Harness reuse.
 
 ## Invariants
