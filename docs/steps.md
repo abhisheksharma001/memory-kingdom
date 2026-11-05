@@ -33,7 +33,7 @@ Only known standalone work is registered here. Convert later consumer or product
 
 ### F-01 — Remove confidence from MVP ranking and prove the guard
 
-**Status:** done. Learned: removing `w_conf` from the signature and the score is the cause fix. The guard is `test_confidence_does_not_change_score`: two identical rows at confidence 0.1 and 0.9 must score equally, and that test must fail if a confidence term is put back into the score. This does not implement the Rust production core.
+**Status:** done. Learned: removing `w_conf` from the signature and the score is the cause fix. After commit `32bd5b3`, putting `+ w_conf * m["confidence"]` back made only `test_confidence_does_not_change_score` fail (`0.79` vs `0.87`); the other 11 tests passed. Restoring the committed file returned 12 passed. This does not implement the Rust production core.
 **PR:** one.
 **Depends on:** nothing.
 **Blocks:** any reuse of MVP retrieval ranking; FR-53 MVP compatibility claim.
@@ -51,6 +51,6 @@ Only known standalone work is registered here. Convert later consumer or product
 **Verify:** run `cd mvp && python -m pytest tests/ -q` from the FAUNA directory. Pass means exit 0 and all existing plus new tests pass. After an authorized commit, temporarily restore `+ w_conf * m["confidence"]` in the score expression, rerun the exact test file, and confirm only the new confidence-invariance test fails; restore the committed file and rerun to green.
 **Must not:** change other ranking weights, add embeddings or services, modify the production contract, weaken provenance or scope checks, present the MVP as production-ready, add a GitHub landing README, or make paid/model calls without the owner's explicit go.
 **Patch or fix:** intended fix — remove the confidence term and weak test that allowed the defect; do not merge as a patch.
-**Confidence after:** filled in the F-01 PR after the suite and the break test.
+**Confidence after:** 0.97 — the suite and the break test were run here on the reference MVP. This is not a production-runtime result.
 
 No next step ID is pre-allocated. After F-01, choose the next work from the PRD's blocked milestones and write a complete standalone ticket only when its dependencies are satisfied. Do not start a Rust engine from this ADR text alone.
