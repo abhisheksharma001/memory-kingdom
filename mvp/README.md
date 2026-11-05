@@ -57,7 +57,7 @@ erasure cascade receipt, confidence/score separation. 12 tests, all passing.
 - Consolidation is inline-on-write (contradiction pass); async sleep-cycle worker not built.
 - Single-process sqlite; no multi-tenant server hardening (RLS etc.) — MVP only.
 - `ID`/`SP`/`SH` stores accepted by schema but without specialized behavior yet.
-- **Known defect F-B1:** confidence currently contributes to ranking despite the documented separation rule; the existing test checks field presence, not score invariance. Do not reuse this ranking path before F-01 in `../docs/steps.md` is complete.
+- **F-B1 corrected by F-01:** confidence is returned beside the score and is not a ranking input. `test_confidence_does_not_change_score` inserts two otherwise identical memories at confidence 0.1 and 0.9 and requires equal scores. Putting a confidence term back into the score must fail that test. This prototype correction is not a production claim.
 
 ## Layout
 

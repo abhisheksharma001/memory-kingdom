@@ -5,7 +5,7 @@ import pytest
 
 from faunamem import FaunaMem
 from faunamem import erasure
-from faunamem.store import Database
+from faunamem.store import Database, MemoryRow
 
 DAY = 86400.0
 
@@ -87,12 +87,29 @@ def test_recency_reinforcement_orders_results(fm):
     assert "beta" in hits[0]["content"]
 
 
-def test_confidence_separate_from_score(fm):
-    """D9/FR-53: confidence returned alongside, never folded into ranking score."""
-    fm.observe("acme", "billing service uses stripe")
-    hit = fm.search("acme", "billing payments provider")["results"][0]
-    assert "confidence" in hit and "score" in hit
-    assert 0.0 <= hit["confidence"] <= 1.0
+def test_confidence_does_not_change_score(fm):
+    """FR-53: memories that differ only in confidence receive equal retrieval scores."""
+    now = 1_700_000_000.0
+    shared = dict(
+        tenant="acme",
+        store="S",
+        content="billing service uses stripe",
+        event_time=now,
+        salience=0.4,
+        source_trust="observed",
+        experience_depth=1,
+        decay_class="factual",
+        half_life_h=2160.0,
+        valid_at=now,
+    )
+    fm.db.insert_memory(MemoryRow(mem_id="mem_conf_low", confidence=0.1, **shared))
+    fm.db.insert_memory(MemoryRow(mem_id="mem_conf_high", confidence=0.9, **shared))
+    hits = fm.search("acme", "billing service stripe", k=2, now=now)["results"]
+    by_id = {h["mem_id"]: h for h in hits}
+    assert set(by_id) == {"mem_conf_low", "mem_conf_high"}
+    assert by_id["mem_conf_low"]["score"] == by_id["mem_conf_high"]["score"]
+    assert by_id["mem_conf_low"]["confidence"] == 0.1
+    assert by_id["mem_conf_high"]["confidence"] == 0.9
 
 
 def test_erasure_cascade_with_receipt(fm):

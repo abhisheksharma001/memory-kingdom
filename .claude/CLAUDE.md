@@ -10,7 +10,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - Research and architecture documents exist; they are not proof of production behavior.
 - `../mvp/` is a frozen Python/SQLite reference prototype, not the production architecture.
 - Production FAUNA is one Rust binary + SQLite (ADR-013). TypeScript and Python are clients/eval only. Do not add a second production memory service.
-- F-B1 is a confirmed MVP confidence-ranking defect; F-01 must finish before that ranking code is reused.
+- F-B1 is fixed in the reference MVP by F-01: confidence is returned separately and does not change the retrieval score. That correction is not the production Rust core.
 - The Light Harness integration contract is proposed, not implemented.
 - Buyer-demand gates in `../TRIAGE.md` remain separate from internal Light Harness reuse.
 

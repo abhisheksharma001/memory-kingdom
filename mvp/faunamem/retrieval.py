@@ -81,8 +81,8 @@ def authority(mem: dict) -> float:
 def search(db: Database, tenant: str, query: str, *, store: str | None = None, k: int = 5,
            now: float | None = None,
            w_rel: float = 0.45, w_rec: float = 0.20, w_auth: float = 0.15,
-           w_sal: float = 0.10, w_conf: float = 0.10) -> dict:
-    """Fused retrieval. Confidence returned SEPARATELY from score content (D9/FR-53)."""
+           w_sal: float = 0.10) -> dict:
+    """Fused retrieval. Confidence is returned separately and is not a score input (FR-53)."""
     ts = now or time.time()
     cands = db.candidates(tenant, store=store)
     if not cands:
@@ -98,12 +98,11 @@ def search(db: Database, tenant: str, query: str, *, store: str | None = None, k
         if rel <= 0.0:
             continue
         score = round(w_rel * rel + w_rec * recency_factor(m, ts)
-                      + w_auth * authority(m) + w_sal * m["salience"]
-                      + w_conf * m["confidence"], 4)
+                      + w_auth * authority(m) + w_sal * m["salience"], 4)
         scored.append({
             "mem_id": m["mem_id"], "store": m["store"], "content": m["content"],
             "score": score, "relevance": round(rel, 4),
-            "confidence": m["confidence"],          # NOT folded into score
+            "confidence": m["confidence"],
             "source_trust": m["source_trust"],
             "experience_depth": m["experience_depth"],
             "valid_at": m["valid_at"],
