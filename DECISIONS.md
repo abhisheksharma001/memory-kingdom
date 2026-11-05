@@ -6,6 +6,8 @@
 
 ## ADR-001 — Language & runtime
 
+**Status:** superseded 2026-11-06 by [ADR-013](#adr-013--one-production-runtime-polyglot-at-boundaries). Prototype/docs language mix is not production architecture.
+
 **Context:** TECH-PRD §D1 originally justified Python partly by builder familiarity. Re-adjudicated blind.
 
 **Scoring** (weights derived from triage reality: demand-side gate open ⇒ time-to-evidence dominates):
@@ -82,7 +84,7 @@ Options: SQLAlchemy Core+ORM / asyncpg + explicit SQL repositories.
 
 **Rationale:** separating runtime state from learned memory prevents duplicate transcripts, agent loops, and checkpoint stores. Verified transitions and recovery-oriented episodes make computer-use learning measurable without allowing memory or model confidence to become authority.
 
-**Accepted cost:** cross-process ID linking and contract tests are required; the existing MVP does not implement this contract. A local Python FAUNA sidecar may be used for evaluation without becoming a second agent brain.
+**Accepted cost:** cross-process ID linking and contract tests are required; the existing MVP does not implement this contract. Evaluation may use the frozen Python MVP or Python research tools; the production sidecar is the Rust FAUNA binary (ADR-013), not a second agent brain.
 
 **Revisit:** only after a measured integration failure shows that the interface cannot support required recovery, retrieval, packaging, or latency targets. Do not add another runtime or memory service merely to bypass the boundary.
 
@@ -90,7 +92,7 @@ Options: SQLAlchemy Core+ORM / asyncpg + explicit SQL repositories.
 
 **Context:** Light Harness must recognize and revisit browser/desktop places without treating stale snapshot refs, coordinates, or screenshots as durable identity. FAUNA already defers an SP spatial store; the consumer requirement now supplies a concrete trigger.
 
-**Decision:** adopt the bounded SP consumer profile in [`docs/light-harness-integration.md`](docs/light-harness-integration.md). Store hierarchical semantic places and verified route edges in the embedded SQLite profile. Pi owns live observation and transition IDs; FAUNA stores their cross-task projections. Use a local Python sidecar over a user-only Unix-domain socket for the first integration. Snapshot refs and coordinates remain ephemeral. Route strength informs proposals only and never grants authority.
+**Decision:** adopt the bounded SP consumer profile in [`docs/light-harness-integration.md`](docs/light-harness-integration.md). Store hierarchical semantic places and verified route edges in the embedded SQLite profile. Pi owns live observation and transition IDs; FAUNA stores their cross-task projections. First integration uses the Rust FAUNA sidecar over a user-only Unix-domain socket (ADR-013). Snapshot refs and coordinates remain ephemeral. Route strength informs proposals only and never grants authority.
 
 **Rationale:** bats/rats motivate multiscale environment representation, scrub jays motivate what/where/when plus perishability, and ants motivate reinforced/decaying route preference. These are source-cited engineering analogies; utility must be demonstrated against a no-memory baseline on local fixtures.
 
@@ -98,6 +100,57 @@ Options: SQLAlchemy Core+ORM / asyncpg + explicit SQL repositories.
 
 **Revisit:** if SP does not reduce recovery actions without increasing wrong-place actions, or if maintaining environment-specific normalization costs more than the measured recovery benefit. Do not respond by adding a graph database, unrestricted exploration, or coordinate replay.
 
+## ADR-013 — One production runtime, polyglot at boundaries
+
+**Date:** 2026-11-06  
+**Status:** accepted. Owner freeze. Supersedes ADR-001 for production architecture.  
+**Serves:** one embeddable memory lifecycle layer; Light Harness `MemoryPort`; NFR-14..15.
+
+**Context:** ADR-001 chose Python 3.11 through T2 because time-to-evidence and eval/MCP ecosystem scored higher than Rust distribution. That scoring described the current prototype and docs, not the production system. Light Harness already splits Pi (TypeScript agent loop) from a Rust authority core. Adding a Python production memory service would create a second runtime to package, secure, and keep consistent.
+
+**Decision:** polyglot only at boundaries. Exactly one production FAUNA runtime.
+
+| Language | FAUNA responsibility | Production requirement? |
+|---|---|---|
+| Rust | Memory engine, retrieval, consolidation, storage, governance, sidecar, MCP server | Yes — main system |
+| TypeScript | Pi `MemoryPort` client, agent SDK, contract tests, optional management UI | Client/integration only |
+| Python | Research, embedding experiments, evaluations, data analysis, optional SDK | Development/evaluation only |
+| SQL | SQLite schema, migrations, queries, projections | Inside the Rust core |
+| Shell/Makefile | Setup and development commands | Tooling only |
+
+MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no architectural weight.
+
+**Rust production shortlist (proposed, not yet implemented):**
+- Tokio — async runtime and bounded background work
+- Axum — local/service HTTP where HTTP is appropriate
+- Serde — versioned request, response, and event schemas
+- SQLx **or** rusqlite — choose in a prototype; do not keep both
+- tracing — structured logs and diagnostics
+- SQLite — initial embedded source of truth and projections
+- sqlite-vec — optional, only after retrieval evaluation justifies it [RESEARCH R-3]
+
+**Integration and evaluation:**
+- TypeScript SDK as an ordinary typed client; no heavy framework
+- Python SDK plus pytest-based evaluation tooling
+- JSON Schema/OpenAPI contracts so Rust, TypeScript, and Python cannot silently drift
+- MCP adapter exposed from the Rust core; TypeScript and Python agents connect as clients
+
+**Must not create:**
+- A separate Python production memory service
+- A separate TypeScript retrieval service
+- A Go backend, Java/C# service, or C++ performance module
+- A vector or graph database before benchmarks justify one
+
+**Shape:** one Rust FAUNA binary + SQLite + TypeScript/Python SDKs + Python research tooling. Python may validate algorithms; only proven algorithms enter the Rust core. TypeScript connects FAUNA to Pi and other agents. Neither Python nor TypeScript receives authority over Light Harness actions. Light Harness Rust authority remains a different binary from FAUNA; do not merge memory into the executor.
+
+**Rationale:** language flexibility without a distributed microservice project. Local-first packaging, one containment boundary, and one schema owner.
+
+**Accepted cost:** production implementation is a Rust rewrite relative to the frozen Python MVP. The MVP remains a reference and evaluation fixture, including F-01. Dual-language maintenance is limited to SDKs and contracts, not two memory engines.
+
+**Open sub-choice:** SQLx versus rusqlite. Decide in the first storage prototype; do not ship both. sqlite-vec remains gated on R-3.
+
+**Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
+
 ---
 
-*Supersedes familiarity-based justifications in TECH-PRD §D1/D6/D7 (conclusions mostly stand; reasoning now merit-only). TECH-PRD §14 updated.*
+*ADR-001 familiarity/time-to-evidence scoring remains historical. TECH-PRD 1.6 records the production stack; remaining Python-centric TechPRD sections describe eval tooling or the later server profile until rewritten.*

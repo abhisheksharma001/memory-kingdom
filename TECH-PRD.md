@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | TechPRD 1.5 · November 2026 |
+| **Version** | TechPRD 1.6 · November 2026 |
 | **Supersedes** | Nothing. Complements [`PRD.md`](PRD.md) (product requirements) and [`TRIAGE.md`](TRIAGE.md) (verdict: CONDITIONAL GO, gate = buyer interviews only). |
 | **Inputs** | Waves 1–6 research, platform audit, MVP prototype learnings (`mvp/`, frozen as reference) |
 | **Audience** | The engineer building this. Every section opens with the hard questions I asked myself first — including where my evidence is thin. |
@@ -11,21 +11,22 @@
 
 ## 0. Stack at a glance (the "which tech" answer, upfront)
 
+Production architecture is **one Rust FAUNA binary** (ADR-013). Prototype/docs language percentages do not decide the stack. Python and TypeScript are boundary/eval languages, not extra memory services. Sections below that still name FastAPI, Alembic, or numpy describe evaluation tooling or a later server profile until rewritten.
+
 | Layer | Choice | One-line why |
 |---|---|---|
-| Language | Python 3.11 + type hints | Your ecosystem; ML/embedding libs; speed comes from engines below, not the interpreter |
-| API framework | FastAPI + Pydantic v2 + uvicorn | Async, typed schemas, OpenAPI free |
-| Server storage | **Postgres 16 + pgvector (HNSW) + FTS5-equivalent tsvector** | RLS = tenant isolation enforced by DB (NFR-5); one DB for rows+vecs+FTS kills sync bugs |
-| Embedded/local mode | sqlite + FTS5 + sqlite-vec | Claude-Code-style local agents need zero-infra mode; same SQL subset |
-| Embeddings | `bge-small-en-v1.5` (384d, local, default); pluggable via adapter; OpenAI `text-embedding-3-small` optional | Local default = no key required, no data leaves box; version-pinned per record |
-| Keyword search | Engine-native FTS (**not** hand-rolled BM25 — MVP's BM25 is deleted in production path) | Proven, fast, maintained |
-| Graph/PPR | Postgres edge tables + in-process Personalized PageRank on k-hop subgraph (numpy CSR) | Defers Neo4j ops burden; revisit Apache Age >10M active edges |
-| LLM calls | **LiteLLM adapter** (you already run a LiteLLM proxy), cheap-tier model, offline-only for consolidation | Provider-agnostic, budget-cappable, hot path never blocks on LLM |
-| Job queue | Postgres `FOR UPDATE SKIP LOCKED` (pattern you already trust from STT-evals) | Transactional with data, no broker to operate |
-| MCP | Official `mcp` Python SDK server wrapping core API | Day-one integration with your agent fleet |
-| Migrations | Alembic (pg) + migration table (sqlite) | Schema version on every record |
-| Observability | OpenTelemetry traces + structured JSON logs + Prometheus metrics | No vendor lock-in |
-| Testing | pytest + hypothesis (property tests) + k6 (load) | Bio-suites are marked pytest categories |
+| Production runtime | **Rust** (Tokio, Serde, tracing; Axum where HTTP is appropriate) | One engine for memory, retrieval, consolidation, storage, governance, sidecar, MCP |
+| Local storage | SQLite schema/migrations/queries inside the Rust core | Embedded source of truth; SQL is not a second service |
+| SQLite access | SQLx **or** rusqlite (pick in prototype; do not keep both) | One access layer |
+| Vector index | sqlite-vec only after retrieval evaluation justifies it | Optional; not an initial dependency [RESEARCH R-3] |
+| Clients | TypeScript `MemoryPort` / SDK; ordinary typed HTTP/client | Pi and agent integration; no TypeScript retrieval service |
+| Research/eval | Python SDK, pytest, embedding experiments | Algorithms prove out here; only proven ones enter Rust |
+| Contracts | JSON Schema / OpenAPI | Prevent silent drift across Rust, TypeScript, Python |
+| MCP | Adapter on the Rust core; TS/Python agents are clients | One server, many clients |
+| Server storage (later D6) | Postgres remains the standalone-server direction | Gated on buyer demand [RESEARCH R-1]; not a second language runtime |
+| Embeddings | `bge-small-en-v1.5` local default when enabled; external APIs opt-in | Unchanged policy; production path must not require a Python service |
+| Keyword search | Engine-native FTS in the chosen SQL engine; MVP BM25 is not production | Unchanged |
+| Must not | Separate Python/TS memory services; Go; Java/C#; C++; vector/graph DB before benchmarks | Avoid several systems to package and secure |
 
 ---
 
@@ -76,10 +77,10 @@ Every major section starts with `### Tough questions` — the objections a skept
 ## 4. Technology decisions (options considered, decision, cost)
 
 ### D1 — Language & runtime
-**Options:** Python / TypeScript / Rust core + Python bindings.
-**Decision:** Python 3.11 end-to-end for v1.
-**Tough questions:** *Won't GIL choke consolidation throughput?* Workers are I/O-bound (LLM calls, DB) — asyncio suffices; CPU-bound PPR gets numpy (C loops). *Rust would be faster?* Faster irrelevant at our scale; iteration speed decides survival of a CONDITIONAL-GO project. Revisit only if §8 latency budgets blow.
-**Consequence accepted:** ~10× more machines than Rust at extreme scale; fine under forecast load (§8).
+**Options:** Python-only production / TypeScript production retrieval / Rust core + polyglot SDKs / extra Go/Java/C++ modules.
+**Decision:** ADR-013 — one Rust production FAUNA runtime; TypeScript and Python only at client and evaluation boundaries. ADR-001's Python-through-T2 scoring is historical: it described prototype/docs, not production architecture.
+**Tough questions:** *Does this delay buyer-interview evidence?* The frozen Python MVP and Python eval harness remain for research; they are not a production service. *Two Rust binaries?* Yes, on purpose: Light Harness Rust owns authority; FAUNA Rust owns memory. Do not merge them. *SQLx or rusqlite?* Prototype chooses one.
+**Consequence accepted:** production code is a Rust implementation, not a promotion of `mvp/`. Extra language runtimes are forbidden until this ADR is explicitly revisited.
 
 ### D2 — Storage: dual-profile Postgres/sqlite
 **Decision:** Repository pattern over portable SQL; Postgres for any multi-tenant deployment, sqlite for local-first.
@@ -321,3 +322,4 @@ Buyer-interview panel runs parallel to T0–T1 (zero dev dependency); its result
 - 1.3 — integration contract v0.2 adds idempotent memory-outbox behavior, a local sidecar transport, and a bounded SP place/route profile for browser and desktop navigation (ADR-012). SP remains gated on the core contract and a no-memory baseline; biological mappings are labelled analogies with sources and limitations.
 - 1.4 — [`waves/wave-7-species-report-reconciliation.md`](waves/wave-7-species-report-reconciliation.md) reconciles the supplied species report and proposes FR-60 habituation/sensitization gating, FR-61 temporal place availability, and FR-62 memory-class-specific plasticity. These are later test-gated candidates; they do not expand S-01 or claim existing behavior.
 - 1.5 — [`PRD.md`](PRD.md) v3 becomes the reconciled product source, with FR-1..62, a frozen documentation goal, explicit scope/ownership, evaluation gates, and [`docs/research.md`](docs/research.md). This engineering spec remains directional where a v3 release gate or ADR narrows initial scope; no production implementation or benchmark result is implied.
+- 1.6 — ADR-013 freezes one Rust production runtime with TypeScript/Python at boundaries only. Stack table and D1 updated. Remaining Python-centric component sections are eval/server-profile notes until rewritten; they do not authorize a Python production memory service.

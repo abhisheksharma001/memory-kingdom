@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID and ships as one PR after this baseline.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready beyond F-01.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready beyond F-01. ADR-013 (one Rust production runtime) is recorded; it does not replace F-01 and does not authorize a Rust implementation ticket until D1/D2 are specified as standalone steps.
 
 ## Bug log
 
@@ -53,4 +53,4 @@ Only known standalone work is registered here. Convert later consumer or product
 **Patch or fix:** intended fix — remove the confidence term and weak test that allowed the defect; do not merge as a patch.
 **Confidence after:** not applicable until implemented and verified.
 
-No next step ID is pre-allocated. After F-01, choose the next work from the PRD's blocked milestones and write a complete standalone ticket only when its dependencies are satisfied.
+No next step ID is pre-allocated. After F-01, choose the next work from the PRD's blocked milestones and write a complete standalone ticket only when its dependencies are satisfied. Do not start a Rust engine from this ADR text alone.

@@ -9,6 +9,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - PRD v3 is a draft planning baseline; owner review and research gates remain visible in the PRD and research log.
 - Research and architecture documents exist; they are not proof of production behavior.
 - `../mvp/` is a frozen Python/SQLite reference prototype, not the production architecture.
+- Production FAUNA is one Rust binary + SQLite (ADR-013). TypeScript and Python are clients/eval only. Do not add a second production memory service.
 - F-B1 is a confirmed MVP confidence-ranking defect; F-01 must finish before that ranking code is reused.
 - The Light Harness integration contract is proposed, not implemented.
 - Buyer-demand gates in `../TRIAGE.md` remain separate from internal Light Harness reuse.
@@ -24,6 +25,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - Light Harness uses Pi as its only agent loop, Rust for authority and side effects, and FAUNA for cross-task learning behind `MemoryPort`.
 - FAUNA unavailability never changes consumer authorization, cancellation, or verification.
 - No vector/graph service, queue, cloud service, paid call, or external model call without a measured need and the owner's explicit go.
+- No Go, Java/C#, C++, or extra Python/TypeScript production memory process. sqlite-vec only after retrieval evaluation.
 
 ## Changes
 
