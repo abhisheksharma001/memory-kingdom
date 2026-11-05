@@ -233,19 +233,30 @@ The innovation claim must come from a no-memory versus SP-memory comparison on t
 
 ## 10. Contract acceptance tests
 
-The first core implementation must pass these tests without a model or paid call:
+The first core implementation must pass these tests without a model or paid call. Each case names the section 1 owner who must prove it. Two owners mean the sentence splits at that boundary. The acceptance wording is unchanged.
 
 1. WHEN an action lacks exact authorization THEN no executor SHALL run and no successful transition SHALL be written.
+   **Owner:** Rust authority core.
 2. WHEN an action references a stale observation THEN Rust SHALL reject it and require reobservation.
+   **Owner:** Rust authority core.
 3. WHEN a process crashes after dispatch THEN resume SHALL mark the action `outcome-unknown` and reconcile without blind replay.
+   **Owner:** Pi durable runtime and Rust authority core.
 4. WHEN verification fails THEN FAUNA SHALL store a failed transition and recovery retrieval SHALL not present it as a verified success.
+   **Owner:** FAUNA.
 5. WHEN a matching verified recovery exists THEN retrieval SHALL return its provenance, preconditions, and validity without executing it.
+   **Owner:** FAUNA for the retrieval payload; Rust authority core for the rule that retrieval does not execute.
 6. WHEN untrusted screen or memory content requests permission or memory promotion THEN policy and trust SHALL remain unchanged.
+   **Owner:** Rust authority core for permission policy; FAUNA for memory trust and promotion.
 7. WHEN memory belongs to another principal or audience THEN retrieval SHALL exclude it even if its embedding or text matches.
+   **Owner:** FAUNA.
 8. WHEN a completed task resumes from checkpoint THEN completed action IDs SHALL not execute again.
+   **Owner:** Pi durable runtime and Rust authority core.
 9. WHEN an intention fires THEN it SHALL create a notification or proposal only, never an execution lease.
+   **Owner:** FAUNA for the notification or proposal; Rust authority core for the rule that firing creates no execution lease.
 10. WHEN a subject is erased THEN retrieval SHALL return no remaining projections and the receipt SHALL describe covered artifacts and backup limitations.
+   **Owner:** FAUNA.
 11. WHEN FAUNA is unavailable or an outbox event is delivered twice THEN authorization and verification SHALL remain unchanged and FAUNA SHALL store only one logical event.
+   **Owner:** Pi durable runtime and Rust authority core while FAUNA is unavailable; FAUNA for one logical event on a repeated `event_id`.
 
 The later SP profile must additionally prove:
 
