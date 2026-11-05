@@ -13,7 +13,6 @@ class Config:
     w_rec: float = 0.20
     w_auth: float = 0.15
     w_sal: float = 0.10
-    w_conf: float = 0.10
     default_k: int = 5
 
 
@@ -62,7 +61,7 @@ class FaunaMem:
         c = self.cfg
         return retrieval.search(self.db, tenant, query, store=store, k=k or c.default_k,
                                 now=now, w_rel=c.w_rel, w_rec=c.w_rec, w_auth=c.w_auth,
-                                w_sal=c.w_sal, w_conf=c.w_conf)
+                                w_sal=c.w_sal)
 
     def erase(self, tenant: str, subject: str) -> dict:
         """GDPR-style cascade with receipt (FR-25). Tombstoned by receipt row."""

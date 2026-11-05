@@ -43,7 +43,7 @@
 
 FAUNA has research, architecture, and a frozen Python/SQLite reference MVP. It does not have a production service, a production local sidecar, or an implemented Light Harness `MemoryPort`.
 
-Known MVP defect F-B1: confidence affects ranking despite FR-53. F-01 must finish before that ranking code is reused. The MVP is evidence about a prototype, not proof of the v3 product requirements.
+Reference-MVP defect F-B1 was corrected by F-01: confidence no longer affects MVP ranking, and the invariance test is the guard. The MVP remains evidence about a prototype, not proof of the v3 product requirements.
 
 This v3 revision corrects four earlier documentation errors:
 
