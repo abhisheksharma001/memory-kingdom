@@ -1,0 +1,19 @@
+{
+  "case": 4,
+  "owner": "FAUNA",
+  "transitions": [
+    {
+      "transition_id": "tx_failed",
+      "verification": "failed",
+      "text": "restart the worker after the health check",
+      "embedding": [0.2, 0.4, 0.6]
+    },
+    {
+      "transition_id": "tx_verified",
+      "verification": "verified_success",
+      "text": "restart the worker after the health check",
+      "embedding": [0.2, 0.4, 0.6]
+    }
+  ],
+  "expected_verified_success_ids": ["tx_verified"]
+}

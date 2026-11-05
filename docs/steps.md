@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. None of these tickets is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. None of these tickets is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, and F-03 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, and F-04 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture.
 
 ## Bug log
 
@@ -120,3 +120,30 @@ Pass means `1 passed` and exit 0. After the commit, in `contract/scope.py` appen
 **Confidence after:** 0.93 — `python3 -m pytest contract/test_case07_scope.py -q` printed `1 passed`. Returning every memory id made that one test fail. Restoring `contract/scope.py` returned `1 passed`. This checks the offline fixture, not the MVP and not a Rust service.
 
 No next step ID is pre-allocated. F-03 does not start a Rust engine. Cases 4 and 10 still have no fixture. The next ticket, when written, must be one remaining FAUNA-owned case or a named production slice. It is not this step.
+
+### F-04 — Freeze the case 4 offline failed-transition fixture
+
+**Status:** done. Learned: case 4 keeps the failed transition in the stored set and keeps it out of the verified-success presentation. `tx_failed` and `tx_verified` share one text and one embedding. Identical text does not make the failure a verified success. The strings `failed` and `verified_success` are this fixture's pair only. A wider recovery list that may still return the failure under a failed label, FR-51 index fields, and any other outcome stay unspecified. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** F-03 done; case 4 owner line is FAUNA alone; Abhishek chose case 4 as the next offline fixture on 2026-11-06.
+**Blocks:** any recovery-retrieval ticket that treats a text or embedding match as enough to present a failed transition as a verified success.
+**Research:** none · the exclusion is the case 4 sentence. A failed label on a wider recovery list, FR-51 index fields, and any outcome other than failed or verified_success stay unspecified.
+**Model:** strongest available — the fixture must stay a contract check and must not be written as the Rust engine or as a change to the MVP.
+**Confidence:** 0.86 — case 4 and the section 1 owner were read, and Abhishek selected case 4. The wider recovery list and the rest of the outcome taxonomy are left out rather than guessed.
+**Serves:** the case 4 sentence in `light-harness-integration.md` section 10, and PRD v3 D1 for one more standalone offline test.
+**Files:** `fixtures/case-04-failed-transition.json`, `contract/failed_transition.py`, `contract/test_case04_failed_transition.py`, `docs/steps.md`, `PRD.md`, `.claude/CLAUDE.md`. The root README is gitignored and is not part of this PR. `mvp/` is not part of this PR.
+**Today:** case 4 says a failed verification is stored and recovery retrieval does not present it as a verified success, and F-02 names FAUNA as the only owner. No fixture encodes that pair.
+**Change:** Add one JSON fixture with two transitions that share one text and one embedding: verification failed, and verification verified_success. Add `verified_success_ids` so a transition is presented as a verified success only when its verification is `verified_success`. The failed transition stays in the fixture. Do not rank, embed, call a model, or edit `mvp/`.
+**Acceptance:** WHEN the case 4 fixture is loaded THEN the stored ids SHALL include `tx_failed` with verification failed and `tx_verified` with verification verified_success, both with the same text and the same embedding, AND the verified-success ids SHALL be `tx_verified` only.
+**Verify:** from the repo root, run:
+
+```bash
+python3 -m pytest contract/test_case04_failed_transition.py -q
+```
+
+Pass means `1 passed` and exit 0. After the commit, in `contract/failed_transition.py` append every transition id and delete the verification condition, rerun, and confirm `test_case04_does_not_present_failed_transition_as_verified_success` fails; restore that file with `git checkout -- contract/failed_transition.py` and rerun to `1 passed`.
+**Must not:** change the case 4 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, implement case 10, compute an embedding, make a paid or model call, or add a GitHub landing README.
+**Patch or fix:** Fix — case 4 named the store-and-do-not-present rule without an executable fixture, so a later retrieval ticket could treat a shared text or embedding as a verified success. The fixture and `verified_success_ids` remove that reading for this one case.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case04_failed_transition.py -q` printed `1 passed`. Returning every transition id made that one test fail: `['tx_failed', 'tx_verified']` against `['tx_verified']`. Restoring `contract/failed_transition.py` returned `1 passed`. The same run with the case 7 test printed `2 passed`. This checks the offline fixture, not the MVP and not a Rust service.
+
+No next step ID is pre-allocated. F-04 does not start a Rust engine. Case 10 still has no fixture. The next ticket, when written, must be the case 10 fixture or a named production slice. It is not this step.
