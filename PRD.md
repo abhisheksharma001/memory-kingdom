@@ -91,7 +91,7 @@ First production-boundary candidate:
 - Append-only source events, except explicit legal-erasure cascades.
 - E, S, PR, IN, AR projections plus deliberately simple confirmed ID records.
 - `MemoryPort`, event-ID idempotency, scoped retrieval, validity, trust, confidence separation, and erasure receipts.
-- Supervised local Python sidecar over a user-only Unix-domain socket for Light Harness.
+- Supervised local **Rust** FAUNA sidecar over a user-only Unix-domain socket for Light Harness (ADR-013). Python remains research/evaluation only.
 - SQLite embedded storage; artifact references instead of large sensitive blobs.
 - No model call on the hot path. External extraction or embedding calls require separate approval and budget.
 
@@ -302,7 +302,7 @@ D-stages are sequencing milestones, not PR-sized tasks. Only a filled standalone
 
 Resolved in [`DECISIONS.md`](DECISIONS.md):
 
-- Python through the current evaluation horizon, with explicit revisit triggers.
+- One production FAUNA runtime in Rust; TypeScript and Python only at client/eval boundaries (ADR-013). Prototype language mix does not set architecture.
 - No external LLM in the hot path; cited extraction only in background lifecycle work.
 - Postgres transactional jobs for the server profile; no initial Redis/Kafka dependency.
 - Local embedding default when embeddings are enabled; external models are opt-in.

@@ -186,7 +186,7 @@ Prediction models, Jev, learned anomaly detectors, and world models may later ra
 
 - Pi owns a transactional pending-memory outbox. FAUNA accepts `event_id` as an idempotency key so retrying an outbox delivery cannot duplicate an episode, intention, or route reinforcement.
 - Memory unavailability never changes an authorization, lease, verification result, or cancellation. Policy may require a pause for a specific risk class; otherwise Pi may continue without memory hints and deliver the outbox after recovery. Unknown warnings are not reported as “no risk.”
-- First consumer transport: a local Python FAUNA sidecar using the existing FastAPI direction, reached by Pi's TypeScript `MemoryPort` client over a user-only Unix-domain socket. No TCP listener or hosted memory service. The sidecar implements the contract independently of the frozen MVP until compatibility is proved.
+- First consumer transport: a local **Rust** FAUNA sidecar (ADR-013), reached by Pi's TypeScript `MemoryPort` client over a user-only Unix-domain socket. No TCP listener, hosted memory service, or production Python memory process. The sidecar implements the contract independently of the frozen Python MVP until compatibility is proved.
 - Rust does not call FAUNA to decide whether an active lease remains valid. Cancellation and takeover stay local and immediate.
 
 ## 9. Place and route memory (SP consumer profile)

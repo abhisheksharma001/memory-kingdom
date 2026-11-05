@@ -46,19 +46,19 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Status:** open.
 **Answer:** unknown; no comparative evaluation has been run for the v3 contract.
 
-## R-4 — Can the local Python sidecar be packaged and contained safely on a clean target Mac?
+## R-4 — Can the local Rust sidecar be packaged and contained safely on a clean target Mac?
 
-**Where:** `PRD.md` NFR-14..15 and §10 D3 · first Light Harness transport.
-**Find out:** Verify Python/dependency packaging, startup and shutdown, Unix-socket directory and file permissions, ownership checks, request/size/time limits, bounded restart, crash recovery, duplicate outbox delivery, no TCP fallback, and behavior under FAUNA outage. The answer determines whether the sidecar is viable or the transport/packaging design must change.
-**Depends on:** D1 contract approval and a separately specified sidecar implementation ticket.
+**Where:** `PRD.md` NFR-14..15 and §10 D3 · first Light Harness transport · ADR-013.
+**Find out:** Verify Rust binary packaging, startup and shutdown, Unix-socket directory and file permissions, ownership checks, request/size/time limits, bounded restart, crash recovery, duplicate outbox delivery, no TCP fallback, and behavior under FAUNA outage. The answer determines whether the sidecar is viable or the transport/packaging design must change. Python packaging is not the production question.
+**Depends on:** D1 contract approval and a separately specified Rust sidecar implementation ticket.
 **Blocks:** D3 exit and any clean-machine distribution claim.
 **Research:** lookup plus local spike · primary dependency documentation and hands-on clean-Mac test.
 **Model:** strongest available model for socket/authority threat review; Sonnet for a fully specified implementation step.
 **Confidence:** 0.65 (low) — transport is documented but not implemented or tested on a clean machine.
 **Review:** higher model required for the containment boundary and test results.
-**Serves:** Success 5 and NFR-14..15 without changing Rust authority.
+**Serves:** Success 5 and NFR-14..15 without changing Light Harness Rust authority.
 **Status:** open.
-**Answer:** unknown; current sidecar is a proposed transport only.
+**Answer:** unknown; current sidecar is a proposed Rust transport only (ADR-013).
 
 ## R-5 — Does SP place/route memory improve navigation without wrong-place actions?
 
