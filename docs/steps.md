@@ -90,6 +90,6 @@ PY
 Pass means the script prints `ok 11` and exits 0. After the commit, delete the Owner line under case 4, rerun, and confirm the script fails; restore that file with `git checkout -- docs/light-harness-integration.md` and rerun to `ok 11`.
 **Must not:** change the WHEN/THEN wording, label the SP cases, add Rust or TypeScript, edit `mvp/`, add a GitHub landing README, or make a paid or model call.
 **Patch or fix:** Fix — the eleven cases named behavior without an owner, so a later ticket could build Rust authority inside FAUNA. The Owner lines use the owners already written in section 1.
-**Confidence after:** filled in the merge report after the checker and the break test run here.
+**Confidence after:** 0.93 — the checker printed `ok 11`. Deleting the case 4 Owner line made it fail with keys 1, 2, 3, 5–11. Restoring the committed file returned `ok 11`. This checks the document, not a running FAUNA service.
 
 No next step ID is pre-allocated. F-02 does not start a Rust engine. The next ticket, when written, must be one FAUNA-owned case with an offline fixture. It is not this step.
