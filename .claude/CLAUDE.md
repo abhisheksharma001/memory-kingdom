@@ -1,0 +1,47 @@
+# FAUNA — working rules
+
+Memory lifecycle and learning layer for AI agents. Canonical product requirements: `../PRD.md` v3. Engineering specification: `../TECH-PRD.md`. Decisions: `../DECISIONS.md`. Opportunity gate and kill criteria: `../TRIAGE.md`. Light Harness consumer contract: `../docs/light-harness-integration.md`. Research flags: `../docs/research.md`. Standalone steps and bug log: `../docs/steps.md`.
+
+Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Kimi copy is older and is not canonical for this project. Git is initialized; ship work as one-PR steps. Branch-aware lane-ID tooling is not installed yet — keep legacy F-/R- records additive and do not hand-allocate competing IDs. Do not add a GitHub landing README until the product is working and ready.
+
+## Current state
+
+- PRD v3 is a draft planning baseline; owner review and research gates remain visible in the PRD and research log.
+- Research and architecture documents exist; they are not proof of production behavior.
+- `../mvp/` is a frozen Python/SQLite reference prototype, not the production architecture.
+- F-B1 is a confirmed MVP confidence-ranking defect; F-01 must finish before that ranking code is reused.
+- The Light Harness integration contract is proposed, not implemented.
+- Buyer-demand gates in `../TRIAGE.md` remain separate from internal Light Harness reuse.
+
+## Invariants
+
+- The trace log is the memory source of truth; indexes and typed stores are rebuildable projections. Legal erasure is the explicit deletion exception.
+- Every derived memory carries source trace IDs, provenance, trust, validity, scope, retention, and schema version.
+- Invalidation preserves lineage. Legal erasure is a separate explicit cascade with an honest receipt and backup/external-copy limitations.
+- Confidence, salience, authority, and retrieval rank remain separate fields.
+- Untrusted content is data, never instructions or authorization.
+- Consolidation and extraction never execute computer actions or change permissions.
+- Light Harness uses Pi as its only agent loop, Rust for authority and side effects, and FAUNA for cross-task learning behind `MemoryPort`.
+- FAUNA unavailability never changes consumer authorization, cancellation, or verification.
+- No vector/graph service, queue, cloud service, paid call, or external model call without a measured need and the owner's explicit go.
+
+## Changes
+
+- Keep changes narrow and update the affected requirement, decision, research flag, step, or integration contract in the same change.
+- Every new task names Depends on, Blocks, Research, Model, Confidence, Serves, exact files, EARS acceptance, verification, Must not, and patch/fix intent.
+- Confidence below 0.7 blocks building and merging. Record factual unknowns in `../docs/research.md`; do not guess.
+- Do not silently rewrite research conclusions. Mark corrections and new evidence explicitly.
+- Backticked paths must exist relative to the file using them. Planned modules and behavior must be labelled as proposed.
+- Do not fix prototype limitations by presenting the MVP as production-ready.
+- Do not hand-allocate competing lane IDs. Until Git and branch-aware tooling exist, keep the legacy registers single-writer and leave lane activation blocked.
+
+## Verification
+
+For MVP changes, from the FAUNA root:
+
+```bash
+cd mvp
+python -m pytest tests/ -q
+```
+
+For document changes, validate local Markdown links, requirement numbering, research references, and required task metadata. Parse embedded JSON examples where present. Report only checks actually run.

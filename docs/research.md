@@ -1,0 +1,89 @@
+# FAUNA research flags
+
+Status: active v3 research log. These are unknowns, not implied facts or permission to build the blocked work.
+
+This is the legacy single-writer research log. R-1 through R-6 were allocated together during the v3 reconciliation before lane activation. Do not issue competing IDs from parallel sessions. After Git and collision-safe lane tooling exist, new lane record IDs must come from that tool; this log remains history unless deliberately migrated.
+
+## R-1 — Does standalone governed agent memory have sufficient buyer demand?
+
+**Where:** `PRD.md` §0 Money ceiling, §2 Problem and product wedge, §10 D6 · standalone business continuation.
+**Find out:** Interview ten agent-platform engineers at regulated organizations using the TRIAGE panel and kill criteria. Establish whether platform-native memory plus in-house infrastructure covers their next twelve months, whether forgotten follow-ups rank among their top three pains, and whether erasure receipts/residency change procurement. Different answers decide between standalone product, open-source library, internal-only FAUNA, or stopping the business track.
+**Depends on:** owner-approved interview panel and recruitment.
+**Blocks:** D6 standalone server investment, go-to-market spend, standalone GO claim.
+**Research:** deep · primary interviews plus current official platform documentation.
+**Model:** strongest available model for synthesis only; human interviews supply the missing evidence.
+**Confidence:** 0.35 (low) — no buyer interviews have been completed; historical platform documentation cannot answer demand.
+**Review:** higher model after evidence collection; model review cannot substitute for interviews.
+**Serves:** frozen-goal business viability and money ceiling.
+**Status:** open.
+**Answer:** unknown. TRIAGE remains CONDITIONAL GO for the standalone business; internal Light Harness reuse is a separate value hypothesis.
+
+## R-2 — What pricing and packaging would buyers accept?
+
+**Where:** `PRD.md` §3 Users and jobs and §10 D6 · standalone offer.
+**Find out:** Determine whether interviewed buyers value local software, self-hosted server, managed service, support, or compliance operations; obtain acceptable pricing units and ranges rather than anchoring on vendor list prices. The answer changes packaging and whether a managed control plane is justified.
+**Depends on:** R-1 interview panel.
+**Blocks:** pricing page, managed-cloud business case, revenue forecasts.
+**Research:** deep · buyer evidence and current primary-source competitor pricing at decision time.
+**Model:** strongest available model for trade-off synthesis after evidence exists.
+**Confidence:** 0.20 (low) — no FAUNA-specific willingness-to-pay evidence exists.
+**Review:** higher model and Abhishek business decision.
+**Serves:** standalone product viability; not required for F-01 or local internal evaluation.
+**Status:** open.
+**Answer:** unknown; no price is adopted in PRD v3.
+
+## R-3 — Do FAUNA lifecycle and recovery policies improve results against simpler baselines?
+
+**Where:** `PRD.md` FR-50..53, FR-60, §9 Evaluation gates, §10 D4 · retrieval and recovery design.
+**Find out:** On labelled fixtures, compare no memory, raw transcript retrieval, the frozen MVP where applicable, and the core FAUNA contract. Measure correct/wrong recovery retrieval, task completion, tokens, latency, duplicate projections, and confidence-rank invariance. Determine which policy causes any improvement or regression.
+**Depends on:** F-01 for any MVP-ranking reuse; D1/D2 for production-contract evaluation.
+**Blocks:** FR-60 implementation, standalone technical-premise claim, D4 exit.
+**Research:** deep · local reproducible experiment first; external benchmark only with a disclosed rig and approved spend.
+**Model:** strongest available model for evaluation design and anomaly review; Sonnet may implement a fully specified fixture.
+**Confidence:** 0.40 (low) — design analogies and prototype behavior do not establish comparative software benefit.
+**Review:** higher model on fixture design and unexpected results.
+**Serves:** Success 4–5 and the lifecycle/write-path wedge.
+**Status:** open.
+**Answer:** unknown; no comparative evaluation has been run for the v3 contract.
+
+## R-4 — Can the local Python sidecar be packaged and contained safely on a clean target Mac?
+
+**Where:** `PRD.md` NFR-14..15 and §10 D3 · first Light Harness transport.
+**Find out:** Verify Python/dependency packaging, startup and shutdown, Unix-socket directory and file permissions, ownership checks, request/size/time limits, bounded restart, crash recovery, duplicate outbox delivery, no TCP fallback, and behavior under FAUNA outage. The answer determines whether the sidecar is viable or the transport/packaging design must change.
+**Depends on:** D1 contract approval and a separately specified sidecar implementation ticket.
+**Blocks:** D3 exit and any clean-machine distribution claim.
+**Research:** lookup plus local spike · primary dependency documentation and hands-on clean-Mac test.
+**Model:** strongest available model for socket/authority threat review; Sonnet for a fully specified implementation step.
+**Confidence:** 0.65 (low) — transport is documented but not implemented or tested on a clean machine.
+**Review:** higher model required for the containment boundary and test results.
+**Serves:** Success 5 and NFR-14..15 without changing Rust authority.
+**Status:** open.
+**Answer:** unknown; current sidecar is a proposed transport only.
+
+## R-5 — Does SP place/route memory improve navigation without wrong-place actions?
+
+**Where:** `PRD.md` Success 6, §4.4, FR-33, FR-61, §9 SP gate, §10 D5 · computer place/route memory.
+**Find out:** On local browser and desktop fixtures with changed layouts and separate fixture accounts, compare identical no-memory and SP-memory runs. Measure recovery actions, wrong-place actions, completion, latency, scope leaks, stale-ref rejection, and sensitive-URL redaction. Determine whether semantic landmarks and verified route edges help or merely add stale state.
+**Depends on:** D1–D3 core path, local fixtures, no-memory baseline, approved SP design.
+**Blocks:** SP production enablement, FR-61 implementation, any navigation-memory advantage claim.
+**Research:** deep · bounded local experiment; no external writes or credentials.
+**Model:** strongest available model for experiment design and negative-result review.
+**Confidence:** 0.35 (low) — biological analogies and adapter documentation do not prove software value.
+**Review:** higher model before enabling SP beyond fixtures.
+**Serves:** Success 6 and bounded SP consumer scope.
+**Status:** open.
+**Answer:** unknown; no no-memory versus SP-memory comparison has run.
+
+## R-6 — What retention, residency, export, and erasure policy applies to each deployment?
+
+**Where:** `PRD.md` FR-23..26, NFR-11..12, §10 D6 · data governance.
+**Find out:** For each intended deployment, name data classes, operators, principals, storage locations, retention windows, backup rotation, export paths, external processors, residency/jurisdiction, and legal-erasure scope. Obtain qualified legal/security review where required. Different answers change schema, artifact retention, server deployment, and receipts.
+**Depends on:** owner selection of deployment and data controller/processor roles.
+**Blocks:** production retention defaults, residency claims, external-audit claims, D6 production rollout.
+**Research:** latest for changing official regulatory/platform sources; deep for deployment-specific legal interpretation.
+**Model:** strongest available model for evidence organization; qualified human review for legal conclusions.
+**Confidence:** 0.30 (low) — no concrete production deployment policy or jurisdiction set has been approved.
+**Review:** higher model plus qualified human review where legal interpretation matters.
+**Serves:** honest erasure, data minimization, and the governance wedge.
+**Status:** open.
+**Answer:** unknown; local evaluation must use synthetic or explicitly approved data only.
