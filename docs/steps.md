@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP; it is not a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. Neither ticket is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded; F-01 does not authorize a Rust implementation ticket until D1/D2 are specified as standalone steps.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01 and F-02 do not authorize a Rust implementation ticket until a later standalone step specifies one FAUNA-owned behavior.
 
 ## Bug log
 
@@ -53,4 +53,43 @@ Only known standalone work is registered here. Convert later consumer or product
 **Patch or fix:** intended fix — remove the confidence term and weak test that allowed the defect; do not merge as a patch.
 **Confidence after:** 0.97 — the suite and the break test were run here on the reference MVP. This is not a production-runtime result.
 
-No next step ID is pre-allocated. After F-01, choose the next work from the PRD's blocked milestones and write a complete standalone ticket only when its dependencies are satisfied. Do not start a Rust engine from this ADR text alone.
+### F-02 — Name the owner of each core contract case
+
+**Status:** done. Learned: cases 1 and 2 belong to the Rust authority core. Cases 3 and 8 belong to Pi and Rust. Cases 4, 7, and 10 belong to FAUNA alone. Cases 5, 6, 9, and 11 split across the boundary. A later D1 ticket that treats all eleven as FAUNA engine work would put authorization and resume inside memory. The SP cases in the same section were left untouched.
+**PR:** one.
+**Depends on:** F-01 done; section 1 ownership in `docs/light-harness-integration.md`; PRD v3 §5 and §10 D1.
+**Blocks:** any production ticket that implements the eleven cases as one FAUNA runtime.
+**Research:** none · owners are already named in section 1 and in the case verbs.
+**Model:** strongest available — the split decides what the next implementation ticket is allowed to build.
+**Confidence:** 0.86 — section 1 and the case sentences were read together. Shared cases stay shared instead of being forced onto one owner.
+**Serves:** PRD v3 D1 exit, “owner-reviewed contract,” and the ownership rule that FAUNA does not authorize or execute.
+**Files:** `docs/light-harness-integration.md`, `docs/steps.md`, `PRD.md`, `.claude/CLAUDE.md`. The root README is gitignored and is not part of this PR.
+**Today:** section 10 lists eleven WHEN/THEN lines and does not say which component must prove each one. `PRD.md` still called F-01 the current ready implementation ticket after F-01 had merged.
+**Change:** Under each of the eleven core cases, add one Owner line using only the section 1 names: Pi durable runtime, Rust authority core, FAUNA. Do not rewrite the WHEN/THEN line. Do not label the later SP cases. Correct the PRD sentence that still calls F-01 the ready implementation ticket.
+**Acceptance:** WHEN section 10 of `docs/light-harness-integration.md` is read THEN each of the eleven core cases SHALL have an Owner line, cases 1, 2, 3, and 8 SHALL name Rust and SHALL NOT name FAUNA as that line’s first owner, and cases 4, 7, and 10 SHALL name FAUNA alone.
+**Verify:** from the repo root, run:
+
+```bash
+python3 - <<'PY'
+import re, pathlib
+text = pathlib.Path("docs/light-harness-integration.md").read_text()
+core = text.split("## 10. Contract acceptance tests", 1)[1].split("The later SP profile", 1)[0]
+owners = dict(re.findall(r"(?m)^(\d+)\. WHEN .+\n+   \*\*Owner:\*\* (.+)", core))
+assert list(owners) == [str(i) for i in range(1, 12)], owners.keys()
+for n in ("1", "2", "3", "8"):
+    assert "Rust" in owners[n] and not owners[n].startswith("FAUNA"), owners[n]
+for n in ("4", "7", "10"):
+    assert owners[n] == "FAUNA.", owners[n]
+prd = pathlib.Path("PRD.md").read_text()
+assert "Current ready implementation ticket: F-01" not in prd
+assert "F-02 names the owner of each core contract case." in prd
+print("ok", len(owners))
+PY
+```
+
+Pass means the script prints `ok 11` and exits 0. After the commit, delete the Owner line under case 4, rerun, and confirm the script fails; restore that file with `git checkout -- docs/light-harness-integration.md` and rerun to `ok 11`.
+**Must not:** change the WHEN/THEN wording, label the SP cases, add Rust or TypeScript, edit `mvp/`, add a GitHub landing README, or make a paid or model call.
+**Patch or fix:** Fix — the eleven cases named behavior without an owner, so a later ticket could build Rust authority inside FAUNA. The Owner lines use the owners already written in section 1.
+**Confidence after:** filled in the merge report after the checker and the break test run here.
+
+No next step ID is pre-allocated. F-02 does not start a Rust engine. The next ticket, when written, must be one FAUNA-owned case with an offline fixture. It is not this step.

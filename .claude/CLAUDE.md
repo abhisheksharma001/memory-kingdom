@@ -12,6 +12,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - Production FAUNA is one Rust binary + SQLite (ADR-013). TypeScript and Python are clients/eval only. Do not add a second production memory service.
 - F-B1 is fixed in the reference MVP by F-01: confidence is returned separately and does not change the retrieval score. That correction is not the production Rust core.
 - The Light Harness integration contract is proposed, not implemented.
+- F-02 names the owner of each of the eleven core contract cases. Cases 1, 2, 3, and 8 belong to Pi or the Rust authority core. No production implementation ticket is ready.
 - Buyer-demand gates in `../TRIAGE.md` remain separate from internal Light Harness reuse.
 
 ## Invariants
