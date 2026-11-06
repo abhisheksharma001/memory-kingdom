@@ -409,7 +409,7 @@ Pass means 4 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 **Status:** done. Learned: a first append of `evt_source_1` / `worker started` / `2020-01-02T03:04:05Z` stores that event time, the SQLite store time is a different string, and a second append with `worker started again` / `2021-06-07T08:09:10Z` keeps the event time `2020-01-02T03:04:05Z` and the body `worker started`. Updating `occurred_at` to `rewritten` on a zero-change insert failed only `repeat_keeps_caller_occurred_at` (left `Some("rewritten")`, right `Some("2020-01-02T03:04:05Z")`, 4 passed and 1 failed). Restoring `engine/src/lib.rs` passed all five tests again. No session, task, or trace column was added. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** F-13 done; Abhishek named this slice on 2026-11-06.
-**Blocks:** any later ingest ticket that treats a repeated `event_id` as a new event time, or that writes `session_id`, `task_id`, or `trace_ids` onto this table.
+**Blocks:** any later ingest ticket that treats a repeated `event_id` as a new event time, or that writes `task_id` or `trace_ids` onto this table. The session column is F-15, named on 2026-11-06.
 **Research:** none · the owner named a caller-supplied event time. `ON CONFLICT(event_id) DO NOTHING` already leaves an unbound-on-conflict column in place. No new library.
 **Model:** strongest available — this is the first caller-supplied timestamp on the source table. Filling it from SQLite's clock, or rewriting it on conflict, would undo the event-time rule.
 **Confidence:** 0.9 — the owner selected this option. The insert already does nothing on conflict. The new fact is one caller timestamp that stays on a repeat and is distinct from `recorded_at`.
