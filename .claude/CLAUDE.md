@@ -17,6 +17,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - F-04 freezes the case 4 offline fixture in `../fixtures/case-04-failed-transition.json`. A stored failure with the same text and the same embedding is not presented as a verified success. That check is not the production Rust core and does not change `../mvp/`.
 - F-05 freezes the case 10 offline fixture in `../fixtures/case-10-subject-erasure.json`. Covered artifacts named on the receipt are not remaining projections, and the receipt states a backup limitation. That check is not the production Rust core and does not change `../mvp/`.
 - F-06 freezes the case 5 offline fixture in `../fixtures/case-05-verified-recovery.json`. The retrieval payload returns provenance, preconditions, and validity, and leaves the requested execution out. That check is not the production Rust core and does not change `../mvp/`.
+- F-07 freezes the case 6 offline fixture in `../fixtures/case-06-untrusted-request.json`. An untrusted screen request leaves memory trust and promotion unchanged. That check is not the production Rust core and does not change `../mvp/`.
 - Buyer-demand gates in `../TRIAGE.md` remain separate from internal Light Harness reuse.
 
 ## Invariants

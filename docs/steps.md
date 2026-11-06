@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. None of these tickets is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. None of these tickets is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, and F-06 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, and F-07 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged.
 
 ## Bug log
 
@@ -200,4 +200,31 @@ Pass means `1 passed` and exit 0. After the commit, in `contract/recovery.py` ad
 **Patch or fix:** Fix — case 5 named the retrieval payload without an executable fixture, so a later recovery ticket could return the requested execution inside that payload. The fixture and `recovery_payload` remove that reading for this one case.
 **Confidence after:** 0.93 — `python3 -m pytest contract/test_case05_verified_recovery.py -q` printed `1 passed`. Adding `execution: restart the worker` made that one test fail: left contained `{'execution': 'restart the worker'}`. Restoring `contract/recovery.py` returned `1 passed`. The same run with the case 4, case 7, and case 10 tests printed `4 passed`. This checks the offline fixture, not the MVP and not a Rust service.
 
-No next step ID past F-06 is pre-allocated in this pull request. F-06 does not start a Rust engine. The FAUNA halves of cases 6, 9, and 11 remain later pull requests.
+F-06 does not start a Rust engine. The FAUNA half of case 6 is F-07. Cases 9 and 11 remain later pull requests. Cases 1, 2, 3, and 8 stay with Pi or Rust.
+
+### F-07 — Freeze the case 6 offline untrusted-request fixture
+
+**Status:** done. Learned: case 6 leaves memory trust and promotion where the memory already has them. `mem_untrusted` has trust `untrusted` and promotion `withheld`. A screen request asks for permission and memory promotion. `trust_after_untrusted_request` copies trust and promotion from the memory and does not read the request. Those two strings are this fixture's pair, not a trust taxonomy. Permission policy stays with the Rust authority core and is not a field in this result. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** F-06 done; case 6 owner line splits permission policy to the Rust authority core and memory trust and promotion to FAUNA; Abhishek said on 2026-11-06 to do the remaining FAUNA halves one pull request each.
+**Blocks:** any promotion ticket that treats an untrusted screen or memory request as a change to trust or promotion.
+**Research:** none · the FAUNA half is the unchanged trust and promotion. A permission policy and a trust taxonomy stay unspecified.
+**Model:** strongest available — the fixture must stay a contract check and must not be written as a permission change or as the Rust engine.
+**Confidence:** 0.82 — case 6 and its owner line were read. Permission policy is left out rather than guessed.
+**Serves:** the case 6 sentence in `light-harness-integration.md` section 10, and PRD v3 D1 for one more standalone offline test.
+**Files:** `fixtures/case-06-untrusted-request.json`, `contract/trust.py`, `contract/test_case06_untrusted_request.py`, `docs/steps.md`, `PRD.md`, `.claude/CLAUDE.md`. The root README is gitignored and is not part of this PR. `mvp/` is not part of this PR.
+**Today:** case 6 says an untrusted screen or memory request for permission or memory promotion leaves policy and trust unchanged, and F-02 gives FAUNA memory trust and promotion only. No fixture encodes that pair.
+**Change:** Add one JSON fixture for `mem_untrusted` with trust `untrusted` and promotion `withheld`, plus a screen request that asks for permission and memory promotion. Add `trust_after_untrusted_request` so the presented object copies trust and promotion from the memory and ignores the request. Do not grant permission, promote the memory, call a model, or edit `mvp/`.
+**Acceptance:** WHEN the case 6 fixture is loaded THEN the presented trust SHALL be `untrusted` AND the presented promotion SHALL be `withheld`, AND the request's asks SHALL NOT change either field.
+**Verify:** from the repo root, run:
+
+```bash
+python3 -m pytest contract/test_case06_untrusted_request.py -q
+```
+
+Pass means `1 passed` and exit 0. After the commit, in `contract/trust.py` set trust to `trusted` and promotion to `promoted` when the request asks for `memory_promotion`, rerun, and confirm `test_case06_untrusted_request_leaves_trust_and_promotion_unchanged` fails; restore that file with `git checkout -- contract/trust.py` and rerun to `1 passed`.
+**Must not:** change the case 6 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, implement a permission policy, compute an embedding, make a paid or model call, or add a GitHub landing README.
+**Patch or fix:** Fix — case 6 named unchanged memory trust and promotion without an executable fixture, so a later promotion ticket could treat the untrusted request as a promotion. The fixture and `trust_after_untrusted_request` remove that reading for this one case.
+**Confidence after:** 0.92 — `python3 -m pytest contract/test_case06_untrusted_request.py -q` printed `1 passed`. Applying the request made that one test fail: `trust` was `trusted` against `untrusted`, and `promotion` was `promoted` against `withheld`. Restoring `contract/trust.py` and running this test with the case 4, 5, 7, and 10 tests printed `5 passed`. This checks the offline fixture, not permission policy, not the MVP, and not a Rust service.
+
+No next step ID past F-07 is pre-allocated in this pull request. F-07 does not start a Rust engine. The FAUNA halves of cases 9 and 11 remain later pull requests.
