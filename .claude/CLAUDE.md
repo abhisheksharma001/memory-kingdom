@@ -15,6 +15,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - F-02 names the owner of each of the eleven core contract cases. Cases 1, 2, 3, and 8 belong to Pi or the Rust authority core. No production implementation ticket is ready.
 - F-03 freezes the case 7 offline fixture in `../fixtures/case-07-scope.json`. Same text and the same embedding still exclude another principal or audience. That check is not the production Rust core and does not change `../mvp/`.
 - F-04 freezes the case 4 offline fixture in `../fixtures/case-04-failed-transition.json`. A stored failure with the same text and the same embedding is not presented as a verified success. That check is not the production Rust core and does not change `../mvp/`.
+- F-05 freezes the case 10 offline fixture in `../fixtures/case-10-subject-erasure.json`. Covered artifacts named on the receipt are not remaining projections, and the receipt states a backup limitation. That check is not the production Rust core and does not change `../mvp/`.
 - Buyer-demand gates in `../TRIAGE.md` remain separate from internal Light Harness reuse.
 
 ## Invariants
