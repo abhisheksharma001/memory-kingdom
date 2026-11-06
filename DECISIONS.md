@@ -153,6 +153,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Append report:** `append_source_event` tells the caller whether this call stored the row, decided in F-12 on 2026-11-06. The first insert returns `Stored`. A repeated `event_id` returns `AlreadyStored` and leaves the first body in place. The report is the `sqlite3_changes` count from that insert: zero means already stored. It is not a delivery-result type.
 
+**Store time:** `source_event.recorded_at` is set by SQLite on the first insert, decided in F-13 on 2026-11-06. The column is `TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))`. The insert does not bind it. A repeated `event_id` leaves that value in place. It is not `occurred_at`, and this decision adds no `session_id`, `task_id`, or `trace_ids` column.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
