@@ -198,6 +198,6 @@ python3 -m pytest contract/test_case05_verified_recovery.py -q
 Pass means `1 passed` and exit 0. After the commit, in `contract/recovery.py` add `"execution": recovery["requested_execution"]` to the returned dict, rerun, and confirm `test_case05_returns_recovery_payload_without_execution` fails; restore that file with `git checkout -- contract/recovery.py` and rerun to `1 passed`.
 **Must not:** change the case 5 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, implement an executor or a lease, compute an embedding, make a paid or model call, or add a GitHub landing README.
 **Patch or fix:** Fix — case 5 named the retrieval payload without an executable fixture, so a later recovery ticket could return the requested execution inside that payload. The fixture and `recovery_payload` remove that reading for this one case.
-**Confidence after:** recorded after the proof run.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case05_verified_recovery.py -q` printed `1 passed`. Adding `execution: restart the worker` made that one test fail: left contained `{'execution': 'restart the worker'}`. Restoring `contract/recovery.py` returned `1 passed`. The same run with the case 4, case 7, and case 10 tests printed `4 passed`. This checks the offline fixture, not the MVP and not a Rust service.
 
 No next step ID past F-06 is pre-allocated in this pull request. F-06 does not start a Rust engine. The FAUNA halves of cases 6, 9, and 11 remain later pull requests.
