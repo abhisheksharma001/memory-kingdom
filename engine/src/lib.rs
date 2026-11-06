@@ -1,12 +1,14 @@
 //! One append-only source event in an embedded SQLite file.
 //!
 //! This is not retrieval, not a Unix socket, not a model call, and not the
-//! Light Harness sidecar. The table has `event_id` and `body`. Those two
-//! columns are this slice's pair, not the E/S/PR/IN/AR schema. A second
-//! append of the same `event_id` keeps the first body and does not add a
-//! row. The return value says whether this call stored the row.
-//! `AlreadyStored` means the first body stayed. That report is this table's
-//! repeat signal, not a projection and not a delivery-result type.
+//! Light Harness sidecar. The table has `event_id`, `body`, and
+//! `recorded_at`. Those three columns are this slice's set, not the
+//! E/S/PR/IN/AR schema. `recorded_at` is the store time SQLite writes on the
+//! first insert. A second append of the same `event_id` keeps the first body
+//! and that first store time, and does not add a row. The return value says
+//! whether this call stored the row. `AlreadyStored` means the first body
+//! stayed. That report is this table's repeat signal, not a projection and
+//! not a delivery-result type. `recorded_at` is not `occurred_at`.
 //!
 //! SQLite access is rusqlite 0.41.1 with the `bundled` feature. SQLx is not
 //! a dependency. Read from the installed crate manifest on 2026-11-06:
@@ -21,7 +23,8 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS source_event (
             event_id TEXT PRIMARY KEY,
-            body TEXT NOT NULL
+            body TEXT NOT NULL,
+            recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
         );",
     )?;
     Ok(conn)
@@ -38,8 +41,10 @@ pub enum AppendReport {
     AlreadyStored,
 }
 
-/// Insert one source event. A repeated `event_id` keeps the stored body.
-/// This function does not update or delete.
+/// Insert one source event. A repeated `event_id` keeps the stored body and
+/// the first `recorded_at`. This function does not update or delete.
+/// SQLite fills `recorded_at` from the column default. The caller does not
+/// pass a timestamp.
 ///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
@@ -73,9 +78,28 @@ pub fn read_source_event(
     .optional()
 }
 
+/// Return the store time SQLite wrote for `event_id`, or `None` when that
+/// id is absent.
+///
+/// This is the first insert's `recorded_at`. A later append of the same id
+/// does not change it. This is not an event-time field and not a projection.
+pub fn read_recorded_at(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Option<String>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT recorded_at FROM source_event WHERE event_id = ?1",
+        (event_id,),
+        |row| row.get(0),
+    )
+    .optional()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{append_source_event, open, read_source_event, AppendReport};
+    use super::{
+        append_source_event, open, read_recorded_at, read_source_event, AppendReport,
+    };
 
     #[test]
     fn appended_source_event_survives_reopen() {
@@ -130,6 +154,37 @@ mod tests {
         let second =
             append_source_event(&conn, "evt_source_1", "worker started again").expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
+        let body = read_source_event(&conn, "evt_source_1").expect("read");
+        assert_eq!(body.as_deref(), Some("worker started"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_keeps_sqlite_recorded_at() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-recorded-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let first = append_source_event(&conn, "evt_source_1", "worker started").expect("append");
+        assert_eq!(first, AppendReport::Stored);
+        let recorded = read_recorded_at(&conn, "evt_source_1")
+            .expect("read time")
+            .expect("stored time");
+        let roundtrip: String = conn
+            .query_row(
+                "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+                [&recorded],
+                |row| row.get(0),
+            )
+            .expect("roundtrip");
+        assert_eq!(roundtrip, recorded);
+        let second =
+            append_source_event(&conn, "evt_source_1", "worker started again").expect("append again");
+        assert_eq!(second, AppendReport::AlreadyStored);
+        let again = read_recorded_at(&conn, "evt_source_1").expect("read time again");
+        assert_eq!(again.as_deref(), Some(recorded.as_str()));
         let body = read_source_event(&conn, "evt_source_1").expect("read");
         assert_eq!(body.as_deref(), Some("worker started"));
         let _ = std::fs::remove_file(&path);

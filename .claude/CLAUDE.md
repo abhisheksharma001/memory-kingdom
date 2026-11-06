@@ -16,6 +16,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - F-10 is the first Rust storage slice: `engine/` appends one source event to embedded SQLite and reads it back after reopen. That slice is not retrieval, not the sidecar, and not the E/S/PR/IN/AR schema. SQLite access is rusqlite, not SQLx. `../mvp/` stays frozen.
 - F-11: a second append of the same event_id in `engine/` keeps the first body and one row. That rule adds no columns and is not retrieval.
 - F-12: `append_source_event` reports stored on the first insert and already stored when that event_id is appended again. The first body stays. That report adds no columns and is not a delivery result.
+- F-13: `source_event.recorded_at` is the store time SQLite writes on the first insert. A repeated event_id leaves that time in place. No session, task, or trace column. That column is not `occurred_at` and is not retrieval.
 - F-02 names the owner of each of the eleven core contract cases. Cases 1, 2, 3, and 8 belong to Pi or the Rust authority core. F-10 does not cover those four cases.
 - F-03 freezes the case 7 offline fixture in `../fixtures/case-07-scope.json`. Same text and the same embedding still exclude another principal or audience. That check is not the production Rust core and does not change `../mvp/`.
 - F-04 freezes the case 4 offline fixture in `../fixtures/case-04-failed-transition.json`. A stored failure with the same text and the same embedding is not presented as a verified success. That check is not the production Rust core and does not change `../mvp/`.
