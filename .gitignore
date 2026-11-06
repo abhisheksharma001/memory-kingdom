@@ -12,5 +12,8 @@ __pycache__/
 venv/
 *.egg-info/
 
+# Rust build output
+target/
+
 # No GitHub landing README until the product is working and ready.
 /README.md
