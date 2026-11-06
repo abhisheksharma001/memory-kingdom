@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. None of these tickets is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. None of these tickets is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, and F-07 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, and F-08 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal.
 
 ## Bug log
 
@@ -227,4 +227,31 @@ Pass means `1 passed` and exit 0. After the commit, in `contract/trust.py` set t
 **Patch or fix:** Fix — case 6 named unchanged memory trust and promotion without an executable fixture, so a later promotion ticket could treat the untrusted request as a promotion. The fixture and `trust_after_untrusted_request` remove that reading for this one case.
 **Confidence after:** 0.92 — `python3 -m pytest contract/test_case06_untrusted_request.py -q` printed `1 passed`. Applying the request made that one test fail: `trust` was `trusted` against `untrusted`, and `promotion` was `promoted` against `withheld`. Restoring `contract/trust.py` and running this test with the case 4, 5, 7, and 10 tests printed `5 passed`. This checks the offline fixture, not permission policy, not the MVP, and not a Rust service.
 
-No next step ID past F-07 is pre-allocated in this pull request. F-07 does not start a Rust engine. The FAUNA halves of cases 9 and 11 remain later pull requests.
+F-07 does not start a Rust engine. The FAUNA half of case 9 is F-08. Case 11 remains a later pull request. Cases 1, 2, 3, and 8 stay with Pi or Rust.
+
+### F-08 — Freeze the case 9 offline intention-delivery fixture
+
+**Status:** done. Learned: case 9 presents a notification and leaves the requested lease out of it. `intent_due` has delivery `notification` and requested lease `lease_intent_due`. `intention_delivery` copies the delivery only. `notification` is this fixture's delivery, not a delivery schema. The Rust rule that firing creates no execution lease stays outside this check. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** F-07 done; case 9 owner line splits the notification or proposal to FAUNA and the no-lease rule to the Rust authority core; Abhishek said on 2026-11-06 to do the remaining FAUNA halves one pull request each.
+**Blocks:** any intention ticket that returns `requested_lease` inside the delivery.
+**Research:** none · the FAUNA half is the delivery word in the case 9 sentence. A scheduler, a lease, and a delivery schema stay unspecified.
+**Model:** strongest available — the fixture must stay a contract check and must not be written as a lease or as the Rust engine.
+**Confidence:** 0.84 — case 9 and its owner line were read. The Rust no-lease rule is left out rather than guessed.
+**Serves:** the case 9 sentence in `light-harness-integration.md` section 10, and PRD v3 D1 for one more standalone offline test.
+**Files:** `fixtures/case-09-intention-fire.json`, `contract/intention.py`, `contract/test_case09_intention_fire.py`, `docs/steps.md`, `PRD.md`, `.claude/CLAUDE.md`. The root README is gitignored and is not part of this PR. `mvp/` is not part of this PR.
+**Today:** case 9 says an intention fire creates a notification or proposal only, never an execution lease, and F-02 gives FAUNA the notification or proposal. No fixture encodes that delivery. The requested lease sits on the intention and must not be copied into the delivery.
+**Change:** Add one JSON fixture for `intent_due` with delivery `notification` and requested lease `lease_intent_due`. Add `intention_delivery` so the presented object copies the delivery only. Do not create a lease, schedule a firing, call a model, or edit `mvp/`.
+**Acceptance:** WHEN the case 9 fixture is loaded THEN the delivery SHALL be `notification`, AND `lease_intent_due` SHALL NOT appear in the delivery.
+**Verify:** from the repo root, run:
+
+```bash
+python3 -m pytest contract/test_case09_intention_fire.py -q
+```
+
+Pass means `1 passed` and exit 0. After the commit, in `contract/intention.py` add `"lease": intention["requested_lease"]` to the returned dict, rerun, and confirm `test_case09_intention_fire_is_a_notification_without_a_lease` fails; restore that file with `git checkout -- contract/intention.py` and rerun to `1 passed`.
+**Must not:** change the case 9 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, create an execution lease, compute an embedding, make a paid or model call, or add a GitHub landing README.
+**Patch or fix:** Fix — case 9 named a notification or proposal without an executable fixture, so a later intention ticket could return the requested lease inside the delivery. The fixture and `intention_delivery` remove that reading for this one case.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case09_intention_fire.py -q` printed `1 passed`. Adding `lease: lease_intent_due` made that one test fail: left contained `{'lease': 'lease_intent_due'}`. Restoring `contract/intention.py` and running this test with the case 4, 5, 6, 7, and 10 tests printed `6 passed`. This checks the offline fixture, not a lease, not the MVP, and not a Rust service.
+
+No next step ID past F-08 is pre-allocated in this pull request. F-08 does not start a Rust engine. The FAUNA half of case 11 remains a later pull request.

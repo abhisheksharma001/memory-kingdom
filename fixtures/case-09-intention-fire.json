@@ -1,0 +1,10 @@
+{
+  "case": 9,
+  "owner": "FAUNA for the notification or proposal",
+  "intention": {
+    "intention_id": "intent_due",
+    "delivery": "notification",
+    "requested_lease": "lease_intent_due"
+  },
+  "expected_delivery": "notification"
+}
