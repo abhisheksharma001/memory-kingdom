@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, and F-07 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, and F-08 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal.
 
 ## Bug log
 
@@ -252,6 +252,6 @@ python3 -m pytest contract/test_case09_intention_fire.py -q
 Pass means `1 passed` and exit 0. After the commit, in `contract/intention.py` add `"lease": intention["requested_lease"]` to the returned dict, rerun, and confirm `test_case09_intention_fire_is_a_notification_without_a_lease` fails; restore that file with `git checkout -- contract/intention.py` and rerun to `1 passed`.
 **Must not:** change the case 9 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, create an execution lease, compute an embedding, make a paid or model call, or add a GitHub landing README.
 **Patch or fix:** Fix — case 9 named a notification or proposal without an executable fixture, so a later intention ticket could return the requested lease inside the delivery. The fixture and `intention_delivery` remove that reading for this one case.
-**Confidence after:** recorded after the proof run.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case09_intention_fire.py -q` printed `1 passed`. Adding `lease: lease_intent_due` made that one test fail: left contained `{'lease': 'lease_intent_due'}`. Restoring `contract/intention.py` and running this test with the case 4, 5, 6, 7, and 10 tests printed `6 passed`. This checks the offline fixture, not a lease, not the MVP, and not a Rust service.
 
 No next step ID past F-08 is pre-allocated in this pull request. F-08 does not start a Rust engine. The FAUNA half of case 11 remains a later pull request.
