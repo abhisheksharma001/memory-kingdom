@@ -380,7 +380,7 @@ Pass means 3 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 
 ### F-13 — Store time stays on a repeated event_id
 
-**Status:** in progress. The owner named this slice on 2026-11-06: one store-time column, set by SQLite on the first insert, unchanged when the same event_id is appended again.
+**Status:** done. Learned: a first append of `evt_source_1` / `worker started` stores a SQLite time that `strftime` reproduces, and a second append with `worker started again` keeps that time and the body `worker started`. Updating `recorded_at` to `rewritten` on a zero-change insert failed only `repeat_keeps_sqlite_recorded_at` (left `Some("rewritten")`, right `Some("2026-11-06T11:34:30Z")`, 3 passed and 1 failed). Restoring `engine/src/lib.rs` passed all four tests again. No session, task, or trace column was added. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** F-12 done; Abhishek named this slice on 2026-11-06.
 **Blocks:** any later ingest ticket that treats a repeated `event_id` as a new store time, or that writes `session_id`, `task_id`, or `trace_ids` onto this table.
@@ -402,3 +402,4 @@ python3 -m pytest contract/ -q
 Pass means 4 Rust tests passed and `7 passed` for pytest, both exit 0. After the commit, in `engine/src/lib.rs` after the insert, when `changed == 0`, run `UPDATE source_event SET recorded_at = 'rewritten' WHERE event_id = ?1`, rerun the Rust tests, and confirm only `repeat_keeps_sqlite_recorded_at` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to 4 passed.
 **Must not:** edit `mvp/` or `contract/`, add `session_id`, `task_id`, `trace_ids`, or `occurred_at`, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, take a timestamp from the caller, migrate an older two-column file, or add a GitHub landing README.
 **Patch or fix:** Fix — the row had no store time, so a later reader could not tell when this call first stored the event. The SQLite default writes that time once, and the existing conflict clause leaves it in place.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1` printed 4 passed. Updating `recorded_at` to `rewritten` when the insert changed zero rows failed only `repeat_keeps_sqlite_recorded_at`: left `Some("rewritten")`, right `Some("2026-11-06T11:34:30Z")`, with 3 passed and 1 failed. Restoring `engine/src/lib.rs` printed 4 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks the store time and the first body, not retrieval and not the sidecar.
