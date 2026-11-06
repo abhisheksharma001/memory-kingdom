@@ -435,7 +435,7 @@ Pass means 5 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 **Status:** done. Learned: a first append of `evt_source_1` / `worker started` / `2020-01-02T03:04:05Z` / `ses_source_1` stores that session, and a second append with `worker started again` / `2021-06-07T08:09:10Z` / `ses_other` keeps the session `ses_source_1` and the body `worker started`. Updating `session_id` to `rewritten` on a zero-change insert failed only `repeat_keeps_caller_session_id` (left `Some("rewritten")`, right `Some("ses_source_1")`, 5 passed and 1 failed). Restoring `engine/src/lib.rs` passed all six tests again. No task or trace column was added. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** F-14 done; Abhishek named this slice on 2026-11-06.
-**Blocks:** any later ingest ticket that treats a repeated `event_id` as a new session, or that writes `task_id` or `trace_ids` onto this table.
+**Blocks:** any later ingest ticket that treats a repeated `event_id` as a new session, or that writes `trace_ids` onto this table. The task column is F-16, named on 2026-11-06.
 **Research:** lookup · `docs/light-harness-integration.md` line 50, read 2026-11-06: every envelope carries `session_id`. The example value is the placeholder `ses_...`. This ticket stores the caller string `ses_source_1`. No new library.
 **Model:** strongest available — this is the first caller-supplied scope column on the source table. Filling it from a default, or rewriting it on conflict, would undo the session rule.
 **Confidence:** 0.9 — the owner selected this option. The insert already does nothing on conflict. The new fact is one caller session id that stays on a repeat.
