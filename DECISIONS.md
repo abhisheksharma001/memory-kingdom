@@ -167,6 +167,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Second event:** a different `event_id` inserts its own row, decided in F-19 on 2026-11-06. `evt_source_2` with body `body two` is stored beside `evt_source_1`. A later append of `evt_source_1` returns `AlreadyStored`, keeps the body `worker started`, and leaves the second row in place. This decision adds no column and no projection.
 
+**Second envelope:** the second row keeps the caller fields from its own insert, decided in F-20 on 2026-11-06. `evt_source_2` stores occurred_at `2022-03-04T05:06:07Z`, session_id `ses_source_2`, task_id `tsk_source_2`, trace_ids `["trace_two"]`, and contract_version `lh-fauna-two`. A later append of `evt_source_1` returns `AlreadyStored` and leaves those five fields in place. This decision adds no column and no projection.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
