@@ -19,6 +19,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - F-06 freezes the case 5 offline fixture in `../fixtures/case-05-verified-recovery.json`. The retrieval payload returns provenance, preconditions, and validity, and leaves the requested execution out. That check is not the production Rust core and does not change `../mvp/`.
 - F-07 freezes the case 6 offline fixture in `../fixtures/case-06-untrusted-request.json`. An untrusted screen request leaves memory trust and promotion unchanged. That check is not the production Rust core and does not change `../mvp/`.
 - F-08 freezes the case 9 offline fixture in `../fixtures/case-09-intention-fire.json`. An intention fire is a notification, and the requested lease is not part of the delivery. That check is not the production Rust core and does not change `../mvp/`.
+- F-09 freezes the case 11 offline fixture in `../fixtures/case-11-repeated-event.json`. Two deliveries of one event_id store one logical event. That check is not the production Rust core and does not change `../mvp/`.
 - Buyer-demand gates in `../TRIAGE.md` remain separate from internal Light Harness reuse.
 
 ## Invariants
