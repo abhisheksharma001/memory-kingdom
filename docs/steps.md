@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. None of these tickets is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. None of these tickets is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, and F-08 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
 
 ## Bug log
 
@@ -254,4 +254,31 @@ Pass means `1 passed` and exit 0. After the commit, in `contract/intention.py` a
 **Patch or fix:** Fix — case 9 named a notification or proposal without an executable fixture, so a later intention ticket could return the requested lease inside the delivery. The fixture and `intention_delivery` remove that reading for this one case.
 **Confidence after:** 0.93 — `python3 -m pytest contract/test_case09_intention_fire.py -q` printed `1 passed`. Adding `lease: lease_intent_due` made that one test fail: left contained `{'lease': 'lease_intent_due'}`. Restoring `contract/intention.py` and running this test with the case 4, 5, 6, 7, and 10 tests printed `6 passed`. This checks the offline fixture, not a lease, not the MVP, and not a Rust service.
 
-No next step ID past F-08 is pre-allocated in this pull request. F-08 does not start a Rust engine. The FAUNA half of case 11 remains a later pull request.
+F-08 does not start a Rust engine. The FAUNA half of case 11 is F-09. Cases 1, 2, 3, and 8 stay with Pi or Rust.
+
+### F-09 — Freeze the case 11 offline repeated-event fixture
+
+**Status:** done. Learned: case 11 stores one logical event when the same event_id arrives twice. Two deliveries both carry `evt_1`, attempts 1 and 2. `logical_event_ids` keeps the first id and drops the repeat. `event_id` is this fixture's identity, not an outbox schema. Authorization and verification while FAUNA is unavailable stay with Pi and the Rust authority core and are not fields in this result. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** F-08 done; case 11 owner line gives FAUNA one logical event on a repeated event_id and gives Pi and Rust the unchanged authorization and verification while FAUNA is unavailable; Abhishek said on 2026-11-06 to do the remaining FAUNA halves one pull request each.
+**Blocks:** any ingest ticket that stores a second logical event for the same event_id.
+**Research:** none · the FAUNA half is one logical event for a repeated event_id. An outbox, authorization, and verification stay unspecified.
+**Model:** strongest available — the fixture must stay a contract check and must not be written as the Pi runtime or the Rust engine.
+**Confidence:** 0.84 — case 11 and its owner line were read. The unavailable-FAUNA half is left out rather than guessed.
+**Serves:** the case 11 sentence in `light-harness-integration.md` section 10, and PRD v3 D1 for one more standalone offline test.
+**Files:** `fixtures/case-11-repeated-event.json`, `contract/idempotency.py`, `contract/test_case11_repeated_event.py`, `docs/steps.md`, `PRD.md`, `.claude/CLAUDE.md`. The root README is gitignored and is not part of this PR. `mvp/` is not part of this PR.
+**Today:** case 11 says a repeated outbox delivery stores one logical event and leaves authorization and verification unchanged, and F-02 gives FAUNA only the one-logical-event half. No fixture encodes that half.
+**Change:** Add one JSON fixture with two deliveries of `evt_1`. Add `logical_event_ids` so the stored ids keep the first event_id and drop the repeat. Do not change authorization, call a model, or edit `mvp/`.
+**Acceptance:** WHEN the case 11 fixture is loaded THEN the stored logical event ids SHALL be `evt_1` once, AND the second delivery of `evt_1` SHALL NOT add a second id.
+**Verify:** from the repo root, run:
+
+```bash
+python3 -m pytest contract/test_case11_repeated_event.py -q
+```
+
+Pass means `1 passed` and exit 0. After the commit, in `contract/idempotency.py` append every delivery's event_id and delete the membership check, rerun, and confirm `test_case11_repeated_event_id_stores_one_logical_event` fails; restore that file with `git checkout -- contract/idempotency.py` and rerun to `1 passed`.
+**Must not:** change the case 11 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, model authorization or verification, compute an embedding, make a paid or model call, or add a GitHub landing README.
+**Patch or fix:** Fix — case 11 named one logical event for a repeated event_id without an executable fixture, so a later ingest ticket could store the second delivery as a second event. The fixture and `logical_event_ids` remove that reading for this one case.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case11_repeated_event.py -q` printed `1 passed`. Appending every delivery made that one test fail: `['evt_1', 'evt_1']` against `['evt_1']`. Restoring `contract/idempotency.py` and running `python3 -m pytest contract/ -q` printed `7 passed`. This checks the offline fixture, not authorization, not the MVP, and not a Rust service.
+
+The FAUNA halves of cases 5, 6, 9, and 11 now have fixtures. Cases 1, 2, 3, and 8 stay with Pi or Rust. F-09 does not start a Rust engine. No next step ID is pre-allocated.
