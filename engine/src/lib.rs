@@ -25,8 +25,11 @@
 //! and leaves the first row's body, store time, and those five fields in
 //! place. The two store times may share one UTC second.
 //! Dropping the connection and opening the file again leaves both bodies in
-//! place. That second open of two rows does not read the caller envelope or
-//! the store time. Dropping the connection after only `evt_source_1` is
+//! place. That body check does not read the caller envelope or the store
+//! time. Dropping the connection after both rows exist and opening the file
+//! again leaves the store time SQLite wrote for `evt_source_2`. That
+//! store-time check does not read the caller envelope and does not read the
+//! first row's store time. Dropping the connection after only `evt_source_1` is
 //! stored and opening the file again leaves the store time SQLite wrote on
 //! that first insert, leaves the event time the caller passed on that
 //! first insert, leaves the session the caller passed on that first
@@ -44,6 +47,8 @@
 //! the task, or the contract version, and does not store a second row.
 //! The contract-version check does not read the store time, the event time,
 //! the session, the task, or the trace text, and does not store a second row.
+//! The second-row store-time check does not read the caller envelope and
+//! does not read the first row's store time.
 //! The return value says whether this call stored
 //! the row. `AlreadyStored`
 //! means the first body
@@ -62,8 +67,10 @@ use std::path::Path;
 /// Open a SQLite file and create the source-event table if it is absent.
 ///
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
-/// both bodies on a later open. That read does not include the caller
-/// envelope or the store time. A file that holds only `evt_source_1` still
+/// both bodies on a later open. That body read does not include the caller
+/// envelope or the store time. That same file still returns the store time
+/// SQLite wrote for `evt_source_2`. That store-time read does not include
+/// the caller envelope or the first row's store time. A file that holds only `evt_source_1` still
 /// returns the store time SQLite wrote on the first insert, the event
 /// time the caller passed on that insert, the session the caller passed
 /// on that insert, the task the caller passed on that insert, the
@@ -182,7 +189,11 @@ pub fn read_source_event(
 /// A later append of a different id does not change it either. Dropping the
 /// connection after only that first row exists and opening the file again
 /// leaves the store time in place. The store-time check on that later open
-/// does not read the caller envelope. This is not an event-time field and
+/// does not read the caller envelope. Dropping the connection after
+/// `evt_source_2` is stored beside that first row and opening the file again
+/// leaves the store time SQLite wrote for `evt_source_2`. That check does
+/// not read the caller envelope and does not read the first row's store
+/// time. This is not an event-time field and
 /// not a projection.
 pub fn read_recorded_at(
     conn: &Connection,
@@ -1460,6 +1471,58 @@ mod tests {
         let conn = open(&path).expect("reopen");
         let again = read_contract_version(&conn, "evt_source_1").expect("read version again");
         assert_eq!(again.as_deref(), Some(CONTRACT_VERSION));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn second_recorded_at_survives_reopen() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-second-recorded-reopen-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let recorded = {
+            let conn = open(&path).expect("open");
+            let first = append_source_event(
+                &conn,
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            )
+            .expect("append");
+            assert_eq!(first, AppendReport::Stored);
+            let second = append_source_event(
+                &conn,
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            )
+            .expect("append second");
+            assert_eq!(second, AppendReport::Stored);
+            let recorded = read_recorded_at(&conn, "evt_source_2")
+                .expect("read second store time")
+                .expect("second store time");
+            let roundtrip: String = conn
+                .query_row(
+                    "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+                    [&recorded],
+                    |row| row.get(0),
+                )
+                .expect("roundtrip");
+            assert_eq!(roundtrip, recorded);
+            recorded
+        };
+        let conn = open(&path).expect("reopen");
+        let again = read_recorded_at(&conn, "evt_source_2").expect("read second store time again");
+        assert_eq!(again.as_deref(), Some(recorded.as_str()));
         let _ = std::fs::remove_file(&path);
     }
 }
