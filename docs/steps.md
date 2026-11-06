@@ -279,6 +279,6 @@ python3 -m pytest contract/test_case11_repeated_event.py -q
 Pass means `1 passed` and exit 0. After the commit, in `contract/idempotency.py` append every delivery's event_id and delete the membership check, rerun, and confirm `test_case11_repeated_event_id_stores_one_logical_event` fails; restore that file with `git checkout -- contract/idempotency.py` and rerun to `1 passed`.
 **Must not:** change the case 11 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, model authorization or verification, compute an embedding, make a paid or model call, or add a GitHub landing README.
 **Patch or fix:** Fix — case 11 named one logical event for a repeated event_id without an executable fixture, so a later ingest ticket could store the second delivery as a second event. The fixture and `logical_event_ids` remove that reading for this one case.
-**Confidence after:** recorded after the proof run.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case11_repeated_event.py -q` printed `1 passed`. Appending every delivery made that one test fail: `['evt_1', 'evt_1']` against `['evt_1']`. Restoring `contract/idempotency.py` and running `python3 -m pytest contract/ -q` printed `7 passed`. This checks the offline fixture, not authorization, not the MVP, and not a Rust service.
 
 The FAUNA halves of cases 5, 6, 9, and 11 now have fixtures. Cases 1, 2, 3, and 8 stay with Pi or Rust. F-09 does not start a Rust engine. No next step ID is pre-allocated.
