@@ -406,7 +406,7 @@ Pass means 4 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 
 ### F-14 — Event time stays on a repeated event_id
 
-**Status:** in progress.
+**Status:** done. Learned: a first append of `evt_source_1` / `worker started` / `2020-01-02T03:04:05Z` stores that event time, the SQLite store time is a different string, and a second append with `worker started again` / `2021-06-07T08:09:10Z` keeps the event time `2020-01-02T03:04:05Z` and the body `worker started`. Updating `occurred_at` to `rewritten` on a zero-change insert failed only `repeat_keeps_caller_occurred_at` (left `Some("rewritten")`, right `Some("2020-01-02T03:04:05Z")`, 4 passed and 1 failed). Restoring `engine/src/lib.rs` passed all five tests again. No session, task, or trace column was added. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** F-13 done; Abhishek named this slice on 2026-11-06.
 **Blocks:** any later ingest ticket that treats a repeated `event_id` as a new event time, or that writes `session_id`, `task_id`, or `trace_ids` onto this table.
@@ -427,3 +427,5 @@ python3 -m pytest contract/ -q
 
 Pass means 5 Rust tests passed and `7 passed` for pytest, both exit 0. After the commit, in `engine/src/lib.rs` after the insert, when `changed == 0`, run `UPDATE source_event SET occurred_at = 'rewritten' WHERE event_id = ?1`, rerun the Rust tests, and confirm only `repeat_keeps_caller_occurred_at` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to 5 passed.
 **Must not:** edit `mvp/` or `contract/`, add `session_id`, `task_id`, or `trace_ids`, give `occurred_at` a SQLite clock default, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, rewrite `recorded_at`, migrate an older file, or add a GitHub landing README.
+**Patch or fix:** Fix — the row had store time and no event time, so a later reader could not tell when the event happened apart from when SQLite stored it. Binding the caller value on the insert, with no column default, writes that time once, and the existing conflict clause leaves it in place.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1` printed 5 passed. Updating `occurred_at` to `rewritten` when the insert changed zero rows failed only `repeat_keeps_caller_occurred_at`: left `Some("rewritten")`, right `Some("2020-01-02T03:04:05Z")`, with 4 passed and 1 failed. Restoring `engine/src/lib.rs` printed 5 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks the event time and the first body, not retrieval and not the sidecar.
