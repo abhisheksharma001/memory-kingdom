@@ -191,6 +191,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **First task after a second open:** after only `evt_source_1` is stored, dropping the connection and opening the file again returns the task the caller passed on that first insert, decided in F-31 on 2026-11-07. `read_task_id` for `evt_source_1` returns `tsk_source_1`. This decision adds no column and no projection. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version.
 
+**First trace text after a second open:** after only `evt_source_1` is stored, dropping the connection and opening the file again returns the trace text the caller passed on that first insert, decided in F-32 on 2026-11-07. `read_trace_ids` for `evt_source_1` returns `["trace_before","trace_after"]`. That text is not parsed. This decision adds no column and no projection. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
