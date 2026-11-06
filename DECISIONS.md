@@ -181,6 +181,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **First store time beside a second row:** after `evt_source_2` is stored, a later append of `evt_source_1` keeps that first row's store time, decided in F-26 on 2026-11-07. The report is `AlreadyStored`. `read_recorded_at` for `evt_source_1` returns the time SQLite wrote on that row's first insert. `read_recorded_at` for `evt_source_2` returns the time SQLite wrote on that row's first insert. The two store times may share one UTC second, so this decision does not require them to differ. This decision adds no column and no projection. It does not read the caller envelope.
 
+**Both bodies after a second open:** after `evt_source_1` and `evt_source_2` are stored, dropping the connection and opening the file again returns both bodies, decided in F-27 on 2026-11-07. `read_source_event` for `evt_source_1` returns `worker started`. `read_source_event` for `evt_source_2` returns `body two`. This decision adds no column and no projection. It does not read the caller envelope or the store time.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
