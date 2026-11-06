@@ -225,6 +225,6 @@ python3 -m pytest contract/test_case06_untrusted_request.py -q
 Pass means `1 passed` and exit 0. After the commit, in `contract/trust.py` set trust to `trusted` and promotion to `promoted` when the request asks for `memory_promotion`, rerun, and confirm `test_case06_untrusted_request_leaves_trust_and_promotion_unchanged` fails; restore that file with `git checkout -- contract/trust.py` and rerun to `1 passed`.
 **Must not:** change the case 6 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, implement a permission policy, compute an embedding, make a paid or model call, or add a GitHub landing README.
 **Patch or fix:** Fix — case 6 named unchanged memory trust and promotion without an executable fixture, so a later promotion ticket could treat the untrusted request as a promotion. The fixture and `trust_after_untrusted_request` remove that reading for this one case.
-**Confidence after:** recorded after the proof run.
+**Confidence after:** 0.92 — `python3 -m pytest contract/test_case06_untrusted_request.py -q` printed `1 passed`. Applying the request made that one test fail: `trust` was `trusted` against `untrusted`, and `promotion` was `promoted` against `withheld`. Restoring `contract/trust.py` and running this test with the case 4, 5, 7, and 10 tests printed `5 passed`. This checks the offline fixture, not permission policy, not the MVP, and not a Rust service.
 
 No next step ID past F-07 is pre-allocated in this pull request. F-07 does not start a Rust engine. The FAUNA halves of cases 9 and 11 remain later pull requests.
