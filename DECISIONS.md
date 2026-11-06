@@ -169,6 +169,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Second envelope:** the second row keeps the caller fields from its own insert, decided in F-20 on 2026-11-06. `evt_source_2` stores occurred_at `2022-03-04T05:06:07Z`, session_id `ses_source_2`, task_id `tsk_source_2`, trace_ids `["trace_two"]`, and contract_version `lh-fauna-two`. A later append of `evt_source_1` returns `AlreadyStored` and leaves those five fields in place. This decision adds no column and no projection.
 
+**Second store time:** the second row keeps the store time SQLite wrote on its own insert, decided in F-21 on 2026-11-06. `read_recorded_at` for `evt_source_2` returns that value again after a later append of `evt_source_1` returns `AlreadyStored`. The two rows may share one UTC second, so this decision does not require the store times to differ. This decision adds no column and no projection.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
