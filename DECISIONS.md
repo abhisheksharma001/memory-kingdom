@@ -173,6 +173,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Second id repeat:** a second append of `evt_source_2` keeps `body two` and returns `AlreadyStored`, decided in F-22 on 2026-11-06. The repeat body `body two again` is not stored. `evt_source_1` stays `worker started`. The table stays at two rows. This decision adds no column and no projection.
 
+**Second id envelope:** a second append of `evt_source_2` keeps that row's first caller envelope, decided in F-23 on 2026-11-07. The report is `AlreadyStored`. `occurred_at` stays `2022-03-04T05:06:07Z`, `session_id` stays `ses_source_2`, `task_id` stays `tsk_source_2`, `trace_ids` stays `["trace_two"]`, and `contract_version` stays `lh-fauna-two`. The repeat values `2021-06-07T08:09:10Z`, `ses_repeat`, `tsk_repeat`, `["trace_repeat"]`, and `lh-fauna-repeat` are not stored. `evt_source_1` keeps `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. This decision adds no column and no projection. It does not read `recorded_at`.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
