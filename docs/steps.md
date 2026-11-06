@@ -536,7 +536,7 @@ Pass means 9 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 
 ### F-19 — Different event_id stores its own row
 
-**Status:** open. The test is in this PR. The learned line is filled after the break proof.
+**Status:** done. Learned: a first append of `evt_source_1` / `worker started` stores that row, a second append of `evt_source_2` / `body two` stores a second row, and a repeat of `evt_source_1` with `worker started again` returns already stored, keeps `worker started`, and leaves `body two`. Returning `AlreadyStored` whenever the table already had a row failed only `different_event_id_stores_its_own_row` (left `AlreadyStored`, right `Stored`, 9 passed and 1 failed). Restoring `engine/src/lib.rs` passed all ten tests again. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** F-18 done; Abhishek named this slice on 2026-11-06.
 **Blocks:** any later ingest ticket that treats the source file as a single row.
@@ -558,4 +558,4 @@ python3 -m pytest contract/ -q
 Pass means 10 Rust tests passed and `7 passed` for pytest, both exit 0. After the commit, at the start of `append_source_event`, when `source_event` already has a row, return `AlreadyStored` without inserting, rerun the Rust tests, and confirm only `different_event_id_stores_its_own_row` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to 10 passed.
 **Must not:** edit `mvp/` or `contract/`, add a column, parse `trace_ids`, add a child table or a projection, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, rewrite `recorded_at`, `occurred_at`, `session_id`, `task_id`, `trace_ids`, or `contract_version`, migrate an older file, or add a GitHub landing README.
 **Patch or fix:** Fix — the suite only ever appended `evt_source_1`, so a later change could refuse every id after the first row and F-11 through F-18 would still pass. The new test stores `evt_source_2` and then repeats `evt_source_1`.
-**Confidence after:** pending the break proof.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1` printed 10 passed. Returning `AlreadyStored` whenever `source_event` already had a row failed only `different_event_id_stores_its_own_row`: left `AlreadyStored`, right `Stored`, with 9 passed and 1 failed. Restoring `engine/src/lib.rs` printed 10 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks two source rows, not retrieval and not the sidecar.
