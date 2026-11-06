@@ -155,6 +155,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Store time:** `source_event.recorded_at` is set by SQLite on the first insert, decided in F-13 on 2026-11-06. The column is `TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))`. The insert does not bind it. A repeated `event_id` leaves that value in place. It is not `occurred_at`, and this decision adds no `session_id`, `task_id`, or `trace_ids` column.
 
+**Event time:** `source_event.occurred_at` is the event time the caller passes, decided in F-14 on 2026-11-06. The column is `TEXT NOT NULL` with no default. The insert binds it. A repeated `event_id` leaves that value in place. It is not `recorded_at`, and this decision adds no `session_id`, `task_id`, or `trace_ids` column.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
