@@ -354,7 +354,7 @@ Pass means 2 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 
 ### F-12 — Append reports stored or already stored
 
-**Status:** in progress. Abhishek named this slice on 2026-11-06: the first append of `evt_source_1` reports stored, and a second append of that id reports already stored while the body stays `worker started`.
+**Status:** done. Learned: a first append of `evt_source_1` returns `Stored`, and a second append with `worker started again` returns `AlreadyStored` while the stored body stays `worker started`. Returning `Stored` without reading the change count failed only `first_append_reports_stored_and_repeat_reports_already_stored` (left `Stored`, right `AlreadyStored`, 2 passed and 1 failed). Restoring `engine/src/lib.rs` passed all three tests again. No column was added. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** F-11 done; Abhishek named this slice on 2026-11-06.
 **Blocks:** any later ingest ticket that treats a repeated `event_id` as a new store, or that reads a second body for that id.
@@ -375,3 +375,5 @@ python3 -m pytest contract/ -q
 
 Pass means 3 Rust tests passed and `7 passed` for pytest, both exit 0. After the commit, in `engine/src/lib.rs` make `append_source_event` return `Ok(AppendReport::Stored)` without reading the change count, rerun the Rust tests, and confirm only `first_append_reports_stored_and_repeat_reports_already_stored` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to 3 passed.
 **Must not:** edit `mvp/` or `contract/`, add a column, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, return a delivery-result type, or add a GitHub landing README.
+**Patch or fix:** Fix — `append_source_event` returned `()` so a caller could not tell a first insert from a repeat. Mapping a zero `sqlite3_changes` count to `AlreadyStored` removes that gap for this table without storing the second body.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml` printed 3 passed. Returning `AppendReport::Stored` without reading the change count failed only `first_append_reports_stored_and_repeat_reports_already_stored`: left `Stored`, right `AlreadyStored`, with 2 passed and 1 failed. Restoring `engine/src/lib.rs` printed 3 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks the report and the first body, not retrieval and not the sidecar.
