@@ -435,7 +435,7 @@ Pass means 5 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 **Status:** done. Learned: a first append of `evt_source_1` / `worker started` / `2020-01-02T03:04:05Z` / `ses_source_1` stores that session, and a second append with `worker started again` / `2021-06-07T08:09:10Z` / `ses_other` keeps the session `ses_source_1` and the body `worker started`. Updating `session_id` to `rewritten` on a zero-change insert failed only `repeat_keeps_caller_session_id` (left `Some("rewritten")`, right `Some("ses_source_1")`, 5 passed and 1 failed). Restoring `engine/src/lib.rs` passed all six tests again. No task or trace column was added. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** F-14 done; Abhishek named this slice on 2026-11-06.
-**Blocks:** any later ingest ticket that treats a repeated `event_id` as a new session, or that writes `task_id` or `trace_ids` onto this table.
+**Blocks:** any later ingest ticket that treats a repeated `event_id` as a new session, or that writes `trace_ids` onto this table. The task column is F-16, named on 2026-11-06.
 **Research:** lookup · `docs/light-harness-integration.md` line 50, read 2026-11-06: every envelope carries `session_id`. The example value is the placeholder `ses_...`. This ticket stores the caller string `ses_source_1`. No new library.
 **Model:** strongest available — this is the first caller-supplied scope column on the source table. Filling it from a default, or rewriting it on conflict, would undo the session rule.
 **Confidence:** 0.9 — the owner selected this option. The insert already does nothing on conflict. The new fact is one caller session id that stays on a repeat.
@@ -455,3 +455,29 @@ Pass means 6 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 **Must not:** edit `mvp/` or `contract/`, add `task_id` or `trace_ids`, give `session_id` a default, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, rewrite `recorded_at` or `occurred_at`, migrate an older file, or add a GitHub landing README.
 **Patch or fix:** Fix — the row had store time and event time and no session, so a later reader could not tell which session the event belonged to. Binding the caller value on the insert, with no column default, writes that session once, and the existing conflict clause leaves it in place.
 **Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1` printed 6 passed. Updating `session_id` to `rewritten` when the insert changed zero rows failed only `repeat_keeps_caller_session_id`: left `Some("rewritten")`, right `Some("ses_source_1")`, with 5 passed and 1 failed. Restoring `engine/src/lib.rs` printed 6 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks the session and the first body, not retrieval and not the sidecar.
+
+### F-16 — Task id stays on a repeated event_id
+
+**Status:** done. Learned: a first append of `evt_source_1` / `worker started` / `2020-01-02T03:04:05Z` / `ses_source_1` / `tsk_source_1` stores that task, and a second append with `worker started again` / `2021-06-07T08:09:10Z` / `ses_source_1` / `tsk_other` keeps the task `tsk_source_1` and the body `worker started`. Updating `task_id` to `rewritten` on a zero-change insert failed only `repeat_keeps_caller_task_id` (left `Some("rewritten")`, right `Some("tsk_source_1")`, 6 passed and 1 failed). Restoring `engine/src/lib.rs` passed all seven tests again. No trace column was added. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** F-15 done; Abhishek named this slice on 2026-11-06.
+**Blocks:** any later ingest ticket that treats a repeated `event_id` as a new task, or that writes `trace_ids` onto this table.
+**Research:** lookup · `docs/light-harness-integration.md` line 50, read 2026-11-06: every envelope carries `task_id`. The example value is the placeholder `tsk_...`. This ticket stores the caller string `tsk_source_1`. No new library.
+**Model:** strongest available — this is the first caller-supplied task column on the source table. Filling it from a default, or rewriting it on conflict, would undo the task rule.
+**Confidence:** 0.9 — the owner selected this option. The insert already does nothing on conflict. The new fact is one caller task id that stays on a repeat.
+**Serves:** PRD D2's source-event file, the task half of one column. It does not add `trace_ids` and it does not exit D2.
+**Files:** `engine/src/lib.rs`, `docs/steps.md`, `PRD.md`, `DECISIONS.md`, `.claude/CLAUDE.md`. `mvp/` and `contract/` are not part of this PR.
+**Today:** `source_event` has `event_id`, `body`, `recorded_at`, `occurred_at`, and `session_id`. The caller cannot store which task the event belongs to. A first append reports `Stored` and a repeat reports `AlreadyStored`.
+**Change:** Add `task_id TEXT NOT NULL` with no default. Bind it in the insert column list beside `event_id`, `body`, `occurred_at`, and `session_id`, and keep `ON CONFLICT(event_id) DO NOTHING`. Leave `recorded_at` on the SQLite default and out of the insert column list. Add `read_task_id`. Add a test that appends `evt_source_1` / `worker started` / `2020-01-02T03:04:05Z` / `ses_source_1` / `tsk_source_1`, expects `Stored`, reads that task, appends the same id with `worker started again` / `2021-06-07T08:09:10Z` / `ses_source_1` / `tsk_other`, expects `AlreadyStored`, reads task `tsk_source_1`, and reads body `worker started`. Do not add a trace column.
+**Acceptance:** WHEN `evt_source_1` is appended with body `worker started`, occurred_at `2020-01-02T03:04:05Z`, session_id `ses_source_1`, and task_id `tsk_source_1` THEN `read_task_id` SHALL return `tsk_source_1`, AND WHEN the same id is appended with body `worker started again`, occurred_at `2021-06-07T08:09:10Z`, session_id `ses_source_1`, and task_id `tsk_other` THEN `read_task_id` SHALL return `tsk_source_1` AND `read_source_event` SHALL return `worker started`.
+**Verify:** from the repo root, run:
+
+```bash
+cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1
+python3 -m pytest contract/ -q
+```
+
+Pass means 7 Rust tests passed and `7 passed` for pytest, both exit 0. After the commit, in `engine/src/lib.rs` after the insert, when `changed == 0`, run `UPDATE source_event SET task_id = 'rewritten' WHERE event_id = ?1`, rerun the Rust tests, and confirm only `repeat_keeps_caller_task_id` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to 7 passed.
+**Must not:** edit `mvp/` or `contract/`, add `trace_ids`, give `task_id` a default, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, rewrite `recorded_at`, `occurred_at`, or `session_id`, migrate an older file, or add a GitHub landing README.
+**Patch or fix:** Fix — the row had store time, event time, and a session, and no task, so a later reader could not tell which task the event belonged to. Binding the caller value on the insert, with no column default, writes that task once, and the existing conflict clause leaves it in place.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1` printed 7 passed. Updating `task_id` to `rewritten` when the insert changed zero rows failed only `repeat_keeps_caller_task_id`: left `Some("rewritten")`, right `Some("tsk_source_1")`, with 6 passed and 1 failed. Restoring `engine/src/lib.rs` printed 7 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks the task and the first body, not retrieval and not the sidecar.

@@ -2,16 +2,17 @@
 //!
 //! This is not retrieval, not a Unix socket, not a model call, and not the
 //! Light Harness sidecar. The table has `event_id`, `body`, `recorded_at`,
-//! `occurred_at`, and `session_id`. Those five columns are this slice's set,
-//! not the E/S/PR/IN/AR schema. `recorded_at` is the store time SQLite writes
-//! on the first insert. `occurred_at` is the event time the caller passes on
-//! that same insert. `session_id` is the session the caller passes on that
-//! same insert. A second append of the same `event_id` keeps the first body,
-//! that first store time, that first event time, and that first session, and
-//! does not add a row. The return value says whether this call stored the
-//! row. `AlreadyStored` means the first body stayed. That report is this
-//! table's repeat signal, not a projection and not a delivery-result type.
-//! `recorded_at` is not `occurred_at`. `session_id` is not `task_id` and not
+//! `occurred_at`, `session_id`, and `task_id`. Those six columns are this
+//! slice's set, not the E/S/PR/IN/AR schema. `recorded_at` is the store time
+//! SQLite writes on the first insert. `occurred_at` is the event time the
+//! caller passes on that same insert. `session_id` is the session the caller
+//! passes on that same insert. `task_id` is the task the caller passes on
+//! that same insert. A second append of the same `event_id` keeps the first
+//! body, that first store time, that first event time, that first session,
+//! and that first task, and does not add a row. The return value says whether
+//! this call stored the row. `AlreadyStored` means the first body stayed.
+//! That report is this table's repeat signal, not a projection and not a
+//! delivery-result type. `recorded_at` is not `occurred_at`. `task_id` is not
 //! `trace_ids`.
 //!
 //! SQLite access is rusqlite 0.41.1 with the `bundled` feature. SQLx is not
@@ -30,7 +31,8 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             body TEXT NOT NULL,
             recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
             occurred_at TEXT NOT NULL,
-            session_id TEXT NOT NULL
+            session_id TEXT NOT NULL,
+            task_id TEXT NOT NULL
         );",
     )?;
     Ok(conn)
@@ -48,10 +50,11 @@ pub enum AppendReport {
 }
 
 /// Insert one source event. A repeated `event_id` keeps the stored body, the
-/// first `recorded_at`, the first `occurred_at`, and the first `session_id`.
-/// This function does not update or delete. SQLite fills `recorded_at` from
-/// the column default. The caller passes `occurred_at` and `session_id`.
-/// This function does not read a clock for those columns.
+/// first `recorded_at`, the first `occurred_at`, the first `session_id`, and
+/// the first `task_id`. This function does not update or delete. SQLite fills
+/// `recorded_at` from the column default. The caller passes `occurred_at`,
+/// `session_id`, and `task_id`. This function does not read a clock for those
+/// columns.
 ///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
@@ -61,12 +64,13 @@ pub fn append_source_event(
     body: &str,
     occurred_at: &str,
     session_id: &str,
+    task_id: &str,
 ) -> Result<AppendReport, rusqlite::Error> {
     let changed = conn.execute(
-        "INSERT INTO source_event (event_id, body, occurred_at, session_id) \
-         VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO source_event (event_id, body, occurred_at, session_id, task_id) \
+         VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(event_id) DO NOTHING",
-        (event_id, body, occurred_at, session_id),
+        (event_id, body, occurred_at, session_id, task_id),
     )?;
     Ok(if changed == 0 {
         AppendReport::AlreadyStored
@@ -127,8 +131,8 @@ pub fn read_occurred_at(
 /// absent.
 ///
 /// This is the first insert's `session_id`, the value the caller passed.
-/// A later append of the same id does not change it. This is not a task id,
-/// not a trace list, and not a projection.
+/// A later append of the same id does not change it. This is not a task id
+/// and not a projection.
 pub fn read_session_id(
     conn: &Connection,
     event_id: &str,
@@ -141,11 +145,28 @@ pub fn read_session_id(
     .optional()
 }
 
+/// Return the task stored for `event_id`, or `None` when that id is absent.
+///
+/// This is the first insert's `task_id`, the value the caller passed.
+/// A later append of the same id does not change it. This is not a trace
+/// list and not a projection.
+pub fn read_task_id(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Option<String>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT task_id FROM source_event WHERE event_id = ?1",
+        (event_id,),
+        |row| row.get(0),
+    )
+    .optional()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         append_source_event, open, read_occurred_at, read_recorded_at, read_session_id,
-        read_source_event, AppendReport,
+        read_source_event, read_task_id, AppendReport,
     };
 
     #[test]
@@ -157,7 +178,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         {
             let conn = open(&path).expect("open");
-            append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1").expect("append");
+            append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1", "tsk_source_1").expect("append");
         }
         let conn = open(&path).expect("reopen");
         let body = read_source_event(&conn, "evt_source_1").expect("read");
@@ -173,8 +194,8 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
         let conn = open(&path).expect("open");
-        append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1").expect("append");
-        append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1").expect("append again");
+        append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1", "tsk_source_1").expect("append");
+        append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1", "tsk_source_1").expect("append again");
         let body = read_source_event(&conn, "evt_source_1").expect("read");
         assert_eq!(body.as_deref(), Some("worker started"));
         let count: i64 = conn
@@ -196,10 +217,10 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
         let conn = open(&path).expect("open");
-        let first = append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1").expect("append");
+        let first = append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1", "tsk_source_1").expect("append");
         assert_eq!(first, AppendReport::Stored);
         let second =
-            append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1").expect("append again");
+            append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1", "tsk_source_1").expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
         let body = read_source_event(&conn, "evt_source_1").expect("read");
         assert_eq!(body.as_deref(), Some("worker started"));
@@ -214,7 +235,7 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
         let conn = open(&path).expect("open");
-        let first = append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1").expect("append");
+        let first = append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1", "tsk_source_1").expect("append");
         assert_eq!(first, AppendReport::Stored);
         let recorded = read_recorded_at(&conn, "evt_source_1")
             .expect("read time")
@@ -228,7 +249,7 @@ mod tests {
             .expect("roundtrip");
         assert_eq!(roundtrip, recorded);
         let second =
-            append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1").expect("append again");
+            append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1", "tsk_source_1").expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
         let again = read_recorded_at(&conn, "evt_source_1").expect("read time again");
         assert_eq!(again.as_deref(), Some(recorded.as_str()));
@@ -251,6 +272,7 @@ mod tests {
             "worker started",
             "2020-01-02T03:04:05Z",
             "ses_source_1",
+            "tsk_source_1",
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -268,6 +290,7 @@ mod tests {
             "worker started again",
             "2021-06-07T08:09:10Z",
             "ses_source_1",
+            "tsk_source_1",
         )
         .expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
@@ -292,6 +315,7 @@ mod tests {
             "worker started",
             "2020-01-02T03:04:05Z",
             "ses_source_1",
+            "tsk_source_1",
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -305,11 +329,51 @@ mod tests {
             "worker started again",
             "2021-06-07T08:09:10Z",
             "ses_other",
+            "tsk_source_1",
         )
         .expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
         let again = read_session_id(&conn, "evt_source_1").expect("read session again");
         assert_eq!(again.as_deref(), Some("ses_source_1"));
+        let body = read_source_event(&conn, "evt_source_1").expect("read");
+        assert_eq!(body.as_deref(), Some("worker started"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_keeps_caller_task_id() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-task-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let first = append_source_event(
+            &conn,
+            "evt_source_1",
+            "worker started",
+            "2020-01-02T03:04:05Z",
+            "ses_source_1",
+            "tsk_source_1",
+        )
+        .expect("append");
+        assert_eq!(first, AppendReport::Stored);
+        let task = read_task_id(&conn, "evt_source_1")
+            .expect("read task")
+            .expect("stored task");
+        assert_eq!(task, "tsk_source_1");
+        let second = append_source_event(
+            &conn,
+            "evt_source_1",
+            "worker started again",
+            "2021-06-07T08:09:10Z",
+            "ses_source_1",
+            "tsk_other",
+        )
+        .expect("append again");
+        assert_eq!(second, AppendReport::AlreadyStored);
+        let again = read_task_id(&conn, "evt_source_1").expect("read task again");
+        assert_eq!(again.as_deref(), Some("tsk_source_1"));
         let body = read_source_event(&conn, "evt_source_1").expect("read");
         assert_eq!(body.as_deref(), Some("worker started"));
         let _ = std::fs::remove_file(&path);
