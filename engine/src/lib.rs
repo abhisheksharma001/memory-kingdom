@@ -24,6 +24,9 @@
 //! row's first event time, session, task, trace text, and contract version,
 //! and leaves the first row's body, store time, and those five fields in
 //! place. The two store times may share one UTC second.
+//! Dropping the connection and opening the file again leaves both bodies in
+//! place. That second open does not read the caller envelope or the store
+//! time.
 //! The return value says whether this call stored
 //! the row. `AlreadyStored`
 //! means the first body
@@ -40,6 +43,10 @@ use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
 
 /// Open a SQLite file and create the source-event table if it is absent.
+///
+/// A file that already holds `evt_source_1` and `evt_source_2` still returns
+/// both bodies on a later open. This function does not read the caller
+/// envelope or the store time.
 pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -1181,6 +1188,48 @@ mod tests {
         let second_again =
             read_recorded_at(&conn, "evt_source_2").expect("read second store time again");
         assert_eq!(second_again.as_deref(), Some(second_recorded.as_str()));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn both_source_event_bodies_survive_reopen() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-two-reopen-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = open(&path).expect("open");
+            let first = append_source_event(
+                &conn,
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            )
+            .expect("append");
+            assert_eq!(first, AppendReport::Stored);
+            let second = append_source_event(
+                &conn,
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            )
+            .expect("append second");
+            assert_eq!(second, AppendReport::Stored);
+        }
+        let conn = open(&path).expect("reopen");
+        let body = read_source_event(&conn, "evt_source_1").expect("read");
+        assert_eq!(body.as_deref(), Some("worker started"));
+        let body_two = read_source_event(&conn, "evt_source_2").expect("read second");
+        assert_eq!(body_two.as_deref(), Some("body two"));
         let _ = std::fs::remove_file(&path);
     }
 }
