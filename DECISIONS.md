@@ -157,6 +157,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Event time:** `source_event.occurred_at` is the event time the caller passes, decided in F-14 on 2026-11-06. The column is `TEXT NOT NULL` with no default. The insert binds it. A repeated `event_id` leaves that value in place. It is not `recorded_at`, and this decision adds no `session_id`, `task_id`, or `trace_ids` column.
 
+**Session:** `source_event.session_id` is the session the caller passes, decided in F-15 on 2026-11-06. The column is `TEXT NOT NULL` with no default. The insert binds it. A repeated `event_id` leaves that value in place. It is not `task_id` or `trace_ids`, and this decision adds neither of those columns.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
