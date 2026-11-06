@@ -1,0 +1,11 @@
+{
+  "case": 10,
+  "owner": "FAUNA",
+  "subject": "subject_erased",
+  "projections": [],
+  "receipt": {
+    "covered_artifacts": ["projection:p1", "artifact:a1"],
+    "backup_limitations": "backups made before this erasure may still contain this subject"
+  },
+  "expected_remaining_projection_ids": []
+}
