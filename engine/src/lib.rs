@@ -18,9 +18,10 @@
 //! and the event time, session, task, trace text, and contract version from
 //! its own insert. Repeating the first id does not change that second row,
 //! including its store time. Repeating the second id returns already stored,
-//! keeps that row's first body, keeps that row's first event time, session,
-//! task, trace text, and contract version, and leaves the first row's body
-//! and those five fields in place.
+//! keeps that row's first body, keeps that row's first store time, keeps that
+//! row's first event time, session, task, trace text, and contract version,
+//! and leaves the first row's body, store time, and those five fields in
+//! place. The two store times may share one UTC second.
 //! The return value says whether this call stored
 //! the row. `AlreadyStored`
 //! means the first body
@@ -73,8 +74,10 @@ pub enum AppendReport {
 /// session, task, trace text, and contract version. Repeating an earlier id
 /// does not change the other row, including its store time. Repeating that
 /// second id returns already stored, keeps that row's first body, keeps that
-/// row's first event time, session, task, trace text, and contract version,
-/// and leaves the earlier row's body and those five fields in place. This
+/// row's first store time, keeps that row's first event time, session, task,
+/// trace text, and contract version, and leaves the earlier row's body, store
+/// time, and those five fields in place. The two store times may share one
+/// UTC second. This
 /// function does
 /// not update or delete, and it does not parse `trace_ids`. SQLite fills
 /// `recorded_at` from the column default.
@@ -131,8 +134,9 @@ pub fn read_source_event(
 /// id is absent.
 ///
 /// This is the store time SQLite wrote for that row. A later append of the
-/// same id does not change it. A later append of a different id does not
-/// change it either. This is not an event-time field and not a projection.
+/// same id does not change it, including when that id is the second row.
+/// A later append of a different id does not change it either. This is not
+/// an event-time field and not a projection.
 pub fn read_recorded_at(
     conn: &Connection,
     event_id: &str,
@@ -940,6 +944,65 @@ mod tests {
                 .as_deref(),
             Some(CONTRACT_VERSION)
         );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeated_second_event_id_keeps_its_first_recorded_at() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-second-repeat-recorded-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let first = append_source_event(
+            &conn,
+            "evt_source_1",
+            "worker started",
+            "2020-01-02T03:04:05Z",
+            "ses_source_1",
+            "tsk_source_1",
+            TRACE_TEXT,
+            CONTRACT_VERSION,
+        )
+        .expect("append");
+        assert_eq!(first, AppendReport::Stored);
+        let first_recorded = read_recorded_at(&conn, "evt_source_1")
+            .expect("read first store time")
+            .expect("first store time");
+        let second = append_source_event(
+            &conn,
+            "evt_source_2",
+            "body two",
+            "2022-03-04T05:06:07Z",
+            "ses_source_2",
+            "tsk_source_2",
+            r#"["trace_two"]"#,
+            "lh-fauna-two",
+        )
+        .expect("append second");
+        assert_eq!(second, AppendReport::Stored);
+        let second_recorded = read_recorded_at(&conn, "evt_source_2")
+            .expect("read second store time")
+            .expect("second store time");
+        let repeat = append_source_event(
+            &conn,
+            "evt_source_2",
+            "body two again",
+            "2021-06-07T08:09:10Z",
+            "ses_repeat",
+            "tsk_repeat",
+            r#"["trace_repeat"]"#,
+            "lh-fauna-repeat",
+        )
+        .expect("append second again");
+        assert_eq!(repeat, AppendReport::AlreadyStored);
+        let again =
+            read_recorded_at(&conn, "evt_source_2").expect("read second store time again");
+        assert_eq!(again.as_deref(), Some(second_recorded.as_str()));
+        let first_again =
+            read_recorded_at(&conn, "evt_source_1").expect("read first store time again");
+        assert_eq!(first_again.as_deref(), Some(first_recorded.as_str()));
         let _ = std::fs::remove_file(&path);
     }
 }
