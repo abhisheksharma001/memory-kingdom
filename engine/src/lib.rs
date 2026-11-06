@@ -14,8 +14,10 @@
 //! `event_id` keeps the first body, that first store time, that first event
 //! time, that first session, that first task, that first trace text, and that
 //! first contract version, and does not add a row. A different `event_id`
-//! is its own row. Repeating the first id does not change that second row.
-//! The return value says whether this call stored the row. `AlreadyStored`
+//! is its own row. That row keeps the event time, session, task, trace text,
+//! and contract version from its own insert. Repeating the first id does not
+//! change that second row. The return value says whether this call stored
+//! the row. `AlreadyStored`
 //! means the first body
 //! stayed. That report is this table's repeat signal, not a projection and
 //! not a delivery-result type. `recorded_at` is not `occurred_at`. `task_id`
@@ -61,10 +63,11 @@ pub enum AppendReport {
 /// Insert one source event. A repeated `event_id` keeps the stored body, the
 /// first `recorded_at`, the first `occurred_at`, the first `session_id`, the
 /// first `task_id`, the first `trace_ids` text, and the first
-/// `contract_version`. A different `event_id` inserts another row. Repeating
-/// an earlier id does not change the other row. This function does not update
-/// or delete, and it does not parse `trace_ids`. SQLite fills `recorded_at`
-/// from the column default.
+/// `contract_version`. A different `event_id` inserts another row and keeps
+/// that call's event time, session, task, trace text, and contract version.
+/// Repeating an earlier id does not change the other row. This function does
+/// not update or delete, and it does not parse `trace_ids`. SQLite fills
+/// `recorded_at` from the column default.
 /// The caller passes `occurred_at`, `session_id`, `task_id`, `trace_ids`, and
 /// `contract_version`. This function does not read a clock for those columns.
 ///
@@ -594,6 +597,117 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0))
             .expect("count");
         assert_eq!(count, 2);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn second_event_keeps_its_own_envelope() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-second-envelope-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let trace_two = r#"["trace_two"]"#;
+        let trace_repeat = r#"["trace_repeat"]"#;
+        let first = append_source_event(
+            &conn,
+            "evt_source_1",
+            "worker started",
+            "2020-01-02T03:04:05Z",
+            "ses_source_1",
+            "tsk_source_1",
+            TRACE_TEXT,
+            CONTRACT_VERSION,
+        )
+        .expect("append");
+        assert_eq!(first, AppendReport::Stored);
+        let second = append_source_event(
+            &conn,
+            "evt_source_2",
+            "body two",
+            "2022-03-04T05:06:07Z",
+            "ses_source_2",
+            "tsk_source_2",
+            trace_two,
+            "lh-fauna-two",
+        )
+        .expect("append second");
+        assert_eq!(second, AppendReport::Stored);
+        assert_eq!(
+            read_occurred_at(&conn, "evt_source_2")
+                .expect("read second event time")
+                .as_deref(),
+            Some("2022-03-04T05:06:07Z")
+        );
+        assert_eq!(
+            read_session_id(&conn, "evt_source_2")
+                .expect("read second session")
+                .as_deref(),
+            Some("ses_source_2")
+        );
+        assert_eq!(
+            read_task_id(&conn, "evt_source_2")
+                .expect("read second task")
+                .as_deref(),
+            Some("tsk_source_2")
+        );
+        assert_eq!(
+            read_trace_ids(&conn, "evt_source_2")
+                .expect("read second trace")
+                .as_deref(),
+            Some(trace_two)
+        );
+        assert_eq!(
+            read_contract_version(&conn, "evt_source_2")
+                .expect("read second version")
+                .as_deref(),
+            Some("lh-fauna-two")
+        );
+        let repeat = append_source_event(
+            &conn,
+            "evt_source_1",
+            "worker started again",
+            "2021-06-07T08:09:10Z",
+            "ses_repeat",
+            "tsk_repeat",
+            trace_repeat,
+            "lh-fauna-repeat",
+        )
+        .expect("append again");
+        assert_eq!(repeat, AppendReport::AlreadyStored);
+        assert_eq!(
+            read_occurred_at(&conn, "evt_source_2")
+                .expect("read second event time again")
+                .as_deref(),
+            Some("2022-03-04T05:06:07Z")
+        );
+        assert_eq!(
+            read_session_id(&conn, "evt_source_2")
+                .expect("read second session again")
+                .as_deref(),
+            Some("ses_source_2")
+        );
+        assert_eq!(
+            read_task_id(&conn, "evt_source_2")
+                .expect("read second task again")
+                .as_deref(),
+            Some("tsk_source_2")
+        );
+        assert_eq!(
+            read_trace_ids(&conn, "evt_source_2")
+                .expect("read second trace again")
+                .as_deref(),
+            Some(trace_two)
+        );
+        assert_eq!(
+            read_contract_version(&conn, "evt_source_2")
+                .expect("read second version again")
+                .as_deref(),
+            Some("lh-fauna-two")
+        );
+        let body = read_source_event(&conn, "evt_source_1").expect("read");
+        assert_eq!(body.as_deref(), Some("worker started"));
         let _ = std::fs::remove_file(&path);
     }
 }
