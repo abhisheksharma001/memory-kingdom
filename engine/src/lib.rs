@@ -30,7 +30,8 @@
 //! stored and opening the file again leaves the store time SQLite wrote on
 //! that first insert, leaves the event time the caller passed on that
 //! first insert, leaves the session the caller passed on that first
-//! insert, and leaves the task the caller passed on that first insert.
+//! insert, leaves the task the caller passed on that first insert, and
+//! leaves the trace text the caller passed on that first insert.
 //! The store-time check does not read the caller envelope.
 //! The event-time check does not read the store time, the session, the task,
 //! the trace text, or the contract version, and does not store a second row.
@@ -38,6 +39,8 @@
 //! the trace text, or the contract version, and does not store a second row.
 //! The task check does not read the store time, the event time, the session,
 //! the trace text, or the contract version, and does not store a second row.
+//! The trace check does not read the store time, the event time, the session,
+//! the task, or the contract version, and does not store a second row.
 //! The return value says whether this call stored
 //! the row. `AlreadyStored`
 //! means the first body
@@ -60,14 +63,17 @@ use std::path::Path;
 /// envelope or the store time. A file that holds only `evt_source_1` still
 /// returns the store time SQLite wrote on the first insert, the event
 /// time the caller passed on that insert, the session the caller passed
-/// on that insert, and the task the caller passed on that insert.
+/// on that insert, the task the caller passed on that insert, and the
+/// trace text the caller passed on that insert.
 /// The store-time read does not
 /// include the caller envelope. The event-time read does not include the
 /// store time, the session, the task, the trace text, or the contract
 /// version. The session read does not include the store time, the event
 /// time, the task, the trace text, or the contract version. The task
 /// read does not include the store time, the event time, the session, the
-/// trace text, or the contract version.
+/// trace text, or the contract version. The trace read does not include
+/// the store time, the event time, the session, the task, or the contract
+/// version.
 pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -255,7 +261,10 @@ pub fn read_task_id(
 ///
 /// This is the first insert's `trace_ids`, the text the caller passed.
 /// A later append of the same id does not change it, including when another
-/// row is already stored. This function does not
+/// row is already stored. Dropping the connection after only that first row
+/// exists and opening the file again leaves that text in place. That
+/// later open does not read the store time, the event time, the session, the
+/// task, or the contract version. This function does not
 /// parse that text. This is not a child table and not a projection.
 pub fn read_trace_ids(
     conn: &Connection,
@@ -1387,6 +1396,34 @@ mod tests {
         let conn = open(&path).expect("reopen");
         let again = read_task_id(&conn, "evt_source_1").expect("read task again");
         assert_eq!(again.as_deref(), Some("tsk_source_1"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn first_trace_ids_survives_reopen() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-trace-reopen-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = open(&path).expect("open");
+            let first = append_source_event(
+                &conn,
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            )
+            .expect("append");
+            assert_eq!(first, AppendReport::Stored);
+        }
+        let conn = open(&path).expect("reopen");
+        let again = read_trace_ids(&conn, "evt_source_1").expect("read trace again");
+        assert_eq!(again.as_deref(), Some(TRACE_TEXT));
         let _ = std::fs::remove_file(&path);
     }
 }
