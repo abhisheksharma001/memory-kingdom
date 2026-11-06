@@ -147,7 +147,7 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Accepted cost:** production implementation is a Rust rewrite relative to the frozen Python MVP. The MVP remains a reference and evaluation fixture, including F-01. Dual-language maintenance is limited to SDKs and contracts, not two memory engines.
 
-**Open sub-choice:** SQLx versus rusqlite. Decide in the first storage prototype; do not ship both. sqlite-vec remains gated on R-3.
+**Storage library:** rusqlite 0.41.1 with `default-features = false` and `features = ["bundled"]`, decided in F-10 on 2026-11-06. `cargo info rusqlite` reported version 0.41.1, and the downloaded crate manifest lists `bundled` as the feature that compiles SQLite in. SQLx is not a dependency of `engine/`. sqlite-vec remains gated on R-3.
 
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 

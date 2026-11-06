@@ -17,7 +17,7 @@ Production architecture is **one Rust FAUNA binary** (ADR-013). Prototype/docs l
 |---|---|---|
 | Production runtime | **Rust** (Tokio, Serde, tracing; Axum where HTTP is appropriate) | One engine for memory, retrieval, consolidation, storage, governance, sidecar, MCP |
 | Local storage | SQLite schema/migrations/queries inside the Rust core | Embedded source of truth; SQL is not a second service |
-| SQLite access | SQLx **or** rusqlite (pick in prototype; do not keep both) | One access layer |
+| SQLite access | rusqlite 0.41.1, bundled, in `engine/` (F-10). SQLx is not a dependency | One access layer |
 | Vector index | sqlite-vec only after retrieval evaluation justifies it | Optional; not an initial dependency [RESEARCH R-3] |
 | Clients | TypeScript `MemoryPort` / SDK; ordinary typed HTTP/client | Pi and agent integration; no TypeScript retrieval service |
 | Research/eval | Python SDK, pytest, embedding experiments | Algorithms prove out here; only proven ones enter Rust |

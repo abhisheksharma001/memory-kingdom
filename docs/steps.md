@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. None of these tickets is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. It is not the production sidecar.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. D1 is closed on the seven FAUNA fixtures only. `MemoryPort` and the schemas are not specified, and no production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. D1 is closed on the seven FAUNA fixtures only. `MemoryPort` and the full schema are not specified. F-10 is the first D2 code ticket and does not finish D2. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not by themselves authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
 
 ## Bug log
 
@@ -285,7 +285,7 @@ The FAUNA halves of cases 5, 6, 9, and 11 now have fixtures. Cases 1, 2, 3, and 
 
 ### D1 close — seven FAUNA fixtures
 
-**Status:** recorded 2026-11-06. Abhishek closed D1 on the fixtures for cases 4, 5, 6, 7, 9, 10, and 11. `MemoryPort` and the schemas are not part of that close. No F-10 is allocated. Rust is not authorized. The next ticket waits until he names the first D2 slice.
+**Status:** recorded 2026-11-06. Abhishek closed D1 on the fixtures for cases 4, 5, 6, 7, 9, 10, and 11. `MemoryPort` and the schemas are not part of that close. He later named F-10 as the first D2 slice.
 **PR:** one.
 **Depends on:** F-03 through F-09 done; Abhishek selected this close on 2026-11-06.
 **Blocks:** any reading that treats the seven fixtures as a `MemoryPort` or a schema.
@@ -300,3 +300,28 @@ The FAUNA halves of cases 5, 6, 9, and 11 now have fixtures. Cases 1, 2, 3, and 
 **Must not:** allocate F-10, name a D2 slice, add Rust or TypeScript, edit `mvp/` or `contract/`, or add a GitHub landing README.
 **Patch or fix:** Fix — the stage tracker left D1 open after the owner accepted the fixtures, so a later session could either rebuild the same fixtures or treat them as a schema. The three files now say the narrower close.
 **Confidence after:** 0.92 — `python3 -m pytest contract/ -q` printed `7 passed`, and the diff names only `PRD.md`, `docs/steps.md`, and `.claude/CLAUDE.md`. This records the owner's close. It does not specify `MemoryPort` or a schema.
+
+### F-10 — Append one source event in embedded SQLite
+
+**Status:** done. Learned: rusqlite 0.41.1 with `bundled` opens a file, inserts one row, and returns that body after the connection is dropped and the file is opened again. Returning `Ok(None)` from `read_source_event` failed only `appended_source_event_survives_reopen` (`None` versus `Some("worker started")`). Restoring the committed file passed that test again. `event_id` and `body` are this slice's pair. Case 11 idempotency, retrieval, and the sidecar are not in this crate. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** D1 close recorded; Abhishek named this slice on 2026-11-06: one Rust crate writes one append-only source event into embedded SQLite and a test reads it back.
+**Blocks:** any later storage ticket that adds a second SQLite library beside rusqlite.
+**Research:** lookup · rusqlite 0.41.1 from `cargo info` on 2026-11-06. The crate manifest at the downloaded `Cargo.toml` defines `bundled` as compiling SQLite in. https://crates.io/crates/rusqlite/0.41.1
+**Model:** strongest available — this is the first production-runtime file and it chooses the SQLite library.
+**Confidence:** 0.86 — the slice was named, rustc 1.98.0 is installed, and the rusqlite insert/read API was read in the downloaded crate. The two columns are this slice's pair, not the full schema.
+**Serves:** PRD D2's first file, one append-only source event. It does not exit D2.
+**Files:** `engine/Cargo.toml`, `engine/src/lib.rs`, `.gitignore`, `DECISIONS.md`, `TECH-PRD.md`, `PRD.md`, `docs/steps.md`, `.claude/CLAUDE.md`. `mvp/` and `contract/` are not part of this PR.
+**Today:** no Rust file exists. The seven Python fixtures pass. SQLite on this machine is 3.54.0. ADR-013 left SQLx versus rusqlite open.
+**Change:** Add `fauna-engine` with rusqlite 0.41.1, `default-features = false`, `features = ["bundled"]`. `open` creates `source_event(event_id TEXT PRIMARY KEY, body TEXT NOT NULL)`. `append_source_event` inserts one row. `read_source_event` returns that body. The test writes `evt_source_1` / `worker started`, drops the connection, reopens the file, and reads the same body. Record rusqlite as the chosen library. Do not add retrieval, a socket, or a second SQL crate.
+**Acceptance:** WHEN `evt_source_1` with body `worker started` is appended AND the SQLite file is reopened THEN `read_source_event` SHALL return `worker started`.
+**Verify:** from the repo root, run:
+
+```bash
+cargo test --manifest-path engine/Cargo.toml --quiet
+```
+
+Pass means the one test passes and exit 0. After the commit, in `engine/src/lib.rs` make `read_source_event` return `Ok(None)`, rerun, and confirm `appended_source_event_survives_reopen` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to a pass.
+**Must not:** edit `mvp/` or `contract/`, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, or add a GitHub landing README.
+**Patch or fix:** Fix — D2 had no storage file, so the next session could add a second library or a second table shape. This crate is the one append path.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet` printed 1 passed. Returning `Ok(None)` from `read_source_event` made that test fail: left `None`, right `Some("worker started")`. Restoring `engine/src/lib.rs` passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks one file round-trip, not retrieval and not the sidecar.
