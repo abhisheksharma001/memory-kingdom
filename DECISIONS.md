@@ -187,6 +187,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **First event time after a second open:** after only `evt_source_1` is stored, dropping the connection and opening the file again returns the event time the caller passed on that first insert, decided in F-29 on 2026-11-07. `read_occurred_at` for `evt_source_1` returns `2020-01-02T03:04:05Z`. This decision adds no column and no projection. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version.
 
+**First session after a second open:** after only `evt_source_1` is stored, dropping the connection and opening the file again returns the session the caller passed on that first insert, decided in F-30 on 2026-11-07. `read_session_id` for `evt_source_1` returns `ses_source_1`. This decision adds no column and no projection. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
