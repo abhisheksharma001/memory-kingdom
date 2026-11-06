@@ -303,7 +303,7 @@ The FAUNA halves of cases 5, 6, 9, and 11 now have fixtures. Cases 1, 2, 3, and 
 
 ### F-10 — Append one source event in embedded SQLite
 
-**Status:** in progress on this branch.
+**Status:** done. Learned: rusqlite 0.41.1 with `bundled` opens a file, inserts one row, and returns that body after the connection is dropped and the file is opened again. Returning `Ok(None)` from `read_source_event` failed only `appended_source_event_survives_reopen` (`None` versus `Some("worker started")`). Restoring the committed file passed that test again. `event_id` and `body` are this slice's pair. Case 11 idempotency, retrieval, and the sidecar are not in this crate. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** D1 close recorded; Abhishek named this slice on 2026-11-06: one Rust crate writes one append-only source event into embedded SQLite and a test reads it back.
 **Blocks:** any later storage ticket that adds a second SQLite library beside rusqlite.
@@ -324,4 +324,4 @@ cargo test --manifest-path engine/Cargo.toml --quiet
 Pass means the one test passes and exit 0. After the commit, in `engine/src/lib.rs` make `read_source_event` return `Ok(None)`, rerun, and confirm `appended_source_event_survives_reopen` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to a pass.
 **Must not:** edit `mvp/` or `contract/`, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, or add a GitHub landing README.
 **Patch or fix:** Fix — D2 had no storage file, so the next session could add a second library or a second table shape. This crate is the one append path.
-**Confidence after:** filled after the test and the break.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet` printed 1 passed. Returning `Ok(None)` from `read_source_event` made that test fail: left `None`, right `Some("worker started")`. Restoring `engine/src/lib.rs` passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks one file round-trip, not retrieval and not the sidecar.
