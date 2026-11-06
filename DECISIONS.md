@@ -149,6 +149,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Storage library:** rusqlite 0.41.1 with `default-features = false` and `features = ["bundled"]`, decided in F-10 on 2026-11-06. `cargo info rusqlite` reported version 0.41.1, and the downloaded crate manifest lists `bundled` as the feature that compiles SQLite in. SQLx is not a dependency of `engine/`. sqlite-vec remains gated on R-3.
 
+**Repeat rule:** a second append of the same `event_id` keeps the first `body` and does not add a row, decided in F-11 on 2026-11-06. The statement is `ON CONFLICT(event_id) DO NOTHING`. A later body for that id is not stored. This is not a projection and not a delivery-result type.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---

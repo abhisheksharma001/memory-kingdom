@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. It is not the production sidecar.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. It is not the production sidecar.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. D1 is closed on the seven FAUNA fixtures only. `MemoryPort` and the full schema are not specified. F-10 is the first D2 code ticket and does not finish D2. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not by themselves authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. D1 is closed on the seven FAUNA fixtures only. `MemoryPort` and the full schema are not specified. F-10 is the first D2 code ticket and does not finish D2. F-11 stores one row for a repeated event_id and does not finish D2. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not by themselves authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
 
 ## Bug log
 
@@ -325,3 +325,29 @@ Pass means the one test passes and exit 0. After the commit, in `engine/src/lib.
 **Must not:** edit `mvp/` or `contract/`, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, or add a GitHub landing README.
 **Patch or fix:** Fix — D2 had no storage file, so the next session could add a second library or a second table shape. This crate is the one append path.
 **Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet` printed 1 passed. Returning `Ok(None)` from `read_source_event` made that test fail: left `None`, right `Some("worker started")`. Restoring `engine/src/lib.rs` passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks one file round-trip, not retrieval and not the sidecar.
+
+### F-11 — Same event_id keeps the first body
+
+**Status:** done. Learned: `ON CONFLICT(event_id) DO NOTHING` keeps `worker started` and one row when the same id is appended with `worker started again`. Removing that clause failed only `repeated_event_id_keeps_first_body_and_one_row` (`UNIQUE constraint failed: source_event.event_id`, 1 passed and 1 failed). Restoring `engine/src/lib.rs` passed both tests again. No column was added. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** F-10 done; Abhishek named this slice on 2026-11-06: a second append of `evt_source_1` keeps the first body and does not add a second row.
+**Blocks:** any later ingest ticket that stores a second row, or the second body, for an `event_id` already in `source_event`.
+**Research:** none · the owner named keep-first-body. `ON CONFLICT(event_id) DO NOTHING` is the SQLite statement for that rule. No new library fact.
+**Model:** strongest available — this is the first conflict rule on the production table. Last-write-wins would store a different body.
+**Confidence:** 0.9 — the owner selected this option, F-09 already requires one logical event for a repeated event_id, and the table already has that primary key.
+**Serves:** PRD FR-1's one-logical-event half for this table only. It does not exit D2.
+**Files:** `engine/src/lib.rs`, `docs/steps.md`, `PRD.md`, `DECISIONS.md`, `.claude/CLAUDE.md`. `mvp/` and `contract/` are not part of this PR.
+**Today:** `append_source_event` inserts with a plain `INSERT`. A second `event_id` is a primary-key error. The case 11 Python fixture already keeps one id. The Rust table does not.
+**Change:** Change the insert to `ON CONFLICT(event_id) DO NOTHING`. Add a test that appends `evt_source_1` / `worker started`, appends the same id with `worker started again`, reads `worker started`, and counts one row. Do not add columns, retrieval, or a delivery-result type.
+**Acceptance:** WHEN `evt_source_1` is appended with body `worker started` AND the same id is appended with body `worker started again` THEN `read_source_event` SHALL return `worker started` AND `source_event` SHALL contain one row for that id.
+**Verify:** from the repo root, run:
+
+```bash
+cargo test --manifest-path engine/Cargo.toml --quiet
+python3 -m pytest contract/ -q
+```
+
+Pass means 2 Rust tests passed and `7 passed` for pytest, both exit 0. After the commit, in `engine/src/lib.rs` remove `ON CONFLICT(event_id) DO NOTHING`, rerun the Rust tests, and confirm only `repeated_event_id_keeps_first_body_and_one_row` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to 2 passed.
+**Must not:** edit `mvp/` or `contract/`, add a column, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, or add a GitHub landing README.
+**Patch or fix:** Fix — a repeated `event_id` was a primary-key error, so a retry could fail or a later change could store the second body. `ON CONFLICT(event_id) DO NOTHING` keeps the first body and one row.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet` printed 2 passed. Removing `ON CONFLICT(event_id) DO NOTHING` failed only `repeated_event_id_keeps_first_body_and_one_row`: `UNIQUE constraint failed: source_event.event_id`, with 1 passed and 1 failed. Restoring `engine/src/lib.rs` printed 2 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks one row and the first body, not retrieval and not the sidecar.
