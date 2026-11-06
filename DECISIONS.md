@@ -177,6 +177,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Second id store time:** a second append of `evt_source_2` keeps that row's first store time, decided in F-24 on 2026-11-07. The report is `AlreadyStored`. `read_recorded_at` for `evt_source_2` returns the time SQLite wrote on that row's first insert. `read_recorded_at` for `evt_source_1` returns the time SQLite wrote on that row's first insert. The two store times may share one UTC second, so this decision does not require them to differ. This decision adds no column and no projection. It does not read the caller envelope.
 
+**First envelope beside a second row:** after `evt_source_2` is stored, a later append of `evt_source_1` keeps that first row's caller envelope, decided in F-25 on 2026-11-07. The report is `AlreadyStored`. `occurred_at` stays `2020-01-02T03:04:05Z`, `session_id` stays `ses_source_1`, `task_id` stays `tsk_source_1`, `trace_ids` stays `["trace_before","trace_after"]`, and `contract_version` stays `lh-fauna-0.1`. The repeat values `2021-06-07T08:09:10Z`, `ses_repeat`, `tsk_repeat`, `["trace_repeat"]`, and `lh-fauna-repeat` are not stored. `evt_source_2` keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two`. This decision adds no column and no projection. It does not read `recorded_at`.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
