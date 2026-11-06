@@ -25,6 +25,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - F-19: a different event_id stores its own row. Repeating the first event_id leaves both rows and the first body in place. That slice adds no column, no projection, and no retrieval.
 - F-20: the second row keeps its own event time, session, task, trace text, and contract version. Repeating the first event_id leaves those five fields in place. That slice adds no column, no projection, and no retrieval.
 - F-21: the second row keeps the store time SQLite wrote on its insert. Repeating the first event_id leaves that store time in place. The two store times may share one UTC second. That slice adds no column, no projection, and no retrieval.
+- F-22: repeating the second event_id returns already stored and keeps that row's first body. The first row's body stays. That slice adds no column, no projection, and no retrieval.
 - F-02 names the owner of each of the eleven core contract cases. Cases 1, 2, 3, and 8 belong to Pi or the Rust authority core. F-10 does not cover those four cases.
 - F-03 freezes the case 7 offline fixture in `../fixtures/case-07-scope.json`. Same text and the same embedding still exclude another principal or audience. That check is not the production Rust core and does not change `../mvp/`.
 - F-04 freezes the case 4 offline fixture in `../fixtures/case-04-failed-transition.json`. A stored failure with the same text and the same embedding is not presented as a verified success. That check is not the production Rust core and does not change `../mvp/`.

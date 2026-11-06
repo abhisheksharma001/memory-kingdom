@@ -171,6 +171,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Second store time:** the second row keeps the store time SQLite wrote on its own insert, decided in F-21 on 2026-11-06. `read_recorded_at` for `evt_source_2` returns that value again after a later append of `evt_source_1` returns `AlreadyStored`. The two rows may share one UTC second, so this decision does not require the store times to differ. This decision adds no column and no projection.
 
+**Second id repeat:** a second append of `evt_source_2` keeps `body two` and returns `AlreadyStored`, decided in F-22 on 2026-11-06. The repeat body `body two again` is not stored. `evt_source_1` stays `worker started`. The table stays at two rows. This decision adds no column and no projection.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
