@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. None of these tickets is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. None of these tickets is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. D1 is closed on the seven FAUNA fixtures only. `MemoryPort` and the schemas are not specified, and no production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
 
 ## Bug log
 
@@ -282,3 +282,21 @@ Pass means `1 passed` and exit 0. After the commit, in `contract/idempotency.py`
 **Confidence after:** 0.93 — `python3 -m pytest contract/test_case11_repeated_event.py -q` printed `1 passed`. Appending every delivery made that one test fail: `['evt_1', 'evt_1']` against `['evt_1']`. Restoring `contract/idempotency.py` and running `python3 -m pytest contract/ -q` printed `7 passed`. This checks the offline fixture, not authorization, not the MVP, and not a Rust service.
 
 The FAUNA halves of cases 5, 6, 9, and 11 now have fixtures. Cases 1, 2, 3, and 8 stay with Pi or Rust. F-09 does not start a Rust engine. No next step ID is pre-allocated.
+
+### D1 close — seven FAUNA fixtures
+
+**Status:** recorded 2026-11-06. Abhishek closed D1 on the fixtures for cases 4, 5, 6, 7, 9, 10, and 11. `MemoryPort` and the schemas are not part of that close. No F-10 is allocated. Rust is not authorized. The next ticket waits until he names the first D2 slice.
+**PR:** one.
+**Depends on:** F-03 through F-09 done; Abhishek selected this close on 2026-11-06.
+**Blocks:** any reading that treats the seven fixtures as a `MemoryPort` or a schema.
+**Research:** none.
+**Model:** strongest available — the close must stay narrower than the D1 scope column.
+**Confidence:** 0.9 — the owner selected this option after the fixture review. The files did not already say it.
+**Files:** `PRD.md`, `docs/steps.md`, `.claude/CLAUDE.md`.
+**Today:** the seven fixtures pass, and the register still says no stage after D0 is closed.
+**Change:** Record the close in the D1 exit cell, the delivery paragraph, this register, and `.claude/CLAUDE.md`. Do not add a ticket, a schema, or Rust.
+**Acceptance:** WHEN the register and `PRD.md` are read THEN D1 SHALL be closed on the seven FAUNA fixtures only, AND `MemoryPort` and the schemas SHALL be named as not specified.
+**Verify:** `python3 -m pytest contract/ -q` still prints `7 passed`. `git diff --name-only` lists only `PRD.md`, `docs/steps.md`, and `.claude/CLAUDE.md`.
+**Must not:** allocate F-10, name a D2 slice, add Rust or TypeScript, edit `mvp/` or `contract/`, or add a GitHub landing README.
+**Patch or fix:** Fix — the stage tracker left D1 open after the owner accepted the fixtures, so a later session could either rebuild the same fixtures or treat them as a schema. The three files now say the narrower close.
+**Confidence after:** 0.92 — `python3 -m pytest contract/ -q` printed `7 passed`, and the diff names only `PRD.md`, `docs/steps.md`, and `.claude/CLAUDE.md`. This records the owner's close. It does not specify `MemoryPort` or a schema.

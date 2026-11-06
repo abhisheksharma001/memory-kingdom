@@ -289,14 +289,14 @@ Biological tests are engineering fixtures inspired by the cited behavior, not pr
 | Stage | Scope | Exit gate |
 |---|---|---|
 | D0 — Correct reference defect | F-01 only | MVP confidence invariance proved by breaking; no production claim |
-| D1 — Core contract design | `MemoryPort`, schemas, idempotency, scope, trust, erasure, outage semantics | Owner-reviewed contract and standalone offline tests specified |
+| D1 — Core contract design | `MemoryPort`, schemas, idempotency, scope, trust, erasure, outage semantics | Closed 2026-11-06 on the seven FAUNA offline fixtures only. `MemoryPort` and the schemas are not specified |
 | D2 — Embedded core | SQLite source/projections, E/S/PR/IN/AR, simple ID, retrieval, erasure | Offline core and F-01 regression suites green |
 | D3 — Light Harness sidecar | Unix socket, supervision, outbox consumer, request limits | Safe local consumer proof; memory outage cannot alter authority |
 | D4 — Recovery evaluation | Verified failure/recovery cases and baselines | Measured benefit or stop/revise retrieval design [RESEARCH R-3] |
 | D5 — SP profile | Places, landmarks, route edges, redaction, re-anchoring | Beats no-memory baseline without more wrong-place actions [RESEARCH R-5] |
 | D6 — Standalone server | Postgres/MCP/REST/workers only after applicable demand and design gates | Owner-approved continuation plus security, isolation, and load evidence [RESEARCH R-1] |
 
-D-stages are sequencing milestones, not PR-sized tasks. Only a filled standalone ticket may start implementation. F-01 is done. F-02 names the owner of each core contract case. F-03 freezes the case 7 offline scope fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. No production Rust implementation ticket is ready. Later tickets must name dependencies, blocks, research, model, confidence, files, acceptance, verification, and safety limits.
+D-stages are sequencing milestones, not PR-sized tasks. Only a filled standalone ticket may start implementation. F-01 is done. F-02 names the owner of each core contract case. F-03 freezes the case 7 offline scope fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 Abhishek closed D1 on those seven fixtures. That close does not specify `MemoryPort` or a schema, does not cover cases 1, 2, 3, and 8, and does not authorize Rust. The next ticket is not written until he names the first D2 slice. Later tickets must name dependencies, blocks, research, model, confidence, files, acceptance, verification, and safety limits.
 
 ## 11. Decisions and remaining questions
 
