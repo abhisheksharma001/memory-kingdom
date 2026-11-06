@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. None of these tickets is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. None of these tickets is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, and F-04 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, and F-05 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture.
 
 ## Bug log
 
@@ -147,3 +147,30 @@ Pass means `1 passed` and exit 0. After the commit, in `contract/failed_transiti
 **Confidence after:** 0.93 — `python3 -m pytest contract/test_case04_failed_transition.py -q` printed `1 passed`. Returning every transition id made that one test fail: `['tx_failed', 'tx_verified']` against `['tx_verified']`. Restoring `contract/failed_transition.py` returned `1 passed`. The same run with the case 7 test printed `2 passed`. This checks the offline fixture, not the MVP and not a Rust service.
 
 No next step ID is pre-allocated. F-04 does not start a Rust engine. Case 10 still has no fixture. The next ticket, when written, must be the case 10 fixture or a named production slice. It is not this step.
+
+### F-05 — Freeze the case 10 offline subject-erasure fixture
+
+**Status:** done. Learned: case 10 keeps the receipt's covered artifacts out of retrieval. `subject_erased` has an empty projections list. The receipt names `projection:p1` and `artifact:a1` and states that backups made before this erasure may still contain this subject. Those covered ids are not remaining projections. The fields `covered_artifacts` and `backup_limitations` are this fixture's pair only. Tamper-evidence, a source-record cascade, index deletion, and the FR-25 receipt schema stay unspecified. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** F-04 done; case 10 owner line is FAUNA alone; Abhishek chose case 10 as the next offline fixture on 2026-11-06.
+**Blocks:** any erasure ticket that treats a covered artifact named on the receipt as a remaining projection.
+**Research:** none · the two results are the case 10 sentence. Tamper-evidence, a source-record cascade, index deletion, and the FR-25 receipt schema stay unspecified.
+**Model:** strongest available — the fixture must stay a contract check and must not be written as the Rust engine or as a change to the MVP erasure cascade.
+**Confidence:** 0.86 — case 10 and the section 1 owner were read, and Abhishek selected case 10. The FR-25 receipt schema is left out rather than guessed.
+**Serves:** the case 10 sentence in `light-harness-integration.md` section 10, and PRD v3 D1 for one more standalone offline test.
+**Files:** `fixtures/case-10-subject-erasure.json`, `contract/erasure.py`, `contract/test_case10_subject_erasure.py`, `docs/steps.md`, `PRD.md`, `.claude/CLAUDE.md`. The root README is gitignored and is not part of this PR. `mvp/` is not part of this PR.
+**Today:** case 10 says an erased subject leaves no remaining projections and the receipt describes covered artifacts and backup limitations, and F-02 names FAUNA as the only owner. No fixture encodes that pair. The MVP erasure receipt is a different shape and was not changed.
+**Change:** Add one JSON fixture for `subject_erased` with projections empty, a receipt whose covered artifacts are `projection:p1` and `artifact:a1`, and one backup-limitations sentence. Add `erasure_presentation` so remaining projection ids are read only from projections, and the presented receipt copies `covered_artifacts` and `backup_limitations`. Do not delete rows, hash a receipt, call a model, or edit `mvp/`.
+**Acceptance:** WHEN the case 10 fixture is loaded THEN remaining projection ids SHALL be empty, AND the presented receipt SHALL list `projection:p1` and `artifact:a1` and SHALL include the backup limitation, AND neither covered artifact id SHALL appear as a remaining projection.
+**Verify:** from the repo root, run:
+
+```bash
+python3 -m pytest contract/test_case10_subject_erasure.py -q
+```
+
+Pass means `1 passed` and exit 0. After the commit, in `contract/erasure.py` set the remaining ids to `receipt["covered_artifacts"]` and delete the projections loop, rerun, and confirm `test_case10_does_not_present_covered_artifacts_as_remaining_projections` fails; restore that file with `git checkout -- contract/erasure.py` and rerun to `1 passed`.
+**Must not:** change the case 10 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, copy the MVP receipt fields `verified_clean` or `cascaded`, compute an embedding, make a paid or model call, or add a GitHub landing README.
+**Patch or fix:** Fix — case 10 named the empty retrieval and the honest receipt without an executable fixture, so a later erasure ticket could return a covered artifact as a remaining projection. The fixture and `erasure_presentation` remove that reading for this one case.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case10_subject_erasure.py -q` printed `1 passed`. Returning the covered artifact ids made that one test fail: `['projection:p1', 'artifact:a1']` against `[]`. Restoring `contract/erasure.py` returned `1 passed`. The same run with the case 4 and case 7 tests printed `3 passed`. This checks the offline fixture, not the MVP and not a Rust service.
+
+No next step ID is pre-allocated. F-05 does not start a Rust engine. Cases 4, 7, and 10 now have fixtures. The next ticket, when written, must be a named production slice or one split-owner case. It is not this step.
