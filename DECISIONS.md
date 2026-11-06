@@ -161,6 +161,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Task:** `source_event.task_id` is the task the caller passes, decided in F-16 on 2026-11-06. The column is `TEXT NOT NULL` with no default. The insert binds it. A repeated `event_id` leaves that value in place. It is not `trace_ids`, and this decision does not add that column.
 
+**Trace text:** `source_event.trace_ids` is the trace text the caller passes, decided in F-17 on 2026-11-06. The column is `TEXT NOT NULL` with no default. The insert binds it. A repeated `event_id` leaves that text in place. The text is not parsed. This decision adds no child table and no projection.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
