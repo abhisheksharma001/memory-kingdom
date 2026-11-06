@@ -328,7 +328,7 @@ Pass means the one test passes and exit 0. After the commit, in `engine/src/lib.
 
 ### F-11 — Same event_id keeps the first body
 
-**Status:** this PR. The learned line is filled after the break proof.
+**Status:** done. Learned: `ON CONFLICT(event_id) DO NOTHING` keeps `worker started` and one row when the same id is appended with `worker started again`. Removing that clause failed only `repeated_event_id_keeps_first_body_and_one_row` (`UNIQUE constraint failed: source_event.event_id`, 1 passed and 1 failed). Restoring `engine/src/lib.rs` passed both tests again. No column was added. `../mvp/` was not changed.
 **PR:** one.
 **Depends on:** F-10 done; Abhishek named this slice on 2026-11-06: a second append of `evt_source_1` keeps the first body and does not add a second row.
 **Blocks:** any later ingest ticket that stores a second row, or the second body, for an `event_id` already in `source_event`.
@@ -350,3 +350,4 @@ python3 -m pytest contract/ -q
 Pass means 2 Rust tests passed and `7 passed` for pytest, both exit 0. After the commit, in `engine/src/lib.rs` remove `ON CONFLICT(event_id) DO NOTHING`, rerun the Rust tests, and confirm only `repeated_event_id_keeps_first_body_and_one_row` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to 2 passed.
 **Must not:** edit `mvp/` or `contract/`, add a column, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, or add a GitHub landing README.
 **Patch or fix:** Fix — a repeated `event_id` was a primary-key error, so a retry could fail or a later change could store the second body. `ON CONFLICT(event_id) DO NOTHING` keeps the first body and one row.
+**Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet` printed 2 passed. Removing `ON CONFLICT(event_id) DO NOTHING` failed only `repeated_event_id_keeps_first_body_and_one_row`: `UNIQUE constraint failed: source_event.event_id`, with 1 passed and 1 failed. Restoring `engine/src/lib.rs` printed 2 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks one row and the first body, not retrieval and not the sidecar.
