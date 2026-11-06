@@ -21,6 +21,7 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - F-15: `source_event.session_id` is the session the caller passes on the first insert. A repeated event_id leaves that session in place. That slice added no task or trace column. That column is not retrieval.
 - F-16: `source_event.task_id` is the task the caller passes on the first insert. A repeated event_id leaves that task in place. No trace column. That column is not retrieval.
 - F-17: `source_event.trace_ids` is the trace text the caller passes on the first insert. A repeated event_id leaves that text in place. The text is not parsed. No child table and no projection. That column is not retrieval.
+- F-18: `source_event.contract_version` is the contract version the caller passes on the first insert. A repeated event_id leaves that version in place. That column is not a projection and is not retrieval.
 - F-02 names the owner of each of the eleven core contract cases. Cases 1, 2, 3, and 8 belong to Pi or the Rust authority core. F-10 does not cover those four cases.
 - F-03 freezes the case 7 offline fixture in `../fixtures/case-07-scope.json`. Same text and the same embedding still exclude another principal or audience. That check is not the production Rust core and does not change `../mvp/`.
 - F-04 freezes the case 4 offline fixture in `../fixtures/case-04-failed-transition.json`. A stored failure with the same text and the same embedding is not presented as a verified success. That check is not the production Rust core and does not change `../mvp/`.
