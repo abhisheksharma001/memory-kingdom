@@ -151,6 +151,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Repeat rule:** a second append of the same `event_id` keeps the first `body` and does not add a row, decided in F-11 on 2026-11-06. The statement is `ON CONFLICT(event_id) DO NOTHING`. A later body for that id is not stored. This is not a projection and not a delivery-result type.
 
+**Append report:** `append_source_event` tells the caller whether this call stored the row, decided in F-12 on 2026-11-06. The first insert returns `Stored`. A repeated `event_id` returns `AlreadyStored` and leaves the first body in place. The report is the `sqlite3_changes` count from that insert: zero means already stored. It is not a delivery-result type.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
