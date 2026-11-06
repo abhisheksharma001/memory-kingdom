@@ -4,8 +4,9 @@
 //! Light Harness sidecar. The table has `event_id` and `body`. Those two
 //! columns are this slice's pair, not the E/S/PR/IN/AR schema. A second
 //! append of the same `event_id` keeps the first body and does not add a
-//! row. That is this table's repeat rule, not a projection and not a
-//! delivery-result type.
+//! row. The return value says whether this call stored the row.
+//! `AlreadyStored` means the first body stayed. That report is this table's
+//! repeat signal, not a projection and not a delivery-result type.
 //!
 //! SQLite access is rusqlite 0.41.1 with the `bundled` feature. SQLx is not
 //! a dependency. Read from the installed crate manifest on 2026-11-06:
@@ -26,19 +27,37 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     Ok(conn)
 }
 
+/// Whether this call inserted the row.
+///
+/// `Stored` means this call wrote the body. `AlreadyStored` means `event_id`
+/// was already present, so the first body stayed. This is not a delivery
+/// result: it carries no memory id, provenance, or warning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppendReport {
+    Stored,
+    AlreadyStored,
+}
+
 /// Insert one source event. A repeated `event_id` keeps the stored body.
 /// This function does not update or delete.
+///
+/// `Connection::execute` returns how many rows SQLite changed. A conflict
+/// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
 pub fn append_source_event(
     conn: &Connection,
     event_id: &str,
     body: &str,
-) -> Result<(), rusqlite::Error> {
-    conn.execute(
+) -> Result<AppendReport, rusqlite::Error> {
+    let changed = conn.execute(
         "INSERT INTO source_event (event_id, body) VALUES (?1, ?2)
          ON CONFLICT(event_id) DO NOTHING",
         (event_id, body),
     )?;
-    Ok(())
+    Ok(if changed == 0 {
+        AppendReport::AlreadyStored
+    } else {
+        AppendReport::Stored
+    })
 }
 
 /// Return the body stored for `event_id`, or `None` when that id is absent.
@@ -56,7 +75,7 @@ pub fn read_source_event(
 
 #[cfg(test)]
 mod tests {
-    use super::{append_source_event, open, read_source_event};
+    use super::{append_source_event, open, read_source_event, AppendReport};
 
     #[test]
     fn appended_source_event_survives_reopen() {
@@ -95,6 +114,24 @@ mod tests {
             )
             .expect("count");
         assert_eq!(count, 1);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn first_append_reports_stored_and_repeat_reports_already_stored() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-report-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let first = append_source_event(&conn, "evt_source_1", "worker started").expect("append");
+        assert_eq!(first, AppendReport::Stored);
+        let second =
+            append_source_event(&conn, "evt_source_1", "worker started again").expect("append again");
+        assert_eq!(second, AppendReport::AlreadyStored);
+        let body = read_source_event(&conn, "evt_source_1").expect("read");
+        assert_eq!(body.as_deref(), Some("worker started"));
         let _ = std::fs::remove_file(&path);
     }
 }

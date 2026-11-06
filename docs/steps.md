@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. It is not the production sidecar.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. It is not the production sidecar.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. D1 is closed on the seven FAUNA fixtures only. `MemoryPort` and the full schema are not specified. F-10 is the first D2 code ticket and does not finish D2. F-11 stores one row for a repeated event_id and does not finish D2. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not by themselves authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. D1 is closed on the seven FAUNA fixtures only. `MemoryPort` and the full schema are not specified. F-10 is the first D2 code ticket and does not finish D2. F-11 stores one row for a repeated event_id and does not finish D2. F-12 tells the caller stored or already stored and does not finish D2. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, F-06, F-07, F-08, and F-09 do not by themselves authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload. F-07 proves only that an untrusted request leaves memory trust and promotion unchanged. F-08 proves only that an intention fire is a notification or proposal. F-09 proves only that a repeated event_id stores one logical event.
 
 ## Bug log
 
@@ -351,3 +351,27 @@ Pass means 2 Rust tests passed and `7 passed` for pytest, both exit 0. After the
 **Must not:** edit `mvp/` or `contract/`, add a column, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, or add a GitHub landing README.
 **Patch or fix:** Fix — a repeated `event_id` was a primary-key error, so a retry could fail or a later change could store the second body. `ON CONFLICT(event_id) DO NOTHING` keeps the first body and one row.
 **Confidence after:** 0.93 — `cargo test --manifest-path engine/Cargo.toml --quiet` printed 2 passed. Removing `ON CONFLICT(event_id) DO NOTHING` failed only `repeated_event_id_keeps_first_body_and_one_row`: `UNIQUE constraint failed: source_event.event_id`, with 1 passed and 1 failed. Restoring `engine/src/lib.rs` printed 2 passed again, and `python3 -m pytest contract/ -q` printed `7 passed`. This checks one row and the first body, not retrieval and not the sidecar.
+
+### F-12 — Append reports stored or already stored
+
+**Status:** in progress. Abhishek named this slice on 2026-11-06: the first append of `evt_source_1` reports stored, and a second append of that id reports already stored while the body stays `worker started`.
+**PR:** one.
+**Depends on:** F-11 done; Abhishek named this slice on 2026-11-06.
+**Blocks:** any later ingest ticket that treats a repeated `event_id` as a new store, or that reads a second body for that id.
+**Research:** lookup · rusqlite 0.41.1 `Connection::execute` returns the `sqlite3_changes` count (`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rusqlite-0.41.1/src/lib.rs` around the `execute` doc, read 2026-11-06). A conflict that inserts nothing changes zero rows. No new library.
+**Model:** strongest available — this is the caller-visible half of the first conflict rule. Returning the second body would undo F-11.
+**Confidence:** 0.9 — the owner selected this option. The table already keeps the first body. The new fact is only whether this call changed a row.
+**Serves:** PRD FR-1's one-logical-event half for this table only, as a stored-or-already-stored report. It does not return a delivery result and it does not exit D2.
+**Files:** `engine/src/lib.rs`, `docs/steps.md`, `PRD.md`, `DECISIONS.md`, `.claude/CLAUDE.md`. `mvp/` and `contract/` are not part of this PR.
+**Today:** `append_source_event` returns `()` after `ON CONFLICT(event_id) DO NOTHING`. The caller cannot tell a first insert from a repeat without reading the row.
+**Change:** Return `AppendReport::Stored` when the insert changes a row and `AppendReport::AlreadyStored` when it changes none. Add a test that appends `evt_source_1` / `worker started`, expects `Stored`, appends the same id with `worker started again`, expects `AlreadyStored`, and reads `worker started`. Do not add columns, retrieval, or a delivery-result type.
+**Acceptance:** WHEN `evt_source_1` is appended with body `worker started` THEN `append_source_event` SHALL report stored, AND WHEN the same id is appended with body `worker started again` THEN `append_source_event` SHALL report already stored AND `read_source_event` SHALL return `worker started`.
+**Verify:** from the repo root, run:
+
+```bash
+cargo test --manifest-path engine/Cargo.toml --quiet
+python3 -m pytest contract/ -q
+```
+
+Pass means 3 Rust tests passed and `7 passed` for pytest, both exit 0. After the commit, in `engine/src/lib.rs` make `append_source_event` return `Ok(AppendReport::Stored)` without reading the change count, rerun the Rust tests, and confirm only `first_append_reports_stored_and_repeat_reports_already_stored` fails; restore that file with `git checkout -- engine/src/lib.rs` and rerun to 3 passed.
+**Must not:** edit `mvp/` or `contract/`, add a column, add SQLx, add retrieval, open a socket, compute an embedding, make a paid or model call, overwrite the first body, return a delivery-result type, or add a GitHub landing README.
