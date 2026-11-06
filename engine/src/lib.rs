@@ -18,7 +18,9 @@
 //! and the event time, session, task, trace text, and contract version from
 //! its own insert. Repeating the first id does not change that second row,
 //! including its store time. Repeating the second id returns already stored,
-//! keeps that row's first body, and leaves the first row's body in place.
+//! keeps that row's first body, keeps that row's first event time, session,
+//! task, trace text, and contract version, and leaves the first row's body
+//! and those five fields in place.
 //! The return value says whether this call stored
 //! the row. `AlreadyStored`
 //! means the first body
@@ -70,8 +72,10 @@ pub enum AppendReport {
 /// the store time SQLite wrote for that row, and that call's event time,
 /// session, task, trace text, and contract version. Repeating an earlier id
 /// does not change the other row, including its store time. Repeating that
-/// second id returns already stored, keeps that row's first body, and leaves
-/// the earlier row's body in place. This function does
+/// second id returns already stored, keeps that row's first body, keeps that
+/// row's first event time, session, task, trace text, and contract version,
+/// and leaves the earlier row's body and those five fields in place. This
+/// function does
 /// not update or delete, and it does not parse `trace_ids`. SQLite fills
 /// `recorded_at` from the column default.
 /// The caller passes `occurred_at`, `session_id`, `task_id`, `trace_ids`, and
@@ -827,6 +831,115 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0))
             .expect("count");
         assert_eq!(count, 2);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeated_second_event_id_keeps_its_first_envelope() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-second-repeat-envelope-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let trace_two = r#"["trace_two"]"#;
+        let trace_repeat = r#"["trace_repeat"]"#;
+        let first = append_source_event(
+            &conn,
+            "evt_source_1",
+            "worker started",
+            "2020-01-02T03:04:05Z",
+            "ses_source_1",
+            "tsk_source_1",
+            TRACE_TEXT,
+            CONTRACT_VERSION,
+        )
+        .expect("append");
+        assert_eq!(first, AppendReport::Stored);
+        let second = append_source_event(
+            &conn,
+            "evt_source_2",
+            "body two",
+            "2022-03-04T05:06:07Z",
+            "ses_source_2",
+            "tsk_source_2",
+            trace_two,
+            "lh-fauna-two",
+        )
+        .expect("append second");
+        assert_eq!(second, AppendReport::Stored);
+        let repeat = append_source_event(
+            &conn,
+            "evt_source_2",
+            "body two again",
+            "2021-06-07T08:09:10Z",
+            "ses_repeat",
+            "tsk_repeat",
+            trace_repeat,
+            "lh-fauna-repeat",
+        )
+        .expect("append second again");
+        assert_eq!(repeat, AppendReport::AlreadyStored);
+        assert_eq!(
+            read_occurred_at(&conn, "evt_source_2")
+                .expect("read second event time")
+                .as_deref(),
+            Some("2022-03-04T05:06:07Z")
+        );
+        assert_eq!(
+            read_session_id(&conn, "evt_source_2")
+                .expect("read second session")
+                .as_deref(),
+            Some("ses_source_2")
+        );
+        assert_eq!(
+            read_task_id(&conn, "evt_source_2")
+                .expect("read second task")
+                .as_deref(),
+            Some("tsk_source_2")
+        );
+        assert_eq!(
+            read_trace_ids(&conn, "evt_source_2")
+                .expect("read second trace")
+                .as_deref(),
+            Some(trace_two)
+        );
+        assert_eq!(
+            read_contract_version(&conn, "evt_source_2")
+                .expect("read second version")
+                .as_deref(),
+            Some("lh-fauna-two")
+        );
+        assert_eq!(
+            read_occurred_at(&conn, "evt_source_1")
+                .expect("read first event time")
+                .as_deref(),
+            Some("2020-01-02T03:04:05Z")
+        );
+        assert_eq!(
+            read_session_id(&conn, "evt_source_1")
+                .expect("read first session")
+                .as_deref(),
+            Some("ses_source_1")
+        );
+        assert_eq!(
+            read_task_id(&conn, "evt_source_1")
+                .expect("read first task")
+                .as_deref(),
+            Some("tsk_source_1")
+        );
+        assert_eq!(
+            read_trace_ids(&conn, "evt_source_1")
+                .expect("read first trace")
+                .as_deref(),
+            Some(TRACE_TEXT)
+        );
+        assert_eq!(
+            read_contract_version(&conn, "evt_source_1")
+                .expect("read first version")
+                .as_deref(),
+            Some(CONTRACT_VERSION)
+        );
         let _ = std::fs::remove_file(&path);
     }
 }
