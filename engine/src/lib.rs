@@ -28,9 +28,12 @@
 //! place. That second open of two rows does not read the caller envelope or
 //! the store time. Dropping the connection after only `evt_source_1` is
 //! stored and opening the file again leaves the store time SQLite wrote on
-//! that first insert, and leaves the event time the caller passed on that
-//! first insert. The store-time check does not read the caller envelope.
+//! that first insert, leaves the event time the caller passed on that
+//! first insert, and leaves the session the caller passed on that first
+//! insert. The store-time check does not read the caller envelope.
 //! The event-time check does not read the store time, the session, the task,
+//! the trace text, or the contract version, and does not store a second row.
+//! The session check does not read the store time, the event time, the task,
 //! the trace text, or the contract version, and does not store a second row.
 //! The return value says whether this call stored
 //! the row. `AlreadyStored`
@@ -52,11 +55,13 @@ use std::path::Path;
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
 /// both bodies on a later open. That read does not include the caller
 /// envelope or the store time. A file that holds only `evt_source_1` still
-/// returns the store time SQLite wrote on the first insert, and the event
-/// time the caller passed on that insert. The store-time read does not
+/// returns the store time SQLite wrote on the first insert, the event
+/// time the caller passed on that insert, and the session the caller passed
+/// on that insert. The store-time read does not
 /// include the caller envelope. The event-time read does not include the
 /// store time, the session, the task, the trace text, or the contract
-/// version.
+/// version. The session read does not include the store time, the event
+/// time, the task, the trace text, or the contract version.
 pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -201,7 +206,10 @@ pub fn read_occurred_at(
 ///
 /// This is the first insert's `session_id`, the value the caller passed.
 /// A later append of the same id does not change it, including when another
-/// row is already stored. This is not a task id
+/// row is already stored. Dropping the connection after only that first row
+/// exists and opening the file again leaves that session in place. That
+/// later open does not read the store time, the event time, the task, the
+/// trace text, or the contract version. This is not a task id
 /// and not a projection.
 pub fn read_session_id(
     conn: &Connection,
@@ -1314,6 +1322,34 @@ mod tests {
         let conn = open(&path).expect("reopen");
         let again = read_occurred_at(&conn, "evt_source_1").expect("read event time again");
         assert_eq!(again.as_deref(), Some("2020-01-02T03:04:05Z"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn first_session_id_survives_reopen() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-session-reopen-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = open(&path).expect("open");
+            let first = append_source_event(
+                &conn,
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            )
+            .expect("append");
+            assert_eq!(first, AppendReport::Stored);
+        }
+        let conn = open(&path).expect("reopen");
+        let again = read_session_id(&conn, "evt_source_1").expect("read session again");
+        assert_eq!(again.as_deref(), Some("ses_source_1"));
         let _ = std::fs::remove_file(&path);
     }
 }
