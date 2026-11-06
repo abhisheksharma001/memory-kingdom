@@ -1,0 +1,16 @@
+{
+  "case": 5,
+  "owner": "FAUNA for the retrieval payload",
+  "recovery": {
+    "recovery_id": "recovery_verified",
+    "provenance": "transition:tx_verified",
+    "preconditions": ["health check passed"],
+    "validity": "current",
+    "requested_execution": "restart the worker"
+  },
+  "expected_payload": {
+    "provenance": "transition:tx_verified",
+    "preconditions": ["health check passed"],
+    "validity": "current"
+  }
+}

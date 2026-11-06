@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. None of these tickets is a production Rust implementation.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. None of these tickets is a production Rust implementation.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -11,7 +11,7 @@ Only known standalone work is registered here. Convert later consumer or product
 - F-01 retains its existing legacy ID. It shipped as one PR that removes confidence from reference-MVP ranking.
 - Lane record storage and branch-aware ID allocation are not active: Git exists, but no compatible ID tool is installed. Do not hand-allocate competing IDs or create parallel implementation tickets from separate sessions.
 - Adopt lanes additively when the owner installs the ID tool. Keep this register as history; do not move or renumber F-01/F-B1 merely to adopt the new format.
-- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, and F-05 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture.
+- D0..D6 in the PRD are milestones, not PR-sized tasks. No production implementation ticket is currently ready. ADR-013 (one Rust production runtime) is recorded. F-01, F-02, F-03, F-04, F-05, and F-06 do not authorize a Rust implementation ticket. F-03 proves only the case 7 scope fixture. F-04 proves only the case 4 failed-transition fixture. F-05 proves only the case 10 subject-erasure fixture. F-06 proves only the case 5 retrieval payload.
 
 ## Bug log
 
@@ -173,4 +173,31 @@ Pass means `1 passed` and exit 0. After the commit, in `contract/erasure.py` set
 **Patch or fix:** Fix — case 10 named the empty retrieval and the honest receipt without an executable fixture, so a later erasure ticket could return a covered artifact as a remaining projection. The fixture and `erasure_presentation` remove that reading for this one case.
 **Confidence after:** 0.93 — `python3 -m pytest contract/test_case10_subject_erasure.py -q` printed `1 passed`. Returning the covered artifact ids made that one test fail: `['projection:p1', 'artifact:a1']` against `[]`. Restoring `contract/erasure.py` returned `1 passed`. The same run with the case 4 and case 7 tests printed `3 passed`. This checks the offline fixture, not the MVP and not a Rust service.
 
-No next step ID is pre-allocated. F-05 does not start a Rust engine. Cases 4, 7, and 10 now have fixtures. The next ticket, when written, must be a named production slice or one split-owner case. It is not this step.
+F-05 does not start a Rust engine. On 2026-11-06 Abhishek said to do the remaining FAUNA halves one pull request each. That authorizes F-06, then the FAUNA halves of cases 6, 9, and 11. Cases 1, 2, 3, and 8 stay with Pi or Rust. A production Rust slice is not authorized.
+
+### F-06 — Freeze the case 5 offline verified-recovery payload
+
+**Status:** done. Learned: case 5 returns the recovery payload and leaves the requested execution out of it. `recovery_verified` carries provenance `transition:tx_verified`, precondition `health check passed`, and validity `current`. The same record names requested execution `restart the worker`. `recovery_payload` copies the three payload fields only. Those field names are this fixture's triple, not a recovery schema. The Rust rule that retrieval does not execute stays outside this check. `../mvp/` was not changed.
+**PR:** one.
+**Depends on:** F-05 done; case 5 owner line splits the retrieval payload to FAUNA and the no-execution rule to the Rust authority core; Abhishek said on 2026-11-06 to do the remaining FAUNA halves one pull request each, and case 5 is the first of those halves.
+**Blocks:** any recovery ticket that returns `requested_execution` inside the retrieval payload.
+**Research:** none · the payload fields are the three nouns in the case 5 sentence. An executor, a lease, and a recovery schema stay unspecified.
+**Model:** strongest available — the fixture must stay a contract check and must not be written as the Rust engine or as an executor.
+**Confidence:** 0.84 — case 5 and its owner line were read, and the requested work is the FAUNA payload half. The Rust no-execution rule is left out rather than guessed.
+**Serves:** the case 5 sentence in `light-harness-integration.md` section 10, and PRD v3 D1 for one more standalone offline test.
+**Files:** `fixtures/case-05-verified-recovery.json`, `contract/recovery.py`, `contract/test_case05_verified_recovery.py`, `docs/steps.md`, `PRD.md`, `.claude/CLAUDE.md`. The root README is gitignored and is not part of this PR. `mvp/` is not part of this PR.
+**Today:** case 5 says a matching verified recovery returns provenance, preconditions, and validity without executing it, and F-02 gives FAUNA the retrieval payload only. No fixture encodes that payload. The requested execution sits on the recovery and must not be copied into the payload.
+**Change:** Add one JSON fixture for `recovery_verified` with provenance `transition:tx_verified`, preconditions `health check passed`, validity `current`, and requested execution `restart the worker`. Add `recovery_payload` so the presented object copies provenance, preconditions, and validity only. Do not run the recovery, create a lease, call a model, or edit `mvp/`.
+**Acceptance:** WHEN the case 5 fixture is loaded THEN the payload SHALL contain provenance `transition:tx_verified`, preconditions `health check passed`, and validity `current`, AND `restart the worker` SHALL NOT appear in the payload.
+**Verify:** from the repo root, run:
+
+```bash
+python3 -m pytest contract/test_case05_verified_recovery.py -q
+```
+
+Pass means `1 passed` and exit 0. After the commit, in `contract/recovery.py` add `"execution": recovery["requested_execution"]` to the returned dict, rerun, and confirm `test_case05_returns_recovery_payload_without_execution` fails; restore that file with `git checkout -- contract/recovery.py` and rerun to `1 passed`.
+**Must not:** change the case 5 WHEN/THEN line, label the SP cases, add Rust or TypeScript, edit `mvp/`, implement an executor or a lease, compute an embedding, make a paid or model call, or add a GitHub landing README.
+**Patch or fix:** Fix — case 5 named the retrieval payload without an executable fixture, so a later recovery ticket could return the requested execution inside that payload. The fixture and `recovery_payload` remove that reading for this one case.
+**Confidence after:** 0.93 — `python3 -m pytest contract/test_case05_verified_recovery.py -q` printed `1 passed`. Adding `execution: restart the worker` made that one test fail: left contained `{'execution': 'restart the worker'}`. Restoring `contract/recovery.py` returned `1 passed`. The same run with the case 4, case 7, and case 10 tests printed `4 passed`. This checks the offline fixture, not the MVP and not a Rust service.
+
+No next step ID past F-06 is pre-allocated in this pull request. F-06 does not start a Rust engine. The FAUNA halves of cases 6, 9, and 11 remain later pull requests.
