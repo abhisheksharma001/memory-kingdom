@@ -65,6 +65,11 @@
 //! and contract version from `evt_source_2`'s first insert in place, and
 //! leaves the first row's five fields in place. That envelope check does
 //! not read the store time and does not store a third row.
+//! That same later append leaves the store time SQLite wrote for
+//! `evt_source_2` on its first insert, and leaves the first row's store
+//! time in place. The two store times may share one UTC second. That
+//! store-time check does not read the caller envelope and does not store
+//! a third row.
 //! Dropping the connection after only `evt_source_1` is
 //! stored and opening the file again leaves the store time SQLite wrote on
 //! that first insert, leaves the event time the caller passed on that
@@ -170,6 +175,11 @@ use std::path::Path;
 /// and contract version from `evt_source_2`'s first insert in place, and
 /// leaves the first row's five fields in place. That envelope check does
 /// not read the store time and does not store a third row.
+/// That same later append leaves the store time SQLite wrote for
+/// `evt_source_2` on its first insert, and leaves the first row's store
+/// time in place. The two store times may share one UTC second. That
+/// store-time check does not read the caller envelope and does not store
+/// a third row.
 pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -231,6 +241,11 @@ pub enum AppendReport {
 /// and contract version from `evt_source_2`'s first insert in place, and
 /// leaves the first row's five fields in place. That envelope check does
 /// not read the store time and does not store a third row.
+/// That same later append leaves the store time SQLite wrote for
+/// `evt_source_2` on its first insert, and leaves the first row's store
+/// time in place. The two store times may share one UTC second. That
+/// store-time check does not read the caller envelope and does not store
+/// a third row.
 ///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
@@ -2052,6 +2067,75 @@ mod tests {
                 .expect("read first version")
                 .as_deref(),
             Some(CONTRACT_VERSION)
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_second_event_after_reopen_keeps_its_first_recorded_at() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-second-repeat-reopen-recorded-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let (first_recorded, second_recorded) = {
+            let conn = open(&path).expect("open");
+            let first = append_source_event(
+                &conn,
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            )
+            .expect("append");
+            assert_eq!(first, AppendReport::Stored);
+            let first_recorded = read_recorded_at(&conn, "evt_source_1")
+                .expect("read first store time")
+                .expect("first store time");
+            let second = append_source_event(
+                &conn,
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            )
+            .expect("append second");
+            assert_eq!(second, AppendReport::Stored);
+            let second_recorded = read_recorded_at(&conn, "evt_source_2")
+                .expect("read second store time")
+                .expect("second store time");
+            (first_recorded, second_recorded)
+        };
+        let conn = open(&path).expect("reopen");
+        let again = append_source_event(
+            &conn,
+            "evt_source_2",
+            "body two again",
+            "2021-06-07T08:09:10Z",
+            "ses_repeat",
+            "tsk_repeat",
+            r#"["trace_repeat"]"#,
+            "lh-fauna-repeat",
+        )
+        .expect("append second again");
+        assert_eq!(again, AppendReport::AlreadyStored);
+        assert_eq!(
+            read_recorded_at(&conn, "evt_source_2")
+                .expect("read second store time again")
+                .as_deref(),
+            Some(second_recorded.as_str())
+        );
+        assert_eq!(
+            read_recorded_at(&conn, "evt_source_1")
+                .expect("read first store time again")
+                .as_deref(),
+            Some(first_recorded.as_str())
         );
         let _ = std::fs::remove_file(&path);
     }

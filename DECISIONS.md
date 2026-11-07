@@ -213,6 +213,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Second envelope after a second open:** after `evt_source_1` and `evt_source_2` are stored, dropping the connection, opening the file again, and appending `evt_source_2` returns `AlreadyStored` and leaves `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two`, decided in F-42 on 2026-11-07. `evt_source_1` keeps `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. The repeat values `2021-06-07T08:09:10Z`, `ses_repeat`, `tsk_repeat`, `["trace_repeat"]`, and `lh-fauna-repeat` are not stored. This decision adds no column and no projection. It does not read the store time.
 
+**Second store time after a repeat on a second open:** after `evt_source_1` and `evt_source_2` are stored, dropping the connection, opening the file again, and appending `evt_source_2` returns `AlreadyStored` and leaves the store time SQLite wrote for `evt_source_2`, decided in F-43 on 2026-11-07. `evt_source_1` keeps the store time SQLite wrote for that row. The two store times may share one UTC second, so this decision does not require them to differ. The repeat body `body two again` is not stored. This decision adds no column and no projection. It does not read the caller envelope.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
