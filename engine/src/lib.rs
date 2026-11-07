@@ -56,6 +56,11 @@
 //! leaves the first body in place. That repeat check does not read the store
 //! time, the event time, the session, the task, the trace text, or the
 //! contract version, and it does not store a second row.
+//! Dropping the connection after both rows exist, opening the file again,
+//! and appending `evt_source_2` returns already stored and leaves `body two`
+//! and `worker started` in place. That repeat check does not read the store
+//! time, the event time, the session, the task, the trace text, or the
+//! contract version, and it does not store a third row.
 //! Dropping the connection after only `evt_source_1` is
 //! stored and opening the file again leaves the store time SQLite wrote on
 //! that first insert, leaves the event time the caller passed on that
@@ -152,6 +157,11 @@ use std::path::Path;
 /// and leaves the first body in place. That repeat does not read the store
 /// time, the event time, the session, the task, the trace text, or the
 /// contract version, and it does not store a second row.
+/// Appending `evt_source_2` again on a later open of a file that already
+/// holds both rows returns already stored and leaves `body two` and
+/// `worker started` in place. That repeat does not read the store time,
+/// the event time, the session, the task, the trace text, or the contract
+/// version, and it does not store a third row.
 pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -204,6 +214,11 @@ pub enum AppendReport {
 /// leaves the first body in place. That check does not read the store time,
 /// the event time, the session, the task, the trace text, or the contract
 /// version, and it does not store a second row.
+/// Dropping the connection after both rows are stored, opening the file
+/// again, and appending `evt_source_2` returns already stored and leaves
+/// `body two` and `worker started` in place. That check does not read the
+/// store time, the event time, the session, the task, the trace text, or
+/// the contract version, and it does not store a third row.
 ///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
@@ -1856,6 +1871,64 @@ mod tests {
         assert_eq!(again, AppendReport::AlreadyStored);
         let body = read_source_event(&conn, "evt_source_1").expect("read");
         assert_eq!(body.as_deref(), Some("worker started"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_second_event_after_reopen_reports_already_stored() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-second-repeat-reopen-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = open(&path).expect("open");
+            let first = append_source_event(
+                &conn,
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            )
+            .expect("append");
+            assert_eq!(first, AppendReport::Stored);
+            let second = append_source_event(
+                &conn,
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            )
+            .expect("append second");
+            assert_eq!(second, AppendReport::Stored);
+        }
+        let conn = open(&path).expect("reopen");
+        let again = append_source_event(
+            &conn,
+            "evt_source_2",
+            "body two again",
+            "2021-06-07T08:09:10Z",
+            "ses_repeat",
+            "tsk_repeat",
+            r#"["trace_repeat"]"#,
+            "lh-fauna-repeat",
+        )
+        .expect("append second again");
+        assert_eq!(again, AppendReport::AlreadyStored);
+        let still = read_source_event(&conn, "evt_source_2").expect("read second");
+        assert_eq!(still.as_deref(), Some("body two"));
+        let body = read_source_event(&conn, "evt_source_1").expect("read");
+        assert_eq!(body.as_deref(), Some("worker started"));
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0))
+            .expect("count");
+        assert_eq!(count, 2);
         let _ = std::fs::remove_file(&path);
     }
 }

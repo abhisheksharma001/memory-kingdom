@@ -209,6 +209,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Repeat after a second open:** after only `evt_source_1` is stored, dropping the connection, opening the file again, and appending that same event_id returns `AlreadyStored` and leaves the body `worker started`, decided in F-40 on 2026-11-07. The repeat body `worker started again` is not stored. This decision adds no column and no projection. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version.
 
+**Second repeat after a second open:** after `evt_source_1` and `evt_source_2` are stored, dropping the connection, opening the file again, and appending `evt_source_2` returns `AlreadyStored` and leaves `body two` and `worker started`, decided in F-41 on 2026-11-07. The repeat body `body two again` is not stored. The table stays at two rows. This decision adds no column and no projection. It does not read the store time, the event time, the session, the task, the trace text, or the contract version.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
