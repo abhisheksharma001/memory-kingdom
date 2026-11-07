@@ -46,6 +46,11 @@
 //! `evt_source_2`. That trace check does not read the store time, the
 //! event time, the session, the task, the contract version, or the first
 //! row's trace text. That text is not parsed.
+//! Dropping the connection after both rows exist and
+//! opening the file again leaves the contract version the caller passed for
+//! `evt_source_2`. That contract-version check does not read the store time,
+//! the event time, the session, the task, the trace text, or the first
+//! row's contract version.
 //! Dropping the connection after only `evt_source_1` is
 //! stored and opening the file again leaves the store time SQLite wrote on
 //! that first insert, leaves the event time the caller passed on that
@@ -78,6 +83,9 @@
 //! The second-row trace check does not read the store time, the event
 //! time, the session, the task, the contract version, or the first row's
 //! trace text. That text is not parsed.
+//! The second-row contract-version check does not read the store time, the
+//! event time, the session, the task, the trace text, or the first row's
+//! contract version.
 //! The return value says whether this call stored
 //! the row. `AlreadyStored`
 //! means the first body
@@ -115,6 +123,10 @@ use std::path::Path;
 /// `evt_source_2`. That trace read does not include the store time, the
 /// event time, the session, the task, the contract version, or the first
 /// row's trace text. That text is not parsed.
+/// That same file still returns the contract version the caller passed for
+/// `evt_source_2`. That contract-version read does not include the store
+/// time, the event time, the session, the task, the trace text, or the
+/// first row's contract version.
 /// A file that holds only `evt_source_1` still
 /// returns the store time SQLite wrote on the first insert, the event
 /// time the caller passed on that insert, the session the caller passed
@@ -363,7 +375,12 @@ pub fn read_trace_ids(
 /// row is already stored. Dropping the connection after only that first row
 /// exists and opening the file again leaves that text in place. That
 /// later open does not read the store time, the event time, the session, the
-/// task, or the trace text. This is not a projection.
+/// task, or the trace text. Dropping the connection after
+/// `evt_source_2` is stored beside that first row and opening the file again
+/// leaves the contract version the caller passed for `evt_source_2`. That
+/// check does not read the store time, the event time, the session, the
+/// task, the trace text, or the first row's contract version. This is not a
+/// projection.
 pub fn read_contract_version(
     conn: &Connection,
     event_id: &str,
@@ -1744,6 +1761,47 @@ mod tests {
         let conn = open(&path).expect("reopen");
         let again = read_trace_ids(&conn, "evt_source_2").expect("read second trace again");
         assert_eq!(again.as_deref(), Some(r#"["trace_two"]"#));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn second_contract_version_survives_reopen() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-second-contract-reopen-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = open(&path).expect("open");
+            let first = append_source_event(
+                &conn,
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            )
+            .expect("append");
+            assert_eq!(first, AppendReport::Stored);
+            let second = append_source_event(
+                &conn,
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            )
+            .expect("append second");
+            assert_eq!(second, AppendReport::Stored);
+        }
+        let conn = open(&path).expect("reopen");
+        let again =
+            read_contract_version(&conn, "evt_source_2").expect("read second version again");
+        assert_eq!(again.as_deref(), Some("lh-fauna-two"));
         let _ = std::fs::remove_file(&path);
     }
 }

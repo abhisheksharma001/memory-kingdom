@@ -205,6 +205,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 **Second trace text after a second open:** after `evt_source_1` and `evt_source_2` are stored, dropping the connection and opening the file again returns the trace text the caller passed for `evt_source_2`, decided in F-38 on 2026-11-07. `read_trace_ids` for `evt_source_2` returns `["trace_two"]`. That text is not parsed. This decision adds no column and no projection. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text.
 
+**Second contract version after a second open:** after `evt_source_1` and `evt_source_2` are stored, dropping the connection and opening the file again returns the contract version the caller passed for `evt_source_2`, decided in F-39 on 2026-11-07. `read_contract_version` for `evt_source_2` returns `lh-fauna-two`. This decision adds no column and no projection. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version.
+
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
 
 ---
