@@ -147,6 +147,8 @@ erase(subject, scope, reason) -> ErasureReceipt
 
 `retrieve_place` and `retrieve_route` belong to the later SP profile; the core implementation may return `unsupported` until that profile is enabled.
 
+**Intentions v1 (proposed 2026-11-07, ADR-015):** the intention calls become `intend(IntentionProposal) -> IntentionRecord`, `list_due_intentions(scope, now) -> IntentionPage`, `ack_intention(intention_id, request) -> AckResult`, and `cancel_intention(intention_id, request) -> CancelResult`. The caller passes `now`; FAUNA reads no clock for due checks. A fired intention stays in the due list until an accepted acknowledgement. Cancel and acknowledge need a `verified` or `observed` origin. Scope is the principal and audience from the run context. Paging by cursor is deferred until a due list grows past one page. Details: [`intentions-v1.md`](intentions-v1.md).
+
 Only trusted control-plane callers may approve, retire, share, or change the policy of a memory. Those operations are not model-callable tools. Model-accessible retrieval always receives scope from the run context, never from model-supplied owner IDs.
 
 ## 5. Write and trust policy

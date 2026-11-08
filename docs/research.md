@@ -87,3 +87,17 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Serves:** honest erasure, data minimization, and the governance wedge.
 **Status:** open.
 **Answer:** unknown; local evaluation must use synthetic or explicitly approved data only.
+
+## R-7 — How should a coding agent connect to FAUNA, and how are its calls labelled for trust?
+
+**Where:** `../PRD.md` v3.1 §0 For whom and §4.2, [`intentions-v1.md`](intentions-v1.md) §8 and §11, ADR-015 · coding-agent consumer.
+**Find out:** For Abhishek's coding agent (Claude Code first), confirm in the current official documentation how a session-start hook can print text into a session and how a local tool is exposed: a command-line tool the agent runs, or a local MCP server started by the client. Decide where the FAUNA SQLite file lives when Light Harness and the coding agent both use it (one file or one per audience; who holds the write lock; busy-timeout behaviour). Decide which `source_trust` label the adapter gives to calls the model makes, given that the adapter cannot tell a genuine request from one prompted by injected text. Different answers change the adapter's process model, the file layout, and whether model-initiated cancel or acknowledge is allowed at all.
+**Depends on:** F-46 (an intention API to wrap).
+**Blocks:** F-51 coding-agent adapter only. The engine slices F-44..F-50 do not wait on it.
+**Research:** latest · Claude Code hook and MCP behaviour changes over time; read the vendor's current pages, dated, before the brief is final.
+**Model:** strongest available for the trust and containment design; Sonnet may implement a fully specified adapter afterwards.
+**Confidence:** 0.50 (low) — the hook and tool mechanics are known in outline only, and no design for trust labelling of model-initiated calls exists.
+**Review:** higher model on the trust-labelling decision.
+**Serves:** Success 1 for the coding-agent consumer without letting injected text cancel or acknowledge real reminders.
+**Status:** open.
+**Answer:** unknown.
