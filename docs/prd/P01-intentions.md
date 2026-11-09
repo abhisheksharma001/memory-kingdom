@@ -105,13 +105,13 @@ Push delivery and webhooks; semantic or embedding cues and any model call; recur
 
 ## 9. Slices
 
-In build order. F-46 and F-54 are done; F-52 is a filled ticket; each later one is filled when the one before it merges. On 2026-11-09 the test-only F-54 was added (memo O-008), and the planned F-52 was split along P00 rule 7: malformed creates (F-52) and stored refusals (F-55). F-53 (P00) is built after F-55 and before F-47.
+In build order. F-46, F-54, and F-52 are done; each later one is filled when the one before it merges. On 2026-11-09 the test-only F-54 was added (memo O-008), and the planned F-52 was split along P00 rule 7: malformed creates (F-52) and stored refusals (F-55). F-53 (P00) is built after F-55 and before F-47.
 
 | Id | Slice | Needs | State | Model | Senior review |
 |---|---|---|---|---|---|
 | F-46 | Create an intention and read it back, scoped to its pair | F-45 | done, PR #53 (`c282988`), ticket in [`../steps.md`](../steps.md#f-46--create-an-intention-and-read-it-back) | Sonnet 5.5, high effort | Opus 5.5: the first read with a scope rule, and the ticket's confidence is 0.80 |
 | F-54 | Pin the eight create checks F-46 left untested (tests only) | F-46 | done, ticket in [`../steps.md`](../steps.md#f-54--pin-the-eight-create-checks-f-46-left-untested) | Sonnet 5.5, high effort | not required: no production line changes, and each test is proved by its own break |
-| F-52 | Malformed creates store nothing: common words, `task_scope`, a taken `event_id`, reserved kinds | F-54 | ready, ticket in [`../steps.md`](../steps.md#f-52--malformed-creates-store-nothing) | Sonnet 5.5, high effort | Opus 5.5: it changes what the write path accepts, and it brings in the common-word list under a licence |
+| F-52 | Malformed creates store nothing: common words, `task_scope`, a taken `event_id`, reserved kinds | F-54 | done, ticket in [`../steps.md`](../steps.md#f-52--malformed-creates-store-nothing) | Sonnet 5.5, high effort | Opus 5.5: it changes what the write path accepts, and it brings in the common-word list under a licence |
 | F-55 | Duplicate and cap refusals are stored with their outcome; the `intention_outcome` table | F-52 | planned | Sonnet 5.5, high effort | Opus 5.5: a new table, and refusals that must be stored |
 | F-47 | Word cue, word index, fire once; miss and lure sets | F-55, F-53 | planned | Sonnet 5.5, high effort | Opus 5.5, then Grok 4.7 on the miss and lure sets, so the model that writes the rule does not alone write the test that judges it |
 | F-48 | Due list under a budget, time cue, `next_due_at` | F-47 | planned | Sonnet 5.5, high effort | not required: the budget and the order have exact tests |

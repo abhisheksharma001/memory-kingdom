@@ -290,6 +290,20 @@ pub enum AppendReport {
     AlreadyStored,
 }
 
+/// Why `append_source_event` failed. `Invalid` names the field and means
+/// nothing was stored. `Sql` is a database error.
+#[derive(Debug)]
+pub enum AppendError {
+    Invalid(&'static str),
+    Sql(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for AppendError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sql(error)
+    }
+}
+
 /// Insert one source event. A repeated `event_id` keeps the stored body, the
 /// first `recorded_at`, the first `occurred_at`, the first `session_id`, the
 /// first `task_id`, the first `trace_ids` text, and the first
@@ -332,9 +346,28 @@ pub enum AppendReport {
 /// `kind`, `principal_id`, `audience`, and `source_trust` are written on
 /// that same first insert and left in place when the id is appended again.
 ///
+/// A `kind` that starts with `intention.` is refused with `Invalid` and
+/// nothing is written, because only `intend` may create such an event. The
+/// match is case-sensitive.
+///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
 pub fn append_source_event(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+) -> Result<AppendReport, AppendError> {
+    if event.kind.starts_with("intention.") {
+        return Err(AppendError::Invalid(
+            "kind: the intention. prefix is reserved for intention calls",
+        ));
+    }
+    Ok(insert_source_event(conn, event)?)
+}
+
+/// The insert behind `append_source_event`, with no check on `kind`. `intend`
+/// calls it directly, because only an intention call may write an
+/// `intention.` kind.
+fn insert_source_event(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
 ) -> Result<AppendReport, rusqlite::Error> {
@@ -580,7 +613,9 @@ pub enum IntentionCue<'a> {
 /// Whether `intend` stored the request.
 ///
 /// `Created` means this call stored the event and its intention.
-/// `AlreadyStored` means the `event_id` was already present, so nothing changed.
+/// `AlreadyStored` means the `event_id` was already this principal and
+/// audience's `intention.create`, so nothing changed. An `event_id` held by
+/// anyone else, or by another kind of event, is an error instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IntendReport {
     Created,
@@ -588,10 +623,15 @@ pub enum IntendReport {
 }
 
 /// Why `intend` failed. `Invalid` names the field and means nothing was
-/// stored. `Sql` is a database error.
+/// stored; it is also returned when the `event_id` already belongs to another
+/// principal and audience, or to an event that is not an `intention.create`.
+/// `CommonWord` holds the common-word list entry that a focal word matched,
+/// and nothing was stored. `Sql` is a database error.
 #[derive(Debug)]
 pub enum IntentionError {
     Invalid(&'static str),
+    /// A focal word is on the common-word list, and nothing was stored.
+    CommonWord(&'static str),
     Sql(rusqlite::Error),
 }
 
@@ -625,6 +665,65 @@ pub struct IntentionRecord {
 const INTENTION_BODY_MAX_BYTES: usize = 4096;
 const INTENTION_MAX_WORDS: usize = 5;
 const INTENTION_WORD_MAX_CHARS: usize = 64;
+const INTENTION_TASK_SCOPE_MAX_BYTES: usize = 256;
+
+// Common words that cannot be a focal word, because a reminder that waits for
+// "the" would fire on almost every event.
+//
+// Source: the Snowball English stop list,
+// https://snowballstem.org/algorithms/english/stop.txt
+// Read live on 2026-11-09. The file is 4556 bytes, 174 entries, and its
+// sha256 is 06b8b14bbe6f6e0b64c0830813819416d96a71bec1655668d83b3e602a651db6.
+// The 50 contractions are left out, because a focal word cannot contain an
+// apostrophe. The 124 entries below are the ones that are only letters or
+// digits, in file order.
+//
+// The Snowball site (https://snowballstem.org/license.html, read live on
+// 2026-11-09) covers this list with the 3-clause BSD License:
+//
+// Copyright (c) 2001, Dr Martin Porter,
+// Copyright (c) 2002, Richard Boulton.
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//
+// 1. Redistributions of source code must retain the above copyright notice,
+// this list of conditions and the following disclaimer.
+//
+// 2. Redistributions in binary form must reproduce the above copyright notice,
+// this list of conditions and the following disclaimer in the documentation
+// and/or other materials provided with the distribution.
+//
+// 3. Neither the name of the copyright holder nor the names of its
+// contributors may be used to endorse or promote products derived from this
+// software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+// LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+// POSSIBILITY OF SUCH DAMAGE.
+const COMMON_WORDS: &[&str] = &[
+    "i", "me", "my", "myself", "we", "our", "ours", "ourselves", "you", "your", "yours",
+    "yourself", "yourselves", "he", "him", "his", "himself", "she", "her", "hers", "herself",
+    "it", "its", "itself", "they", "them", "their", "theirs", "themselves", "what", "which",
+    "who", "whom", "this", "that", "these", "those", "am", "is", "are", "was", "were", "be",
+    "been", "being", "have", "has", "had", "having", "do", "does", "did", "doing", "would",
+    "should", "could", "ought", "cannot", "a", "an", "the", "and", "but", "if", "or", "because",
+    "as", "until", "while", "of", "at", "by", "for", "with", "about", "against", "between",
+    "into", "through", "during", "before", "after", "above", "below", "to", "from", "up",
+    "down", "in", "out", "on", "off", "over", "under", "again", "further", "then", "once",
+    "here", "there", "when", "where", "why", "how", "all", "any", "both", "each", "few",
+    "more", "most", "other", "some", "such", "no", "nor", "not", "only", "own", "same", "so",
+    "than", "too", "very",
+];
 
 /// A cue that passed validation.
 struct CheckedCue<'a> {
@@ -635,7 +734,11 @@ struct CheckedCue<'a> {
 }
 
 /// Lowercase each word, keep first-seen order, drop repeats, and join with
-/// single spaces. Every word is 1 to 64 letters or digits; 1 to 5 remain.
+/// single spaces. Every word is 1 to 64 letters or digits and is not on the
+/// common-word list; 1 to 5 remain.
+///
+/// One pass, in the order given. The first word that fails ends the check, so
+/// a word after a sixth distinct word is never read.
 fn check_words(words: &[&str]) -> Result<String, IntentionError> {
     let mut kept: Vec<String> = Vec::new();
     for word in words {
@@ -649,11 +752,19 @@ fn check_words(words: &[&str]) -> Result<String, IntentionError> {
                 "words: each word must be 1 to 64 letters or digits",
             ));
         }
+        if let Some(common) = COMMON_WORDS.iter().find(|entry| **entry == lower) {
+            return Err(IntentionError::CommonWord(common));
+        }
         if !kept.contains(&lower) {
+            if kept.len() == INTENTION_MAX_WORDS {
+                return Err(IntentionError::Invalid(
+                    "words: give 1 to 5 distinct words",
+                ));
+            }
             kept.push(lower);
         }
     }
-    if kept.is_empty() || kept.len() > INTENTION_MAX_WORDS {
+    if kept.is_empty() {
         return Err(IntentionError::Invalid(
             "words: give 1 to 5 distinct words",
         ));
@@ -682,11 +793,19 @@ fn check_time(
 
 /// Store one `intention.create` request and its dormant intention.
 ///
-/// The request is validated first; on `Invalid` nothing is written. Then one
-/// transaction appends the source event and, only if that call stored it,
-/// writes the `intention_spec` and `intention` rows. A repeated `event_id`
-/// returns `AlreadyStored` and changes nothing. `created_trust` and
+/// The request is validated first; on `Invalid` or `CommonWord` nothing is
+/// written. A `task_scope` must be 1 to 256 bytes. Then one transaction
+/// inserts the source event and, only if that call stored it, writes the
+/// `intention_spec` and `intention` rows. `created_trust` and
 /// `created_occurred_at` come from the event, never from the body text.
+///
+/// A repeated `event_id` returns `AlreadyStored` and changes nothing only when
+/// the stored event is an `intention.create` of the same principal and
+/// audience. When the id is held by another principal and audience, or by an
+/// event of another kind, `intend` returns `Invalid("event_id: already used")`
+/// and changes nothing, so the caller never hears success for an intention
+/// that does not exist for it. The insert here bypasses the `intention.`
+/// prefix refusal of `append_source_event`.
 ///
 /// The transaction comes from `Connection::unchecked_transaction`
 /// (rusqlite 0.41.1, `src/transaction.rs` line 478), which takes `&Connection`.
@@ -717,6 +836,13 @@ pub fn intend(
                     "expires_at: must be a UTC time like 2026-11-10T09:00:00Z",
                 )?;
             }
+            if let Some(scope) = task_scope {
+                if scope.is_empty() || scope.len() > INTENTION_TASK_SCOPE_MAX_BYTES {
+                    return Err(IntentionError::Invalid(
+                        "task_scope: must be 1 to 256 bytes",
+                    ));
+                }
+            }
             CheckedCue {
                 words: Some(joined),
                 due_at: None,
@@ -740,8 +866,17 @@ pub fn intend(
     };
 
     let tx = conn.unchecked_transaction()?;
-    if append_source_event(&tx, event)? == AppendReport::AlreadyStored {
-        return Ok(IntendReport::AlreadyStored);
+    if insert_source_event(&tx, event)? == AppendReport::AlreadyStored {
+        let ours = read_event_meta(&tx, event.event_id)?.is_some_and(|meta| {
+            meta.kind == "intention.create"
+                && meta.principal_id == event.principal_id
+                && meta.audience == event.audience
+        });
+        return if ours {
+            Ok(IntendReport::AlreadyStored)
+        } else {
+            Err(IntentionError::Invalid("event_id: already used"))
+        };
     }
     tx.execute(
         "INSERT INTO intention_spec (event_id, words, due_at, expires_at, task_scope)
@@ -3291,6 +3426,218 @@ mod tests {
             .expect("get")
             .expect("record");
         assert_eq!(record.task_scope.as_deref(), Some("tsk_deploy"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn common_focal_word_stores_nothing() {
+        let path = intention_path("common");
+        let conn = open(&path).expect("open");
+        let result = intend(
+            &conn,
+            &create_event("evt_common", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "The"],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(result, Err(IntentionError::CommonWord("the"))));
+        assert_nothing_stored(&conn, "evt_common");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn common_word_list_is_the_snowball_list() {
+        use super::COMMON_WORDS;
+        assert_eq!(COMMON_WORDS.len(), 124);
+        assert_eq!(COMMON_WORDS.first(), Some(&"i"));
+        assert_eq!(COMMON_WORDS.last(), Some(&"very"));
+        let mut seen = std::collections::HashSet::new();
+        for word in COMMON_WORDS {
+            assert!(!word.is_empty(), "empty entry");
+            assert!(
+                word.chars().all(|c| c.is_ascii_lowercase()),
+                "not lowercase letters: {word}"
+            );
+            assert!(seen.insert(*word), "duplicate entry: {word}");
+        }
+    }
+
+    #[test]
+    fn task_scope_must_be_1_to_256_bytes() {
+        let path = intention_path("scopelen");
+        let conn = open(&path).expect("open");
+        let too_long = "t".repeat(257);
+        for (event_id, scope) in [("evt_scope_0", ""), ("evt_scope_257", too_long.as_str())] {
+            let result = intend(
+                &conn,
+                &create_event(event_id, "remind me", SourceTrust::Observed),
+                &IntentionCue::Words {
+                    words: &["deploy"],
+                    task_scope: Some(scope),
+                    expires_at: None,
+                },
+            );
+            assert!(
+                matches!(
+                    result,
+                    Err(IntentionError::Invalid(
+                        "task_scope: must be 1 to 256 bytes"
+                    ))
+                ),
+                "{event_id}"
+            );
+            assert_nothing_stored(&conn, event_id);
+        }
+        let longest = "t".repeat(256);
+        let report = intend(
+            &conn,
+            &create_event("evt_scope_256", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy"],
+                task_scope: Some(longest.as_str()),
+                expires_at: None,
+            },
+        )
+        .expect("256 bytes");
+        assert_eq!(report, IntendReport::Created);
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_scope_256")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.task_scope.as_deref(), Some(longest.as_str()));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn another_pairs_event_id_is_refused() {
+        let path = intention_path("otherpair");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                audience: "light-harness",
+                ..create_event("evt_x", "check the logs", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy"],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let second = intend(
+            &conn,
+            &create_event("evt_x", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["rollback"],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(
+            second,
+            Err(IntentionError::Invalid("event_id: already used"))
+        ));
+        assert_eq!(
+            get_intention(&conn, "prn_abhishek", "claude-code", "evt_x").expect("get caller"),
+            None
+        );
+        let kept = get_intention(&conn, "prn_other", "light-harness", "evt_x")
+            .expect("get owner")
+            .expect("owner record");
+        assert_eq!(kept.words.as_deref(), Some("deploy"));
+        assert_eq!(kept.text, "check the logs");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn event_id_of_another_kind_is_refused() {
+        let path = intention_path("otherkind");
+        let conn = open(&path).expect("open");
+        let stored = append_source_event(
+            &conn,
+            &NewSourceEvent {
+                kind: "lh.observation",
+                ..create_event("evt_y", "saw the deploy", SourceTrust::Observed)
+            },
+        )
+        .expect("append");
+        assert_eq!(stored, AppendReport::Stored);
+        let result = intend(
+            &conn,
+            &create_event("evt_y", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy"],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(
+            result,
+            Err(IntentionError::Invalid("event_id: already used"))
+        ));
+        assert_eq!(
+            get_intention(&conn, "prn_abhishek", "claude-code", "evt_y").expect("get"),
+            None
+        );
+        let meta = read_event_meta(&conn, "evt_y")
+            .expect("read meta")
+            .expect("meta");
+        assert_eq!(meta.kind, "lh.observation");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn append_refuses_reserved_kind() {
+        use super::AppendError;
+        let path = intention_path("reserved");
+        let conn = open(&path).expect("open");
+        let result = append_source_event(
+            &conn,
+            &create_event("evt_raw", "raw create", SourceTrust::Observed),
+        );
+        assert!(matches!(
+            result,
+            Err(AppendError::Invalid(
+                "kind: the intention. prefix is reserved for intention calls"
+            ))
+        ));
+        assert_eq!(read_source_event(&conn, "evt_raw").expect("read body"), None);
+        let report = intend(
+            &conn,
+            &create_event("evt_raw", "raw create", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy"],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn sixth_distinct_word_stops_the_check() {
+        let path = intention_path("sixth");
+        let conn = open(&path).expect("open");
+        let result = intend(
+            &conn,
+            &create_event("evt_sixth", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "stag-ing"],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(
+            result,
+            Err(IntentionError::Invalid("words: give 1 to 5 distinct words"))
+        ));
+        assert_nothing_stored(&conn, "evt_sixth");
         let _ = std::fs::remove_file(&path);
     }
 }
