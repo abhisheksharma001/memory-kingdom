@@ -16,3 +16,16 @@ Added P12 to the index (depends on P00, P02, P04; P08 now depends on it), becaus
 
 ## [2026-11-09] plan | Who builds and who reviews
 Added a model and a review rule for every PRD to `index.md`, and Model and Senior review columns to the slice tables of `P00-foundation.md` and `P01-intentions.md`. Opus 5.5 plans and gives senior reviews, Sonnet 5.5 builds, and Grok 4.7 gives a second opinion where a blind spot shared by one company's models would be costly. Trust, secrets, and erasure steps are built by Opus 5.5. P00's slice table now shows F-44 and F-45 as done (PRs #50 and #51).
+
+## [2026-11-09] plan | P01 steps after F-46
+After F-46 merged, the planner registered F-54 and filled F-52 in `../steps.md`.
+- **F-54** (test-only) pins the eight create checks that F-46 left untested (memo O-008). Its id came from a scan of every branch, worktree, PR, and the project memo, not from reading one file.
+- **F-52** was split along P00 rule 7. Malformed creates store nothing: F-52. Stored refusals (duplicate, cap, and the `intention_outcome` table): F-55, planned.
+- **The PR #53 senior review's recommendations are now rules.** They are planner choices, open to owner objection:
+  - a create returns `AlreadyStored` only for the same pair's own create; any other taken id is malformed;
+  - `append_source_event` refuses `intention.` kinds;
+  - `task_scope` is 1–256 bytes;
+  - adapters use unguessable event ids.
+- **P01 §6 amended.** "Same as a missing id" covers reads and ack, cancel, and re-arm, not a create's own id. P00 rule 3 says the same.
+- **The common-word list was looked up:** Snowball English, 3-clause BSD, 124 words after dropping 50 contractions. The spec's "about 150" is corrected.
+- **New build order:** F-54, F-52, F-55, F-53, F-47. F-53 is filled after F-55 merges. The 7-day half of the duplicate rule moves to F-49, which adds the closed states it needs.

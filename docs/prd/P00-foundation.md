@@ -27,13 +27,15 @@ None. The foundation is engineering. It enforces three of the cross-cutting rule
 
 1. **The log is the truth.** `source_event` is append-only. Nothing updates or deletes a row except legal erasure (P08). The first insert of an `event_id` wins for every column (FR-1). F-10..F-43 prove this for the eight current columns; F-44 closes the store-time case.
 2. **Log order is an explicit sequence.** Each row gets `seq` at its first insert. It never changes, it only grows, and it is never reused, even after a row is deleted (F-53). Every "before" or "after" in any PRD means `seq` order. `recorded_at` is an audit stamp with one-second resolution and is never used for order. SQLite's hidden row number is not used either: VACUUM may change it in a table without an explicit `INTEGER PRIMARY KEY` (sqlite.org/lang_vacuum.html, read live 2026-11-09).
-3. **Scope comes from the run context.** Every event carries `principal_id` and `audience`. The consumer adapter sets them from its run context, never from model text (FR-21). Every consumer read takes the pair and returns only that pair's records. A read or request that names another pair's record answers as if the record does not exist (NFR-5). The local profile is one file per tenant and has no tenant column.
+3. **Scope comes from the run context.** Every event carries `principal_id` and `audience`. The consumer adapter sets them from its run context, never from model text (FR-21). Every consumer read takes the pair and returns only that pair's records. A read or request that names another pair's record answers as if the record does not exist (NFR-5). A new request's own `event_id` names no record, so this rule does not cover it: an id that is already taken cannot get the same answer as a free one, which is stored. Adapters use unguessable ids instead (P01, spec §6, 2026-11-09). The local profile is one file per tenant and has no tenant column.
 4. **Trust is a label the adapter supplies.** Every event carries `source_trust`: `verified`, `observed`, or `untrusted`. Repetition, derivation, and consolidation never raise it (FR-24). Each place that acts on trust has a test that fails when that check is removed; a label that is only displayed does not count.
 5. **Kinds have owners.** Every event has a `kind`. Consumer kinds are free text. A reserved prefix belongs to exactly one PRD, which alone defines what those events do:
 
    | Prefix | Owner |
    |---|---|
    | `intention.` | P01 |
+
+   `append_source_event` refuses a reserved prefix, so only the owning PRD's own calls write those kinds (F-52, planned 2026-11-09).
 
 6. **The caller supplies time.** No decision reads a clock. A read that depends on time takes `now` from the caller. A request that depends on time uses its own `occurred_at`. `recorded_at` is the only clock value the engine writes, and no rule reads it.
 7. **Malformed is not stored; refused is.** A request that breaks a validation rule writes nothing, and the error names the field. A well-formed request that policy refuses is stored, and the refusal is recorded with it, so the attempt stays auditable.
@@ -66,7 +68,7 @@ Files written before F-45 and F-53 are development files. They are not migrated.
 Rust library calls. Adapters (P10) wrap them; nothing here is a model-callable tool.
 
 - `open(path)` creates the tables.
-- `append_source_event(conn, &NewSourceEvent) -> AppendReport { Stored, AlreadyStored }` (F-45).
+- `append_source_event(conn, &NewSourceEvent) -> AppendReport { Stored, AlreadyStored }` (F-45). Proposed in F-52: it returns `Result<AppendReport, AppendError>` and refuses a reserved kind with `AppendError::Invalid`, storing nothing.
 - `read_event_meta(conn, event_id)` and `read_event_seq(conn, event_id)` are internal readers for tests. They take no scope, so no adapter may expose them (P10 checks this).
 - The budget parameters (`max_items`, `preview_bytes`) and the page shape (`items`, `left_out`, and each item's `truncated`) arrive with the first read that needs them, F-48 in P01.
 
@@ -94,7 +96,7 @@ The `MemoryPort` trait and any transport or socket (P10, R-4); retrieval (P07); 
 |---|---|---|---|---|
 | F-44 | A repeat does not refresh the store time | done, PR #50, ticket in [`../steps.md`](../steps.md#f-44--a-repeat-does-not-refresh-the-store-time) | Sonnet 5.5 | not required: one test, confidence 0.90 |
 | F-45 | Source events carry kind, principal, audience, and trust | done, PR #51, ticket in [`../steps.md`](../steps.md#f-45--source-events-carry-kind-principal-audience-and-trust) | Sonnet 5.5, high effort | not required: it stores the columns, and no rule reads them yet |
-| F-53 | Source events carry an append sequence | planned; filled when F-46 merges; must merge before F-47 and F-50 | Sonnet 5.5, high effort; Opus 5.5 fills the ticket | Opus 5.5, then Grok 4.7: it moves the primary key of the log that every PRD orders by |
+| F-53 | Source events carry an append sequence | planned; filled after F-55 merges (order set 2026-11-09 when F-52 was filled); must merge before F-47 and F-50 | Sonnet 5.5, high effort; Opus 5.5 fills the ticket | Opus 5.5, then Grok 4.7: it moves the primary key of the log that every PRD orders by |
 
 Who builds and who reviews, and why: [`index.md`](index.md#who-builds-and-who-reviews).
 
