@@ -255,6 +255,21 @@ Full specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
 
 **Revisit:** when R-3 or a later eval shows word cues miss or over-fire on real consumer events, or when a consumer needs shared reminders across audiences.
 
+## ADR-016 — Log order and recorded policy outcomes
+
+**Date:** 2026-11-09  
+**Status:** accepted as planner choices inside P00, open to owner objection.  
+**Serves:** PRD FR-1, NFR-6; [`docs/prd/P00-foundation.md`](docs/prd/P00-foundation.md) rules 2 and 8.
+
+**Context:** the intention spec relies on "log order" (an event cues only intentions created before it; a re-armed intention fires only on later events; rebuild replays in append order), but `source_event` has no order column. `recorded_at` has one-second resolution. SQLite's hidden row number may change on VACUUM in a table without an explicit `INTEGER PRIMARY KEY` (sqlite.org/lang_vacuum.html), and without `AUTOINCREMENT` the number of a deleted last row may be reused (sqlite.org/autoinc.html); both read live on 2026-11-09. Separately, the duplicate window, the active cap, and the common-word list are adjustable, so a rebuild that re-applied them could disagree with what happened.
+
+**Decision:**
+
+- `source_event` gets `seq INTEGER PRIMARY KEY AUTOINCREMENT`; `event_id` stays unique, so `ON CONFLICT(event_id) DO NOTHING` still applies. Every "before" or "after" means `seq` order. Ticket F-53, after F-46 and before F-47.
+- A decision that depends on adjustable policy is recorded at ingest in an append-only outcome row keyed by `event_id`. Rebuild replays recorded outcomes and never re-decides. The first such table is `intention_outcome` (F-52).
+
+**Revisit:** if a second writer process is ever allowed (NFR-10), check that `seq` order still matches commit order.
+
 ---
 
 *ADR-001 familiarity/time-to-evidence scoring remains historical. TECH-PRD 1.6 records the production stack; remaining Python-centric TechPRD sections describe eval tooling or the later server profile until rewritten.*
