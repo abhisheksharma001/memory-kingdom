@@ -106,16 +106,16 @@ Push delivery and webhooks; semantic or embedding cues and any model call; recur
 
 In build order. Only F-46 is a filled ticket; each later one is filled when the one before it merges.
 
-| Id | Slice | Needs | State |
-|---|---|---|---|
-| F-46 | Create an intention and read it back, scoped to its pair | F-45 | ready, ticket in [`../steps.md`](../steps.md#f-46--create-an-intention-and-read-it-back) |
-| F-52 | Create-time guards and the outcome table | F-46 | planned |
-| F-47 | Word cue, word index, fire once; miss and lure sets | F-52, F-53 | planned |
-| F-48 | Due list under a budget, time cue, `next_due_at` | F-47 | planned |
-| F-49 | Ack, cancel, and re-arm under the trust rule; commission suite | F-48 | planned |
-| F-50 | Rebuild equals live | F-49, F-53 | planned |
+| Id | Slice | Needs | State | Model | Senior review |
+|---|---|---|---|---|---|
+| F-46 | Create an intention and read it back, scoped to its pair | F-45 | ready, ticket in [`../steps.md`](../steps.md#f-46--create-an-intention-and-read-it-back) | Sonnet 5.5, high effort | Opus 5.5: the first read with a scope rule, and the ticket's confidence is 0.80 |
+| F-52 | Create-time guards and the outcome table | F-46 | planned | Sonnet 5.5, high effort | Opus 5.5: the common-word list's licence, and refusals that must be stored |
+| F-47 | Word cue, word index, fire once; miss and lure sets | F-52, F-53 | planned | Sonnet 5.5, high effort | Opus 5.5, then Grok 4.7 on the miss and lure sets, so the model that writes the rule does not alone write the test that judges it |
+| F-48 | Due list under a budget, time cue, `next_due_at` | F-47 | planned | Sonnet 5.5, high effort | not required: the budget and the order have exact tests |
+| F-49 | Ack, cancel, and re-arm under the trust rule; commission suite | F-48 | planned | Opus 5.5: it is the trust rule | Opus 5.5 in a fresh session, then Grok 4.7: the commission suite is this PRD's main proof |
+| F-50 | Rebuild equals live | F-49, F-53 | planned | Sonnet 5.5 | not required: the test compares rows exactly |
 
-F-51 (the coding-agent adapter) moved to P10. Short acceptance for each slice is in spec §10.
+Who builds and who reviews, and why: [`index.md`](index.md#who-builds-and-who-reviews). F-51 (the coding-agent adapter) moved to P10. Short acceptance for each slice is in spec §10.
 
 ## 10. Open decisions
 
