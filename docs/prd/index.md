@@ -1,6 +1,6 @@
 # FAUNA PRD set — index
 
-Status: plan, 2026-11-09. The PRD files listed below are **not written yet**. Each one is created in its own PR, starting after this plan merges. `../../PRD.md` stays the umbrella document: frozen goal, success criteria, and the master requirement list (FR and NFR ids). Each PRD here refines one engine part, cites those ids, and never redefines them.
+Status: plan, 2026-11-09. P00 is drafted; the other PRD files are **not written yet**. Each one is created in its own PR. `../../PRD.md` stays the umbrella document: frozen goal, success criteria, and the master requirement list (FR and NFR ids). Each PRD here refines one engine part, cites those ids, and never redefines them.
 
 How an agent should use this folder (the LLM Wiki pattern: read the index first, open only what you need):
 
@@ -11,9 +11,9 @@ How an agent should use this folder (the LLM Wiki pattern: read the index first,
 
 ## The set
 
-| Id | PRD (file to be created) | Engine stage | Depends on | Serves | First build tickets | Gates |
+| Id | PRD | Engine stage | Depends on | Serves | First build tickets | Gates |
 |---|---|---|---|---|---|---|
-| P00 | Foundation: event log, scope, trust, byte budgets | — | — | FR-1, FR-21, FR-24, FR-63, FR-64, NFR-6 | F-44, F-45 | — |
+| P00 | [Foundation: event log, scope, trust, byte budgets](P00-foundation.md) | — | — | FR-1, FR-21, FR-24, FR-63, FR-64, NFR-5, NFR-6 | F-44, F-45, F-53 | — |
 | P01 | Intentions (reminders) | G | P00 | Success 1, FR-27..30 | F-46, F-52, F-47..F-50 | R-8 answered |
 | P02 | Write gate and risk records | A | P00 | FR-2, FR-9, FR-31, FR-32, FR-60 | to be planned | write-gate dossier |
 | P03 | Episodes and verified transitions | — | P00, P02 | FR-4, contract cases 4 and 5 | to be planned | — |
@@ -37,6 +37,7 @@ graph TD
   P01 --> P10
   P02 --> P03[P03 Episodes]
   P00 --> P03
+  P00 --> P04
   P03 --> P04[P04 Facts and revision]
   P03 --> P05[P05 Consolidation]
   P04 --> P05
@@ -90,4 +91,4 @@ Sections, in order:
 
 Keep each PRD short enough to read in one sitting. Detail lives in its tickets.
 
-**Proposed check:** a small script that fails when a PRD is missing from this table, a `depends_on` id does not exist, the graph has a cycle, or a required front-matter field is missing. It is not written yet; it belongs to the P00 PR.
+**Check:** run `python3 scripts/check_prd.py` from the repo root after any change here. It fails when a PRD file is missing from this table, its front matter disagrees with the table, the drawing above disagrees with the table, the graph has a cycle, or a required field or section is missing. Its first run caught the missing `P00 --> P04` arrow.
