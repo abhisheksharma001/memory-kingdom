@@ -60,6 +60,8 @@ Options: SQLAlchemy Core+ORM / asyncpg + explicit SQL repositories.
 
 **Decision:** intention triggers match on lexical hit OR cosine(trigger_emb, event_emb) ≥ 0.82; threshold tenant-tunable; every fire logs `match_channel{lexical,semantic}` so precision is measurable from day one. If production precision <90% semantic-channel after first 10k fires → auto-narrow to lexical until retuned.
 
+**2026-11-07 note:** ADR-015 defers the semantic channel for the local v1 engine. v1 matches focal words only. This ADR applies again when an embedding model is approved and evaluated.
+
 ## ADR-007 — License boundary (resolves TECH-PRD open question #4)
 
 **Decision:** entire core (including receipts/audit ledger) Apache-2.0, single package. Managed cloud = the product, not a crippled-open-core split. Rationale: trust product — the erasure/receipt code MUST be inspectable by the buyers whose procurement it targets; proprietary governance code would undermine the wedge. Moat is operational (running it, certifications, eval corpus), not source-hidden.
@@ -216,6 +218,42 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 **Second store time after a repeat on a second open:** after `evt_source_1` and `evt_source_2` are stored, dropping the connection, opening the file again, and appending `evt_source_2` returns `AlreadyStored` and leaves the store time SQLite wrote for `evt_source_2`, decided in F-43 on 2026-11-07. `evt_source_1` keeps the store time SQLite wrote for that row. The two store times may share one UTC second, so this decision does not require them to differ. The repeat body `body two again` is not stored. This decision adds no column and no projection. It does not read the caller envelope.
 
 **Revisit:** only if a measured packaging, latency, or contract failure shows the single Rust binary cannot meet NFR-14..15 or the Light Harness socket contract. Do not revisit because the prototype is written in Python.
+
+## ADR-014 — Clean-room use of GPL prior art
+
+**Date:** 2026-11-07  
+**Status:** accepted. Owner asked to study llm_wiki and "write our own stuff".  
+**Serves:** ADR-007 (Apache-2.0 core) and the PRD v3.1 prior-art section.
+
+**Context:** [nashsu/llm_wiki](https://github.com/nashsu/llm_wiki) (GPL-3.0, read at commit `e08cfce` on 2026-11-07) implements several patterns FAUNA wants: provenance lists on derived pages, deterministic merge of provenance fields, an incremental content cache, a fixed-action review queue, and structural lint. Copying or translating GPL code into FAUNA would make FAUNA a GPL work and break ADR-007.
+
+**Decision:** FAUNA uses GPL prior art through behaviour notes only. The notes live in [`docs/prior-art/llm-wiki.md`](docs/prior-art/llm-wiki.md), in our own words, with links to exact lines. No source code, prompt, or test is copied, translated, closely paraphrased, vendored, or linked. A session that writes the matching FAUNA code works from the notes and FAUNA's own specs, not from the llm_wiki source. A reference clone may live outside this repository; it is never added to it. FAUNA does not call a running llm_wiki.
+
+**Not decided:** whether any adopted pattern is better than FAUNA's current design. Each adoption is its own ticket with its own acceptance test.
+
+**Revisit:** before a commercial release that cites this lineage, get qualified legal review. This ADR is a working rule, not legal advice.
+
+## ADR-015 — Intentions v1
+
+**Date:** 2026-11-07  
+**Status:** accepted for the v1 engine slices. Owner answers from the 2026-11-07 grill.  
+**Serves:** PRD v3.1 Success 1, FR-27..30, contract case 9.
+
+**Decision:**
+
+- The first projection on top of `source_event` is the intention (IN) store.
+- v1 makes no model call and computes no embedding. Event cues are focal words: every listed word must appear as a whole word in the event text. ADR-006's semantic channel waits until a model or embedding is approved and evaluated.
+- First consumers are Light Harness and Abhishek's coding agent. Each is its own `audience`. Intentions do not cross audiences.
+- A fired reminder stays in the due list until the consumer acknowledges it.
+- Anyone may create a reminder. Cancel and acknowledge need a `verified` or `observed` origin. An `untrusted` cancel or acknowledgement is stored for audit and refused.
+- The coding agent sees due reminders through a session-start hook and manages them through a local tool. That adapter waits on R-7.
+- Planner choices inside these answers, open to objection: intention requests are source events and the intention table is rebuilt from the log; the caller supplies "now"; an intention has exactly one cue; `expires_at` applies to word cues only.
+
+Full specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
+
+**Addendum 2026-11-09 (owner answers after R-8):** a `verified` or `observed` origin may re-arm a fired reminder, so an early fire from untrusted text can be undone; an identical reminder that is active or finished within the last 7 days is refused as a duplicate, and active reminders are capped at 200 per principal and audience (both adjustable); focal words on a fixed list of about 150 very common English words are refused. Planner refinements from R-8 (word index, commission-error suite, measured miss and false-alarm rates, `next_due_at`, consumer idempotency) are in the spec §12. Evidence: [`docs/mechanisms/prospective-memory.md`](docs/mechanisms/prospective-memory.md).
+
+**Revisit:** when R-3 or a later eval shows word cues miss or over-fire on real consumer events, or when a consumer needs shared reminders across audiences.
 
 ---
 

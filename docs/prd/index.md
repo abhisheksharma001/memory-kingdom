@@ -1,0 +1,93 @@
+# FAUNA PRD set — index
+
+Status: plan, 2026-11-09. The PRD files listed below are **not written yet**. Each one is created in its own PR, starting after this plan merges. `../../PRD.md` stays the umbrella document: frozen goal, success criteria, and the master requirement list (FR and NFR ids). Each PRD here refines one engine part, cites those ids, and never redefines them.
+
+How an agent should use this folder (the LLM Wiki pattern: read the index first, open only what you need):
+
+1. Read this index.
+2. Open only the PRD for your task, then its `depends_on` PRDs if needed.
+3. Read its mechanism dossier in `../mechanisms/` only when the PRD sends you there.
+4. Append every change to `log.md` in this folder.
+
+## The set
+
+| Id | PRD (file to be created) | Engine stage | Depends on | Serves | First build tickets | Gates |
+|---|---|---|---|---|---|---|
+| P00 | Foundation: event log, scope, trust, byte budgets | — | — | FR-1, FR-21, FR-24, FR-63, FR-64, NFR-6 | F-44, F-45 | — |
+| P01 | Intentions (reminders) | G | P00 | Success 1, FR-27..30 | F-46, F-52, F-47..F-50 | R-8 answered |
+| P02 | Write gate and risk records | A | P00 | FR-2, FR-9, FR-31, FR-32, FR-60 | to be planned | write-gate dossier |
+| P03 | Episodes and verified transitions | — | P00, P02 | FR-4, contract cases 4 and 5 | to be planned | — |
+| P04 | Facts and revision | B | P00, P03 | Success 2, FR-7, FR-14, FR-53..55 | to be planned | write-gate dossier |
+| P05 | Consolidation | C | P03, P04, P11 | FR-10..13, FR-59 | to be planned | retention dossier; R-3 |
+| P06 | Forgetting and accessibility | D | P03, P04 | FR-6, FR-8, NFR-9 | to be planned | retention dossier |
+| P07 | Retrieval | E | P02, P04, P06, P11 | Success 4, FR-15..17, FR-63, FR-64 | to be planned | retrieval dossier; R-3 |
+| P08 | Erasure and receipts | H | P03, P04, P05, P07 | Success 3, FR-25 | to be planned | R-6 for policy |
+| P09 | Places and routes | F | P07, P10, P11 | Success 6, FR-33, FR-61 | to be planned | R-5 |
+| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface | F-51 | R-4, R-7 |
+| P11 | Evaluation harness | — | P00 | R-3 method, token reporting | to be planned | R-3 |
+
+## Dependency tree
+
+```mermaid
+graph TD
+  P00[P00 Foundation] --> P01[P01 Intentions]
+  P00 --> P02[P02 Write gate]
+  P00 --> P11[P11 Evaluation harness]
+  P00 --> P10[P10 Transport and adapters]
+  P01 --> P10
+  P02 --> P03[P03 Episodes]
+  P00 --> P03
+  P03 --> P04[P04 Facts and revision]
+  P03 --> P05[P05 Consolidation]
+  P04 --> P05
+  P11 --> P05
+  P03 --> P06[P06 Forgetting]
+  P04 --> P06
+  P02 --> P07[P07 Retrieval]
+  P04 --> P07
+  P06 --> P07
+  P11 --> P07
+  P03 --> P08[P08 Erasure]
+  P04 --> P08
+  P05 --> P08
+  P07 --> P08
+  P07 --> P09[P09 Places and routes]
+  P10 --> P09
+  P11 --> P09
+```
+
+**Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`.
+
+## Every PRD file follows one shape
+
+Front matter, so an agent can read the graph without opening every file:
+
+```yaml
+id: P01
+title: Intentions
+status: draft        # draft | ready | building | done
+depends_on: [P00]
+blocks: [P10]
+serves: [Success-1, FR-27, FR-28, FR-29, FR-30, FR-63]
+mechanism: ../mechanisms/prospective-memory.md
+research: [R-7, R-8]
+confidence: 0.80
+updated: 2026-11-09
+```
+
+Sections, in order:
+
+1. Goal: one sentence inside the frozen goal.
+2. Mechanism logic.
+3. Rules.
+4. Data.
+5. API.
+6. Acceptance (EARS).
+7. Proof test and falsifier.
+8. Out of scope.
+9. Slices (ticket ids in `../steps.md`).
+10. Open decisions.
+
+Keep each PRD short enough to read in one sitting. Detail lives in its tickets.
+
+**Proposed check:** a small script that fails when a PRD is missing from this table, a `depends_on` id does not exist, the graph has a cycle, or a required front-matter field is missing. It is not written yet; it belongs to the P00 PR.

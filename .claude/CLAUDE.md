@@ -1,12 +1,13 @@
 # FAUNA — working rules
 
-Memory lifecycle and learning layer for AI agents. Canonical product requirements: `../PRD.md` v3. Engineering specification: `../TECH-PRD.md`. Decisions: `../DECISIONS.md`. Opportunity gate and kill criteria: `../TRIAGE.md`. Light Harness consumer contract: `../docs/light-harness-integration.md`. Research flags: `../docs/research.md`. Standalone steps and bug log: `../docs/steps.md`.
+Memory lifecycle and learning layer for AI agents. Canonical product requirements: `../PRD.md` v3.1. Engineering specification: `../TECH-PRD.md`. Decisions: `../DECISIONS.md`. Opportunity gate and kill criteria: `../TRIAGE.md`. Light Harness consumer contract: `../docs/light-harness-integration.md`. Research flags: `../docs/research.md`. Standalone steps and bug log: `../docs/steps.md`.
 
 Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Kimi copy is older and is not canonical for this project. Git is initialized; ship work as one-PR steps. Branch-aware lane-ID tooling is not installed yet — keep legacy F-/R- records additive and do not hand-allocate competing IDs. Do not add a GitHub landing README until the product is working and ready.
 
 ## Current state
 
 - PRD v3 is a draft planning baseline; owner review and research gates remain visible in the PRD and research log.
+- PRD v3.1 (2026-11-07) names Light Harness and Abhishek's coding agent as the first consumers, as separate audiences. It records llm_wiki prior art under a clean-room rule (ADR-014) and makes intentions the first projection, with no model call in v1 (ADR-015, `../docs/intentions-v1.md`, proposed). F-44, F-45, and F-46 are registered, not built. F-44 closes the source-event lattice: no more reopen-and-repeat column tickets. Additions on 2026-11-09: every read returns a compact index under a byte budget (FR-63) and says when nothing covers a request (FR-64); a displayed-only trust flag does not satisfy FR-24; lessons from NVIDIA Auto Ontology are in `../docs/prior-art/auto-ontology.md`. Any feature that borrows from a species gets a mechanism dossier before it is built (R-8 for intentions, R-9 for the rest). The dossiers and the engine mechanism map are in `../docs/mechanisms/`; the planned multi-PRD set and its dependency tree are in `../docs/prd/index.md`. Agents read that index first and open only the PRD they need.
 - Research and architecture documents exist; they are not proof of production behavior.
 - `../mvp/` is a frozen Python/SQLite reference prototype, not the production architecture.
 - Production FAUNA is one Rust binary + SQLite (ADR-013). TypeScript and Python are clients/eval only. Do not add a second production memory service.
@@ -78,7 +79,17 @@ Working standard: `~/.claude/skills/mystandard/SKILL.md` v2 (2026-10-04). The Ki
 - Do not silently rewrite research conclusions. Mark corrections and new evidence explicitly.
 - Backticked paths must exist relative to the file using them. Planned modules and behavior must be labelled as proposed.
 - Do not fix prototype limitations by presenting the MVP as production-ready.
+- GPL prior art (llm_wiki) enters FAUNA only through the behaviour notes in `../docs/prior-art/llm-wiki.md`. Never copy, translate, or closely paraphrase its code, prompts, or tests, and never write matching FAUNA code with its source open (ADR-014).
 - Do not hand-allocate competing lane IDs. Until Git and branch-aware tooling exist, keep the legacy registers single-writer and leave lane activation blocked.
+
+## Coding discipline
+
+Every builder, in any tool, follows these four rules (adapted from the MIT-licensed [andrej-karpathy-skills](https://github.com/forrestchang/andrej-karpathy-skills), based on Andrej Karpathy's notes on LLM coding mistakes):
+
+1. **Think before coding.** State assumptions. If two readings exist, name both. If unclear, stop and ask.
+2. **Simplest code that passes.** No speculative features, no abstraction for one use, no configurability nobody asked for.
+3. **Surgical changes.** Touch only what the ticket names. Match the existing style. Remove only what your own change made unused.
+4. **Verify against the goal.** Turn the ticket's acceptance into a failing test first, make it pass, then break the guarded behaviour once to prove the test catches it.
 
 ## Verification
 

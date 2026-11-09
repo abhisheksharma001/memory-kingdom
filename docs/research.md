@@ -45,6 +45,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Serves:** Success 4–5 and the lifecycle/write-path wedge.
 **Status:** open.
 **Answer:** unknown; no comparative evaluation has been run for the v3 contract.
+**Method addition (2026-11-09, not a change of conclusion):** run each case twice with the same model, without and with FAUNA; score both with a deterministic checker, not an LLM judge; list per case what FAUNA fixed and what it broke; report input tokens per turn beside correctness. Source: [`prior-art/auto-ontology.md`](prior-art/auto-ontology.md) row 4.
 
 ## R-4 — Can the local Rust sidecar be packaged and contained safely on a clean target Mac?
 
@@ -87,3 +88,45 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Serves:** honest erasure, data minimization, and the governance wedge.
 **Status:** open.
 **Answer:** unknown; local evaluation must use synthetic or explicitly approved data only.
+
+## R-7 — How should a coding agent connect to FAUNA, and how are its calls labelled for trust?
+
+**Where:** `../PRD.md` v3.1 §0 For whom and §4.2, [`intentions-v1.md`](intentions-v1.md) §8 and §11, ADR-015 · coding-agent consumer.
+**Find out:** For Abhishek's coding agent (Claude Code first), confirm in the current official documentation how a session-start hook can print text into a session and how a local tool is exposed: a command-line tool the agent runs, or a local MCP server started by the client. Decide where the FAUNA SQLite file lives when Light Harness and the coding agent both use it (one file or one per audience; who holds the write lock; busy-timeout behaviour). Decide which `source_trust` label the adapter gives to calls the model makes, given that the adapter cannot tell a genuine request from one prompted by injected text. Different answers change the adapter's process model, the file layout, and whether model-initiated cancel or acknowledge is allowed at all.
+**Depends on:** F-46 (an intention API to wrap).
+**Blocks:** F-51 coding-agent adapter only. The engine slices F-44..F-50 do not wait on it.
+**Research:** latest · Claude Code hook and MCP behaviour changes over time; read the vendor's current pages, dated, before the brief is final.
+**Model:** strongest available for the trust and containment design; Sonnet may implement a fully specified adapter afterwards.
+**Confidence:** 0.50 (low) — the hook and tool mechanics are known in outline only, and no design for trust labelling of model-initiated calls exists.
+**Review:** higher model on the trust-labelling decision.
+**Serves:** Success 1 for the coding-agent consumer without letting injected text cancel or acknowledge real reminders.
+**Status:** open.
+**Answer:** unknown.
+
+## R-8 — How does the brain remember to do things later, and does FAUNA's reminder design match?
+
+**Where:** [`intentions-v1.md`](intentions-v1.md) §5, §7, and §8; `../PRD.md` FR-27..30; ADR-015 · intention store.
+**Find out:** At the level of what the mechanism computes, not neuron simulation (PRD §0 excludes literal neural emulation): how humans and animals hold an intention, detect its cue, retire it once done, and avoid acting on a finished or cancelled one. Cover the multiprocess framework (spontaneous retrieval vs monitoring; focal vs nonfocal cues), cue specificity and false alarms, time-based monitoring, deactivation and commission errors, interruption, and offloading to external reminders. Cover the evidence for future-directed memory in scrub jays, great apes, and rats, including where it is disputed. Check each v1 decision against the evidence and propose acceptance tests. Verify the repository's existing claims: the Gilbert 2022 "50–70%" figure, the offloading "~45%→~5%" figure, and the arXiv:2608.04746 citation labelled "Nat Rev Neurosci" in `../waves/wave-1-animal-memory.md`.
+**Depends on:** nothing.
+**Blocks:** nothing already registered. F-44..F-46 do not wait on it. If the evidence contradicts a v1 decision, F-47..F-49 are re-filled before they are built.
+**Research:** deep · primary papers and reviews, read live and cited with dates.
+**Model:** strongest available for synthesis; a higher model reviews any proposed change to ADR-015.
+**Confidence:** 0.60 (low) — the existing waves cover prospective memory in four bullets with no neural or deactivation evidence, and one citation label looks wrong.
+**Review:** higher model before any spec change.
+**Serves:** Success 1 and the PRD rule that biology supplies hypotheses that tests then check.
+**Status:** answered 2026-11-09 for v1. The three owner decisions it raised were made the same day (ADR-015 addendum).
+**Answer:** [`mechanisms/prospective-memory.md`](mechanisms/prospective-memory.md). The v1 approach matches the brain's cheap mode: a cue in the input triggers the reminder through a lookup, so cost grows with firings, not with how many reminders are held. Keeping active reminders in the model's prompt every turn would be the expensive mode ("monitoring"). Literal word matching misses paraphrases and inflections; that is a published v1 limit. People keep acting on finished intentions ("commission errors", 18% vs 2–3% in Scullin et al. 2012, re-read live), so the spec adds a zero-fire commission test suite. Accepted refinements and the three open owner decisions are in [`intentions-v1.md`](intentions-v1.md) §12. Five wave citations were corrected or qualified with dated notes. Confidence after: 0.80 — primary sources read, with conflicts reported; no human study tests FAUNA's all-words-must-appear cue.
+
+## R-9 — Before each species-inspired feature is built, what does its mechanism actually compute?
+
+**Where:** `../waves/wave-4-cross-species-synthesis.md` §3 (species-to-subsystem map, which cites no sources itself) · every later FAUNA store or policy that borrows from a species: AR one-shot aversive records, SP places and routes, per-type decay, consolidation and replay, shared marks, checkpoint and restore.
+**Find out:** For each borrowed feature, one mechanism dossier in the same shape as R-8: what the animal or brain system computes, the strength of evidence, where scientists disagree, the design check against FAUNA's planned rule, and the acceptance test that would show the software benefit. The answer decides whether the analogy survives, changes the rule, or is dropped.
+**Depends on:** that feature reaching its D-stage.
+**Blocks:** the first build ticket of each such feature, one dossier at a time. It does not block the intention store, which R-8 covers.
+**Research:** deep · one dossier per feature, never all at once.
+**Model:** strongest available for synthesis.
+**Confidence:** 0.40 (low) — the waves describe behaviour with citations, but the mapping to FAUNA rules is unsourced.
+**Review:** higher model per dossier.
+**Serves:** the PRD rule that biological analogy never counts as proof of software benefit.
+**Status:** survey answered 2026-11-09 for six stages; each stage's owner decisions are made in its PRD.
+**Answer:** [`mechanisms/README.md`](mechanisms/README.md) maps each stage to a primary mechanism, a FAUNA rule, a proof test, and a falsifier, with dossiers [`mechanisms/write-gate-and-revision.md`](mechanisms/write-gate-and-revision.md), [`mechanisms/retention-and-forgetting.md`](mechanisms/retention-and-forgetting.md), and [`mechanisms/retrieval-and-places.md`](mechanisms/retrieval-and-places.md). Confidence after: 0.70 — primary sources mostly read from cached copies, one high-impact claim per dossier re-checked; no rule is yet shown to help agent memory.

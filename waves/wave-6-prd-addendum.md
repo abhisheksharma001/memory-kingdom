@@ -13,6 +13,7 @@
 - Read pattern differs fundamentally from recall: every incoming event/tool-result is matched against dormant triggers (event-based, cheap); time-based intentions run scheduled polling.
 - Focal-cue rule: prefer triggers on objects/fields already processed by the ongoing task (spontaneous firing) over side-channel conditions (monitoring cost).
 - Offload API: agent/user writes external reminders when confidence low — measured ~9× reliability gain.
+  - **Correction 2026-11-09 (R-8):** "~9× reliability gain" is wrong. In Gilbert et al. 2020 (Exp. 2) forgetting fell from about 43–45% to 6–8% (roughly 6–9× less forgetting) while success rose about 1.7×, in an online lab task with delays of seconds. Evidence: [`../docs/mechanisms/prospective-memory.md`](../docs/mechanisms/prospective-memory.md) §4.
 - New acceptance test: **Prospective Test** — ≥95% event-based intentions fire at correct cue within N sessions incl. interruption noise; time-based ≥99% via scheduler.
 - Proposed requirements: FR-27..30. This is a user-facing failure-class fix — supports both functional goal and lifecycle-engine wedge.
 
