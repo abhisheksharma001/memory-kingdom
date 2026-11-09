@@ -126,7 +126,8 @@ use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
 
 /// Open a SQLite file and create the source-event table if it is absent.
-/// It also creates `intention_spec` and `intention` (F-46).
+/// It also creates `intention_spec` and `intention` (F-46), and
+/// `intention_outcome` (F-55).
 ///
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
 /// both bodies on a later open. That body read does not include the caller
@@ -226,6 +227,14 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             created_occurred_at TEXT NOT NULL,
             state TEXT NOT NULL CHECK (state IN ('dormant','fired','acked','cancelled')),
             fired_by_event_id TEXT
+        );
+        CREATE TABLE IF NOT EXISTS intention_outcome (
+            event_id TEXT PRIMARY KEY,
+            outcome TEXT NOT NULL CHECK (outcome IN ('accepted','refused')),
+            reason TEXT,
+            existing_intention_id TEXT,
+            CHECK ((outcome = 'accepted') = (reason IS NULL)),
+            CHECK ((reason IS 'duplicate') = (existing_intention_id IS NOT NULL))
         );",
     )?;
     Ok(conn)
@@ -614,12 +623,30 @@ pub enum IntentionCue<'a> {
 ///
 /// `Created` means this call stored the event and its intention.
 /// `AlreadyStored` means the `event_id` was already this principal and
-/// audience's `intention.create`, so nothing changed. An `event_id` held by
-/// anyone else, or by another kind of event, is an error instead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// audience's accepted `intention.create`, or one stored before F-55 kept an
+/// outcome, so nothing changed. `Refused` means policy refused a well-formed
+/// request: the source event and its spec are stored with an outcome row, and
+/// no intention exists. A repeat of a refused create returns the same
+/// `Refused` and writes nothing. An `event_id` held by anyone else, or by
+/// another kind of event, is an error instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IntendReport {
     Created,
     AlreadyStored,
+    Refused(IntentionRefusal),
+}
+
+/// Why policy refused a well-formed create.
+///
+/// `Duplicate` names the lowest `intention_id` of the pair's active intentions
+/// that has the same text (trimmed, lowercased), the same word set in any
+/// order, the same `task_scope`, and the same `due_at`. `OverCap` means the
+/// pair already has 200 active intentions. A request that is both is reported
+/// as `Duplicate`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IntentionRefusal {
+    Duplicate { existing: String },
+    OverCap,
 }
 
 /// Why `intend` failed. `Invalid` names the field and means nothing was
@@ -666,6 +693,8 @@ const INTENTION_BODY_MAX_BYTES: usize = 4096;
 const INTENTION_MAX_WORDS: usize = 5;
 const INTENTION_WORD_MAX_CHARS: usize = 64;
 const INTENTION_TASK_SCOPE_MAX_BYTES: usize = 256;
+/// Most active (dormant or fired) intentions one principal and audience may hold.
+const INTENTION_ACTIVE_CAP: i64 = 200;
 
 // Common words that cannot be a focal word, because a reminder that waits for
 // "the" would fire on almost every event.
@@ -791,17 +820,103 @@ fn check_time(
     }
 }
 
-/// Store one `intention.create` request and its dormant intention.
+/// Policy check for a well-formed create whose source event and spec are
+/// already written in the open transaction. Two checks, in this order, so a
+/// request that is both names the existing intention:
+///
+/// 1. Duplicate: among the pair's `dormant` and `fired` intentions, in
+///    `intention_id` order, the first with the same text (both sides trimmed
+///    and lowercased), the same checked words as a sorted list, the same
+///    `task_scope`, and the same `due_at`. `expires_at` is not compared.
+/// 2. Cap: the pair already holds `INTENTION_ACTIVE_CAP` active intentions.
+///
+/// Returns `None` when neither refuses. It writes nothing.
+fn policy_refusal(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    checked: &CheckedCue<'_>,
+) -> Result<Option<IntentionRefusal>, rusqlite::Error> {
+    fn sorted_words(words: &str) -> Vec<&str> {
+        let mut list: Vec<&str> = words.split(' ').collect();
+        list.sort_unstable();
+        list
+    }
+    let wanted_text = event.body.trim().to_lowercase();
+    let wanted_words = checked.words.as_deref().map(sorted_words);
+    let mut statement = conn.prepare(
+        "SELECT intention_id, text, words, task_scope, due_at
+         FROM intention
+         WHERE principal_id = ?1 AND audience = ?2 AND state IN ('dormant','fired')
+         ORDER BY intention_id",
+    )?;
+    let mut rows = statement.query((event.principal_id, event.audience))?;
+    while let Some(row) = rows.next()? {
+        let intention_id: String = row.get(0)?;
+        let text: String = row.get(1)?;
+        let words: Option<String> = row.get(2)?;
+        let task_scope: Option<String> = row.get(3)?;
+        let due_at: Option<String> = row.get(4)?;
+        if text.trim().to_lowercase() == wanted_text
+            && words.as_deref().map(sorted_words) == wanted_words
+            && task_scope.as_deref() == checked.task_scope
+            && due_at.as_deref() == checked.due_at
+        {
+            return Ok(Some(IntentionRefusal::Duplicate {
+                existing: intention_id,
+            }));
+        }
+    }
+    let active: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM intention
+         WHERE principal_id = ?1 AND audience = ?2 AND state IN ('dormant','fired')",
+        (event.principal_id, event.audience),
+        |row| row.get(0),
+    )?;
+    if active >= INTENTION_ACTIVE_CAP {
+        return Ok(Some(IntentionRefusal::OverCap));
+    }
+    Ok(None)
+}
+
+/// The refusal recorded for `event_id`, or `None` when its outcome is
+/// `accepted` or no outcome row exists (a create stored before F-55).
+fn read_refusal(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Option<IntentionRefusal>, rusqlite::Error> {
+    let row: Option<(String, Option<String>)> = conn
+        .query_row(
+            "SELECT reason, existing_intention_id FROM intention_outcome
+             WHERE event_id = ?1 AND outcome = 'refused'",
+            (event_id,),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    Ok(row.map(|(reason, existing)| match (reason.as_str(), existing) {
+        ("duplicate", Some(existing)) => IntentionRefusal::Duplicate { existing },
+        _ => IntentionRefusal::OverCap,
+    }))
+}
+
+/// Store one `intention.create` request and, unless policy refuses it, its
+/// dormant intention.
 ///
 /// The request is validated first; on `Invalid` or `CommonWord` nothing is
 /// written. A `task_scope` must be 1 to 256 bytes. Then one transaction
 /// inserts the source event and, only if that call stored it, writes the
-/// `intention_spec` and `intention` rows. `created_trust` and
-/// `created_occurred_at` come from the event, never from the body text.
+/// `intention_spec` row and runs the policy check (duplicate, then the cap of
+/// 200 active intentions per principal and audience). If policy refuses, the
+/// source event and spec stay, an `intention_outcome` row records `refused`
+/// with the reason, and no `intention` row is written: `Refused`. Otherwise
+/// the `intention` row and an `accepted` outcome row are written: `Created`.
+/// `created_trust` and `created_occurred_at` come from the event, never from
+/// the body text.
 ///
-/// A repeated `event_id` returns `AlreadyStored` and changes nothing only when
-/// the stored event is an `intention.create` of the same principal and
-/// audience. When the id is held by another principal and audience, or by an
+/// A repeated `event_id` changes nothing, and only when the stored event is
+/// an `intention.create` of the same principal and audience. It returns the
+/// recorded `Refused` when that create was refused, and `AlreadyStored`
+/// otherwise, so a caller that retries after a lost reply hears the first
+/// answer. When the id is held by another principal and audience, or by an
 /// event of another kind, `intend` returns `Invalid("event_id: already used")`
 /// and changes nothing, so the caller never hears success for an intention
 /// that does not exist for it. The insert here bypasses the `intention.`
@@ -810,7 +925,7 @@ fn check_time(
 /// The transaction comes from `Connection::unchecked_transaction`
 /// (rusqlite 0.41.1, `src/transaction.rs` line 478), which takes `&Connection`.
 /// It fails with `Sql` when the caller already has a transaction open.
-/// This does not match events, fire anything, or check a cap or duplicate.
+/// This does not match events or fire anything.
 pub fn intend(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -873,7 +988,10 @@ pub fn intend(
                 && meta.audience == event.audience
         });
         return if ours {
-            Ok(IntendReport::AlreadyStored)
+            Ok(match read_refusal(&tx, event.event_id)? {
+                Some(refusal) => IntendReport::Refused(refusal),
+                None => IntendReport::AlreadyStored,
+            })
         } else {
             Err(IntentionError::Invalid("event_id: already used"))
         };
@@ -889,6 +1007,19 @@ pub fn intend(
             checked.task_scope,
         ),
     )?;
+    if let Some(refusal) = policy_refusal(&tx, event, &checked)? {
+        let (reason, existing) = match &refusal {
+            IntentionRefusal::Duplicate { existing } => ("duplicate", Some(existing.as_str())),
+            IntentionRefusal::OverCap => ("over_cap", None),
+        };
+        tx.execute(
+            "INSERT INTO intention_outcome (event_id, outcome, reason, existing_intention_id)
+             VALUES (?1, 'refused', ?2, ?3)",
+            (event.event_id, reason, existing),
+        )?;
+        tx.commit()?;
+        return Ok(IntendReport::Refused(refusal));
+    }
     tx.execute(
         "INSERT INTO intention (
             intention_id, principal_id, audience, task_scope, text, words, due_at, expires_at,
@@ -906,6 +1037,10 @@ pub fn intend(
             event.source_trust.as_text(),
             event.occurred_at,
         ),
+    )?;
+    tx.execute(
+        "INSERT INTO intention_outcome (event_id, outcome) VALUES (?1, 'accepted')",
+        (event.event_id,),
     )?;
     tx.commit()?;
     Ok(IntendReport::Created)
@@ -3638,6 +3773,321 @@ mod tests {
             Err(IntentionError::Invalid("words: give 1 to 5 distinct words"))
         ));
         assert_nothing_stored(&conn, "evt_sixth");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Not a test. Reads `outcome`, `reason`, and `existing_intention_id` for
+    /// `event_id`, or `None` when no outcome row exists.
+    fn read_outcome(
+        conn: &rusqlite::Connection,
+        event_id: &str,
+    ) -> Option<(String, Option<String>, Option<String>)> {
+        use rusqlite::OptionalExtension;
+        conn.query_row(
+            "SELECT outcome, reason, existing_intention_id
+             FROM intention_outcome WHERE event_id = ?1",
+            (event_id,),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .expect("read outcome")
+    }
+
+    /// Not a test. A words cue with no `task_scope` and no `expires_at`.
+    fn word_cue<'a>(words: &'a [&'a str]) -> IntentionCue<'a> {
+        IntentionCue::Words {
+            words,
+            task_scope: None,
+            expires_at: None,
+        }
+    }
+
+    /// Not a test. Gives `prn_abhishek` on `claude-code` 200 active intentions
+    /// `evt_cap_0` to `evt_cap_199`, each with body `check the queue` and the
+    /// one word `w0` to `w199`.
+    fn fill_to_cap(conn: &rusqlite::Connection) {
+        for n in 0..200 {
+            let event_id = format!("evt_cap_{n}");
+            let word = format!("w{n}");
+            let words = [word.as_str()];
+            let report = intend(
+                conn,
+                &create_event(&event_id, "check the queue", SourceTrust::Observed),
+                &word_cue(&words),
+            )
+            .expect("fill to cap");
+            assert_eq!(report, IntendReport::Created);
+        }
+    }
+
+    #[test]
+    fn accepted_create_records_its_outcome() {
+        let path = intention_path("outcome-ok");
+        let conn = open(&path).expect("open");
+        let report = intend(
+            &conn,
+            &create_event("evt_ok", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        assert_eq!(
+            read_outcome(&conn, "evt_ok"),
+            Some(("accepted".to_string(), None, None))
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn duplicate_create_is_refused_and_stored() {
+        use super::IntentionRefusal;
+        let path = intention_path("duplicate");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_dup_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let second = intend(
+            &conn,
+            &create_event(
+                "evt_dup_b",
+                "  Run the Migration check ",
+                SourceTrust::Untrusted,
+            ),
+            &word_cue(&["Staging", "deploy"]),
+        )
+        .expect("second intend");
+        assert_eq!(
+            second,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_dup_a".to_string()
+            })
+        );
+        assert_eq!(
+            read_source_event(&conn, "evt_dup_b").expect("read body").as_deref(),
+            Some("  Run the Migration check ")
+        );
+        let words: String = conn
+            .query_row(
+                "SELECT words FROM intention_spec WHERE event_id = 'evt_dup_b'",
+                (),
+                |row| row.get(0),
+            )
+            .expect("read spec words");
+        assert_eq!(words, "staging deploy");
+        assert_eq!(
+            get_intention(&conn, "prn_abhishek", "claude-code", "evt_dup_b").expect("get"),
+            None
+        );
+        assert_eq!(
+            read_outcome(&conn, "evt_dup_b"),
+            Some((
+                "refused".to_string(),
+                Some("duplicate".to_string()),
+                Some("evt_dup_a".to_string())
+            ))
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn near_duplicates_are_created() {
+        let path = intention_path("near");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_near_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let other_scope = intend(
+            &conn,
+            &create_event(
+                "evt_near_scope",
+                "run the migration check",
+                SourceTrust::Observed,
+            ),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: Some("tsk_deploy"),
+                expires_at: None,
+            },
+        )
+        .expect("other scope");
+        assert_eq!(other_scope, IntendReport::Created);
+        let other_text = intend(
+            &conn,
+            &create_event("evt_near_text", "check the logs", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("other text");
+        assert_eq!(other_text, IntendReport::Created);
+        let other_words = intend(
+            &conn,
+            &create_event(
+                "evt_near_words",
+                "run the migration check",
+                SourceTrust::Observed,
+            ),
+            &word_cue(&["deploy"]),
+        )
+        .expect("other words");
+        assert_eq!(other_words, IntendReport::Created);
+        let other_pair = intend(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                audience: "light-harness",
+                ..create_event(
+                    "evt_near_pair",
+                    "run the migration check",
+                    SourceTrust::Observed,
+                )
+            },
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("other pair");
+        assert_eq!(other_pair, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn duplicate_time_intention_is_refused() {
+        use super::IntentionRefusal;
+        let path = intention_path("duplicate-time");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_time_a", "call the vendor back", SourceTrust::Observed),
+            &IntentionCue::DueAt {
+                due_at: "2026-11-10T09:00:00Z",
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let same = intend(
+            &conn,
+            &create_event("evt_time_b", "call the vendor back", SourceTrust::Observed),
+            &IntentionCue::DueAt {
+                due_at: "2026-11-10T09:00:00Z",
+            },
+        )
+        .expect("same time");
+        assert_eq!(
+            same,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_time_a".to_string()
+            })
+        );
+        let later = intend(
+            &conn,
+            &create_event("evt_time_c", "call the vendor back", SourceTrust::Observed),
+            &IntentionCue::DueAt {
+                due_at: "2026-11-11T09:00:00Z",
+            },
+        )
+        .expect("later time");
+        assert_eq!(later, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn create_over_the_cap_is_refused_and_stored() {
+        use super::IntentionRefusal;
+        let path = intention_path("cap");
+        let conn = open(&path).expect("open");
+        fill_to_cap(&conn);
+        let over = intend(
+            &conn,
+            &create_event("evt_cap_over", "check the queue", SourceTrust::Observed),
+            &word_cue(&["overflow"]),
+        )
+        .expect("over the cap");
+        assert_eq!(over, IntendReport::Refused(IntentionRefusal::OverCap));
+        assert_eq!(
+            read_source_event(&conn, "evt_cap_over").expect("read body").as_deref(),
+            Some("check the queue")
+        );
+        assert_eq!(
+            get_intention(&conn, "prn_abhishek", "claude-code", "evt_cap_over").expect("get"),
+            None
+        );
+        assert_eq!(
+            read_outcome(&conn, "evt_cap_over"),
+            Some(("refused".to_string(), Some("over_cap".to_string()), None))
+        );
+        let other = intend(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                audience: "light-harness",
+                ..create_event("evt_cap_other", "check the queue", SourceTrust::Observed)
+            },
+            &word_cue(&["overflow"]),
+        )
+        .expect("other pair");
+        assert_eq!(other, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn duplicate_is_named_before_the_cap() {
+        use super::IntentionRefusal;
+        let path = intention_path("duplicate-before-cap");
+        let conn = open(&path).expect("open");
+        fill_to_cap(&conn);
+        let again = intend(
+            &conn,
+            &create_event("evt_cap_again", "check the queue", SourceTrust::Observed),
+            &word_cue(&["w0"]),
+        )
+        .expect("duplicate at the cap");
+        assert_eq!(
+            again,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_cap_0".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_of_refused_create_returns_its_refusal() {
+        use super::IntentionRefusal;
+        let path = intention_path("repeat-refused");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_rep_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let refused = intend(
+            &conn,
+            &create_event("evt_rep_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("refused intend");
+        let expected = IntendReport::Refused(IntentionRefusal::Duplicate {
+            existing: "evt_rep_a".to_string(),
+        });
+        assert_eq!(refused, expected);
+        let again = intend(
+            &conn,
+            &create_event("evt_rep_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["rollback"]),
+        )
+        .expect("repeat intend");
+        assert_eq!(again, expected);
+        assert_eq!(
+            get_intention(&conn, "prn_abhishek", "claude-code", "evt_rep_b").expect("get"),
+            None
+        );
         let _ = std::fs::remove_file(&path);
     }
 }
