@@ -259,6 +259,8 @@ Full specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
 
 **Addendum 2026-11-09, later (owner answers on P01):** a word intention whose `expires_at` passes before it fires is shown once in the due list as expired without its cue until a trusted acknowledgement, following the brain's handling of unfinished commitments (dossier D6 addendum); a late cue never revives it. The coding agent's typed prompts and tool output both become events that can cue word reminders; tool output is `untrusted`, and how secrets in it are kept out of the log is open under R-7.
 
+**Addendum 2026-11-10 (owner answer on memo O-014):** the pieces that Snowball's contractions leave when event text is split (`s`, `t`, `ll`, `don`, and 21 more) are refused as focal words too, as FAUNA's own addition to the list (F-56).
+
 **Revisit:** when R-3 or a later eval shows word cues miss or over-fire on real consumer events, or when a consumer needs shared reminders across audiences.
 
 ## ADR-016 — Log order and recorded policy outcomes
@@ -272,7 +274,7 @@ Full specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
 **Decision:**
 
 - `source_event` gets `seq INTEGER PRIMARY KEY AUTOINCREMENT`; `event_id` stays unique, so `ON CONFLICT(event_id) DO NOTHING` still applies. Every "before" or "after" means `seq` order. Ticket F-53, after F-46 and before F-47.
-- A decision that depends on adjustable policy is recorded at ingest in an append-only outcome row keyed by `event_id`. Rebuild replays recorded outcomes and never re-decides. The first such table is `intention_outcome` (F-52).
+- A decision that depends on adjustable policy is recorded at ingest in an append-only outcome row keyed by `event_id`. Rebuild replays recorded outcomes and never re-decides. The first such table is `intention_outcome` (F-55; part of F-52 until the 2026-11-09 split).
 
 **Revisit:** if a second writer process is ever allowed (NFR-10), check that `seq` order still matches commit order.
 

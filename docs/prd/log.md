@@ -29,3 +29,9 @@ After F-46 merged, the planner registered F-54 and filled F-52 in `../steps.md`.
 - **P01 §6 amended.** "Same as a missing id" covers reads and ack, cancel, and re-arm, not a create's own id. P00 rule 3 says the same.
 - **The common-word list was looked up:** Snowball English, 3-clause BSD, 124 words after dropping 50 contractions. The spec's "about 150" is corrected.
 - **New build order:** F-54, F-52, F-55, F-53, F-47. F-53 is filled after F-55 merges. The 7-day half of the duplicate rule moves to F-49, which adds the closed states it needs.
+
+## [2026-11-10] plan | P01 steps after F-52
+After F-52 merged (PR #56, `0236bac`), the planner filled F-55 and registered and filled F-56 in `../steps.md`. Both are ready. Each was run on a scratch copy before the brief was written: 63 and then 66 tests passed, and every listed break failed exactly the tests it names.
+- **F-55** stores duplicate and cap refusals in a new `intention_outcome` table, and an accepted create gets a row too. Planner choices, open to owner objection: a refused create keeps its source event and `intention_spec` row and gets no intention; a repeat of a refused create returns its recorded refusal; the duplicate check runs before the cap; the word set matches in any order, the text after trimming and lowercasing, and `expires_at` is not compared; the cap of 200 is a constant until a consumer needs a setting.
+- **F-56** refuses the 25 pieces that splitting Snowball's 50 contractions leaves (`s`, `t`, `ll`, `don`, …). The owner chose this on memo O-014 (decision D-055). They sit in their own list, so the Snowball list and its locked test stay unchanged.
+- **New build order:** F-55, F-56, F-53, F-47. F-53 is filled after F-56 merges. F-56's id came from a scan of every branch, worktree, PR, and the memo; the highest was F-55.
