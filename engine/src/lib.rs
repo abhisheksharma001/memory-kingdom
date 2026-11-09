@@ -2,8 +2,13 @@
 //!
 //! This is not retrieval, not a Unix socket, not a model call, and not the
 //! Light Harness sidecar. The table has `event_id`, `body`, `recorded_at`,
-//! `occurred_at`, `session_id`, `task_id`, `trace_ids`, and `contract_version`.
-//! Those eight columns are this slice's set, not the E/S/PR/IN/AR schema.
+//! `occurred_at`, `session_id`, `task_id`, `trace_ids`, `contract_version`,
+//! `kind`, `principal_id`, `audience`, and `source_trust`.
+//! Those columns are this slice's set, not the E/S/PR/IN/AR schema.
+//! `kind`, `principal_id`, `audience`, and `source_trust` come from the
+//! caller on the first insert. A repeated `event_id` leaves those four
+//! values in place. Files written before those columns existed are not
+//! altered.
 //! `recorded_at` is the store time SQLite writes on the first insert.
 //! `occurred_at` is the event time the caller passes on that same insert.
 //! `session_id` is the session the caller passes on that same insert.
@@ -191,10 +196,62 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             session_id TEXT NOT NULL,
             task_id TEXT NOT NULL,
             trace_ids TEXT NOT NULL,
-            contract_version TEXT NOT NULL
+            contract_version TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            principal_id TEXT NOT NULL,
+            audience TEXT NOT NULL,
+            source_trust TEXT NOT NULL CHECK (source_trust IN ('verified','observed','untrusted'))
         );",
     )?;
     Ok(conn)
+}
+
+/// Trust label stored on a source event.
+///
+/// The column text is `verified`, `observed`, or `untrusted`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceTrust {
+    Verified,
+    Observed,
+    Untrusted,
+}
+
+impl SourceTrust {
+    fn as_text(self) -> &'static str {
+        match self {
+            Self::Verified => "verified",
+            Self::Observed => "observed",
+            Self::Untrusted => "untrusted",
+        }
+    }
+}
+
+/// One source event the caller wants stored.
+///
+/// `source_trust` is stored as `verified`, `observed`, or `untrusted`.
+pub struct NewSourceEvent<'a> {
+    pub event_id: &'a str,
+    pub body: &'a str,
+    pub occurred_at: &'a str,
+    pub session_id: &'a str,
+    pub task_id: &'a str,
+    pub trace_ids: &'a str,
+    pub contract_version: &'a str,
+    pub kind: &'a str,
+    pub principal_id: &'a str,
+    pub audience: &'a str,
+    pub source_trust: SourceTrust,
+}
+
+/// Kind, principal, audience, and trust stored for one event.
+///
+/// `source_trust` is the column text `verified`, `observed`, or `untrusted`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventMeta {
+    pub kind: String,
+    pub principal_id: String,
+    pub audience: String,
+    pub source_trust: String,
 }
 
 /// Whether this call inserted the row.
@@ -247,30 +304,33 @@ pub enum AppendReport {
 /// store-time check does not read the caller envelope and does not store
 /// a third row.
 ///
+/// `kind`, `principal_id`, `audience`, and `source_trust` are written on
+/// that same first insert and left in place when the id is appended again.
+///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
 pub fn append_source_event(
     conn: &Connection,
-    event_id: &str,
-    body: &str,
-    occurred_at: &str,
-    session_id: &str,
-    task_id: &str,
-    trace_ids: &str,
-    contract_version: &str,
+    event: &NewSourceEvent<'_>,
 ) -> Result<AppendReport, rusqlite::Error> {
     let changed = conn.execute(
-        "INSERT INTO source_event (event_id, body, occurred_at, session_id, task_id, trace_ids, contract_version) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO source_event (
+            event_id, body, occurred_at, session_id, task_id, trace_ids, contract_version,
+            kind, principal_id, audience, source_trust
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          ON CONFLICT(event_id) DO NOTHING",
         (
-            event_id,
-            body,
-            occurred_at,
-            session_id,
-            task_id,
-            trace_ids,
-            contract_version,
+            event.event_id,
+            event.body,
+            event.occurred_at,
+            event.session_id,
+            event.task_id,
+            event.trace_ids,
+            event.contract_version,
+            event.kind,
+            event.principal_id,
+            event.audience,
+            event.source_trust.as_text(),
         ),
     )?;
     Ok(if changed == 0 {
@@ -451,11 +511,36 @@ pub fn read_contract_version(
     .optional()
 }
 
+/// Return kind, principal, audience, and trust for `event_id`, or `None`
+/// when that id is absent.
+///
+/// These are the first insert's values. A later append of the same id does
+/// not change them. This is not a projection.
+pub fn read_event_meta(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Option<EventMeta>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT kind, principal_id, audience, source_trust FROM source_event WHERE event_id = ?1",
+        (event_id,),
+        |row| {
+            Ok(EventMeta {
+                kind: row.get(0)?,
+                principal_id: row.get(1)?,
+                audience: row.get(2)?,
+                source_trust: row.get(3)?,
+            })
+        },
+    )
+    .optional()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        append_source_event, open, read_contract_version, read_occurred_at, read_recorded_at,
-        read_session_id, read_source_event, read_task_id, read_trace_ids, AppendReport,
+        append_source_event, open, read_contract_version, read_event_meta, read_occurred_at,
+        read_recorded_at, read_session_id, read_source_event, read_task_id, read_trace_ids,
+        AppendReport, NewSourceEvent, SourceTrust,
     };
 
     /// Exact caller text for this slice. Stored as text. Not parsed.
@@ -463,6 +548,31 @@ mod tests {
 
     /// Exact caller contract version for this slice. Stored as text.
     const CONTRACT_VERSION: &str = "lh-fauna-0.1";
+
+    /// Existing tests share this kind, principal, audience, and trust.
+    fn test_event<'a>(
+        event_id: &'a str,
+        body: &'a str,
+        occurred_at: &'a str,
+        session_id: &'a str,
+        task_id: &'a str,
+        trace_ids: &'a str,
+        contract_version: &'a str,
+    ) -> NewSourceEvent<'a> {
+        NewSourceEvent {
+            event_id,
+            body,
+            occurred_at,
+            session_id,
+            task_id,
+            trace_ids,
+            contract_version,
+            kind: "test.event",
+            principal_id: "prn_test",
+            audience: "aud_test",
+            source_trust: SourceTrust::Observed,
+        }
+    }
 
     #[test]
     fn appended_source_event_survives_reopen() {
@@ -473,7 +583,18 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         {
             let conn = open(&path).expect("open");
-            append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1", "tsk_source_1", TRACE_TEXT, CONTRACT_VERSION).expect("append");
+            append_source_event(
+                &conn,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
+            ).expect("append");
         }
         let conn = open(&path).expect("reopen");
         let body = read_source_event(&conn, "evt_source_1").expect("read");
@@ -489,8 +610,30 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
         let conn = open(&path).expect("open");
-        append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1", "tsk_source_1", TRACE_TEXT, CONTRACT_VERSION).expect("append");
-        append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1", "tsk_source_1", TRACE_TEXT, CONTRACT_VERSION).expect("append again");
+        append_source_event(
+            &conn,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
+        ).expect("append");
+        append_source_event(
+            &conn,
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
+        ).expect("append again");
         let body = read_source_event(&conn, "evt_source_1").expect("read");
         assert_eq!(body.as_deref(), Some("worker started"));
         let count: i64 = conn
@@ -512,10 +655,32 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
         let conn = open(&path).expect("open");
-        let first = append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1", "tsk_source_1", TRACE_TEXT, CONTRACT_VERSION).expect("append");
+        let first = append_source_event(
+            &conn,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
+        ).expect("append");
         assert_eq!(first, AppendReport::Stored);
         let second =
-            append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1", "tsk_source_1", TRACE_TEXT, CONTRACT_VERSION).expect("append again");
+            append_source_event(
+                &conn,
+                &test_event(
+                    "evt_source_1",
+                    "worker started again",
+                    "2021-06-07T08:09:10Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
+            ).expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
         let body = read_source_event(&conn, "evt_source_1").expect("read");
         assert_eq!(body.as_deref(), Some("worker started"));
@@ -530,7 +695,18 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&path);
         let conn = open(&path).expect("open");
-        let first = append_source_event(&conn, "evt_source_1", "worker started", "2020-01-02T03:04:05Z", "ses_source_1", "tsk_source_1", TRACE_TEXT, CONTRACT_VERSION).expect("append");
+        let first = append_source_event(
+            &conn,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
+        ).expect("append");
         assert_eq!(first, AppendReport::Stored);
         let recorded = read_recorded_at(&conn, "evt_source_1")
             .expect("read time")
@@ -544,7 +720,18 @@ mod tests {
             .expect("roundtrip");
         assert_eq!(roundtrip, recorded);
         let second =
-            append_source_event(&conn, "evt_source_1", "worker started again", "2021-06-07T08:09:10Z", "ses_source_1", "tsk_source_1", TRACE_TEXT, CONTRACT_VERSION).expect("append again");
+            append_source_event(
+                &conn,
+                &test_event(
+                    "evt_source_1",
+                    "worker started again",
+                    "2021-06-07T08:09:10Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
+            ).expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
         let again = read_recorded_at(&conn, "evt_source_1").expect("read time again");
         assert_eq!(again.as_deref(), Some(recorded.as_str()));
@@ -563,13 +750,15 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -583,13 +772,15 @@ mod tests {
         assert_ne!(recorded, occurred);
         let second = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
@@ -610,13 +801,15 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -626,13 +819,15 @@ mod tests {
         assert_eq!(session, "ses_source_1");
         let second = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_other",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_other",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
@@ -653,13 +848,15 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -669,13 +866,15 @@ mod tests {
         assert_eq!(task, "tsk_source_1");
         let second = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_source_1",
-            "tsk_other",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_source_1",
+                "tsk_other",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
@@ -696,13 +895,15 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            r#"["trace_before","trace_after"]"#,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                r#"["trace_before","trace_after"]"#,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -712,13 +913,15 @@ mod tests {
         assert_eq!(traces, r#"["trace_before","trace_after"]"#);
         let second = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_source_1",
-            "tsk_source_1",
-            r#"["trace_other"]"#,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_source_1",
+                "tsk_source_1",
+                r#"["trace_other"]"#,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
@@ -739,13 +942,15 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            "lh-fauna-0.1",
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                "lh-fauna-0.1",
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -755,13 +960,15 @@ mod tests {
         assert_eq!(version, "lh-fauna-0.1");
         let second = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            "lh-fauna-other",
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                "lh-fauna-other",
+            ),
         )
         .expect("append again");
         assert_eq!(second, AppendReport::AlreadyStored);
@@ -782,25 +989,29 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
         let second = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two",
-            "2022-03-04T05:06:07Z",
-            "ses_source_2",
-            "tsk_source_2",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append second");
         assert_eq!(second, AppendReport::Stored);
@@ -808,13 +1019,15 @@ mod tests {
         assert_eq!(body_two.as_deref(), Some("body two"));
         let repeat = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append again");
         assert_eq!(repeat, AppendReport::AlreadyStored);
@@ -841,25 +1054,29 @@ mod tests {
         let trace_repeat = r#"["trace_repeat"]"#;
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
         let second = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two",
-            "2022-03-04T05:06:07Z",
-            "ses_source_2",
-            "tsk_source_2",
-            trace_two,
-            "lh-fauna-two",
+            &test_event(
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                trace_two,
+                "lh-fauna-two",
+            ),
         )
         .expect("append second");
         assert_eq!(second, AppendReport::Stored);
@@ -895,13 +1112,15 @@ mod tests {
         );
         let repeat = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            trace_repeat,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                trace_repeat,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append again");
         assert_eq!(repeat, AppendReport::AlreadyStored);
@@ -950,25 +1169,29 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
         let second = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two",
-            "2022-03-04T05:06:07Z",
-            "ses_source_2",
-            "tsk_source_2",
-            r#"["trace_two"]"#,
-            "lh-fauna-two",
+            &test_event(
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            ),
         )
         .expect("append second");
         assert_eq!(second, AppendReport::Stored);
@@ -977,13 +1200,15 @@ mod tests {
             .expect("second store time");
         let repeat = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            r#"["trace_repeat"]"#,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append again");
         assert_eq!(repeat, AppendReport::AlreadyStored);
@@ -1005,25 +1230,29 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
         let second = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two",
-            "2022-03-04T05:06:07Z",
-            "ses_source_2",
-            "tsk_source_2",
-            r#"["trace_two"]"#,
-            "lh-fauna-two",
+            &test_event(
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            ),
         )
         .expect("append second");
         assert_eq!(second, AppendReport::Stored);
@@ -1031,13 +1260,15 @@ mod tests {
         assert_eq!(body_two.as_deref(), Some("body two"));
         let repeat = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            r#"["trace_repeat"]"#,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_2",
+                "body two again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append second again");
         assert_eq!(repeat, AppendReport::AlreadyStored);
@@ -1064,37 +1295,43 @@ mod tests {
         let trace_repeat = r#"["trace_repeat"]"#;
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
         let second = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two",
-            "2022-03-04T05:06:07Z",
-            "ses_source_2",
-            "tsk_source_2",
-            trace_two,
-            "lh-fauna-two",
+            &test_event(
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                trace_two,
+                "lh-fauna-two",
+            ),
         )
         .expect("append second");
         assert_eq!(second, AppendReport::Stored);
         let repeat = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            trace_repeat,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_2",
+                "body two again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                trace_repeat,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append second again");
         assert_eq!(repeat, AppendReport::AlreadyStored);
@@ -1171,13 +1408,15 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -1186,13 +1425,15 @@ mod tests {
             .expect("first store time");
         let second = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two",
-            "2022-03-04T05:06:07Z",
-            "ses_source_2",
-            "tsk_source_2",
-            r#"["trace_two"]"#,
-            "lh-fauna-two",
+            &test_event(
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            ),
         )
         .expect("append second");
         assert_eq!(second, AppendReport::Stored);
@@ -1201,13 +1442,15 @@ mod tests {
             .expect("second store time");
         let repeat = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            r#"["trace_repeat"]"#,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_2",
+                "body two again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append second again");
         assert_eq!(repeat, AppendReport::AlreadyStored);
@@ -1232,37 +1475,43 @@ mod tests {
         let trace_repeat = r#"["trace_repeat"]"#;
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
         let second = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two",
-            "2022-03-04T05:06:07Z",
-            "ses_source_2",
-            "tsk_source_2",
-            trace_two,
-            "lh-fauna-two",
+            &test_event(
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                trace_two,
+                "lh-fauna-two",
+            ),
         )
         .expect("append second");
         assert_eq!(second, AppendReport::Stored);
         let repeat = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            trace_repeat,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                trace_repeat,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append first again");
         assert_eq!(repeat, AppendReport::AlreadyStored);
@@ -1339,13 +1588,15 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -1354,13 +1605,15 @@ mod tests {
             .expect("first store time");
         let second = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two",
-            "2022-03-04T05:06:07Z",
-            "ses_source_2",
-            "tsk_source_2",
-            r#"["trace_two"]"#,
-            "lh-fauna-two",
+            &test_event(
+                "evt_source_2",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            ),
         )
         .expect("append second");
         assert_eq!(second, AppendReport::Stored);
@@ -1369,13 +1622,15 @@ mod tests {
             .expect("second store time");
         let repeat = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            r#"["trace_repeat"]"#,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append first again");
         assert_eq!(repeat, AppendReport::AlreadyStored);
@@ -1399,25 +1654,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -1441,13 +1700,15 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
@@ -1481,13 +1742,15 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
@@ -1509,13 +1772,15 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
@@ -1537,13 +1802,15 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
@@ -1565,13 +1832,15 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
@@ -1593,13 +1862,15 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
@@ -1621,25 +1892,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -1673,25 +1948,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -1713,25 +1992,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -1753,25 +2036,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -1793,25 +2080,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -1833,25 +2124,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -1874,13 +2169,15 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
@@ -1888,13 +2185,15 @@ mod tests {
         let conn = open(&path).expect("reopen");
         let again = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            r#"["trace_repeat"]"#,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append again");
         assert_eq!(again, AppendReport::AlreadyStored);
@@ -1914,25 +2213,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -1940,13 +2243,15 @@ mod tests {
         let conn = open(&path).expect("reopen");
         let again = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            r#"["trace_repeat"]"#,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_2",
+                "body two again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append second again");
         assert_eq!(again, AppendReport::AlreadyStored);
@@ -1974,25 +2279,29 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                trace_two,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    trace_two,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -2000,13 +2309,15 @@ mod tests {
         let conn = open(&path).expect("reopen");
         let again = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            trace_repeat,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_2",
+                "body two again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                trace_repeat,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append second again");
         assert_eq!(again, AppendReport::AlreadyStored);
@@ -2084,13 +2395,15 @@ mod tests {
             let conn = open(&path).expect("open");
             let first = append_source_event(
                 &conn,
-                "evt_source_1",
-                "worker started",
-                "2020-01-02T03:04:05Z",
-                "ses_source_1",
-                "tsk_source_1",
-                TRACE_TEXT,
-                CONTRACT_VERSION,
+                &test_event(
+                    "evt_source_1",
+                    "worker started",
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
             )
             .expect("append");
             assert_eq!(first, AppendReport::Stored);
@@ -2099,13 +2412,15 @@ mod tests {
                 .expect("first store time");
             let second = append_source_event(
                 &conn,
-                "evt_source_2",
-                "body two",
-                "2022-03-04T05:06:07Z",
-                "ses_source_2",
-                "tsk_source_2",
-                r#"["trace_two"]"#,
-                "lh-fauna-two",
+                &test_event(
+                    "evt_source_2",
+                    "body two",
+                    "2022-03-04T05:06:07Z",
+                    "ses_source_2",
+                    "tsk_source_2",
+                    r#"["trace_two"]"#,
+                    "lh-fauna-two",
+                ),
             )
             .expect("append second");
             assert_eq!(second, AppendReport::Stored);
@@ -2117,13 +2432,15 @@ mod tests {
         let conn = open(&path).expect("reopen");
         let again = append_source_event(
             &conn,
-            "evt_source_2",
-            "body two again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            r#"["trace_repeat"]"#,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_2",
+                "body two again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append second again");
         assert_eq!(again, AppendReport::AlreadyStored);
@@ -2152,13 +2469,15 @@ mod tests {
         let conn = open(&path).expect("open");
         let first = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started",
-            "2020-01-02T03:04:05Z",
-            "ses_source_1",
-            "tsk_source_1",
-            TRACE_TEXT,
-            CONTRACT_VERSION,
+            &test_event(
+                "evt_source_1",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
         )
         .expect("append");
         assert_eq!(first, AppendReport::Stored);
@@ -2171,13 +2490,15 @@ mod tests {
         assert_eq!(updated, 1);
         let again = append_source_event(
             &conn,
-            "evt_source_1",
-            "worker started again",
-            "2021-06-07T08:09:10Z",
-            "ses_repeat",
-            "tsk_repeat",
-            r#"["trace_repeat"]"#,
-            "lh-fauna-repeat",
+            &test_event(
+                "evt_source_1",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
         )
         .expect("append again");
         assert_eq!(again, AppendReport::AlreadyStored);
@@ -2187,6 +2508,60 @@ mod tests {
                 .as_deref(),
             Some("2000-01-01T00:00:00Z")
         );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_keeps_first_kind_scope_and_trust() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-meta-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let first = append_source_event(
+            &conn,
+            &NewSourceEvent {
+                event_id: "evt_source_1",
+                body: "worker started",
+                occurred_at: "2020-01-02T03:04:05Z",
+                session_id: "ses_source_1",
+                task_id: "tsk_source_1",
+                trace_ids: TRACE_TEXT,
+                contract_version: CONTRACT_VERSION,
+                kind: "lh.observation",
+                principal_id: "prn_abhishek",
+                audience: "light-harness",
+                source_trust: SourceTrust::Observed,
+            },
+        )
+        .expect("append");
+        assert_eq!(first, AppendReport::Stored);
+        let again = append_source_event(
+            &conn,
+            &NewSourceEvent {
+                event_id: "evt_source_1",
+                body: "worker started again",
+                occurred_at: "2021-06-07T08:09:10Z",
+                session_id: "ses_repeat",
+                task_id: "tsk_repeat",
+                trace_ids: r#"["trace_repeat"]"#,
+                contract_version: "lh-fauna-repeat",
+                kind: "other.kind",
+                principal_id: "prn_other",
+                audience: "claude-code",
+                source_trust: SourceTrust::Untrusted,
+            },
+        )
+        .expect("append again");
+        assert_eq!(again, AppendReport::AlreadyStored);
+        let meta = read_event_meta(&conn, "evt_source_1")
+            .expect("read meta")
+            .expect("meta");
+        assert_eq!(meta.kind, "lh.observation");
+        assert_eq!(meta.principal_id, "prn_abhishek");
+        assert_eq!(meta.audience, "light-harness");
+        assert_eq!(meta.source_trust, "observed");
         let _ = std::fs::remove_file(&path);
     }
 }
