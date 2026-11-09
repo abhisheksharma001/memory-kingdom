@@ -1,6 +1,6 @@
 # Intentions v1 — engine specification
 
-Status: **proposed**, not implemented. Written 2026-11-07 from Abhishek's answers in that day's grill. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
+Status: **proposed**, not implemented. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
 
 An intention is a reminder an agent leaves for its future self: "when the words *deploy* and *staging* show up, tell me to run the migration check", or "at 09:00 on Tuesday, tell me to call the vendor back". FAUNA stores it, notices when it is due, and hands it back. It never runs anything.
 
@@ -100,6 +100,15 @@ Each returned item is a notification:
 
 It carries no lease, approval, action, executor, or command field (FR-30, case 9). Reading the list writes nothing.
 
+**Token budget (FR-63, added 2026-11-09).** Every reminder lands in an agent's context, so the due list is an index, not a dump:
+
+- `list_due_intentions` takes `max_items` (default 5) and `preview_bytes` (default 200).
+- Each item carries the reminder text cut to `preview_bytes`, at a character boundary, plus a `truncated` flag. The list also reports how many due items were left out.
+- The full text comes from `get_intention(intention_id)` only when the agent asks.
+- Order is oldest due first, then `intention_id`, so the same state always gives the same page.
+- When nothing is due, the result is empty and the session-start hook prints nothing.
+- With the defaults, the hook prints at most about 1,200 bytes of reminder text. That is roughly 300 tokens of English, an approximation that varies by tokenizer.
+
 ## 8. Trust rule
 
 - **Create:** any `source_trust` is accepted and stored with the intention. A reminder can only notify.
@@ -126,7 +135,7 @@ One PR each, in this order. Only F-44, F-45, and F-46 are filled tickets in [`st
 | F-45 | Source events carry kind, principal, audience, trust | The first four values survive a repeat with different values | sonnet | 0.85 |
 | F-46 | Create an intention and read it back | `intend` stores a dormant intention; a repeat changes nothing; six words store nothing | sonnet | 0.80 |
 | F-47 | Word cue fires once | A later matching event of the same pair fires it once and records that event; earlier, other-audience, other-task, `intention.*`, or post-expiry events do not | sonnet | 0.80 |
-| F-48 | Due list and time cue | `list_due_intentions` returns fired and time-due items until acked; the item has no lease field | sonnet | 0.80 |
+| F-48 | Due list and time cue | `list_due_intentions` returns fired and time-due items until acked, within `max_items` and `preview_bytes`, and reports how many were left out; the item has no lease field; nothing due returns empty | sonnet | 0.80 |
 | F-49 | Ack and cancel with the trust rule | An untrusted cancel or ack is stored and refused; a trusted one takes effect once | sonnet | 0.80 |
 | F-50 | Rebuild equals the live table | After a scripted sequence, `rebuild_intentions` reproduces the same rows | sonnet | 0.85 |
 | F-51 | Coding-agent adapter | Session-start hook prints due reminders; a local tool can create, list, ack, and cancel | strongest | below 0.7 — blocked by R-7 |

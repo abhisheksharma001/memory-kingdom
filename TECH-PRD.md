@@ -168,6 +168,7 @@ CREATE INDEX ON memories (tenant, store) WHERE invalid_at IS NULL;
 Record JSON (API shape) = PRD §8 minus deferred fields; unknown fields preserved in `meta JSONB` for forward-compat.
 
 ### 5.3 Intentions runtime (the hard part — designed properly this time)
+**2026-11-07:** the local v1 Rust engine follows [`docs/intentions-v1.md`](docs/intentions-v1.md) (ADR-015): pull delivery only, focal words only, no webhooks, and no semantic triggers. The text below describes the later server profile.
 States: dormant → fired | expired | cancelled. Firing paths:
 1. **Write-time match** (writer==agent): same as MVP, now with semantic triggers: trigger stored as terms + embedding; match = lexical hit OR cosine(trigger_emb, event_emb) ≥ 0.82 (tunable per tenant).
 2. **Push delivery:** tenant registers webhook URL (per-key config). On fire: POST `{intention, matched_event_trace_id, idempotency_key}`; retries exp backoff 1m→2h; >24h undelivered → dead-letter + metric + visible status `fired_undelivered`.

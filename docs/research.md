@@ -45,6 +45,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Serves:** Success 4–5 and the lifecycle/write-path wedge.
 **Status:** open.
 **Answer:** unknown; no comparative evaluation has been run for the v3 contract.
+**Method addition (2026-11-09, not a change of conclusion):** run each case twice with the same model, without and with FAUNA; score both with a deterministic checker, not an LLM judge; list per case what FAUNA fixed and what it broke; report input tokens per turn beside correctness. Source: [`prior-art/auto-ontology.md`](prior-art/auto-ontology.md) row 4.
 
 ## R-4 — Can the local Rust sidecar be packaged and contained safely on a clean target Mac?
 
@@ -101,3 +102,31 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Serves:** Success 1 for the coding-agent consumer without letting injected text cancel or acknowledge real reminders.
 **Status:** open.
 **Answer:** unknown.
+
+## R-8 — How does the brain remember to do things later, and does FAUNA's reminder design match?
+
+**Where:** [`intentions-v1.md`](intentions-v1.md) §5, §7, and §8; `../PRD.md` FR-27..30; ADR-015 · intention store.
+**Find out:** At the level of what the mechanism computes, not neuron simulation (PRD §0 excludes literal neural emulation): how humans and animals hold an intention, detect its cue, retire it once done, and avoid acting on a finished or cancelled one. Cover the multiprocess framework (spontaneous retrieval vs monitoring; focal vs nonfocal cues), cue specificity and false alarms, time-based monitoring, deactivation and commission errors, interruption, and offloading to external reminders. Cover the evidence for future-directed memory in scrub jays, great apes, and rats, including where it is disputed. Check each v1 decision against the evidence and propose acceptance tests. Verify the repository's existing claims: the Gilbert 2022 "50–70%" figure, the offloading "~45%→~5%" figure, and the arXiv:2608.04746 citation labelled "Nat Rev Neurosci" in `../waves/wave-1-animal-memory.md`.
+**Depends on:** nothing.
+**Blocks:** nothing already registered. F-44..F-46 do not wait on it. If the evidence contradicts a v1 decision, F-47..F-49 are re-filled before they are built.
+**Research:** deep · primary papers and reviews, read live and cited with dates.
+**Model:** strongest available for synthesis; a higher model reviews any proposed change to ADR-015.
+**Confidence:** 0.60 (low) — the existing waves cover prospective memory in four bullets with no neural or deactivation evidence, and one citation label looks wrong.
+**Review:** higher model before any spec change.
+**Serves:** Success 1 and the PRD rule that biology supplies hypotheses that tests then check.
+**Status:** in progress since 2026-11-09.
+**Answer:** pending.
+
+## R-9 — Before each species-inspired feature is built, what does its mechanism actually compute?
+
+**Where:** `../waves/wave-4-cross-species-synthesis.md` §3 (species-to-subsystem map, which cites no sources itself) · every later FAUNA store or policy that borrows from a species: AR one-shot aversive records, SP places and routes, per-type decay, consolidation and replay, shared marks, checkpoint and restore.
+**Find out:** For each borrowed feature, one mechanism dossier in the same shape as R-8: what the animal or brain system computes, the strength of evidence, where scientists disagree, the design check against FAUNA's planned rule, and the acceptance test that would show the software benefit. The answer decides whether the analogy survives, changes the rule, or is dropped.
+**Depends on:** that feature reaching its D-stage.
+**Blocks:** the first build ticket of each such feature, one dossier at a time. It does not block the intention store, which R-8 covers.
+**Research:** deep · one dossier per feature, never all at once.
+**Model:** strongest available for synthesis.
+**Confidence:** 0.40 (low) — the waves describe behaviour with citations, but the mapping to FAUNA rules is unsourced.
+**Review:** higher model per dossier.
+**Serves:** the PRD rule that biological analogy never counts as proof of software benefit.
+**Status:** open.
+**Answer:** pending, per feature.
