@@ -8,7 +8,7 @@ serves: [Success-1, FR-27, FR-28, FR-29, FR-30, FR-63]
 mechanism: ../mechanisms/prospective-memory.md
 research: [R-7, R-8]
 confidence: 0.80
-updated: 2026-11-09
+updated: 2026-11-10
 ---
 
 # P01 — Intentions (reminders)
@@ -32,13 +32,13 @@ No number from a human or animal study is used. The 7-day window and the cap of 
 
 ## 3. Rules
 
-1. **Requests are source events** with the reserved kinds `intention.create`, `intention.ack`, `intention.cancel`, and `intention.rearm`. The `intention_id` is the create request's `event_id`. A repeated request returns `AlreadyStored` and changes nothing (spec §6). A create returns `AlreadyStored` only when its `event_id` already holds the same pair's `intention.create`; an id held by anything else is malformed. Only the intention calls may write `intention.` kinds (F-52).
+1. **Requests are source events** with the reserved kinds `intention.create`, `intention.ack`, `intention.cancel`, and `intention.rearm`. The `intention_id` is the create request's `event_id`. A repeated request returns `AlreadyStored` and changes nothing (spec §6); a repeated create that policy refused returns that refusal again (F-55). A create returns `AlreadyStored` only when its `event_id` already holds the same pair's `intention.create`; an id held by anything else is malformed. Only the intention calls may write `intention.` kinds (F-52).
 2. **One cue per intention.** Either 1–5 focal words, all of which must appear as whole words, lowercased, none on the common-word list; or a `due_at` time. `expires_at` and `task_scope` apply to word cues only (spec §5).
 3. **What can cue a word intention:** a later event (by `seq`, P00 rule 2) of the same principal and audience, not of an `intention.` kind, of the same task when `task_scope` is set, while the intention is dormant and before its `expires_at` (spec §5).
 4. **Fire once.** The first cueing event fires the intention inside the same transaction as that event's append. The fire record keeps that event's id and its trust (spec §12, refinement 4).
 5. **Due until acknowledged.** The due list returns fired intentions and time-cued intentions whose `due_at` is at or before the caller's `now`, on every call, until an accepted ack. Reading writes nothing (spec §7).
 6. **Trust.** Anyone may create. Ack, cancel, and re-arm need a `verified` or `observed` origin; an `untrusted` one is stored and refused. Re-arm works only from `fired`, and only events after the re-arm can fire the intention again. A request about another pair's intention is refused without revealing whether it exists (spec §8).
-7. **Create-time guards.** A common focal word makes the request malformed, and so does an empty or over-256-byte `task_scope` (F-52). A duplicate of an intention that is active or finished within 7 days is refused and names the existing one. A create above 200 active intentions per principal and audience is refused (spec §12 B and C).
+7. **Create-time guards.** A common focal word makes the request malformed, and so does an empty or over-256-byte `task_scope` (F-52); the list also holds 25 contraction pieces such as `s` and `t` (F-56). A duplicate of an intention that is active or finished within 7 days is refused and names the existing one. A create above 200 active intentions per principal and audience is refused. The duplicate check runs first, and both refusals are stored (F-55; the 7-day half is F-49) (spec §12 B and C).
 8. **Outcomes are recorded.** Every intention request gets an outcome row (accepted or refused, with the reason) at ingest. Rebuild replays these and never re-applies the window, the cap, or the word list (P00 rule 8).
 9. **The waiting list never enters a prompt.** Consumers inject only due items, under the budget (FR-63).
 10. **Expiry.** A dormant word intention past its `expires_at` (by the caller's `now`) is expired without its cue. It appears once in the due list, flagged `expired_unfired`, until an accepted ack, and keeps its slot under the cap until then. Nothing is written when it expires; a later event never fires it (spec §5, decision D1).
@@ -59,7 +59,7 @@ Stored states: `dormant`, `fired`, `acked`, `cancelled`. Column lists are in the
 
 Rust library calls. The adapters in P10 wrap them for Light Harness ([`../light-harness-integration.md`](../light-harness-integration.md) §4) and the coding agent.
 
-- `intend(conn, event, cue) -> Created | AlreadyStored | Refused { reason, existing }`, or `Invalid` with nothing stored.
+- `intend(conn, event, cue) -> Created | AlreadyStored | Refused(Duplicate { existing } | OverCap)`, or `Invalid` or `CommonWord` with nothing stored. A repeat of a refused create returns the same `Refused` (F-55).
 - `get_intention(conn, principal_id, audience, intention_id) -> Option<IntentionRecord>`: the full text. Another pair's id gives `None`.
 - `list_due_intentions(conn, principal_id, audience, now, max_items, preview_bytes) -> DuePage { items, left_out }`. Defaults: 5 items, 200 bytes each. Order: oldest due first, then `intention_id`.
 - `next_due_at(conn, principal_id, audience)`: the earliest pending `due_at` or `expires_at`, so a host can set one timer instead of polling.
@@ -105,15 +105,16 @@ Push delivery and webhooks; semantic or embedding cues and any model call; recur
 
 ## 9. Slices
 
-In build order. F-46, F-54, and F-52 are done; each later one is filled when the one before it merges. On 2026-11-09 the test-only F-54 was added (memo O-008), and the planned F-52 was split along P00 rule 7: malformed creates (F-52) and stored refusals (F-55). F-53 (P00) is built after F-55 and before F-47.
+In build order. F-46, F-54, and F-52 are done; F-55 and F-56 are filled and ready (2026-11-10); each later one is filled when the one before it merges. On 2026-11-09 the test-only F-54 was added (memo O-008), and the planned F-52 was split along P00 rule 7: malformed creates (F-52) and stored refusals (F-55). On 2026-11-10 F-56 was added from memo O-014, where the owner chose to refuse the contraction pieces. F-53 (P00) is built after F-56 and before F-47.
 
 | Id | Slice | Needs | State | Model | Senior review |
 |---|---|---|---|---|---|
 | F-46 | Create an intention and read it back, scoped to its pair | F-45 | done, PR #53 (`c282988`), ticket in [`../steps.md`](../steps.md#f-46--create-an-intention-and-read-it-back) | Sonnet 5.5, high effort | Opus 5.5: the first read with a scope rule, and the ticket's confidence is 0.80 |
 | F-54 | Pin the eight create checks F-46 left untested (tests only) | F-46 | done, ticket in [`../steps.md`](../steps.md#f-54--pin-the-eight-create-checks-f-46-left-untested) | Sonnet 5.5, high effort | not required: no production line changes, and each test is proved by its own break |
 | F-52 | Malformed creates store nothing: common words, `task_scope`, a taken `event_id`, reserved kinds | F-54 | done, ticket in [`../steps.md`](../steps.md#f-52--malformed-creates-store-nothing) | Sonnet 5.5, high effort | Opus 5.5: it changes what the write path accepts, and it brings in the common-word list under a licence |
-| F-55 | Duplicate and cap refusals are stored with their outcome; the `intention_outcome` table | F-52 | planned | Sonnet 5.5, high effort | Opus 5.5: a new table, and refusals that must be stored |
-| F-47 | Word cue, word index, fire once; miss and lure sets | F-55, F-53 | planned | Sonnet 5.5, high effort | Opus 5.5, then Grok 4.7 on the miss and lure sets, so the model that writes the rule does not alone write the test that judges it |
+| F-55 | Duplicate and cap refusals are stored with their outcome; the `intention_outcome` table | F-52 | ready, ticket in [`../steps.md`](../steps.md#f-55--duplicate-and-cap-refusals-are-stored-with-their-outcome) | Sonnet 5.5, high effort | Opus 5.5: a new table, and refusals that must be stored |
+| F-56 | Contraction pieces are common words | F-55 | ready, ticket in [`../steps.md`](../steps.md#f-56--contraction-pieces-are-common-words) | Sonnet 5.5, high effort | not required: 25 more refused words through the existing path, and a test checks the list against all 50 Snowball contractions |
+| F-47 | Word cue, word index, fire once; miss and lure sets | F-56, F-53 | planned | Sonnet 5.5, high effort | Opus 5.5, then Grok 4.7 on the miss and lure sets, so the model that writes the rule does not alone write the test that judges it |
 | F-48 | Due list under a budget, time cue, `next_due_at` | F-47 | planned | Sonnet 5.5, high effort | not required: the budget and the order have exact tests |
 | F-49 | Ack, cancel, and re-arm under the trust rule; commission suite; the 7-day half of the duplicate rule, which needs the acked and cancelled states | F-48 | planned | Opus 5.5: it is the trust rule | Opus 5.5 in a fresh session, then Grok 4.7: the commission suite is this PRD's main proof |
 | F-50 | Rebuild equals live | F-49, F-53 | planned | Sonnet 5.5 | not required: the test compares rows exactly |
@@ -126,4 +127,4 @@ Who builds and who reviews, and why: [`index.md`](index.md#who-builds-and-who-re
 |---|---|---|
 | D1 | What happens to a word intention whose `expires_at` passes before it fires. | Decided 2026-11-09: shown once as expired without its cue until a trusted ack, following how people handle unfinished commitments (rule 10). |
 | D2 | Which coding-agent text becomes events that can fire word reminders. | Decided 2026-11-09: typed prompts and tool output; tool output is `untrusted`. Built in P10. Open under R-7: keeping secrets in tool output out of the log (PRD §0 rules out credential storage), and a size limit per event. |
-| — | The common-word list: its source and an Apache-2.0-compatible licence, cited in F-52. | Looked up 2026-11-09 by the planner: the Snowball English stop list without its 50 contractions, 124 words, 3-clause BSD (ASF Category A). Source, checksum, and notice rule are in the F-52 ticket. |
+| — | The common-word list: its source and an Apache-2.0-compatible licence, cited in F-52. | Looked up 2026-11-09 by the planner: the Snowball English stop list without its 50 contractions, 124 words, 3-clause BSD (ASF Category A). Source, checksum, and notice rule are in the F-52 ticket. On 2026-11-10 the owner added the 25 contraction pieces as FAUNA's own words (memo O-014; F-56), 149 in all. |
