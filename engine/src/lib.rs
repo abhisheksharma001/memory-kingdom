@@ -126,7 +126,8 @@ use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
 
 /// Open a SQLite file and create the source-event table if it is absent.
-/// It also creates `intention_spec` and `intention` (F-46).
+/// It also creates `intention_spec` and `intention` (F-46), and
+/// `intention_outcome` (F-55).
 ///
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
 /// both bodies on a later open. That body read does not include the caller
