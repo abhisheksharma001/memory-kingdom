@@ -13,3 +13,6 @@ Wrote `P01-intentions.md`, the short form of `../intentions-v1.md`. The owner de
 
 ## [2026-11-09] plan | P12 Identity and preferences; species roster
 Added P12 to the index (depends on P00, P02, P04; P08 now depends on it), because PRD §4.2 puts simple confirmed identity records in the first release and no PRD covered FR-3 or FR-56. Its dossier is R-10. Added `../mechanisms/species-roster.md`: every species named in the research, with one verdict each. A coverage check also found nine more core requirements with no PRD (FR-22, FR-23, FR-35, FR-36, FR-37, FR-40, FR-50, FR-51, FR-52); they are not assigned yet.
+
+## [2026-11-09] plan | Who builds and who reviews
+Added a model and a review rule for every PRD to `index.md`, and Model and Senior review columns to the slice tables of `P00-foundation.md` and `P01-intentions.md`. Opus 5.5 plans and gives senior reviews, Sonnet 5.5 builds, and Grok 4.7 gives a second opinion where a blind spot shared by one company's models would be costly. Trust, secrets, and erasure steps are built by Opus 5.5. P00's slice table now shows F-44 and F-45 as done (PRs #50 and #51).

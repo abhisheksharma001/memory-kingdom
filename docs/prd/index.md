@@ -64,6 +64,36 @@ graph TD
 
 **Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P12 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`. P12 was added on 2026-11-09: PRD §4.2 puts simple confirmed identity records in the first release, and no other PRD covered FR-3 or FR-56. Erasure depends on it because identity data is what a subject erasure most needs to reach.
 
+## Who builds and who reviews
+
+Models the owner has, as of 2026-11-09: Opus 5.5 (the senior model), Sonnet 5.5 (the builder), and Grok 4.7 (another company's model, used only for a second opinion). The rules follow the working standard, sections 9b and 14:
+
+- **Opus 5.5** writes each PRD, fills each ticket, answers each research gate, and gives the senior reviews below.
+- **Sonnet 5.5, high effort** builds a step from a filled ticket. A step that *is* a trust, secrets, or erasure rule is built by Opus 5.5 instead.
+- **Senior review**: Opus 5.5, in a session that did not build the step, reads the PR before it merges. It is required when a step changes who may read or change what, the shape of the log, the handling of a secret, a deletion, or the yardstick a proof test measures with, or when the ticket's confidence is below 0.85. Otherwise the break test and the builder's self-review are enough.
+- **Second opinion**: Grok 4.7 reads the same diff where a blind spot shared by two models from one company would be costly; agents that agree can still be wrong together. It does not load the working standard or the project memo, so it reviews and never builds. If Grok is billed per token, each use needs the owner's go under the $0 spend ceiling.
+- A session running a different model from the one a step names does not start that step.
+
+Each PRD's slice table names the model and the review for every step. Until a PRD is written, this table holds the plan:
+
+| PRD | Build | Senior review (Opus 5.5) | Second opinion (Grok 4.7) |
+|---|---|---|---|
+| P00 Foundation | Sonnet 5.5 | F-53 only: it moves the log's primary key | F-53 |
+| P01 Intentions | Sonnet 5.5; F-49 by Opus 5.5 | F-46, F-52, F-47, F-49 | F-47 miss and lure sets; F-49 |
+| P10 Transport and adapters | Opus 5.5 for F-51 (secrets in tool output, trust labels); Sonnet 5.5 for the rest | every PR | F-51 |
+| P11 Evaluation harness | Sonnet 5.5 | every PR: it is the yardstick for every later proof test | the scoring rules |
+| P02 Write gate and risk records | Sonnet 5.5 | every PR: trust never rises, and a verified bad outcome must write a risk record | the trust rule |
+| P03 Episodes and verified transitions | Sonnet 5.5 | the first slice (a new table shape) | — |
+| P04 Facts and revision | Sonnet 5.5 | every PR: a mistake here overwrites history (FR-7) | the revision rule |
+| P12 Identity and preferences | Sonnet 5.5 | every PR: it holds personal data | the R-10 dossier |
+| P06 Forgetting and accessibility | Sonnet 5.5 | every slice that drops an index entry | — |
+| P07 Retrieval | Sonnet 5.5 | the `not covered` rule and each proof test | — |
+| P05 Consolidation | Sonnet 5.5 | the promotion rule: its fast path rests on one unreplicated study | the held-out test |
+| P08 Erasure and receipts | Opus 5.5 | every PR | every PR |
+| P09 Places and routes | Sonnet 5.5 | the first slice and the practised-route rule | — |
+
+Opus 5.5 writes each PRD file once that PRD's gate (the Gates column of the set table) is answered.
+
 ## Every PRD file follows one shape
 
 Front matter, so an agent can read the graph without opening every file:
