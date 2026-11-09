@@ -10,3 +10,6 @@ Wrote `P00-foundation.md`. New: log order is an explicit `seq` column (F-53, pla
 
 ## [2026-11-09] draft | P01 Intentions
 Wrote `P01-intentions.md`, the short form of `../intentions-v1.md`. The owner decided two open points. Expiry: a word reminder whose end date passes before its cue appears is shown once as expired without its cue until acknowledged, following how people keep unfinished commitments surfacing until closed (dossier D6 addendum). Coding-agent events: typed prompts and tool output, with tool output `untrusted`; keeping secrets out of the log and an event size limit stay open under R-7. F-46 amended so `get_intention` reads only within its principal and audience. F-51 moved to P10.
+
+## [2026-11-09] plan | P12 Identity and preferences; species roster
+Added P12 to the index (depends on P00, P02, P04; P08 now depends on it), because PRD §4.2 puts simple confirmed identity records in the first release and no PRD covered FR-3 or FR-56. Its dossier is R-10. Added `../mechanisms/species-roster.md`: every species named in the research, with one verdict each. A coverage check also found nine more core requirements with no PRD (FR-22, FR-23, FR-35, FR-36, FR-37, FR-40, FR-50, FR-51, FR-52); they are not assigned yet.

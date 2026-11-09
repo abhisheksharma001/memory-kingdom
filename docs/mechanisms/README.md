@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-11-09. Synthesis of the R-8 and R-9 dossiers in this folder. Each future PRD in [`../prd/index.md`](../prd/index.md) turns one row into requirements, and its owner decisions are made there.
 
+**Every species has a verdict.** [`species-roster.md`](species-roster.md) lists each species or brain system named in the research, what it does best, and whether FAUNA uses it, plans it, keeps it off, or dropped it after a check. Identity and preferences (P12) has no dossier yet; that is R-10.
+
 **The rule we follow.** FAUNA copies the *logic* of a biological mechanism: what it computes and how it decides. It never simulates neurons (PRD §0). Biology proposes a rule. A test against a simpler baseline decides whether the rule stays. No timing constant or threshold is copied from an animal study; every number is fitted on FAUNA fixtures.
 
 ## Stage map
@@ -46,4 +48,5 @@ These belong to the PRD for each stage, not to this map.
 | Forgetting | Decay rate and thresholds per class; what counts as a "use" |
 | Retrieval | The pass bars (token saving, accuracy, "not covered" recall) |
 | Places | Landmark-stability thresholds and the habit count N |
+| Identity and preferences | R-10 dossier first; then which preference changes need confirmation |
 | Adapters | R-7: coding-agent transport, file sharing, trust labels; keeping secrets in tool output out of the log; event size limit |

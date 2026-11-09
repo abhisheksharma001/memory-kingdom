@@ -130,3 +130,17 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Serves:** the PRD rule that biological analogy never counts as proof of software benefit.
 **Status:** survey answered 2026-11-09 for six stages; each stage's owner decisions are made in its PRD.
 **Answer:** [`mechanisms/README.md`](mechanisms/README.md) maps each stage to a primary mechanism, a FAUNA rule, a proof test, and a falsifier, with dossiers [`mechanisms/write-gate-and-revision.md`](mechanisms/write-gate-and-revision.md), [`mechanisms/retention-and-forgetting.md`](mechanisms/retention-and-forgetting.md), and [`mechanisms/retrieval-and-places.md`](mechanisms/retrieval-and-places.md). Confidence after: 0.70 — primary sources mostly read from cached copies, one high-impact claim per dossier re-checked; no rule is yet shown to help agent memory.
+
+## R-10 — How do animals keep identities and relationships for years, and what should FAUNA's identity store copy?
+
+**Where:** [`prd/index.md`](prd/index.md) row P12 · `../PRD.md` §4.2 (simple confirmed ID records), FR-3, FR-5, FR-56, FR-57, FR-62, NFR-13 · [`mechanisms/species-roster.md`](mechanisms/species-roster.md) "Planned".
+**Find out:** In the same shape as the R-8 and R-9 dossiers: what elephant, dolphin, sheep, chimpanzee, elephant-seal, paper-wasp, bat, cat, and imprinting studies (salmon, rat pups, chicks) show about keeping a stable identity while recognition features change, binding a new identity in stages, and gating when a first impression becomes durable. Check each wave claim against a primary source, mark disputed or single-study results, and propose a FAUNA rule, a proof test against a simpler baseline (for example one key per observed name), and a falsifier. Confirmed preferences and identity writes still need the explicit confirmed write path (FR-3, FR-56); no biology may loosen that.
+**Depends on:** nothing.
+**Blocks:** writing P12 only.
+**Research:** deep · one dossier.
+**Model:** strongest available for synthesis.
+**Confidence:** 0.40 (low) — only the elephant-seal and paper-wasp claims were checked (wave 7); the rest are wave claims.
+**Review:** higher model on the proposed rules.
+**Serves:** a confirmed identity and preference store that keeps one stable key per entity without merging different entities (NFR-13).
+**Status:** open, raised 2026-11-09.
+**Answer:** unknown.
