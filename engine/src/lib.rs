@@ -126,6 +126,7 @@ use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
 
 /// Open a SQLite file and create the source-event table if it is absent.
+/// It also creates `intention_spec` and `intention` (F-46).
 ///
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
 /// both bodies on a later open. That body read does not include the caller
@@ -201,6 +202,30 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             principal_id TEXT NOT NULL,
             audience TEXT NOT NULL,
             source_trust TEXT NOT NULL CHECK (source_trust IN ('verified','observed','untrusted'))
+        );
+        CREATE TABLE IF NOT EXISTS intention_spec (
+            event_id TEXT PRIMARY KEY,
+            words TEXT,
+            due_at TEXT,
+            expires_at TEXT,
+            task_scope TEXT,
+            CHECK ((words IS NULL) != (due_at IS NULL)),
+            CHECK (expires_at IS NULL OR words IS NOT NULL),
+            CHECK (task_scope IS NULL OR words IS NOT NULL)
+        );
+        CREATE TABLE IF NOT EXISTS intention (
+            intention_id TEXT PRIMARY KEY,
+            principal_id TEXT NOT NULL,
+            audience TEXT NOT NULL,
+            task_scope TEXT,
+            text TEXT NOT NULL,
+            words TEXT,
+            due_at TEXT,
+            expires_at TEXT,
+            created_trust TEXT NOT NULL CHECK (created_trust IN ('verified','observed','untrusted')),
+            created_occurred_at TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('dormant','fired','acked','cancelled')),
+            fired_by_event_id TEXT
         );",
     )?;
     Ok(conn)
@@ -529,6 +554,257 @@ pub fn read_event_meta(
                 principal_id: row.get(1)?,
                 audience: row.get(2)?,
                 source_trust: row.get(3)?,
+            })
+        },
+    )
+    .optional()
+}
+
+/// The one cue an intention carries.
+///
+/// `Words` names 1 to 5 words that a later event must all contain; it may also
+/// name a task and an expiry time. `DueAt` names the time the reminder is due.
+/// `expires_at` and `task_scope` belong to `Words` only. Times are UTC text in
+/// the form `YYYY-MM-DDTHH:MM:SSZ`. Nothing here reads a clock or matches events.
+pub enum IntentionCue<'a> {
+    Words {
+        words: &'a [&'a str],
+        task_scope: Option<&'a str>,
+        expires_at: Option<&'a str>,
+    },
+    DueAt {
+        due_at: &'a str,
+    },
+}
+
+/// Whether `intend` stored the request.
+///
+/// `Created` means this call stored the event and its intention.
+/// `AlreadyStored` means the `event_id` was already present, so nothing changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntendReport {
+    Created,
+    AlreadyStored,
+}
+
+/// Why `intend` failed. `Invalid` names the field and means nothing was
+/// stored. `Sql` is a database error.
+#[derive(Debug)]
+pub enum IntentionError {
+    Invalid(&'static str),
+    Sql(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for IntentionError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sql(error)
+    }
+}
+
+/// One intention as stored. Another pair's intention is never returned.
+///
+/// `state` is the column text `dormant`, `fired`, `acked`, or `cancelled`.
+/// `created_trust` is `verified`, `observed`, or `untrusted`, copied from the
+/// create request's event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IntentionRecord {
+    pub intention_id: String,
+    pub principal_id: String,
+    pub audience: String,
+    pub task_scope: Option<String>,
+    pub text: String,
+    pub words: Option<String>,
+    pub due_at: Option<String>,
+    pub expires_at: Option<String>,
+    pub created_trust: String,
+    pub created_occurred_at: String,
+    pub state: String,
+    pub fired_by_event_id: Option<String>,
+}
+
+const INTENTION_BODY_MAX_BYTES: usize = 4096;
+const INTENTION_MAX_WORDS: usize = 5;
+const INTENTION_WORD_MAX_CHARS: usize = 64;
+
+/// A cue that passed validation.
+struct CheckedCue<'a> {
+    words: Option<String>,
+    due_at: Option<&'a str>,
+    expires_at: Option<&'a str>,
+    task_scope: Option<&'a str>,
+}
+
+/// Lowercase each word, keep first-seen order, drop repeats, and join with
+/// single spaces. Every word is 1 to 64 letters or digits; 1 to 5 remain.
+fn check_words(words: &[&str]) -> Result<String, IntentionError> {
+    let mut kept: Vec<String> = Vec::new();
+    for word in words {
+        let lower = word.to_lowercase();
+        let length = lower.chars().count();
+        if length == 0
+            || length > INTENTION_WORD_MAX_CHARS
+            || !lower.chars().all(char::is_alphanumeric)
+        {
+            return Err(IntentionError::Invalid(
+                "words: each word must be 1 to 64 letters or digits",
+            ));
+        }
+        if !kept.contains(&lower) {
+            kept.push(lower);
+        }
+    }
+    if kept.is_empty() || kept.len() > INTENTION_MAX_WORDS {
+        return Err(IntentionError::Invalid(
+            "words: give 1 to 5 distinct words",
+        ));
+    }
+    Ok(kept.join(" "))
+}
+
+/// A time is valid when SQLite's `strftime` returns the same text, so
+/// `2026-02-30T09:00:00Z` and `2026-11-10 09:00:00Z` are refused.
+fn check_time(
+    conn: &Connection,
+    time: &str,
+    message: &'static str,
+) -> Result<(), IntentionError> {
+    let normal: Option<String> = conn.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+        (time,),
+        |row| row.get(0),
+    )?;
+    if normal.as_deref() == Some(time) {
+        Ok(())
+    } else {
+        Err(IntentionError::Invalid(message))
+    }
+}
+
+/// Store one `intention.create` request and its dormant intention.
+///
+/// The request is validated first; on `Invalid` nothing is written. Then one
+/// transaction appends the source event and, only if that call stored it,
+/// writes the `intention_spec` and `intention` rows. A repeated `event_id`
+/// returns `AlreadyStored` and changes nothing. `created_trust` and
+/// `created_occurred_at` come from the event, never from the body text.
+///
+/// The transaction comes from `Connection::unchecked_transaction`
+/// (rusqlite 0.41.1, `src/transaction.rs` line 478), which takes `&Connection`.
+/// It fails with `Sql` when the caller already has a transaction open.
+/// This does not match events, fire anything, or check a cap or duplicate.
+pub fn intend(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    cue: &IntentionCue<'_>,
+) -> Result<IntendReport, IntentionError> {
+    if event.kind != "intention.create" {
+        return Err(IntentionError::Invalid("kind: must be intention.create"));
+    }
+    if event.body.is_empty() || event.body.len() > INTENTION_BODY_MAX_BYTES {
+        return Err(IntentionError::Invalid("body: must be 1 to 4096 bytes"));
+    }
+    let checked = match cue {
+        IntentionCue::Words {
+            words,
+            task_scope,
+            expires_at,
+        } => {
+            let joined = check_words(words)?;
+            if let Some(time) = expires_at {
+                check_time(
+                    conn,
+                    time,
+                    "expires_at: must be a UTC time like 2026-11-10T09:00:00Z",
+                )?;
+            }
+            CheckedCue {
+                words: Some(joined),
+                due_at: None,
+                expires_at: *expires_at,
+                task_scope: *task_scope,
+            }
+        }
+        IntentionCue::DueAt { due_at } => {
+            check_time(
+                conn,
+                due_at,
+                "due_at: must be a UTC time like 2026-11-10T09:00:00Z",
+            )?;
+            CheckedCue {
+                words: None,
+                due_at: Some(*due_at),
+                expires_at: None,
+                task_scope: None,
+            }
+        }
+    };
+
+    let tx = conn.unchecked_transaction()?;
+    if append_source_event(&tx, event)? == AppendReport::AlreadyStored {
+        return Ok(IntendReport::AlreadyStored);
+    }
+    tx.execute(
+        "INSERT INTO intention_spec (event_id, words, due_at, expires_at, task_scope)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        (
+            event.event_id,
+            &checked.words,
+            checked.due_at,
+            checked.expires_at,
+            checked.task_scope,
+        ),
+    )?;
+    tx.execute(
+        "INSERT INTO intention (
+            intention_id, principal_id, audience, task_scope, text, words, due_at, expires_at,
+            created_trust, created_occurred_at, state
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'dormant')",
+        (
+            event.event_id,
+            event.principal_id,
+            event.audience,
+            checked.task_scope,
+            event.body,
+            &checked.words,
+            checked.due_at,
+            checked.expires_at,
+            event.source_trust.as_text(),
+            event.occurred_at,
+        ),
+    )?;
+    tx.commit()?;
+    Ok(IntendReport::Created)
+}
+
+/// Return the intention `intention_id` that belongs to `principal_id` and
+/// `audience`, or `None`. An id that belongs to another pair gives the same
+/// `None` as an id that does not exist, so a caller cannot tell them apart.
+pub fn get_intention(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    intention_id: &str,
+) -> Result<Option<IntentionRecord>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT intention_id, principal_id, audience, task_scope, text, words, due_at,
+                expires_at, created_trust, created_occurred_at, state, fired_by_event_id
+         FROM intention
+         WHERE intention_id = ?1 AND principal_id = ?2 AND audience = ?3",
+        (intention_id, principal_id, audience),
+        |row| {
+            Ok(IntentionRecord {
+                intention_id: row.get(0)?,
+                principal_id: row.get(1)?,
+                audience: row.get(2)?,
+                task_scope: row.get(3)?,
+                text: row.get(4)?,
+                words: row.get(5)?,
+                due_at: row.get(6)?,
+                expires_at: row.get(7)?,
+                created_trust: row.get(8)?,
+                created_occurred_at: row.get(9)?,
+                state: row.get(10)?,
+                fired_by_event_id: row.get(11)?,
             })
         },
     )
@@ -2562,6 +2838,190 @@ mod tests {
         assert_eq!(meta.principal_id, "prn_abhishek");
         assert_eq!(meta.audience, "light-harness");
         assert_eq!(meta.source_trust, "observed");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    use super::{get_intention, intend, IntendReport, IntentionCue, IntentionError, IntentionRecord};
+
+    /// A create request from `prn_abhishek` on `claude-code`, as F-46 uses it.
+    fn create_event<'a>(
+        event_id: &'a str,
+        body: &'a str,
+        source_trust: SourceTrust,
+    ) -> NewSourceEvent<'a> {
+        NewSourceEvent {
+            event_id,
+            body,
+            occurred_at: "2026-11-09T10:00:00Z",
+            session_id: "ses_int",
+            task_id: "tsk_int",
+            trace_ids: "[]",
+            contract_version: CONTRACT_VERSION,
+            kind: "intention.create",
+            principal_id: "prn_abhishek",
+            audience: "claude-code",
+            source_trust,
+        }
+    }
+
+    fn intention_path(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-intention-{name}-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    #[test]
+    fn intend_stores_a_dormant_word_intention() {
+        let path = intention_path("create");
+        let conn = open(&path).expect("open");
+        let report = intend(
+            &conn,
+            &create_event("evt_int_1", "run the migration check", SourceTrust::Untrusted),
+            &IntentionCue::Words {
+                words: &["Deploy", "staging", "deploy"],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_int_1")
+            .expect("get")
+            .expect("record");
+        assert_eq!(
+            record,
+            IntentionRecord {
+                intention_id: "evt_int_1".to_string(),
+                principal_id: "prn_abhishek".to_string(),
+                audience: "claude-code".to_string(),
+                task_scope: None,
+                text: "run the migration check".to_string(),
+                words: Some("deploy staging".to_string()),
+                due_at: None,
+                expires_at: None,
+                created_trust: "untrusted".to_string(),
+                created_occurred_at: "2026-11-09T10:00:00Z".to_string(),
+                state: "dormant".to_string(),
+                fired_by_event_id: None,
+            }
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_intend_changes_nothing() {
+        let path = intention_path("repeat");
+        let conn = open(&path).expect("open");
+        intend(
+            &conn,
+            &create_event("evt_int_1", "run the migration check", SourceTrust::Untrusted),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("first intend");
+        let before = get_intention(&conn, "prn_abhishek", "claude-code", "evt_int_1")
+            .expect("get before")
+            .expect("record before");
+        let again = intend(
+            &conn,
+            &create_event("evt_int_1", "a different reminder", SourceTrust::Verified),
+            &IntentionCue::Words {
+                words: &["rollback"],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("repeat intend");
+        assert_eq!(again, IntendReport::AlreadyStored);
+        let after = get_intention(&conn, "prn_abhishek", "claude-code", "evt_int_1")
+            .expect("get after")
+            .expect("record after");
+        assert_eq!(after, before);
+        assert_eq!(
+            read_source_event(&conn, "evt_int_1").expect("read body").as_deref(),
+            Some("run the migration check")
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn six_words_store_nothing() {
+        let path = intention_path("six");
+        let conn = open(&path).expect("open");
+        let result = intend(
+            &conn,
+            &create_event("evt_int_6", "too many words", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(result, Err(IntentionError::Invalid(_))));
+        assert_eq!(read_source_event(&conn, "evt_int_6").expect("read body"), None);
+        assert_eq!(
+            get_intention(&conn, "prn_abhishek", "claude-code", "evt_int_6").expect("get"),
+            None
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_stores_a_time_intention() {
+        let path = intention_path("time");
+        let conn = open(&path).expect("open");
+        let report = intend(
+            &conn,
+            &create_event("evt_int_t", "call the vendor back", SourceTrust::Observed),
+            &IntentionCue::DueAt {
+                due_at: "2026-11-10T09:00:00Z",
+            },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_int_t")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.due_at.as_deref(), Some("2026-11-10T09:00:00Z"));
+        assert_eq!(record.words, None);
+        assert_eq!(record.expires_at, None);
+        assert_eq!(record.task_scope, None);
+        assert_eq!(record.state, "dormant");
+        assert_eq!(record.created_trust, "observed");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn other_pair_cannot_read_intention() {
+        let path = intention_path("scope");
+        let conn = open(&path).expect("open");
+        intend(
+            &conn,
+            &create_event("evt_int_1", "run the migration check", SourceTrust::Untrusted),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("intend");
+        assert!(get_intention(&conn, "prn_abhishek", "claude-code", "evt_int_1")
+            .expect("own pair")
+            .is_some());
+        assert_eq!(
+            get_intention(&conn, "prn_abhishek", "light-harness", "evt_int_1").expect("other audience"),
+            None
+        );
+        assert_eq!(
+            get_intention(&conn, "prn_other", "claude-code", "evt_int_1").expect("other principal"),
+            None
+        );
         let _ = std::fs::remove_file(&path);
     }
 }
