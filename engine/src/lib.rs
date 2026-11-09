@@ -298,7 +298,9 @@ pub fn read_source_event(
 ///
 /// This is the store time SQLite wrote for that row. A later append of the
 /// same id does not change it, including when that id is the second row and
-/// including when another row is already stored.
+/// including when another row is already stored. Setting that store time to
+/// `2000-01-01T00:00:00Z` and appending the same id again leaves
+/// `2000-01-01T00:00:00Z` in place.
 /// A later append of a different id does not change it either. Dropping the
 /// connection after only that first row exists and opening the file again
 /// leaves the store time in place. The store-time check on that later open
@@ -2136,6 +2138,54 @@ mod tests {
                 .expect("read first store time again")
                 .as_deref(),
             Some(first_recorded.as_str())
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_does_not_refresh_recorded_at() {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-source-event-refresh-recorded-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let first = append_source_event(
+            &conn,
+            "evt_source_1",
+            "worker started",
+            "2020-01-02T03:04:05Z",
+            "ses_source_1",
+            "tsk_source_1",
+            TRACE_TEXT,
+            CONTRACT_VERSION,
+        )
+        .expect("append");
+        assert_eq!(first, AppendReport::Stored);
+        let updated = conn
+            .execute(
+                "UPDATE source_event SET recorded_at = '2000-01-01T00:00:00Z' WHERE event_id = 'evt_source_1'",
+                [],
+            )
+            .expect("set past store time");
+        assert_eq!(updated, 1);
+        let again = append_source_event(
+            &conn,
+            "evt_source_1",
+            "worker started again",
+            "2021-06-07T08:09:10Z",
+            "ses_repeat",
+            "tsk_repeat",
+            r#"["trace_repeat"]"#,
+            "lh-fauna-repeat",
+        )
+        .expect("append again");
+        assert_eq!(again, AppendReport::AlreadyStored);
+        assert_eq!(
+            read_recorded_at(&conn, "evt_source_1")
+                .expect("read store time")
+                .as_deref(),
+            Some("2000-01-01T00:00:00Z")
         );
         let _ = std::fs::remove_file(&path);
     }
