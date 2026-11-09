@@ -31,6 +31,7 @@
 
 ### Encoding specificity, state dependence, TAP
 - Tulving & Thomson 1973: a cue helps ONLY if encoded with the trace — retrieval is cue-driven, not strength-driven. Godden & Baddeley 1975: divers' matched-context recall ≈40% better (13.5 vs 8.6 words); recognition showed little effect — match must be at level of retrieval operation. Internal states too (sedation, mood, music). Transfer-appropriate processing: performance tracks encoding↔test operation match.
+  - **Note 2026-11-09 (R-9):** the Godden & Baddeley numbers are right, but the effect failed a 2021 replication (Murre) and the context-reinstatement meta-analysis gives a small effect (d ≈ 0.28). Evidence: [`../docs/mechanisms/retrieval-and-places.md`](../docs/mechanisms/retrieval-and-places.md).
 - **Use in life:** skills practiced hungry retrieve better hungry; memory access opportunistic, keyed to current sensory/motivational context.
 
 ## 2. Autobiographical architecture (how a lifetime organizes)
@@ -74,6 +75,7 @@
 
 ### Long-term working memory (Ericsson & Kintsch 1995)
 - Experts build **retrieval structures**: domain-shaped semantic slots in LTM linked to current chunks — storage/recovery near-instant within domain. SF: digit span 7→82 digits over 230+ h; chess masters recall real positions ~91% vs novices 41%, advantage vanishing on random boards; ~10⁵ chunks per master.
+  - **Correction 2026-11-09 (R-9):** SF's digit span in the 1980 *Science* paper is 79 after more than 230 hours, not 82.
 - **Use in life:** mid-game master doesn't reason from raw pieces — pattern recognition retrieves candidate moves from LTM. Skill = pre-built index making WM effectively unbounded INSIDE one domain only.
 
 ### Situation models (Zwaan)
@@ -91,6 +93,7 @@
 ### Prospective memory — the dominant failure class
 - PM = remembering TO DO: prospective (when) + retrospective (what). Event-based (cue appears) vs time-based (clock-checking, harder). **Multiprocess theory** (McDaniel & Einstein): spontaneous resource-free retrieval when a FOCAL cue matches intention; nonfocal cues force costly monitoring.
 - Diary studies: **50–70% of everyday memory failures are PM failures** ([Gilbert 2022 review](https://pmc.ncbi.nlm.nih.gov/articles/PMC9971128/)).
+  - **Note 2026-11-09 (R-8):** quoted accurately, but the review cites two 1980s diary studies (Crovitz & Daniel 1984; Terry 1988, 50 people) that capture only failures people noticed. Read as "old diary studies suggest". Evidence: [`../docs/mechanisms/prospective-memory.md`](../docs/mechanisms/prospective-memory.md) §4.
 - Intention offloading: external reminders collapse forgetting **~45% → ~5%** (Gilbert et al. 2020); implementation intentions ("when X, do Y") strengthen cue→action links; places-as-cues canonical.
 - **Use in life:** intentions sit dormant until environment fires them; organism manufactures reliable external triggers rather than trusting internal ones — trading setup cost for guaranteed firing.
 

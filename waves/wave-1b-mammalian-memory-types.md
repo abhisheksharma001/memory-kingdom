@@ -23,6 +23,7 @@
 
 ### Appetitive vs aversive asymmetry
 - Acquisition stronger/faster for aversive than appetitive at equal intensity ([van der Schaaf 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC8979974/)); negative outcomes carry larger prediction-error signals.
+  - **Correction 2026-11-09 (R-9):** one study of 36 people comparing pain and relief; "equal intensity" and the larger prediction-error claim are not in the paper. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §3.
 - **Use in life:** losses rewrite policy in one shot; gains must be earned by repetition — deliberate survival-biased write policy.
 
 ### Landscape of fear (deployment at scale)
@@ -32,15 +33,19 @@
 
 ### Rewriting via reconsolidation (clinical proof)
 - Propranolol + reactivation RCT (n=61 PTSD): CAPS reduction up to ~38% ([AJP 2018](https://pubmed.ncbi.nlm.nih.gov/29325446/)); reconsolidation-update (Schiller 2010): extinction inside reopened window blocks return of fear ≥1 year. MDMA-assisted phase 3: 67% lost diagnosis vs 32% placebo ([summary](https://www.frontiersin.org/journals/neuroscience/articles/10.3389/fnins.2026.1716817/abstract)).
+  - **Correction 2026-11-09 (R-9):** the 2018 trial had 60 people; 38% was the drop inside the propranolol group against 24% for placebo, and a 2021 trial of 66 people found no difference from placebo. Schiller 2010 is contested: a 2020 verification report found misreported exclusions and a pre-registered direct replication found no benefit. The MDMA trial did not test reconsolidation, so it is not "clinical proof" of it; the FDA declined approval in August 2024. FAUNA does not copy reconsolidation's in-place rewrite. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §2–§3.
 - **Use in life:** mammals exploit retrieval itself as a write-window — recalling danger under safety/modulation REWRITES its charge instead of adding a suppressed counter-record.
 
 ## 2. Survival memory specializations
 
 ### Conditioned taste aversion (Garcia effect)
 - ONE pairing taste+illness → durable avoidance; tolerates **multi-hour CS-US delays** (75 min lab; up to ~48 h humans); resists extinction ([NIH review](https://pmc.ncbi.nlm.nih.gov/articles/PMC4134772/)).
+  - **Correction 2026-11-09 (R-9):** the timing figures and "resists extinction" are not in the cited review, which reports taste aversions being extinguished. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §3.
 - Garcia & Koelling 1966: illness → aversion to taste only; shock → aversion to bright/noise only. Cue-consequence links **evolutionarily pre-wired**, not equipotential.
 - Novelty is the write-gate: pre-exposed ("familiar") tastes barely form aversions (**latent inhibition**) ([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC2656395/)).
+  - **Correction 2026-11-09 (R-9):** familiar tastes form weaker, slower aversions, not none. FAUNA ranks familiar causes lower but never drops them. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §1.
 - Humans replicate: ~55% of chemo patients develop aversions to foods eaten up to 48 h before infusion.
+  - **Note 2026-11-09 (R-9):** the figure comes from a 1987 study of 76 patients; a stricter 1990 study found 21%. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §3.
 - Applied: 15–90% of brushtail possums become bait-shy after sublethal toxin dose; ship-rat aversion lasts weeks–months, degrading successive control operations ([Morgan 2002](https://escholarship.org/content/qt1504m6jm/qt1504m6jm_noSplash_3687b553791e4b175135e0ee0cf01797.pdf)) — managers rotate stimuli faster than animals update.
 - **Use in life:** sample novel food once, wait out hours-lag illness, permanently drop that flavor without re-testing.
 
@@ -57,6 +62,7 @@
 
 ### One-shot vs statistical coexistence
 - CLS resolution rule observed in nature: survival-critical + high-stakes + NOVEL stimuli promote to immediate permanent storage; low-stakes regularities accumulate statistically; familiarity gates block one-shot updates.
+  - **Correction 2026-11-09 (R-9):** this is an unsourced synthesis, and "permanent" is contradicted: taste aversions extinguish. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §3.
 - **Use in life:** both loops run concurrently — slow priors guide exploration; any single high-surprise negative outcome triggers instant targeted model override.
 
 ## 3. Social memory breadth (excluding elephants)

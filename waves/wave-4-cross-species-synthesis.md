@@ -31,6 +31,8 @@ And two anti-patterns converge as well:
 
 **P3 — Forgetting is a scheduled, typed operation — not absence of storage.** Per-type perishability assigned at write time (jay worm-vs-peanut; ScrubJay-MEM's type-conditioned decay beats uniform decay 5.7× on temporal generalization). Ant evaporation (~20–24 h half-life) with reinforcement-on-use.
 
+**Correction 2026-11-09 (R-9):** in P3, "beats uniform 5.7×" is wrong: 5.7× is the preprint's own decay ablation, and its uniform-recency baseline scored a GenGap of −0.046 against +0.108. "~20–24 h half-life" for ant trails is the time to decay to control level, not a half-life. Evidence: [`../docs/mechanisms/retention-and-forgetting.md`](../docs/mechanisms/retention-and-forgetting.md).
+
 **P4 — Writes are gated by surprise/importance/sensitive-period.** Titans' surprise gate ≈ Generative Agents' write-time importance score ≈ imprinting's T3-gated window. Write-everything guarantees junk.
 
 **P5 — Entities are first-class citizens with multi-modal keys.** Elephant identity = voice+scent+sight resolved before action. AI analog: person/project/API bound across text, code style, endpoint signatures; conflicts resolved before acting.
@@ -68,6 +70,12 @@ And two anti-patterns converge as well:
 | Hippocampus (human) | Indexing theory: small keys → cortical values; PPR pattern completion | **Index architecture**: episodic pointers into entity/relation graph; Personalized-PageRank retrieval |
 | Neocortex + schemas | Slow statistical accumulation; schema-consistent facts consolidate in 48 h | **Semantic store**: schema-aware promotion fast-path within one consolidation cycle |
 | Amygdala | Arousal-biased competition; salience modulates consolidation priority post-encoding | **Salience scoring service**: recency × relevance × surprise × affect, applied up to hours after capture |
+
+**Correction 2026-11-09 (R-9):** the Scrub jay row supports a per-type *validity* (freshness) model, not per-type memory decay; the Ground squirrel row rests on mixed evidence. Evidence: [`../docs/mechanisms/retention-and-forgetting.md`](../docs/mechanisms/retention-and-forgetting.md).
+
+**Correction 2026-11-09 (R-9):** the Amygdala row's "recency × relevance × surprise × affect" formula has no source; the biology supports raising priority after encoding, not that formula. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §3.
+
+**Correction 2026-11-09 (R-9):** the Honeybee row's "deliberate imprecision aids fleet flexibility" is partly wrong: a dance pointer helps receivers that lack the information, the tuned-error hypothesis failed on measured dances, and the benefit varies by landscape. Evidence: [`../docs/mechanisms/retrieval-and-places.md`](../docs/mechanisms/retrieval-and-places.md).
 
 ## 4. Where current products sit on this map
 

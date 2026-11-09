@@ -44,10 +44,12 @@
 
 ## Reconsolidation: recall rewrites
 - Nader, Schafe & LeDoux 2000 (*Nature*): blocking protein synthesis right after reactivation erased a week-old fear memory — retrieval returns a consolidated trace to a **labile state** for hours before re-stabilization ([Frontiers overview](https://www.frontiersin.org/journals/behavioral-neuroscience/articles/10.3389/fnbeh.2013.00118/full)).
+  - **Note 2026-11-09 (R-9):** reactivation was 1 or 14 days after training, and whether the memory was erased or became hard to retrieve is still debated. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §3.
 - Lability triggered only by prediction error/disconfirming information (Pedreira 2004) — neutral recall alone doesn't reopen the window; reconsolidation permits strengthening, weakening, or updating ([theory ref](https://bmc-theory.org/theory/bm/)).
 
 ## Working memory limits and chunking
 - Miller 1956: 7±2 items, but items are chunks; Cowan 2001: raw capacity ≈ **4±1 chunks** once rehearsal strategies are controlled ([review](https://www.polyu.edu.hk/cbs/rclcn/images/cdl_articles/S/Schneider-Garce_et_al._2010.pdf)). Chunking raises effective capacity by compressing groups into single addressable units; Baddeley-Hitch adds an episodic buffer binding multimodal traces ([hierarchical WM models](https://arxiv.org/html/2408.07637v1)).
+  - **Note 2026-11-09 (R-9):** 4±1 is Cowan's estimate; resource models dispute any fixed item count. FAUNA treats FR-17's four as a tunable default. Evidence: [`../docs/mechanisms/retrieval-and-places.md`](../docs/mechanisms/retrieval-and-places.md).
 
 ---
 

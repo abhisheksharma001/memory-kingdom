@@ -251,6 +251,8 @@ MDX, CSS, HTML, and small JavaScript remain documentation/UI. They have no archi
 
 Full specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
 
+**Addendum 2026-11-09 (owner answers after R-8):** a `verified` or `observed` origin may re-arm a fired reminder, so an early fire from untrusted text can be undone; an identical reminder that is active or finished within the last 7 days is refused as a duplicate, and active reminders are capped at 200 per principal and audience (both adjustable); focal words on a fixed list of about 150 very common English words are refused. Planner refinements from R-8 (word index, commission-error suite, measured miss and false-alarm rates, `next_due_at`, consumer idempotency) are in the spec §12. Evidence: [`docs/mechanisms/prospective-memory.md`](docs/mechanisms/prospective-memory.md).
+
 **Revisit:** when R-3 or a later eval shows word cues miss or over-fire on real consumer events, or when a consumer needs shared reminders across audiences.
 
 ---

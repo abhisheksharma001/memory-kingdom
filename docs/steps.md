@@ -1240,7 +1240,7 @@ Pass means 35 Rust tests passed and `7 passed`, both exit 0. After the commit, a
 **Status:** ready after F-45. Registered with PRD v3.1 on 2026-11-07. Not built.
 **PR:** one.
 **Depends on:** F-45 done; ADR-015; `intentions-v1.md` §5, §6, and §9.
-**Blocks:** F-47 (word cue), F-48 (due list), F-49 (ack and cancel), F-50 (rebuild).
+**Blocks:** F-52 (create-time guards, planned 2026-11-09), F-47 (word cue), F-48 (due list), F-49 (ack, cancel, and re-arm), F-50 (rebuild).
 **Research:** lookup — confirm in the installed rusqlite 0.41.1 source which transaction call fits a `&Connection` or `&mut Connection` signature, and cite that file and line in the PR.
 **Model:** sonnet, high effort — the brief fixes the tables, validation, and tests. Escalate to the strongest model if the transaction API forces a different public signature than the one below.
 **Confidence:** 0.80 — the rules are fixed by ADR-015 and the spec; this is the first projection table, so the shape is new code, not a copy of an existing pattern.

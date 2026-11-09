@@ -114,8 +114,8 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Confidence:** 0.60 (low) — the existing waves cover prospective memory in four bullets with no neural or deactivation evidence, and one citation label looks wrong.
 **Review:** higher model before any spec change.
 **Serves:** Success 1 and the PRD rule that biology supplies hypotheses that tests then check.
-**Status:** in progress since 2026-11-09.
-**Answer:** pending.
+**Status:** answered 2026-11-09 for v1. The three owner decisions it raised were made the same day (ADR-015 addendum).
+**Answer:** [`mechanisms/prospective-memory.md`](mechanisms/prospective-memory.md). The v1 approach matches the brain's cheap mode: a cue in the input triggers the reminder through a lookup, so cost grows with firings, not with how many reminders are held. Keeping active reminders in the model's prompt every turn would be the expensive mode ("monitoring"). Literal word matching misses paraphrases and inflections; that is a published v1 limit. People keep acting on finished intentions ("commission errors", 18% vs 2–3% in Scullin et al. 2012, re-read live), so the spec adds a zero-fire commission test suite. Accepted refinements and the three open owner decisions are in [`intentions-v1.md`](intentions-v1.md) §12. Five wave citations were corrected or qualified with dated notes. Confidence after: 0.80 — primary sources read, with conflicts reported; no human study tests FAUNA's all-words-must-appear cue.
 
 ## R-9 — Before each species-inspired feature is built, what does its mechanism actually compute?
 
@@ -128,5 +128,5 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Confidence:** 0.40 (low) — the waves describe behaviour with citations, but the mapping to FAUNA rules is unsourced.
 **Review:** higher model per dossier.
 **Serves:** the PRD rule that biological analogy never counts as proof of software benefit.
-**Status:** open.
-**Answer:** pending, per feature.
+**Status:** survey answered 2026-11-09 for six stages; each stage's owner decisions are made in its PRD.
+**Answer:** [`mechanisms/README.md`](mechanisms/README.md) maps each stage to a primary mechanism, a FAUNA rule, a proof test, and a falsifier, with dossiers [`mechanisms/write-gate-and-revision.md`](mechanisms/write-gate-and-revision.md), [`mechanisms/retention-and-forgetting.md`](mechanisms/retention-and-forgetting.md), and [`mechanisms/retrieval-and-places.md`](mechanisms/retrieval-and-places.md). Confidence after: 0.70 — primary sources mostly read from cached copies, one high-impact claim per dossier re-checked; no rule is yet shown to help agent memory.
