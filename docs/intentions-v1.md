@@ -1,6 +1,6 @@
 # Intentions v1 — engine specification
 
-Status: **proposed**. Slice F-46 is implemented (a create request is stored and read back by its pair); the rest is not. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63), and again the same day with the PRD set: short form [`prd/P01-intentions.md`](prd/P01-intentions.md), log order and recorded outcomes from [ADR-016](../DECISIONS.md#adr-016--log-order-and-recorded-policy-outcomes). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
+Status: **proposed**. Slice F-46 is implemented (a create request is stored and read back by its pair); the rest is not. F-54 and F-52 are filled tickets in [`steps.md`](steps.md) (2026-11-09); the rules they add are marked *(F-52)* below and are not built yet. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63), and again the same day with the PRD set: short form [`prd/P01-intentions.md`](prd/P01-intentions.md), log order and recorded outcomes from [ADR-016](../DECISIONS.md#adr-016--log-order-and-recorded-policy-outcomes). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
 
 An intention is a reminder an agent leaves for its future self: "when the words *deploy* and *staging* show up, tell me to run the migration check", or "at 09:00 on Tuesday, tell me to call the vendor back". FAUNA stores it, notices when it is due, and hands it back. It never runs anything.
 
@@ -30,7 +30,7 @@ Every source event carries `principal_id` and `audience`, set by the consumer ad
 
 An intention belongs to the principal and audience of the event that created it. It is listed only for that pair. It is cued only by events from that pair. A reminder set by the coding agent never fires from, or appears in, Light Harness, and the reverse.
 
-An event-cued intention may also name a `task_scope`. It is then cued only by events whose `task_id` equals it.
+An event-cued intention may also name a `task_scope`. It is then cued only by events whose `task_id` equals it. A `task_scope` is 1–256 bytes and is compared exactly, with no trimming or case change *(F-52, planner choice 2026-11-09 from the F-46 review: an empty one would match only events with an empty task)*.
 
 ## 4. Source log changes (slice F-45)
 
@@ -49,7 +49,7 @@ Files written before F-45 are development files. They are not migrated.
 
 **Time cue.** `due_at` is a UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`. The intention is due when the caller's `now` is at or after `due_at`.
 
-**Word cue.** One to five words. Each word is 1–64 letters or digits, stored lowercase, with duplicates removed. None may be on FAUNA's fixed list of about 150 very common English words (decided 2026-11-09, §12); a request naming one is refused as malformed, and the error names the word. The list is English-only. An event's text is split at every character that is not a letter or digit, and each piece is lowercased. The intention is cued when **every** word appears among those pieces.
+**Word cue.** One to five words. Each word is 1–64 letters or digits, stored lowercase, with duplicates removed. None may be on FAUNA's fixed list of about 150 very common English words (decided 2026-11-09, §12); a request naming one is refused as malformed, and the error names the word. The list is English-only. **Correction 2026-11-09 (F-52 planning):** the list is the Snowball English stop list (3-clause BSD, snowballstem.org, read live 2026-11-09) without its 50 contractions, which no focal word can contain: 124 words, not about 150. The source, checksum, and licence are cited in F-52. An event's text is split at every character that is not a letter or digit, and each piece is lowercased. The intention is cued when **every** word appears among those pieces.
 
 An event cues an intention only if all of these hold:
 
@@ -77,9 +77,15 @@ Each intention operation is a source event with a reserved kind. The request's o
 | `intention.cancel` | Reason | `intention_ref`: the target `intention_id` |
 | `intention.rearm` | Reason | `intention_ref`: the target `intention_id` (added 2026-11-09) |
 
-A malformed request (wrong word count, a common word, a bad time, both cues, neither cue, empty text) is rejected and **nothing** is stored. A well-formed request that policy refuses **is** stored, so the attempt stays auditable, and it changes nothing else. Policy refusals: an untrusted cancel, acknowledge, or re-arm (§8); a duplicate create; a create over the cap (both §12). Every intention request's outcome, accepted or refused with its reason, is recorded at ingest in `intention_outcome` (ADR-016).
+A malformed request (wrong word count, a common word, a bad time, both cues, neither cue, empty text, an empty or over-256-byte `task_scope`, an `event_id` already used by anything but this pair's own create) is rejected and **nothing** is stored. A well-formed request that policy refuses **is** stored, so the attempt stays auditable, and it changes nothing else. Policy refusals: an untrusted cancel, acknowledge, or re-arm (§8); a duplicate create; a create over the cap (both §12). Every intention request's outcome, accepted or refused with its reason, is recorded at ingest in `intention_outcome` (ADR-016).
 
 The `intention_id` is the `event_id` of its create request.
+
+**Who owns an event id (F-52, planner choices 2026-11-09 from the F-46 senior review, open to owner objection):**
+
+- A create whose `event_id` is already stored returns `AlreadyStored` only when the stored event is an `intention.create` of the same principal and audience. Any other stored event (another pair's request, or a consumer event of any kind) makes the create malformed: `event_id: already used`, and nothing is stored. Before this rule, the caller heard success for a reminder that did not exist.
+- An `event_id` is the caller's own key, not a reference to someone else's intention, so the rule "answer as if it does not exist" (§8, P01 §6) covers reads and ack, cancel, and re-arm, not a create's own id. A create cannot give the same answer for a taken id and a free one, because a free id is stored. Adapters therefore use unguessable event ids (ULID or UUID), so one pair cannot probe another's ids ([`light-harness-integration.md`](light-harness-integration.md) §4).
+- `append_source_event` refuses kinds starting with `intention.`; intention requests enter only through the intention calls ([P00](prd/P00-foundation.md) rule 5). Otherwise a bare `intention.create` event could be stored with no cue, and a later create with that id would report `AlreadyStored` with no intention.
 
 ## 7. States and delivery
 
@@ -132,7 +138,7 @@ The engine writes intention identity and provenance (`intention_id`, `principal_
 
 ## 10. Slices
 
-One PR each, in this order. Only F-44, F-45, and F-46 are filled tickets in [`steps.md`](steps.md). The others are planned here and are filled one at a time when their predecessor merges.
+One PR each, in this order. F-44, F-45, and F-46 are done; F-54 and F-52 are filled tickets in [`steps.md`](steps.md). The others are planned here and are filled one at a time when their predecessor merges. Build order from 2026-11-09: F-54, F-52, F-55, F-53 (P00), F-47, F-48, F-49, F-50.
 
 | Id | Slice | Acceptance (short) | Model | Confidence |
 |---|---|---|---|---|
@@ -142,7 +148,9 @@ One PR each, in this order. Only F-44, F-45, and F-46 are filled tickets in [`st
 | F-47 | Word cue fires once | A later matching event of the same pair fires it once and records that event and its trust; earlier, other-audience, other-task, `intention.*`, or post-expiry events do not; matching goes through a word index so per-event cost stays flat from 10 to 10,000 active reminders | sonnet | 0.80 |
 | F-48 | Due list and time cue | `list_due_intentions` returns fired and time-due items until acked, within `max_items` and `preview_bytes`, and reports how many were left out; the item has no lease field; nothing due returns empty | sonnet | 0.80 |
 | F-49 | Ack, cancel, and re-arm with the trust rule | An untrusted cancel, ack, or re-arm is stored and refused; a trusted one takes effect once; a re-armed reminder fires only on later events; the commission suite in §12 gives zero fires | sonnet | 0.80 |
-| F-52 | Create-time guards (built right after F-46) | A create naming a common word is malformed; an identical reminder that is active or finished within the window is refused as a duplicate; a create over the active cap is refused; both refusals are stored | sonnet | 0.80 |
+| F-54 | Pin the eight create checks F-46 left untested (test-only, added 2026-11-09) | Each of eight validation rules has a test that fails when the rule is removed | sonnet | 0.92 |
+| F-52 | Malformed creates store nothing (split 2026-11-09) | A common focal word, an empty or over-256-byte `task_scope`, or an `event_id` held by anything but this pair's own create is malformed and stores nothing; `append_source_event` refuses `intention.` kinds | sonnet | 0.88 |
+| F-55 | Duplicate and cap refusals are stored with their outcome (split from F-52, 2026-11-09) | An identical active reminder is refused as a duplicate and names it; a create over the active cap is refused; both refusals are stored with an `intention_outcome` row, and an accepted create gets one too | sonnet | 0.80 |
 | F-50 | Rebuild equals the live table | After a scripted sequence, `rebuild_intentions` reproduces the same rows | sonnet | 0.85 |
 | F-51 | Coding-agent adapter | Session-start hook prints due reminders; a local tool can create, list, ack, and cancel | strongest | below 0.7 — blocked by R-7 |
 
