@@ -7,3 +7,6 @@ Created the index with twelve planned PRDs (P00–P11), their dependencies, and 
 
 ## [2026-11-09] draft | P00 Foundation
 Wrote `P00-foundation.md`. New: log order is an explicit `seq` column (F-53, planned) and policy outcomes are recorded at ingest, never recomputed on rebuild (ADR-016). Added `../../scripts/check_prd.py`; its first run found the missing `P00 --> P04` arrow in the index drawing, now fixed.
+
+## [2026-11-09] draft | P01 Intentions
+Wrote `P01-intentions.md`, the short form of `../intentions-v1.md`. The owner decided two open points. Expiry: a word reminder whose end date passes before its cue appears is shown once as expired without its cue until acknowledged, following how people keep unfinished commitments surfacing until closed (dossier D6 addendum). Coding-agent events: typed prompts and tool output, with tool output `untrusted`; keeping secrets out of the log and an event size limit stay open under R-7. F-46 amended so `get_intention` reads only within its principal and audience. F-51 moved to P10.

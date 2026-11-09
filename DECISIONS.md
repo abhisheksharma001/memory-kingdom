@@ -253,6 +253,8 @@ Full specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
 
 **Addendum 2026-11-09 (owner answers after R-8):** a `verified` or `observed` origin may re-arm a fired reminder, so an early fire from untrusted text can be undone; an identical reminder that is active or finished within the last 7 days is refused as a duplicate, and active reminders are capped at 200 per principal and audience (both adjustable); focal words on a fixed list of about 150 very common English words are refused. Planner refinements from R-8 (word index, commission-error suite, measured miss and false-alarm rates, `next_due_at`, consumer idempotency) are in the spec §12. Evidence: [`docs/mechanisms/prospective-memory.md`](docs/mechanisms/prospective-memory.md).
 
+**Addendum 2026-11-09, later (owner answers on P01):** a word intention whose `expires_at` passes before it fires is shown once in the due list as expired without its cue until a trusted acknowledgement, following the brain's handling of unfinished commitments (dossier D6 addendum); a late cue never revives it. The coding agent's typed prompts and tool output both become events that can cue word reminders; tool output is `untrusted`, and how secrets in it are kept out of the log is open under R-7.
+
 **Revisit:** when R-3 or a later eval shows word cues miss or over-fire on real consumer events, or when a consumer needs shared reminders across audiences.
 
 ## ADR-016 — Log order and recorded policy outcomes

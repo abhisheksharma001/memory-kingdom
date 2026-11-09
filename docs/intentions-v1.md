@@ -1,6 +1,6 @@
 # Intentions v1 — engine specification
 
-Status: **proposed**, not implemented. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
+Status: **proposed**, not implemented. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63), and again the same day with the PRD set: short form [`prd/P01-intentions.md`](prd/P01-intentions.md), log order and recorded outcomes from [ADR-016](../DECISIONS.md#adr-016--log-order-and-recorded-policy-outcomes). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
 
 An intention is a reminder an agent leaves for its future self: "when the words *deploy* and *staging* show up, tell me to run the migration check", or "at 09:00 on Tuesday, tell me to call the vendor back". FAUNA stores it, notices when it is due, and hands it back. It never runs anything.
 
@@ -56,13 +56,15 @@ An event cues an intention only if all of these hold:
 1. The event's `kind` does not start with `intention.` (a reminder's own text never cues it).
 2. The event has the intention's `principal_id` and `audience`.
 3. If the intention has a `task_scope`, the event's `task_id` equals it.
-4. The event was appended after the intention's create request (log order).
+4. The event was appended after the intention's create request (log order: `seq`, [P00](prd/P00-foundation.md) rule 2).
 5. The intention is still dormant.
 6. If the intention has `expires_at`, the event's `occurred_at` is before it.
 
 The first event that cues an intention fires it. The intention records that event's id. One event may fire several intentions. One intention fires once (FR-28). Firing happens inside the same transaction as the event's append.
 
 An intention has exactly one cue. `expires_at` is allowed only with a word cue: a time-cued intention simply fires at its time.
+
+**Expiry (decided 2026-11-09, §12 D).** A dormant word intention whose `expires_at` is at or before the caller's `now` is *expired without its cue*. Nothing is written when that happens; it is computed at read time, like a time cue. It appears once in the due list, flagged, until an accepted ack closes it, and it keeps its slot under the cap until then. An event whose `occurred_at` is at or after `expires_at` never fires it (condition 6 above).
 
 ## 6. Requests are source events
 
@@ -75,7 +77,7 @@ Each intention operation is a source event with a reserved kind. The request's o
 | `intention.cancel` | Reason | `intention_ref`: the target `intention_id` |
 | `intention.rearm` | Reason | `intention_ref`: the target `intention_id` (added 2026-11-09) |
 
-A malformed request (wrong word count, a common word, a bad time, both cues, neither cue, empty text) is rejected and **nothing** is stored. A well-formed request that policy refuses **is** stored, so the attempt stays auditable, and it changes nothing else. Policy refusals: an untrusted cancel, acknowledge, or re-arm (§8); a duplicate create; a create over the cap (both §12).
+A malformed request (wrong word count, a common word, a bad time, both cues, neither cue, empty text) is rejected and **nothing** is stored. A well-formed request that policy refuses **is** stored, so the attempt stays auditable, and it changes nothing else. Policy refusals: an untrusted cancel, acknowledge, or re-arm (§8); a duplicate create; a create over the cap (both §12). Every intention request's outcome, accepted or refused with its reason, is recorded at ingest in `intention_outcome` (ADR-016).
 
 The `intention_id` is the `event_id` of its create request.
 
@@ -86,7 +88,8 @@ Stored states: `dormant`, `fired`, `acked`, `cancelled`.
 `list_due_intentions(principal_id, audience, now)` returns every intention of that pair that is either:
 
 - `fired` (word cue), or
-- `dormant` with `due_at` at or before `now` (time cue),
+- `dormant` with `due_at` at or before `now` (time cue), or
+- `dormant` with `expires_at` at or before `now` (word cue that expired without its cue, flagged `expired_unfired`),
 
 and is not `acked` or `cancelled`. It keeps returning an intention on every call until an accepted ack. Firing still counts once.
 
@@ -105,7 +108,7 @@ It carries no lease, approval, action, executor, or command field (FR-30, case 9
 
 - `list_due_intentions` takes `max_items` (default 5) and `preview_bytes` (default 200).
 - Each item carries the reminder text cut to `preview_bytes`, at a character boundary, plus a `truncated` flag. The list also reports how many due items were left out.
-- The full text comes from `get_intention(intention_id)` only when the agent asks.
+- The full text comes from `get_intention(principal_id, audience, intention_id)` only when the agent asks. Another pair's id returns nothing.
 - Order is oldest due first, then `intention_id`, so the same state always gives the same page.
 - When nothing is due, the result is empty and the session-start hook prints nothing.
 - With the defaults, the hook prints at most about 1,200 bytes of reminder text. That is roughly 300 tokens of English, an approximation that varies by tokenizer.
@@ -116,7 +119,7 @@ It carries no lease, approval, action, executor, or command field (FR-30, case 9
 - **Cancel, ack, and re-arm:** accepted only when the request's `source_trust` is `verified` or `observed`. An `untrusted` request is stored, returns `Refused`, and leaves the intention as it was. Text that the agent merely read cannot make a real reminder vanish.
 - **Re-arm (added 2026-11-09):** allowed only from `fired`, with a `verified` or `observed` origin. It returns the intention to `dormant`. Only events appended after the re-arm request can fire it again, so an early fire from untrusted text can be undone without replaying old events.
 - **Cancel:** allowed from `dormant` or `fired`.
-- **Ack:** allowed from `fired`, or from `dormant` when the ack request's `occurred_at` is at or after `due_at`. An ack before the intention is due returns `Refused`.
+- **Ack:** allowed from `fired`, or from `dormant` when the ack request's `occurred_at` is at or after `due_at` or, for an expired word intention, at or after `expires_at`. An ack before the intention is due returns `Refused`.
 - A request naming an intention of another principal or audience returns `Refused`. It does not reveal whether that intention exists.
 
 FAUNA trusts the label the adapter supplies. Light Harness derives it from its envelopes. How the coding-agent adapter labels model-initiated calls is open (R-7).
@@ -125,7 +128,7 @@ FAUNA trusts the label the adapter supplies. Light Harness derives it from its e
 
 The engine writes intention identity and provenance (`intention_id`, `principal_id`, `audience`, `task_scope`, `created_trust`, `fired_by_event_id`, state) from source events only. It never writes them from free text and never asks a model. This is the deterministic-merge lesson in [`prior-art/llm-wiki.md`](prior-art/llm-wiki.md) row 3.
 
-`rebuild_intentions` empties the intention table and replays the source log in append order. The result SHALL equal the incrementally maintained table (NFR-6).
+`rebuild_intentions` empties the intention table and replays the source log in `seq` order. It replays recorded outcomes and never re-applies the duplicate window, the cap, or the common-word list (ADR-016). The result SHALL equal the incrementally maintained table (NFR-6).
 
 ## 10. Slices
 
@@ -142,6 +145,8 @@ One PR each, in this order. Only F-44, F-45, and F-46 are filled tickets in [`st
 | F-52 | Create-time guards (built right after F-46) | A create naming a common word is malformed; an identical reminder that is active or finished within the window is refused as a duplicate; a create over the active cap is refused; both refusals are stored | sonnet | 0.80 |
 | F-50 | Rebuild equals the live table | After a scripted sequence, `rebuild_intentions` reproduces the same rows | sonnet | 0.85 |
 | F-51 | Coding-agent adapter | Session-start hook prints due reminders; a local tool can create, list, ack, and cancel | strongest | below 0.7 — blocked by R-7 |
+
+F-47 and F-50 also need F-53 (append sequence, P00). F-51 belongs to P10 in the PRD set.
 
 The Light Harness sidecar (D3) stays blocked by R-4. Intentions do not require it: F-44..F-50 are library code with offline tests.
 
@@ -167,7 +172,7 @@ Evidence: [`mechanisms/prospective-memory.md`](mechanisms/prospective-memory.md)
    - a cancel and a matching event in both orders give exactly one outcome, the one the log order implies.
 4. **Fire record keeps the trigger's trust.** The intention stores `fired_by_event_id` and that event's `source_trust`, so a consumer can see "fired by untrusted text".
 5. **Known limit, measured.** Matching is literal after lowercasing, so "Invoices" does not match "invoice", and paraphrases never match. F-47 ships a fixed set of inflected and paraphrased events per test reminder and publishes the miss rate. It also ships a lure set (the word in another sense, after "don't", inside quoted text) and publishes the false-alarm rate. Neither rate is a pass/fail gate in v1.
-6. **Time cues.** F-48 adds `next_due_at(principal_id, audience)` so a host can set one timer instead of polling. If a caller passes a `now` earlier than before, nothing fires twice and no acknowledgement is undone. A time-due item may be hidden until the clock catches up again; callers should pass non-decreasing time.
+6. **Time cues.** F-48 adds `next_due_at(principal_id, audience)`, the earliest pending `due_at` or `expires_at`, so a host can set one timer instead of polling. If a caller passes a `now` earlier than before, nothing fires twice and no acknowledgement is undone. A time-due item may be hidden until the clock catches up again; callers should pass non-decreasing time.
 7. **Consumer idempotency.** A consumer that acts on a reminder uses `intention_id` as the idempotency key for that action, so "act, crash, see it again" does not act twice. Reads stay write-free; FAUNA does not count presentations.
 
 **Decided by Abhishek on 2026-11-09 (ADR-015 addendum):**
@@ -175,3 +180,5 @@ Evidence: [`mechanisms/prospective-memory.md`](mechanisms/prospective-memory.md)
 - **A. Early fire from untrusted text → trusted re-arm.** Any matching event may fire a reminder. The fire record keeps the trigger's trust (refinement 4). A `verified` or `observed` origin may re-arm a fired reminder (§8). No real cue is missed.
 - **B. Duplicates and a cap → refuse duplicates and cap.** A create is a duplicate when another intention of the same principal and audience has the same cue (the same normalised word set with the same `task_scope`, or the same `due_at`) and the same text after trimming and lowercasing, and that intention is still active (`dormant` or `fired`) or was acknowledged or cancelled within the last 7 days of the new request's `occurred_at`. A duplicate is refused and names the existing `intention_id`. A create that would take the principal and audience above 200 active intentions is refused. Both numbers are adjustable configuration; the defaults are policy, not biology.
 - **C. Very common words → refuse.** A focal word on the fixed common-word list makes the request malformed (§5). The list source must be cited in F-52 and must carry a licence compatible with Apache-2.0.
+- **D. Expired without its cue → surface once until acknowledged** (asked after P01 was drafted). The owner asked for the brain's own handling. People keep an unfinished commitment surfacing until they close it, and never-performed intentions are the hardest to switch off; evidence in the dossier's D6 addendum. So an expired, unfired word intention is shown once in the due list, flagged `expired_unfired`, until a trusted ack; a late cue never revives it; it is never deleted. This satisfies the "expired" state in FR-27 without a write on read.
+- **E. Coding-agent events → typed prompts and tool output** (direction for P10 and R-7). Both may cue word reminders. Tool output is text the agent merely read, so it is labelled `untrusted`; it may fire a reminder early, which a trusted re-arm undoes (A). Open under R-7: tool output can contain secrets, and PRD §0 rules out storing credentials, so the adapter must not log raw tool output unguarded; and a size limit per event.

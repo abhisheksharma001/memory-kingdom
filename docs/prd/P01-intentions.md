@@ -1,0 +1,126 @@
+---
+id: P01
+title: Intentions
+status: draft
+depends_on: [P00]
+blocks: [P10]
+serves: [Success-1, FR-27, FR-28, FR-29, FR-30, FR-63]
+mechanism: ../mechanisms/prospective-memory.md
+research: [R-7, R-8]
+confidence: 0.80
+updated: 2026-11-09
+---
+
+# P01 — Intentions (reminders)
+
+Umbrella: [`../../PRD.md`](../../PRD.md) Success 1, FR-27..30, FR-63. Decisions: [ADR-015 and its 2026-11-09 addendum](../../DECISIONS.md#adr-015--intentions-v1). Full specification: [`../intentions-v1.md`](../intentions-v1.md); this PRD is its short form and does not repeat its detail. Builds on [P00](P00-foundation.md).
+
+## 1. Goal
+
+An agent can leave a reminder for its future self, cued by words in a later event or by a time, and FAUNA hands it back as one notification that stays visible until a trusted acknowledgement, and never as an action (Success 1).
+
+## 2. Mechanism logic
+
+From [`../mechanisms/prospective-memory.md`](../mechanisms/prospective-memory.md):
+
+- **Spontaneous retrieval.** The cue in front of you pulls the intention up, and nothing is spent until then. FAUNA copies the logic: a word index matched in code, so cost grows with firings, not with how many reminders are held. Putting the waiting list into a prompt every turn would be the costly "keep checking" mode, paid in tokens.
+- **Explicit deactivation.** People redo finished or cancelled intentions when the old cue returns (commission errors). Fading is not enough, so FAUNA uses explicit states that the matcher checks, and the software target is zero repeats.
+- **Unfinished commitments keep surfacing.** People tend to resume interrupted tasks, and an unfulfilled goal keeps intruding until it is closed with a plan. A reminder whose chance passed is therefore shown once as "expired without its cue" until it is acknowledged, never dropped silently and never revived by a late cue (dossier D6 addendum; medium confidence, our reading).
+- **Known blind spot.** The brain also catches cues that are not literally present (paraphrases), at a monitoring cost. v1 does not. It measures the miss rate instead.
+
+No number from a human or animal study is used. The 7-day window and the cap of 200 are owner policy.
+
+## 3. Rules
+
+1. **Requests are source events** with the reserved kinds `intention.create`, `intention.ack`, `intention.cancel`, and `intention.rearm`. The `intention_id` is the create request's `event_id`. A repeated request returns `AlreadyStored` and changes nothing (spec §6).
+2. **One cue per intention.** Either 1–5 focal words, all of which must appear as whole words, lowercased, none on the common-word list; or a `due_at` time. `expires_at` and `task_scope` apply to word cues only (spec §5).
+3. **What can cue a word intention:** a later event (by `seq`, P00 rule 2) of the same principal and audience, not of an `intention.` kind, of the same task when `task_scope` is set, while the intention is dormant and before its `expires_at` (spec §5).
+4. **Fire once.** The first cueing event fires the intention inside the same transaction as that event's append. The fire record keeps that event's id and its trust (spec §12, refinement 4).
+5. **Due until acknowledged.** The due list returns fired intentions and time-cued intentions whose `due_at` is at or before the caller's `now`, on every call, until an accepted ack. Reading writes nothing (spec §7).
+6. **Trust.** Anyone may create. Ack, cancel, and re-arm need a `verified` or `observed` origin; an `untrusted` one is stored and refused. Re-arm works only from `fired`, and only events after the re-arm can fire the intention again. A request about another pair's intention is refused without revealing whether it exists (spec §8).
+7. **Create-time guards.** A common focal word makes the request malformed. A duplicate of an intention that is active or finished within 7 days is refused and names the existing one. A create above 200 active intentions per principal and audience is refused (spec §12 B and C).
+8. **Outcomes are recorded.** Every intention request gets an outcome row (accepted or refused, with the reason) at ingest. Rebuild replays these and never re-applies the window, the cap, or the word list (P00 rule 8).
+9. **The waiting list never enters a prompt.** Consumers inject only due items, under the budget (FR-63).
+10. **Expiry.** A dormant word intention past its `expires_at` (by the caller's `now`) is expired without its cue. It appears once in the due list, flagged `expired_unfired`, until an accepted ack, and keeps its slot under the cap until then. Nothing is written when it expires; a later event never fires it (spec §5, decision D1).
+
+## 4. Data
+
+| Table | Kind | Written from |
+|---|---|---|
+| `intention_spec` | append-only, keyed by `event_id` | the create request's cue (F-46) |
+| `intention_ref` | append-only, keyed by `event_id` | the target of an ack, cancel, or re-arm (F-49) |
+| `intention_outcome` | append-only, keyed by `event_id` | the engine's decision on each request (F-52, then F-49) |
+| `intention` | projection | create, fire, ack, cancel, and re-arm (F-46..F-49) |
+| `intention_word` | projection index: word to `intention_id` | dormant word intentions (F-47) |
+
+Stored states: `dormant`, `fired`, `acked`, `cancelled`. Column lists are in the tickets and spec §6 and §9.
+
+## 5. API
+
+Rust library calls. The adapters in P10 wrap them for Light Harness ([`../light-harness-integration.md`](../light-harness-integration.md) §4) and the coding agent.
+
+- `intend(conn, event, cue) -> Created | AlreadyStored | Refused { reason, existing }`, or `Invalid` with nothing stored.
+- `get_intention(conn, principal_id, audience, intention_id) -> Option<IntentionRecord>`: the full text. Another pair's id gives `None`.
+- `list_due_intentions(conn, principal_id, audience, now, max_items, preview_bytes) -> DuePage { items, left_out }`. Defaults: 5 items, 200 bytes each. Order: oldest due first, then `intention_id`.
+- `next_due_at(conn, principal_id, audience)`: the earliest pending `due_at` or `expires_at`, so a host can set one timer instead of polling.
+- `ack_intention`, `cancel_intention`, `rearm_intention(conn, event, intention_id) -> Accepted | AlreadyStored | Refused { reason }`.
+- `rebuild_intentions(conn)`.
+- Word matching runs inside `append_source_event` (F-47).
+
+A due item carries the id, why it is due (`fired`, `time_due`, or `expired_unfired`), the preview and `truncated` flag, the cue, `fired_by_event_id` and that event's trust, the create request's `occurred_at` and trust, and the pair and `task_scope`. It has no lease, approval, action, executor, or command field (FR-30, contract case 9).
+
+## 6. Acceptance (EARS)
+
+- WHEN a later event of the same pair contains every focal word of a dormant intention THEN FAUNA SHALL fire it once AND record that event's id and trust AND the due list SHALL return it on every call until an accepted ack.
+- WHEN the caller's `now` is at or after a time intention's `due_at` THEN the due list SHALL return it; WHEN a later call passes an earlier `now` THEN no ack SHALL be undone and nothing SHALL fire twice.
+- WHEN any case of the commission suite runs THEN FAUNA SHALL produce zero fires: the triggering event replayed after an ack; the same after a cancel; the same after an unfired expiry; a rebuild compared with the live table; a cancel and a matching event in both orders, each giving the single outcome its log order implies; the same create sent again after completion, refused as a duplicate.
+- WHEN the caller's `now` is at or after a dormant word intention's `expires_at` THEN the due list SHALL return it flagged `expired_unfired` until an accepted ack AND an event whose `occurred_at` is at or after `expires_at` SHALL NOT fire it.
+- WHEN an `untrusted` request acks, cancels, or re-arms THEN it SHALL be stored AND return `Refused` AND leave the intention unchanged.
+- WHEN a request or read names another pair's intention THEN the result SHALL be the same as for an id that does not exist.
+- WHEN more items are due than `max_items` THEN the page SHALL hold `max_items` items, each preview at most `preview_bytes` and cut at a character boundary, AND `left_out` SHALL count the rest; WHEN nothing is due THEN the page SHALL be empty.
+- WHEN the active intentions of one pair grow from 10 to 10,000 THEN the rows the matcher reads per event SHALL stay flat.
+- WHEN `rebuild_intentions` runs after a scripted sequence THEN it SHALL reproduce the live rows.
+
+## 7. Proof test and falsifier
+
+Each rule runs against a simpler rival, as [`../mechanisms/README.md`](../mechanisms/README.md) rule 6 requires.
+
+| FAUNA rule | Rival baseline | Measure | Pass |
+|---|---|---|---|
+| Word index | Scan every active intention on each event | Rows read per event at 10, 100, 1,000, and 10,000 active | Index flat; scan grows with holdings |
+| Due list under a budget | Put every active reminder in the prompt each turn | Bytes handed to the agent at 10, 100, and 1,000 active | At most `max_items` × `preview_bytes` of reminder text, whatever the count |
+| Explicit states | Fire on every match | The commission suite | Zero repeat fires |
+| All focal words must appear | Any one focal word fires | Miss rate on an inflected and paraphrased set; false-alarm rate on a lure set | Both rates published for both rules |
+
+Exact-cue fixtures must deliver 100%; the umbrella gate asks at least 95% for events and 99% for times (PRD §9 gate 3). Matching is deterministic, so anything below 100% on exact cues is a bug.
+
+**Falsifier.** If "any one word" shows no more false alarms than "all words" on the lure set and fewer misses, the all-words rule is dropped. If real consumer events, once P10 feeds them, show misses or false alarms that users notice, ADR-015's revisit trigger fires, and a semantic channel (ADR-006) is considered; that needs a money approval first.
+
+Wall-clock time is reported but does not gate, because it is noisy in tests. Rows read is exact.
+
+## 8. Out of scope
+
+Push delivery and webhooks; semantic or embedding cues and any model call; recurring reminders; editing (cancel and create again); sharing across audiences; erasure of intentions (P08); counting how often an item was shown; Unicode normalisation beyond lowercasing (the standard library has none, and no dependency is added; accented forms are part of the measured miss set); the coding-agent adapter and its hook (P10, F-51, R-7); the Light Harness sidecar (P10, R-4).
+
+## 9. Slices
+
+In build order. Only F-46 is a filled ticket; each later one is filled when the one before it merges.
+
+| Id | Slice | Needs | State |
+|---|---|---|---|
+| F-46 | Create an intention and read it back, scoped to its pair | F-45 | ready, ticket in [`../steps.md`](../steps.md#f-46--create-an-intention-and-read-it-back) |
+| F-52 | Create-time guards and the outcome table | F-46 | planned |
+| F-47 | Word cue, word index, fire once; miss and lure sets | F-52, F-53 | planned |
+| F-48 | Due list under a budget, time cue, `next_due_at` | F-47 | planned |
+| F-49 | Ack, cancel, and re-arm under the trust rule; commission suite | F-48 | planned |
+| F-50 | Rebuild equals live | F-49, F-53 | planned |
+
+F-51 (the coding-agent adapter) moved to P10. Short acceptance for each slice is in spec §10.
+
+## 10. Open decisions
+
+| Id | Decision | Answer |
+|---|---|---|
+| D1 | What happens to a word intention whose `expires_at` passes before it fires. | Decided 2026-11-09: shown once as expired without its cue until a trusted ack, following how people handle unfinished commitments (rule 10). |
+| D2 | Which coding-agent text becomes events that can fire word reminders. | Decided 2026-11-09: typed prompts and tool output; tool output is `untrusted`. Built in P10. Open under R-7: keeping secrets in tool output out of the log (PRD §0 rules out credential storage), and a size limit per event. |
+| — | The common-word list: its source and an Apache-2.0-compatible licence, cited in F-52. | lookup at F-52, no owner decision |
