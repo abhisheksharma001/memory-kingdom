@@ -75,6 +75,7 @@ Written 2026-11-09 (IST); all sources read that day. "Live" = fetched from the s
 ### D6. Optional `expires_at` (word cue only)
 - **Mostly silent.** Never-performed intentions are the hardest to switch off (M6), so a late cue after expiry is a real risk (test 3 covers it).
 - **Proposal** (engineering judgment, not literature): record `expired_unfired` where the owner can see it, so a silent omission becomes visible.
+- **Addendum 2026-11-09 (owner asked how the brain does it).** Two findings bear on an intention whose chance has passed. (1) People tend to resume interrupted tasks: a 2025 meta-analysis found the resumption tendency (Ovsiankina effect) general, while the better-memory-for-unfinished-tasks claim (Zeigarnik effect) did not reliably replicate (S40). (2) An unfulfilled goal keeps intruding on unrelated work (intrusive thoughts, raised accessibility of goal words, interference) until the person closes it with a specific plan (S41; one paper, five studies; replication not checked). Reading: the brain keeps an unfinished commitment surfacing until it is explicitly closed; it does not drop it silently. Combined with M6 (never-performed intentions are the hardest to switch off), the software rule is: an expired, unfired reminder surfaces once as "expired without its cue" until a trusted acknowledgement closes it, and a late cue never revives it. The scrub-jay spoilage result (retention dossier D2) fits the second half: the cache record stays, but its value flips once the food has spoiled. No study tests notifications for expired software reminders; this mapping is our reading, medium confidence.
 
 ### D7. No model call, no embeddings
 - **Supported** by the cost evidence (Section 3). The price is D1's nonfocal misses; state it as a v1 limit and track it with the paraphrase test.
@@ -163,3 +164,5 @@ Written 2026-11-09 (IST); all sources read that day. "Live" = fetched from the s
 - S37 arXiv:2608.04746: https://arxiv.org/abs/2608.04746 and https://arxiv.org/html/2608.04746v1 (both live)
 - S38 Clayton, Yu & Dickinson 2003: https://doi.org/10.1037/0097-7403.29.1.14 (cached 2026-10-24)
 - S39 PM-Bench, arXiv:2607.12385: https://arxiv.org/abs/2607.12385 (live)
+- S40 Interruption, recall and resumption: a meta-analysis of the Zeigarnik and Ovsiankina effects, 2025: https://doi.org/10.1057/s41599-025-05000-w (cached 2026-10-22, read 2026-11-09)
+- S41 Masicampo & Baumeister 2011, Consider it done!: https://pubmed.ncbi.nlm.nih.gov/21688924 (cached 2026-10-24, read 2026-11-09)
