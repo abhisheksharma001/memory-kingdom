@@ -3,7 +3,7 @@ id: P00
 title: Foundation
 status: draft
 depends_on: []
-blocks: [P01, P02, P03, P04, P10, P11]
+blocks: [P01, P02, P03, P04, P10, P11, P12]
 serves: [FR-1, FR-21, FR-24, FR-63, FR-64, NFR-5, NFR-6]
 mechanism: none
 research: []

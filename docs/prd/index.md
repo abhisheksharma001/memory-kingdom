@@ -21,10 +21,11 @@ How an agent should use this folder (the LLM Wiki pattern: read the index first,
 | P05 | Consolidation | C | P03, P04, P11 | FR-10..13, FR-59 | to be planned | retention dossier; R-3 |
 | P06 | Forgetting and accessibility | D | P03, P04 | FR-6, FR-8, NFR-9 | to be planned | retention dossier |
 | P07 | Retrieval | E | P02, P04, P06, P11 | Success 4, FR-15..17, FR-63, FR-64 | to be planned | retrieval dossier; R-3 |
-| P08 | Erasure and receipts | H | P03, P04, P05, P07 | Success 3, FR-25 | to be planned | R-6 for policy |
+| P08 | Erasure and receipts | H | P03, P04, P05, P07, P12 | Success 3, FR-25 | to be planned | R-6 for policy |
 | P09 | Places and routes | F | P07, P10, P11 | Success 6, FR-33, FR-61 | to be planned | R-5 |
 | P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface | F-51 | R-4, R-7 |
 | P11 | Evaluation harness | — | P00 | R-3 method, token reporting | to be planned | R-3 |
+| P12 | Identity and preferences (confirmed records) | — | P00, P02, P04 | FR-3, FR-5, FR-56, FR-57, FR-62, NFR-13 | to be planned | R-10 identity dossier |
 
 ## Dependency tree
 
@@ -52,12 +53,16 @@ graph TD
   P04 --> P08
   P05 --> P08
   P07 --> P08
+  P12 --> P08
+  P00 --> P12[P12 Identity and preferences]
+  P02 --> P12
+  P04 --> P12
   P07 --> P09[P09 Places and routes]
   P10 --> P09
   P11 --> P09
 ```
 
-**Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`.
+**Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P12 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`. P12 was added on 2026-11-09: PRD §4.2 puts simple confirmed identity records in the first release, and no other PRD covered FR-3 or FR-56. Erasure depends on it because identity data is what a subject erasure most needs to reach.
 
 ## Every PRD file follows one shape
 
