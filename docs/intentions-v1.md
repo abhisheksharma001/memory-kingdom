@@ -1,6 +1,6 @@
 # Intentions v1 — engine specification
 
-Status: **proposed**. Slice F-46 is implemented (a create request is stored and read back by its pair); the rest is not. F-54 and F-52 are filled tickets in [`steps.md`](steps.md) (2026-11-09); the rules they add are marked *(F-52)* below and are not built yet. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63), and again the same day with the PRD set: short form [`prd/P01-intentions.md`](prd/P01-intentions.md), log order and recorded outcomes from [ADR-016](../DECISIONS.md#adr-016--log-order-and-recorded-policy-outcomes). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
+Status: **proposed**. Slice F-46 is implemented (a create request is stored and read back by its pair); the rest is not. F-54 is done (tests only) and F-52 is a filled ticket in [`steps.md`](steps.md) (2026-11-09); the rules F-52 adds are marked *(F-52)* below and are not built yet. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63), and again the same day with the PRD set: short form [`prd/P01-intentions.md`](prd/P01-intentions.md), log order and recorded outcomes from [ADR-016](../DECISIONS.md#adr-016--log-order-and-recorded-policy-outcomes). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
 
 An intention is a reminder an agent leaves for its future self: "when the words *deploy* and *staging* show up, tell me to run the migration check", or "at 09:00 on Tuesday, tell me to call the vendor back". FAUNA stores it, notices when it is due, and hands it back. It never runs anything.
 
@@ -138,7 +138,7 @@ The engine writes intention identity and provenance (`intention_id`, `principal_
 
 ## 10. Slices
 
-One PR each, in this order. F-44, F-45, and F-46 are done; F-54 and F-52 are filled tickets in [`steps.md`](steps.md). The others are planned here and are filled one at a time when their predecessor merges. Build order from 2026-11-09: F-54, F-52, F-55, F-53 (P00), F-47, F-48, F-49, F-50.
+One PR each, in this order. F-44, F-45, F-46, and F-54 are done; F-52 is a filled ticket in [`steps.md`](steps.md). The others are planned here and are filled one at a time when their predecessor merges. Build order from 2026-11-09: F-54, F-52, F-55, F-53 (P00), F-47, F-48, F-49, F-50.
 
 | Id | Slice | Acceptance (short) | Model | Confidence |
 |---|---|---|---|---|

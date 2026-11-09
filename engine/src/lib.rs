@@ -3024,4 +3024,273 @@ mod tests {
         );
         let _ = std::fs::remove_file(&path);
     }
+
+    /// `intend` refused `event_id`: no source event and no intention exist for it.
+    fn assert_nothing_stored(conn: &rusqlite::Connection, event_id: &str) {
+        assert_eq!(read_source_event(conn, event_id).expect("read body"), None);
+        assert_eq!(
+            get_intention(conn, "prn_abhishek", "claude-code", event_id).expect("get"),
+            None
+        );
+    }
+
+    #[test]
+    fn intend_refuses_another_kind() {
+        let path = intention_path("kind");
+        let conn = open(&path).expect("open");
+        let result = intend(
+            &conn,
+            &NewSourceEvent {
+                kind: "lh.observation",
+                ..create_event("evt_kind", "remind me", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(
+            result,
+            Err(IntentionError::Invalid("kind: must be intention.create"))
+        ));
+        assert_nothing_stored(&conn, "evt_kind");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_checks_body_size() {
+        let path = intention_path("body");
+        let conn = open(&path).expect("open");
+        let cue = IntentionCue::Words {
+            words: &["deploy"],
+            task_scope: None,
+            expires_at: None,
+        };
+        let too_long = "x".repeat(4097);
+        // 2049 two-byte characters: 4098 bytes, but far fewer than 4096 characters.
+        let multibyte = "\u{e9}".repeat(2049);
+        for (event_id, body) in [
+            ("evt_body_0", ""),
+            ("evt_body_4097", too_long.as_str()),
+            ("evt_body_4098_bytes", multibyte.as_str()),
+        ] {
+            let result = intend(
+                &conn,
+                &create_event(event_id, body, SourceTrust::Observed),
+                &cue,
+            );
+            assert!(
+                matches!(
+                    result,
+                    Err(IntentionError::Invalid("body: must be 1 to 4096 bytes"))
+                ),
+                "{event_id}"
+            );
+            assert_nothing_stored(&conn, event_id);
+        }
+        let longest = "x".repeat(4096);
+        let report = intend(
+            &conn,
+            &create_event("evt_body_4096", &longest, SourceTrust::Observed),
+            &cue,
+        )
+        .expect("4096 bytes");
+        assert_eq!(report, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_refuses_a_word_with_a_symbol() {
+        let path = intention_path("symbol");
+        let conn = open(&path).expect("open");
+        let result = intend(
+            &conn,
+            &create_event("evt_symbol", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "stag-ing"],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(
+            result,
+            Err(IntentionError::Invalid(
+                "words: each word must be 1 to 64 letters or digits"
+            ))
+        ));
+        assert_nothing_stored(&conn, "evt_symbol");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_checks_word_length() {
+        let path = intention_path("length");
+        let conn = open(&path).expect("open");
+        let over = "z".repeat(65);
+        let result = intend(
+            &conn,
+            &create_event("evt_len_65", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &[over.as_str()],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(
+            result,
+            Err(IntentionError::Invalid(
+                "words: each word must be 1 to 64 letters or digits"
+            ))
+        ));
+        assert_nothing_stored(&conn, "evt_len_65");
+        let exact = "z".repeat(64);
+        let report = intend(
+            &conn,
+            &create_event("evt_len_64", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &[exact.as_str()],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("64 characters");
+        assert_eq!(report, IntendReport::Created);
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_len_64")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.words.as_deref(), Some(exact.as_str()));
+        // 64 two-byte letters: 128 bytes, but exactly 64 characters, so it is allowed.
+        let accented = "\u{e9}".repeat(64);
+        let report = intend(
+            &conn,
+            &create_event("evt_len_64_accented", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &[accented.as_str()],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("64 accented characters");
+        assert_eq!(report, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_refuses_no_words() {
+        let path = intention_path("nowords");
+        let conn = open(&path).expect("open");
+        let none = intend(
+            &conn,
+            &create_event("evt_words_none", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &[],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(
+            none,
+            Err(IntentionError::Invalid("words: give 1 to 5 distinct words"))
+        ));
+        assert_nothing_stored(&conn, "evt_words_none");
+        let empty = intend(
+            &conn,
+            &create_event("evt_words_empty", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &[""],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(
+            empty,
+            Err(IntentionError::Invalid(
+                "words: each word must be 1 to 64 letters or digits"
+            ))
+        ));
+        assert_nothing_stored(&conn, "evt_words_empty");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_refuses_an_impossible_time() {
+        let path = intention_path("badtime");
+        let conn = open(&path).expect("open");
+        let due = intend(
+            &conn,
+            &create_event("evt_due_bad", "remind me", SourceTrust::Observed),
+            &IntentionCue::DueAt {
+                due_at: "2026-02-30T09:00:00Z",
+            },
+        );
+        assert!(matches!(
+            due,
+            Err(IntentionError::Invalid(
+                "due_at: must be a UTC time like 2026-11-10T09:00:00Z"
+            ))
+        ));
+        assert_nothing_stored(&conn, "evt_due_bad");
+        let expiry = intend(
+            &conn,
+            &create_event("evt_expiry_bad", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy"],
+                task_scope: None,
+                expires_at: Some("2026-11-10 09:00:00Z"),
+            },
+        );
+        assert!(matches!(
+            expiry,
+            Err(IntentionError::Invalid(
+                "expires_at: must be a UTC time like 2026-11-10T09:00:00Z"
+            ))
+        ));
+        assert_nothing_stored(&conn, "evt_expiry_bad");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_stores_expires_at() {
+        let path = intention_path("expiry");
+        let conn = open(&path).expect("open");
+        let report = intend(
+            &conn,
+            &create_event("evt_expiry", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy"],
+                task_scope: None,
+                expires_at: Some("2026-11-17T09:00:00Z"),
+            },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_expiry")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.expires_at.as_deref(), Some("2026-11-17T09:00:00Z"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_stores_task_scope() {
+        let path = intention_path("taskscope");
+        let conn = open(&path).expect("open");
+        let report = intend(
+            &conn,
+            &create_event("evt_task", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy"],
+                task_scope: Some("tsk_deploy"),
+                expires_at: None,
+            },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_task")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.task_scope.as_deref(), Some("tsk_deploy"));
+        let _ = std::fs::remove_file(&path);
+    }
 }
