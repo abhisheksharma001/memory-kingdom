@@ -3068,7 +3068,13 @@ mod tests {
             expires_at: None,
         };
         let too_long = "x".repeat(4097);
-        for (event_id, body) in [("evt_body_0", ""), ("evt_body_4097", too_long.as_str())] {
+        // 2049 two-byte characters: 4098 bytes, but far fewer than 4096 characters.
+        let multibyte = "\u{e9}".repeat(2049);
+        for (event_id, body) in [
+            ("evt_body_0", ""),
+            ("evt_body_4097", too_long.as_str()),
+            ("evt_body_4098_bytes", multibyte.as_str()),
+        ] {
             let result = intend(
                 &conn,
                 &create_event(event_id, body, SourceTrust::Observed),
@@ -3154,6 +3160,19 @@ mod tests {
             .expect("get")
             .expect("record");
         assert_eq!(record.words.as_deref(), Some(exact.as_str()));
+        // 64 two-byte letters: 128 bytes, but exactly 64 characters, so it is allowed.
+        let accented = "\u{e9}".repeat(64);
+        let report = intend(
+            &conn,
+            &create_event("evt_len_64_accented", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &[accented.as_str()],
+                task_scope: None,
+                expires_at: None,
+            },
+        )
+        .expect("64 accented characters");
+        assert_eq!(report, IntendReport::Created);
         let _ = std::fs::remove_file(&path);
     }
 
