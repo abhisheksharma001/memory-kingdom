@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. Build order now: F-47 (its ticket is filled after F-53 merges).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) was filled and is ready. Build order now: F-47, then F-59 (the miss and lure sets, tests only; the owner's choice on memo O-028), then F-48.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -1997,4 +1997,857 @@ Restore and rerun to 86 passed.
 - touch `CommonWord`'s doc comment (memo O-018 puts it in F-47), reword F-58's **Status** (memo O-025), or add the replay tests of memo O-021;
 - edit `../mvp/` or `../contract/`.
 **Patch or fix:** Fix — builds P00 rule 2 (ADR-016): the log gets an explicit order that a repeat, a `VACUUM`, or a deletion cannot change, in place of SQLite's hidden row number.
-**Confidence after:** 0.92 — `cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1` printed 86 passed (84 old, 2 new) and `python3 -m pytest contract/ -q` printed `7 passed`; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` printed nothing; the section 19 block check printed `locked-ok`. Before the schema change exactly the two new tests failed (`84 passed; 2 failed`), and the 3 breaks each failed exactly what is named. Not higher because the two *(planner)* choices stay open to objection and the senior review has not read the PR yet. `/code-review` (medium, fresh subagent, 2026-11-10) gave five findings; none was fixed, none ties to an acceptance line or a security major, and all are in memo O-026: (1) a file written before F-53 keeps its old table, `open` succeeds, and `read_event_seq` fails with `no such column: seq` (the planner's choice; **Must not** bars a check); (2) the register says done while PR #64 is open (the docs ride in the step's PR, as in every earlier step); (3) no test pins that a repeat uses up a number, and a failed assertion skips the test's `remove_file` (the ticket bars testing for gaps; the other tests clean up the same way); (4) deleting a `source_event` row leaves its intention rows, because the schema has no foreign keys (the old key had none either, so not new); (5) the CLAUDE.md bullet sits after F-58 as the ticket says, in a list that is already out of order.
+**Confidence after:** 0.92 — `cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1` printed 86 passed (84 old, 2 new) and `python3 -m pytest contract/ -q` printed `7 passed`; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` printed nothing; the section 19 block check printed `locked-ok`. Before the schema change exactly the two new tests failed (`84 passed; 2 failed`), and the 3 breaks each failed exactly what is named. Not higher because the two *(planner)* choices stay open to objection. The senior review (a fresh Opus 5.5 session, 2026-11-10) approved head `446ab7b` with six non-blocking notes (memo O-027; PR comment `issuecomment-6771446915`), and PR #64 merged as `27523b9`. `/code-review` (medium, fresh subagent, 2026-11-10) gave five findings; none was fixed, none ties to an acceptance line or a security major, and all are in memo O-026: (1) a file written before F-53 keeps its old table, `open` succeeds, and `read_event_seq` fails with `no such column: seq` (the planner's choice; **Must not** bars a check); (2) the register says done while PR #64 is open (the docs ride in the step's PR, as in every earlier step); (3) no test pins that a repeat uses up a number, and a failed assertion skips the test's `remove_file` (the ticket bars testing for gaps; the other tests clean up the same way); (4) deleting a `source_event` row leaves its intention rows, because the schema has no foreign keys (the old key had none either, so not new); (5) the CLAUDE.md bullet sits after F-58 as the ticket says, in a list that is already out of order.
+
+### F-47 — A later event of the same pair fires a dormant word reminder once
+
+**Status:** ready. Filled 2026-11-10 after F-53 merged (PR #64, `27523b9`), from `intentions-v1.md` §5 (word cue, conditions 1–6) and §12 (refinements 1 and 4), `prd/P01-intentions.md` rules 2–4 and §6, and memo O-018 (items 1 and 2, and the two F-58 notes), O-020, O-021, and O-027 (items 1, 4, and planner choice a). The planner applied exactly this change and these tests to a scratch clone of `27523b9` before writing the brief: with the two O-021 tests alone, 88 passed; with all the tests and the new items not yet wired in, 91 passed and the 12 new tests that need a fire failed; with the whole change, 103 passed (20 to 40 seconds on the planner's machine, most of it in the 10,000-reminder test), clippy printed nothing with `--all-targets`, the section 19 block check printed `locked-ok`, and each of the 16 breaks in **Verify** failed exactly the tests it names. Choices the spec does not make are marked *(planner)*. On 2026-11-10 the owner confirmed the four the PR asked about (memo O-028): the miss and lure sets go to F-59; an event time in another form fires nothing that expires; a late event fires both an expired reminder and its renewal, "late" being measured by the event's `occurred_at` (spec §5); and the trigger's trust is read from the log. Left out on purpose: the miss and lure sets of spec §12 refinement 5, which are F-59 in `prd/P01-intentions.md` §9 (see **Must not**). Found while planning: `intend`'s duplicate scan and cap count read the whole `intention` table, because it has no index on `principal_id` and `audience`, so a create gets slower as every pair's reminders grow (10,000 creates take about 17 seconds in a debug build); that is not this step's (memo).
+**PR:** one.
+**Depends on:** F-53 done (PR #64, `27523b9`): the matcher compares `seq`. F-56 done (PR #59): no reminder can wait on a contraction piece such as `s` or `t`. The counts below assume F-53's 86 tests.
+**Blocks:** F-48 (the due list returns fired reminders); F-49 (ack, cancel, and re-arm must keep `intention_word` in step with the state: a dormant reminder that is acknowledged or cancelled leaves the index, and a re-armed one goes back in; and condition 4 must then compare with the re-arm request's `seq`, not the create's, so only events after the re-arm fire it again, spec §8); F-50 (rebuild replays the log in `seq` order through `fire_word_cues` and must reproduce `intention_word`); F-59 (the miss and lure sets run against this matcher). F-49 and F-50 also write `intention_word`, so each must copy `principal_id` and `audience` from the `intention` row and test that a row it writes never fires across pairs: only the word lookup checks the pair, and the fetch and update after it use the intention id alone (senior review of PR #65, finding 3). P10's adapters must send `occurred_at` as `YYYY-MM-DDTHH:MM:SSZ`, because a JavaScript `toISOString()` value with milliseconds fires nothing that expires, and must not call `append_source_event` inside a transaction of their own, which now fails with `cannot start a transaction within a transaction` (same review, finding 4).
+**Research:** none. Everything was run on the scratch clone (SQLite 3.54.1, bundled by rusqlite 0.41.1, P00 §4). The `SEARCH` wording of `EXPLAIN QUERY PLAN` was seen in that run. That a rolled-back repeat uses no `seq` number and a committed one uses one was checked on 2026-11-10 with Python's `sqlite3` (SQLite 3.54.0): after `a`, `b`, a repeat of `a` rolled back, then `c` got 3; a repeat of `a` committed, then `d` got 5.
+**Model:** sonnet, high effort — the brief gives every changed line, every test, and every break.
+**Senior review:** required — it adds a table (`intention_word`), puts every consumer append inside a transaction that can write intention rows, and its word lookup is the rule that keeps one principal's or audience's events from firing another's reminders (access). Opus 5.5, in a fresh session, reads the PR before merge. The Grok 4.7 second opinion that `prd/P01-intentions.md` §9 used to book for F-47 was for the miss and lure sets, which this ticket leaves out, so it moved with them to F-59.
+**Confidence:** 0.88 — the scratch run above, repeated by the Opus senior review of PR #65 (103 passed; 9 of the 16 breaks failed exactly what they name), and the owner confirmed the four *(planner)* choices (memo O-028). Not higher because 7 breaks were run only by the planner, and formatting and mutation testing were run by no one (`rustfmt` and `cargo-mutants` are not installed).
+**Serves:** FR-27, FR-28; Success 1; `intentions-v1.md` §5 and §12 refinements 1 and 4; `prd/P01-intentions.md` rules 2, 3, and 4 and the word-index line of §6; P00 rule 2 (log order is `seq`).
+**Files:** `../engine/src/lib.rs` (the `use` lines, `open`, `append_source_event`, three new items after it, the doc comments of `read_event_seq` and `IntentionError`, `intend`, and tests), `steps.md` (this ticket's **Status** and the Status paragraph at the top), `../.claude/CLAUDE.md` (one new bullet and one sentence of the F-53 bullet), `prd/P00-foundation.md` (one sentence of §4), `prd/P01-intentions.md` (the F-47 row of §9), `intentions-v1.md` (the status line and the first sentence of §10).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 86 tests and their helpers. The new helpers and tests go at the end of that block, after F-53's last test (`deleted_last_seq_is_not_reused`). A test that needs an item the block does not import yet (`fire_word_cues`, `event_words`, `WORD_LOOKUP_SQL`, `IntentionRefusal`, `COMMON_WORDS`, `CONTRACTION_PIECES`) imports it inside its own body, so no `use` list in the block is edited. `set_state`'s doc comment still says no call can fire yet; it is inside the locked block, so leave it.
+**Today:**
+- 86 Rust tests after F-53.
+- `open` (`../engine/src/lib.rs` lines 194–246) creates `source_event`, `intention_spec`, `intention`, and `intention_outcome`. `intention` already has `state` (`dormant`, `fired`, `acked`, `cancelled`) and `fired_by_event_id`; only `intend` (`dormant`, `NULL`) and the test helper `set_state` write them.
+- `append_source_event` (lines 369–379) refuses an `intention.` kind and then calls `insert_source_event` with no transaction of its own. No code splits event text into words, and no reminder ever fires.
+- `intend` (lines 994–1112) keeps an accepted word cue's words only in `intention.words` (lowercased, repeats dropped, joined with single spaces by `check_words`). Its doc comment ends "This does not match events or fire anything." (line 993). Its repeat branch (the `ours` check, lines 1050–1054) compares kind, principal, and audience; F-57's `another_pair_cannot_replay_a_refused_create` changes principal and audience together, so a check of only one half would still pass it (memo O-021).
+- F-56's `every_snowball_contraction_splits_into_listed_words` splits the 50 Snowball contractions with its own inline rule, because no event splitter exists yet (memo O-018 item 1).
+- `IntentionError`'s doc comments (lines 682 and 687) say "common-word list", but since F-56 the match can come from `CONTRACTION_PIECES` too (memo O-018 item 2).
+- `read_event_seq`'s doc comment (line 613), the F-53 bullet of `../.claude/CLAUDE.md`, and `prd/P00-foundation.md` §4 say a repeat that stores nothing uses up a `seq` number. That is true of `append_source_event` and not of a repeated `intend`, which rolls its transaction back (memo O-027 item 1; see **Research**). This step keeps `append_source_event` committing when it stores nothing, so its repeats still use a number.
+- A file written before F-53 has no `seq` column; `open` succeeds and appends work. After this step an append to such a file fails with `no such column: seq` as soon as one of the event's words is in the word index, and nothing is stored (memo O-026 item 1, O-027 item 4). A file written between F-53 and this step gets an empty `intention_word` table at `open`, so a reminder created in it before this step never fires; F-50's rebuild is what fills the index from the log. Both are development files, which P00 §4 does not migrate *(planner: no check is added)*.
+- A consumer event's `occurred_at` is caller text that nothing checks (memo O-020). `expires_at` is checked at create by `check_time`, so it is always in the form `YYYY-MM-DDTHH:MM:SSZ`, and two times in that form compare correctly as text.
+**Change:**
+1. **Import.** After `use rusqlite::{Connection, OptionalExtension};` (line 129) add one line, so the imports read:
+
+   ```rust
+   use rusqlite::{Connection, OptionalExtension};
+   use std::collections::BTreeSet;
+   use std::path::Path;
+   ```
+
+2. **The word index.** In `open`'s doc comment, replace these two lines (133–134):
+
+   ```rust
+   /// It also creates `intention_spec` and `intention` (F-46), and
+   /// `intention_outcome` (F-55).
+   ```
+
+   with:
+
+   ```rust
+   /// It also creates `intention_spec` and `intention` (F-46),
+   /// `intention_outcome` (F-55), and `intention_word` (F-47).
+   ```
+
+   In the SQL of `open`, line 243 (`        );",`) closes both the `intention_outcome` table and the SQL text. Split it: keep `        );` there, add the lines below after it, and end the last of them with the `",` that closed the text, so it reads `        ) WITHOUT ROWID;",`:
+
+   ```sql
+           CREATE TABLE IF NOT EXISTS intention_word (
+               principal_id TEXT NOT NULL,
+               audience TEXT NOT NULL,
+               word TEXT NOT NULL,
+               intention_id TEXT NOT NULL,
+               PRIMARY KEY (principal_id, audience, word, intention_id)
+           ) WITHOUT ROWID;
+   ```
+
+   One row per focal word of a dormant word intention. The primary key starts with the pair and the word, so looking up one word of one pair reads only that word's rows. `WITHOUT ROWID` stores the table in that key's order, so no second index is needed.
+3. **Matching inside the append.** Replace the last two lines of `append_source_event`'s doc comment and its body (lines 367–379, from "/// `Connection::execute` returns how many rows" to the function's closing `}`) with the text below. It wraps the insert in a transaction, calls the matcher only when the insert stored the row, and commits in both cases, so a repeat still uses up a `seq` number as it does today. The three new items follow right after the function, before `insert_source_event`'s doc comment:
+
+   ```rust
+   /// `Connection::execute` returns how many rows SQLite changed. A conflict
+   /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
+   ///
+   /// When this call stores the event, it also fires every dormant word
+   /// intention the event cues (`fire_word_cues`), in the same transaction, so
+   /// the event and its fires are written together or not at all. A repeat
+   /// fires nothing. The transaction comes from
+   /// `Connection::unchecked_transaction`, as in `intend`, so this fails with
+   /// `Sql` when the caller already has a transaction open.
+   pub fn append_source_event(
+       conn: &Connection,
+       event: &NewSourceEvent<'_>,
+   ) -> Result<AppendReport, AppendError> {
+       if event.kind.starts_with("intention.") {
+           return Err(AppendError::Invalid(
+               "kind: the intention. prefix is reserved for intention calls",
+           ));
+       }
+       let tx = conn.unchecked_transaction()?;
+       let report = insert_source_event(&tx, event)?;
+       if report == AppendReport::Stored {
+           fire_word_cues(&tx, event)?;
+       }
+       tx.commit()?;
+       Ok(report)
+   }
+
+   /// The pieces of `body` that a word cue is matched against (spec section 5):
+   /// `body` is split at every character that is not a letter or digit
+   /// (`char::is_alphanumeric`, the test `check_words` uses), empty pieces are
+   /// dropped, each piece is lowercased, and a repeated piece is kept once. An
+   /// apostrophe, straight or curly, splits like any other symbol, so `it's`
+   /// gives `it` and `s`.
+   fn event_words(body: &str) -> BTreeSet<String> {
+       body.split(|c: char| !c.is_alphanumeric())
+           .filter(|piece| !piece.is_empty())
+           .map(str::to_lowercase)
+           .collect()
+   }
+
+   /// The word-index lookup: the intentions of one principal and audience that
+   /// wait on one word. It reads only that word's rows (the primary key starts
+   /// with these three columns), so its cost does not grow with how many
+   /// intentions are held.
+   const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
+        WHERE principal_id = ?1 AND audience = ?2 AND word = ?3";
+
+   /// Fire every dormant word intention that the stored `event` cues, inside the
+   /// caller's open transaction (spec section 5). An intention is cued when all
+   /// of these hold:
+   ///
+   /// 1. the event is not an `intention.` kind: only `append_source_event` calls
+   ///    this, and it refuses those kinds;
+   /// 2. the event has the intention's principal and audience: the word index is
+   ///    read only for that pair;
+   /// 3. if the intention has a `task_scope`, the event's `task_id` equals it;
+   /// 4. the intention's create request has a smaller `seq` than the event;
+   /// 5. the intention is `dormant`;
+   /// 6. if the intention has `expires_at`, the event's `occurred_at` is before
+   ///    it. The event time is used only when it is a real UTC date and time in
+   ///    the form `YYYY-MM-DDTHH:MM:SSZ` (SQLite's `strftime` gives back the same
+   ///    text); in any other form the event cannot be shown to be before the
+   ///    expiry, so it fires nothing that expires;
+   ///
+   /// and every word of the intention is among `event_words(event.body)`. A
+   /// fired intention gets state `fired` and `fired_by_event_id`, and its rows
+   /// leave the word index, which holds dormant intentions only. The trigger's
+   /// trust is the event's own `source_trust`, kept in the log under
+   /// `fired_by_event_id`. One event may fire several intentions.
+   ///
+   /// Returns how many word-index rows it read, so a test can check that the
+   /// cost follows the event's words, not how many intentions are held.
+   fn fire_word_cues(
+       conn: &Connection,
+       event: &NewSourceEvent<'_>,
+   ) -> Result<usize, rusqlite::Error> {
+       let pieces = event_words(event.body);
+       let mut candidates: BTreeSet<String> = BTreeSet::new();
+       let mut index_rows_read = 0;
+       let mut lookup = conn.prepare(WORD_LOOKUP_SQL)?;
+       for piece in &pieces {
+           let mut rows = lookup.query((event.principal_id, event.audience, piece.as_str()))?;
+           while let Some(row) = rows.next()? {
+               index_rows_read += 1;
+               candidates.insert(row.get(0)?);
+           }
+       }
+       if candidates.is_empty() {
+           return Ok(index_rows_read);
+       }
+       let event_seq: i64 = conn.query_row(
+           "SELECT seq FROM source_event WHERE event_id = ?1",
+           (event.event_id,),
+           |row| row.get(0),
+       )?;
+       let normal: Option<String> = conn.query_row(
+           "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+           (event.occurred_at,),
+           |row| row.get(0),
+       )?;
+       let event_time = normal.filter(|time| time.as_str() == event.occurred_at);
+       for intention_id in candidates {
+           let row: Option<(String, Option<String>, Option<String>, i64)> = conn
+               .query_row(
+                   "SELECT i.words, i.task_scope, i.expires_at, s.seq
+                    FROM intention i JOIN source_event s ON s.event_id = i.intention_id
+                    WHERE i.intention_id = ?1 AND i.state = 'dormant'",
+                   (&intention_id,),
+                   |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+               )
+               .optional()?;
+           let Some((words, task_scope, expires_at, created_seq)) = row else {
+               continue;
+           };
+           if !words.split(' ').all(|word| pieces.contains(word)) {
+               continue;
+           }
+           if task_scope.is_some_and(|scope| scope != event.task_id) {
+               continue;
+           }
+           if created_seq >= event_seq {
+               continue;
+           }
+           if let Some(expires) = expires_at {
+               if !event_time.as_ref().is_some_and(|time| *time < expires) {
+                   continue;
+               }
+           }
+           conn.execute(
+               "UPDATE intention SET state = 'fired', fired_by_event_id = ?2
+                WHERE intention_id = ?1",
+               (&intention_id, event.event_id),
+           )?;
+           for word in words.split(' ') {
+               conn.execute(
+                   "DELETE FROM intention_word
+                    WHERE principal_id = ?1 AND audience = ?2 AND word = ?3 AND intention_id = ?4",
+                   (event.principal_id, event.audience, word, &intention_id),
+               )?;
+           }
+       }
+       Ok(index_rows_read)
+   }
+   ```
+
+   Why each part *(planner, where the spec is silent)*:
+   - The split uses `char::is_alphanumeric`, the same test `check_words` uses for a focal word, so a word that can be stored is a word that can be found. A straight or curly apostrophe splits like any other symbol (memo O-018 item 1).
+   - Condition 4 (`created_seq >= event_seq`) cannot fail on the live path, because the matcher runs only when an event is appended and the reminder must already exist. It is kept because F-50's rebuild runs the same matcher over old events; the test calls `fire_word_cues` directly on an earlier event to prove it.
+   - Condition 6 uses the event's `occurred_at` only when SQLite's `strftime` gives it back unchanged, as F-58 does for a create. In any other form (`2026-11-10T11:00:00+00:00`, fractional seconds, a space instead of `T`) the event cannot be shown to be before the expiry, so it fires nothing that has an `expires_at` (the owner confirmed this, memo O-028 Q2). Nothing is lost: a reminder that does not fire shows up as expired without its cue once its `expires_at` passes (F-48). A reminder without `expires_at` fires on such an event as usual (memo O-020; the owner's choice there is about create requests and does not change this).
+   - A fired reminder leaves `intention_word`, because the index holds dormant word intentions only (`prd/P01-intentions.md` §4); the `state = 'dormant'` check is the second guard, for states F-49 writes. Expired reminders stay in the index until acknowledged, so they are still read and skipped; the cap of 200 per pair bounds that.
+   - The trigger's trust is not copied: `fired_by_event_id` names the event, and the log keeps that event's `source_trust` unchanged. F-48 joins it into the due item. A new column would also need `IntentionRecord` to change, which a locked test builds field by field.
+   - `fire_word_cues` returns how many word-index rows it read, for the cost test; `append_source_event` ignores it.
+4. **`read_event_seq`'s doc comment** (memo O-027 item 1). Replace:
+
+   ```rust
+   /// is absent. SQLite sets `seq` on the first insert. A later row gets a
+   /// larger number, and no number is reused, even after a row is deleted.
+   /// Numbers may skip: a repeat that stores nothing still uses one up. This is
+   /// an internal reader for tests: it takes no principal or audience, so no
+   ```
+
+   with:
+
+   ```rust
+   /// is absent. SQLite sets `seq` on the first insert. A later row gets a
+   /// larger number, and no stored row's number is given to another row, even
+   /// after a row is deleted. Numbers may skip. This is
+   /// an internal reader for tests: it takes no principal or audience, so no
+   ```
+
+5. **`IntentionError`'s doc comments** (memo O-018 item 2). Replace:
+
+   ```rust
+   /// `CommonWord` holds the common-word list entry that a focal word matched,
+   /// and nothing was stored. `Sql` is a database error.
+   ```
+
+   with:
+
+   ```rust
+   /// `CommonWord` holds the entry of `COMMON_WORDS` or `CONTRACTION_PIECES`
+   /// that a focal word matched, and nothing was stored. `Sql` is a database
+   /// error.
+   ```
+
+   and replace:
+
+   ```rust
+       /// A focal word is on the common-word list, and nothing was stored.
+       CommonWord(&'static str),
+   ```
+
+   with:
+
+   ```rust
+       /// A focal word is on `COMMON_WORDS` or `CONTRACTION_PIECES`, and nothing
+       /// was stored.
+       CommonWord(&'static str),
+   ```
+
+   The variant, its text, and every message stay as they are.
+6. **`intend` writes the index.** In its doc comment, replace the line `/// This does not match events or fire anything.` (line 993) with:
+
+   ```rust
+   /// An accepted word cue also writes one `intention_word` row per word, so
+   /// later events can find it. This does not match events: a create's own text
+   /// never cues a reminder (spec section 5, condition 1).
+   ```
+
+   In its body, right before the accepted outcome insert (`"INSERT INTO intention_outcome (event_id, outcome) VALUES (?1, 'accepted')"`, line 1107), add:
+
+   ```rust
+       if let Some(words) = &checked.words {
+           for word in words.split(' ') {
+               tx.execute(
+                   "INSERT INTO intention_word (principal_id, audience, word, intention_id)
+                    VALUES (?1, ?2, ?3, ?4)",
+                   (event.principal_id, event.audience, word, event.event_id),
+               )?;
+           }
+       }
+   ```
+
+   A refused create and a time cue write no index row. Nothing else in `intend` changes.
+7. **The two replay tests of memo O-021**, in their own commit, at the end of `mod tests` after `deleted_last_seq_is_not_reused`, exactly as written. Each changes one half of the pair:
+
+   ```rust
+       #[test]
+       fn same_principal_other_audience_cannot_replay_a_refused_create() {
+           use super::IntentionRefusal;
+           let path = intention_path("replay-refused-audience");
+           let conn = open(&path).expect("open");
+           let first = intend(
+               &conn,
+               &create_event("evt_ra_a", "run the migration check", SourceTrust::Observed),
+               &word_cue(&["deploy", "staging"]),
+           )
+           .expect("first intend");
+           assert_eq!(first, IntendReport::Created);
+           let refused = intend(
+               &conn,
+               &create_event("evt_ra_b", "run the migration check", SourceTrust::Observed),
+               &word_cue(&["deploy", "staging"]),
+           )
+           .expect("refused intend");
+           assert_eq!(
+               refused,
+               IntendReport::Refused(IntentionRefusal::Duplicate {
+                   existing: "evt_ra_a".to_string()
+               })
+           );
+           let replay = intend(
+               &conn,
+               &NewSourceEvent {
+                   audience: "light-harness",
+                   ..create_event("evt_ra_b", "run the migration check", SourceTrust::Observed)
+               },
+               &word_cue(&["deploy", "staging"]),
+           );
+           assert!(matches!(
+               replay,
+               Err(IntentionError::Invalid("event_id: already used"))
+           ));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn same_audience_other_principal_cannot_replay_a_refused_create() {
+           use super::IntentionRefusal;
+           let path = intention_path("replay-refused-principal");
+           let conn = open(&path).expect("open");
+           let first = intend(
+               &conn,
+               &create_event("evt_rp_a", "run the migration check", SourceTrust::Observed),
+               &word_cue(&["deploy", "staging"]),
+           )
+           .expect("first intend");
+           assert_eq!(first, IntendReport::Created);
+           let refused = intend(
+               &conn,
+               &create_event("evt_rp_b", "run the migration check", SourceTrust::Observed),
+               &word_cue(&["deploy", "staging"]),
+           )
+           .expect("refused intend");
+           assert_eq!(
+               refused,
+               IntendReport::Refused(IntentionRefusal::Duplicate {
+                   existing: "evt_rp_a".to_string()
+               })
+           );
+           let replay = intend(
+               &conn,
+               &NewSourceEvent {
+                   principal_id: "prn_other",
+                   ..create_event("evt_rp_b", "run the migration check", SourceTrust::Observed)
+               },
+               &word_cue(&["deploy", "staging"]),
+           );
+           assert!(matches!(
+               replay,
+               Err(IntentionError::Invalid("event_id: already used"))
+           ));
+           let _ = std::fs::remove_file(&path);
+       }
+   ```
+
+8. **The F-47 helpers and tests**, after the two replay tests, exactly as written. The helpers are `cue_event` (a consumer event of the pair `create_event` uses), `append_new`, `create_words`, `fire_state`, `dormant`, and `fired_by`. The cost test creates 10,000 reminders through `intend` (the target's pair holds 200, the cap; the rest sit in other audiences, 200 each) and turns off syncing to disk on its own test file to save time; it takes about 17 seconds in a debug build:
+
+   ```rust
+       /// Not a test. A consumer event of `prn_abhishek` on `claude-code`, the
+       /// pair `create_event` uses, on task `tsk_int` at `2026-11-10T10:00:00Z`,
+       /// observed.
+       fn cue_event<'a>(event_id: &'a str, body: &'a str) -> NewSourceEvent<'a> {
+           NewSourceEvent {
+               event_id,
+               body,
+               occurred_at: "2026-11-10T10:00:00Z",
+               session_id: "ses_int",
+               task_id: "tsk_int",
+               trace_ids: "[]",
+               contract_version: CONTRACT_VERSION,
+               kind: "lh.observation",
+               principal_id: "prn_abhishek",
+               audience: "claude-code",
+               source_trust: SourceTrust::Observed,
+           }
+       }
+
+       /// Not a test. Appends `event` and checks that this call stored it.
+       fn append_new(conn: &rusqlite::Connection, event: &NewSourceEvent<'_>) {
+           let report = append_source_event(conn, event).expect("append");
+           assert_eq!(report, AppendReport::Stored);
+       }
+
+       /// Not a test. Creates a word intention of `prn_abhishek` on `claude-code`
+       /// and checks that it was created.
+       fn create_words(
+           conn: &rusqlite::Connection,
+           event_id: &str,
+           body: &str,
+           cue: &IntentionCue<'_>,
+       ) {
+           let report = intend(conn, &create_event(event_id, body, SourceTrust::Observed), cue)
+               .expect("intend");
+           assert_eq!(report, IntendReport::Created);
+       }
+
+       /// Not a test. The state and `fired_by_event_id` of an intention of
+       /// `prn_abhishek` on `claude-code`.
+       fn fire_state(conn: &rusqlite::Connection, intention_id: &str) -> (String, Option<String>) {
+           let record = get_intention(conn, "prn_abhishek", "claude-code", intention_id)
+               .expect("get")
+               .expect("record");
+           (record.state, record.fired_by_event_id)
+       }
+
+       /// Not a test. `("dormant", None)`.
+       fn dormant() -> (String, Option<String>) {
+           ("dormant".to_string(), None)
+       }
+
+       /// Not a test. `("fired", Some(event_id))`.
+       fn fired_by(event_id: &str) -> (String, Option<String>) {
+           ("fired".to_string(), Some(event_id.to_string()))
+       }
+
+       #[test]
+       fn later_event_with_every_word_fires_once() {
+           let path = intention_path("cue-fires-once");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_cue_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           assert_eq!(fire_state(&conn, "evt_cue_1"), dormant());
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   source_trust: SourceTrust::Untrusted,
+                   ..cue_event("evt_cue_e1", "Deploying? No: DEPLOY to Staging, now.")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_cue_1"), fired_by("evt_cue_e1"));
+           let trigger = read_event_meta(&conn, "evt_cue_e1")
+               .expect("meta")
+               .expect("trigger stored");
+           assert_eq!(trigger.source_trust, "untrusted");
+           append_new(&conn, &cue_event("evt_cue_e2", "deploy staging again"));
+           assert_eq!(fire_state(&conn, "evt_cue_1"), fired_by("evt_cue_e1"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn event_missing_a_word_does_not_fire() {
+           let path = intention_path("cue-all-words");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_all_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           append_new(&conn, &cue_event("evt_all_e1", "deploy to production"));
+           append_new(&conn, &cue_event("evt_all_e2", "deployment of staging"));
+           assert_eq!(fire_state(&conn, "evt_all_1"), dormant());
+           append_new(&conn, &cue_event("evt_all_e3", "staging, then deploy"));
+           assert_eq!(fire_state(&conn, "evt_all_1"), fired_by("evt_all_e3"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn other_audience_event_does_not_fire() {
+           let path = intention_path("cue-other-audience");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_aud_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   audience: "light-harness",
+                   ..cue_event("evt_aud_e1", "deploy staging")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_aud_1"), dormant());
+           append_new(&conn, &cue_event("evt_aud_e2", "deploy staging"));
+           assert_eq!(fire_state(&conn, "evt_aud_1"), fired_by("evt_aud_e2"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn other_principal_event_does_not_fire() {
+           let path = intention_path("cue-other-principal");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_prn_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   principal_id: "prn_other",
+                   ..cue_event("evt_prn_e1", "deploy staging")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_prn_1"), dormant());
+           append_new(&conn, &cue_event("evt_prn_e2", "deploy staging"));
+           assert_eq!(fire_state(&conn, "evt_prn_1"), fired_by("evt_prn_e2"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn scoped_intention_fires_only_on_its_task() {
+           let path = intention_path("cue-task");
+           let conn = open(&path).expect("open");
+           create_words(
+               &conn,
+               "evt_task_1",
+               "run the migration check",
+               &IntentionCue::Words {
+                   words: &["deploy", "staging"],
+                   task_scope: Some("tsk_deploy"),
+                   expires_at: None,
+               },
+           );
+           append_new(&conn, &cue_event("evt_task_e1", "deploy staging"));
+           assert_eq!(fire_state(&conn, "evt_task_1"), dormant());
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   task_id: "tsk_deploy",
+                   ..cue_event("evt_task_e2", "deploy staging")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_task_1"), fired_by("evt_task_e2"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn event_at_or_after_expiry_does_not_fire() {
+           let path = intention_path("cue-expiry");
+           let conn = open(&path).expect("open");
+           create_words(
+               &conn,
+               "evt_exp_1",
+               "run the migration check",
+               &IntentionCue::Words {
+                   words: &["deploy", "staging"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-10T12:00:00Z"),
+               },
+           );
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-10T12:00:00Z",
+                   ..cue_event("evt_exp_e1", "deploy staging")
+               },
+           );
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-10T12:00:01Z",
+                   ..cue_event("evt_exp_e2", "deploy staging")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_exp_1"), dormant());
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-10T11:59:59Z",
+                   ..cue_event("evt_exp_e3", "deploy staging")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_exp_1"), fired_by("evt_exp_e3"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn event_time_in_another_form_fires_nothing_that_expires() {
+           let path = intention_path("cue-expiry-form");
+           let conn = open(&path).expect("open");
+           create_words(
+               &conn,
+               "evt_form_1",
+               "run the migration check",
+               &IntentionCue::Words {
+                   words: &["deploy"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-10T12:00:00Z"),
+               },
+           );
+           create_words(&conn, "evt_form_2", "check the dashboards", &word_cue(&["staging"]));
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-10T11:00:00+00:00",
+                   ..cue_event("evt_form_e1", "deploy staging")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_form_1"), dormant());
+           assert_eq!(fire_state(&conn, "evt_form_2"), fired_by("evt_form_e1"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn earlier_event_does_not_fire_a_later_intention() {
+           use super::fire_word_cues;
+           let path = intention_path("cue-seq");
+           let conn = open(&path).expect("open");
+           let early = cue_event("evt_seq_early", "deploy staging");
+           append_new(&conn, &early);
+           create_words(&conn, "evt_seq_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           assert_eq!(fire_state(&conn, "evt_seq_1"), dormant());
+           fire_word_cues(&conn, &early).expect("match the earlier event again");
+           assert_eq!(fire_state(&conn, "evt_seq_1"), dormant());
+           append_new(&conn, &cue_event("evt_seq_late", "deploy staging"));
+           assert_eq!(fire_state(&conn, "evt_seq_1"), fired_by("evt_seq_late"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn create_text_never_cues() {
+           let path = intention_path("cue-create-text");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_own_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           create_words(&conn, "evt_own_2", "deploy staging went out", &word_cue(&["release"]));
+           assert_eq!(fire_state(&conn, "evt_own_1"), dormant());
+           assert_eq!(fire_state(&conn, "evt_own_2"), dormant());
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn only_a_dormant_intention_fires() {
+           let path = intention_path("cue-states");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_st_acked", "check the queue", &word_cue(&["deploy"]));
+           create_words(&conn, "evt_st_cancelled", "check the logs", &word_cue(&["deploy"]));
+           create_words(&conn, "evt_st_fired", "check the alerts", &word_cue(&["deploy"]));
+           create_words(&conn, "evt_st_dormant", "check the disk", &word_cue(&["deploy"]));
+           set_state(&conn, "evt_st_acked", "acked");
+           set_state(&conn, "evt_st_cancelled", "cancelled");
+           set_state(&conn, "evt_st_fired", "fired");
+           append_new(&conn, &cue_event("evt_st_e1", "deploy"));
+           assert_eq!(fire_state(&conn, "evt_st_acked"), ("acked".to_string(), None));
+           assert_eq!(fire_state(&conn, "evt_st_cancelled"), ("cancelled".to_string(), None));
+           assert_eq!(fire_state(&conn, "evt_st_fired"), fired_by("evt_trigger"));
+           assert_eq!(fire_state(&conn, "evt_st_dormant"), fired_by("evt_st_e1"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn fired_intention_leaves_the_word_index() {
+           let path = intention_path("cue-index");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_idx_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           create_words(&conn, "evt_idx_2", "check the graphs", &word_cue(&["deploy", "rollback"]));
+           let index_rows = |intention_id: &str| -> i64 {
+               conn.query_row(
+                   "SELECT COUNT(*) FROM intention_word WHERE intention_id = ?1",
+                   (intention_id,),
+                   |row| row.get(0),
+               )
+               .expect("count index rows")
+           };
+           assert_eq!(index_rows("evt_idx_1"), 2);
+           assert_eq!(index_rows("evt_idx_2"), 2);
+           append_new(&conn, &cue_event("evt_idx_e1", "deploy staging"));
+           assert_eq!(fire_state(&conn, "evt_idx_1"), fired_by("evt_idx_e1"));
+           assert_eq!(index_rows("evt_idx_1"), 0);
+           assert_eq!(index_rows("evt_idx_2"), 2);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn repeated_event_fires_nothing() {
+           let path = intention_path("cue-repeat");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_rep_1", "check the migration", &word_cue(&["deploy"]));
+           append_new(&conn, &cue_event("evt_rep_e1", "worker started"));
+           let again = append_source_event(&conn, &cue_event("evt_rep_e1", "deploy staging"))
+               .expect("append again");
+           assert_eq!(again, AppendReport::AlreadyStored);
+           assert_eq!(fire_state(&conn, "evt_rep_1"), dormant());
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn one_event_fires_several_intentions() {
+           let path = intention_path("cue-several");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_sev_1", "check the queue", &word_cue(&["deploy"]));
+           create_words(&conn, "evt_sev_2", "check the logs", &word_cue(&["staging"]));
+           create_words(&conn, "evt_sev_3", "check the alerts", &word_cue(&["deploy", "staging"]));
+           append_new(&conn, &cue_event("evt_sev_e1", "deploy staging"));
+           assert_eq!(fire_state(&conn, "evt_sev_1"), fired_by("evt_sev_e1"));
+           assert_eq!(fire_state(&conn, "evt_sev_2"), fired_by("evt_sev_e1"));
+           assert_eq!(fire_state(&conn, "evt_sev_3"), fired_by("evt_sev_e1"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn matcher_reads_the_same_index_rows_from_10_to_10000_held() {
+           use super::{fire_word_cues, WORD_LOOKUP_SQL};
+           let path = intention_path("cue-flat");
+           let conn = open(&path).expect("open");
+           conn.execute_batch("PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;")
+               .expect("faster test writes");
+           create_words(
+               &conn,
+               "evt_flat_target",
+               "run the migration check",
+               &word_cue(&["deploy", "staging"]),
+           );
+           let mut held = 1;
+           let mut index_rows_read = Vec::new();
+           for (round, size) in [10, 100, 1_000, 10_000].into_iter().enumerate() {
+               while held < size {
+                   // The cap is 200 per pair: the target's pair takes 199 more,
+                   // and the rest go to other audiences, 200 each.
+                   let audience = if held < 200 {
+                       "claude-code".to_string()
+                   } else {
+                       format!("aud_flat_{}", held / 200)
+                   };
+                   let event_id = format!("evt_flat_{held}");
+                   let word = format!("f{held}");
+                   let words = [word.as_str()];
+                   let report = intend(
+                       &conn,
+                       &NewSourceEvent {
+                           audience: &audience,
+                           ..create_event(&event_id, "check the queue", SourceTrust::Observed)
+                       },
+                       &word_cue(&words),
+                   )
+                   .expect("filler");
+                   assert_eq!(report, IntendReport::Created);
+                   held += 1;
+               }
+               let event_id = format!("evt_flat_probe_{round}");
+               let probe = cue_event(&event_id, "deploy to production");
+               append_new(&conn, &probe);
+               index_rows_read.push(fire_word_cues(&conn, &probe).expect("match"));
+           }
+           assert_eq!(index_rows_read, vec![1, 1, 1, 1]);
+           assert_eq!(fire_state(&conn, "evt_flat_target"), dormant());
+           let mut plan = conn
+               .prepare(&format!("EXPLAIN QUERY PLAN {WORD_LOOKUP_SQL}"))
+               .expect("plan");
+           let details: Vec<String> = plan
+               .query_map(("prn_abhishek", "claude-code", "deploy"), |row| row.get(3))
+               .expect("plan rows")
+               .collect::<Result<_, _>>()
+               .expect("plan details");
+           assert!(
+               !details.is_empty() && details.iter().all(|detail| detail.starts_with("SEARCH")),
+               "the word lookup must search the index, not scan: {details:?}"
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn every_snowball_contraction_splits_through_event_words() {
+           use super::{event_words, COMMON_WORDS, CONTRACTION_PIECES};
+           const CONTRACTIONS: &str = "i'm you're he's she's it's we're they're i've you've we've \
+               they've i'd you'd he'd she'd we'd they'd i'll you'll he'll she'll we'll they'll \
+               isn't aren't wasn't weren't hasn't haven't hadn't doesn't don't didn't won't \
+               wouldn't shan't shouldn't can't couldn't mustn't let's that's who's what's here's \
+               there's when's where's why's how's";
+           let contractions: Vec<&str> = CONTRACTIONS.split_whitespace().collect();
+           assert_eq!(contractions.len(), 50);
+           for contraction in contractions {
+               let curly = contraction.replace('\'', "\u{2019}");
+               for form in [contraction.to_string(), curly] {
+                   let pieces = event_words(&form);
+                   assert_eq!(pieces.len(), 2, "{form} must split into two pieces: {pieces:?}");
+                   for piece in &pieces {
+                       assert!(
+                           COMMON_WORDS.contains(&piece.as_str())
+                               || CONTRACTION_PIECES.contains(&piece.as_str()),
+                           "piece {piece} of {form} is on neither list"
+                       );
+                   }
+               }
+           }
+       }
+   ```
+
+9. **Docs**, in a separate commit:
+   - `../.claude/CLAUDE.md`: after the F-53 bullet, add: "- F-47: `append_source_event` now stores an event and fires its word reminders in one transaction. When it stores an event, every dormant word intention of the same principal and audience fires when all its words appear in the event text (split at every character that is not a letter or digit, lowercased), its `task_scope` (if any) equals the event's task, its create request has a smaller `seq`, and its `expires_at` (if any) is after the event's `occurred_at` written as `YYYY-MM-DDTHH:MM:SSZ`. A fired intention gets `fired` and `fired_by_event_id` and leaves the new `intention_word` index; the trigger's trust stays in the log. A repeat fires nothing, and a create's own text never cues. That slice adds no column to an existing table and does not list due items, ack, cancel, re-arm, or rebuild." In the F-53 bullet, replace "Numbers may skip: a repeat that stores nothing still uses one up." with "Numbers may skip, and no stored row's number is given to another row."
+   - `prd/P00-foundation.md` §4: replace "A repeat that stores nothing still uses one up:" with "No stored row's number is given to another row. A repeat through `append_source_event`, which commits even when it stores nothing, still uses one up:", and after "(SQLite 3.54.1, bundled by rusqlite 0.41.1; run on a scratch copy of `6ebc89b` with the F-53 schema, 2026-11-10)." add " A repeated `intend` rolls its transaction back and uses none (memo O-027)."
+   - `prd/P01-intentions.md` §9, the F-47 row's state cell: replace "ready, ticket in" with "done, PR #(its number), ticket in", keep the link, and delete everything after the link in that cell, so it reads like the F-58 row.
+   - `intentions-v1.md`: in the status line, after "the rule F-58 added is marked *(F-58)*." add " F-47 (a later event of the same pair fires a dormant word reminder once, through a word index) is done."; in §10, replace "F-56, F-57, and F-58 are done." with "F-56, F-57, F-58, and F-47 are done."
+   - This file: in the Status paragraph at the top, replace "F-47 (a later event of the same pair fires a dormant word reminder once) was filled and is ready. Build order now: F-47, then F-59 (the miss and lure sets, tests only; the owner's choice on memo O-028), then F-48." with "F-47 (a later event of the same pair fires a dormant word reminder once) is done. Build order now: F-59 (its ticket is filled after F-47 merges), then F-48." Then set this ticket's **Status** to done with what was learned.
+**Acceptance:**
+- WHEN an event of the same principal and audience, appended after a dormant word intention's create request, contains every focal word as a whole word (case ignored, split at every character that is not a letter or digit) THEN `append_source_event` SHALL return `Stored` AND the intention SHALL be `fired` with `fired_by_event_id` that event's id.
+- WHEN that event's `source_trust` is `untrusted` THEN it SHALL still fire the intention AND `read_event_meta` for `fired_by_event_id` SHALL return `untrusted`.
+- WHEN a second matching event is appended after the fire THEN `fired_by_event_id` SHALL still name the first event.
+- WHEN the event lacks a focal word as a whole word, OR comes from another audience, OR from another principal, OR has a `task_id` other than the intention's `task_scope` THEN the intention SHALL stay `dormant`.
+- WHEN the intention has `expires_at` AND the event's `occurred_at` is at or after it, OR is not in the form `YYYY-MM-DDTHH:MM:SSZ` THEN the intention SHALL stay `dormant`; an intention without `expires_at` SHALL fire on the same event.
+- WHEN the matcher runs on an event appended before the intention's create request THEN the intention SHALL stay `dormant`.
+- WHEN an `intention.create` request's text contains another reminder's focal words THEN that reminder SHALL stay `dormant`.
+- WHEN a matching event is appended to an `acked`, `cancelled`, or `fired` intention THEN its state and `fired_by_event_id` SHALL not change.
+- WHEN an already stored event is appended again THEN `append_source_event` SHALL return `AlreadyStored` AND fire nothing.
+- WHEN one event cues several dormant intentions THEN each SHALL fire with that event's id.
+- WHEN an intention fires THEN its `intention_word` rows SHALL be removed AND another intention's rows SHALL stay.
+- WHEN 10, 100, 1,000, and 10,000 word intentions are held THEN the matcher SHALL read the same number of word-index rows for the same event (one) AND the word lookup's query plan SHALL contain only `SEARCH` steps.
+- WHEN each of Snowball's 50 contractions, with a straight or a curly apostrophe, goes through `event_words` THEN it SHALL give two pieces, each on `COMMON_WORDS` or `CONTRACTION_PIECES`.
+- WHEN a refused create's `event_id` is sent again by the same principal on another audience, OR by another principal on the same audience THEN `intend` SHALL return `Invalid("event_id: already used")`.
+- WHEN the 86 existing tests run THEN each SHALL pass without an edit.
+**Verify:** from the repo root, run:
+
+```bash
+cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1
+python3 -m pytest contract/ -q
+cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets
+```
+
+Pass means:
+- 103 Rust tests passed (86 old, 2 replay, 15 F-47) and `7 passed`; the run takes about 20 to 40 seconds, most of it the 10,000-reminder test;
+- clippy prints no warning;
+- the section 19 block check against `origin/main` prints `locked-ok`.
+
+Build it in four commits:
+1. The two replay tests (Change 7). They pass at once, `88 passed`, because `intend` is already right; breaks 1 and 2 below are their proof.
+2. The F-47 helpers and tests (Change 8), with Change 1, Change 2, and the three new items of Change 3 (`event_words`, `WORD_LOOKUP_SQL`, `fire_word_cues`) so the tests compile, but not the new `append_source_event` body and not Change 6. Then run the tests: `91 passed; 12 failed`. The 12 are every new test that needs a fire or an index row: `later_event_with_every_word_fires_once`, `event_missing_a_word_does_not_fire`, `other_audience_event_does_not_fire`, `other_principal_event_does_not_fire`, `scoped_intention_fires_only_on_its_task`, `event_at_or_after_expiry_does_not_fire`, `event_time_in_another_form_fires_nothing_that_expires`, `earlier_event_does_not_fire_a_later_intention`, `only_a_dormant_intention_fires`, `fired_intention_leaves_the_word_index`, `one_event_fires_several_intentions`, and `matcher_reads_the_same_index_rows_from_10_to_10000_held`. `create_text_never_cues`, `repeated_event_fires_nothing`, and `every_snowball_contraction_splits_through_event_words` already pass, and the compiler warns that `event_words`, `WORD_LOOKUP_SQL`, and `fire_word_cues` are never used, which is expected at this commit. Commit this state.
+3. The rest of Changes 3 to 6. Now 103 pass.
+4. The docs (Change 9).
+
+Then make 16 breaks, one at a time, restoring with `git checkout -- engine/src/lib.rs` between them. Each must fail exactly what is named and no other test (`102 passed; 1 failed` unless another count is given). A compiler warning about an unused variable is expected where noted.
+1. In `intend`'s repeat branch, delete the line `&& meta.principal_id == event.principal_id` → only `same_audience_other_principal_cannot_replay_a_refused_create`.
+2. In the same place, delete the line `&& meta.audience == event.audience` → only `same_principal_other_audience_cannot_replay_a_refused_create`.
+3. In `fire_word_cues`, change `.all(|word| pieces.contains(word))` to `.any(|word| pieces.contains(word))` → `event_missing_a_word_does_not_fire`, `fired_intention_leaves_the_word_index`, and `matcher_reads_the_same_index_rows_from_10_to_10000_held` (`100 passed; 3 failed`): a reminder fires on one of its words.
+4. In `WORD_LOOKUP_SQL`, delete `AND audience = ?2` → only `other_audience_event_does_not_fire`.
+5. In `WORD_LOOKUP_SQL`, delete `principal_id = ?1 AND ` → `other_principal_event_does_not_fire` and `matcher_reads_the_same_index_rows_from_10_to_10000_held` (`101 passed; 2 failed`): without the principal the lookup no longer starts with the primary key's first column, so the cost test's query-plan check fails.
+6. Delete the three lines `if task_scope.is_some_and(|scope| scope != event.task_id) { continue; }` → only `scoped_intention_fires_only_on_its_task` (warning: `task_scope` unused).
+7. Change `*time < expires` to `*time <= expires` → only `event_at_or_after_expiry_does_not_fire`.
+8. Change `let event_time = normal.filter(|time| time.as_str() == event.occurred_at);` to `let event_time = Some(event.occurred_at.to_string());` → only `event_time_in_another_form_fires_nothing_that_expires` (warning: `normal` unused).
+9. Delete the three lines `if created_seq >= event_seq { continue; }` → only `earlier_event_does_not_fire_a_later_intention` (warnings: `event_seq` and `created_seq` unused).
+10. In `intend`, add the line `fire_word_cues(&tx, event)?;` right before `if let Some(refusal) = policy_refusal(&tx, event, &checked)? {` → only `create_text_never_cues`.
+11. In `fire_word_cues`, delete ` AND i.state = 'dormant'` → only `only_a_dormant_intention_fires`.
+12. In the `DELETE FROM intention_word` loop, change `for word in words.split(' ') {` to `for word in words.split(' ').take(0) {` → only `fired_intention_leaves_the_word_index`.
+13. In `append_source_event`, replace the three lines `if report == AppendReport::Stored { fire_word_cues(&tx, event)?; }` with `fire_word_cues(&tx, event)?;` → only `repeated_event_fires_nothing`: a repeat with other text would fire a reminder from text that was never stored.
+14. Add the line `break;` right after the `DELETE FROM intention_word` loop's closing `}`, inside the loop over candidates → only `one_event_fires_several_intentions`.
+15. In `WORD_LOOKUP_SQL`, change `AND word = ?3` to `AND ?3 IS NOT NULL`, so every index row of the pair is read (a scan by another name) → only `matcher_reads_the_same_index_rows_from_10_to_10000_held`: the rows it reads grow with the reminders held instead of staying at one.
+16. In `event_words`, change `!c.is_alphanumeric()` to `!c.is_alphanumeric() && c != '\u{2019}'`, so a curly apostrophe no longer splits → only `every_snowball_contraction_splits_through_event_words`.
+
+Restore and rerun to 103 passed.
+**Must not:**
+- add the miss and lure sets of spec §12 refinement 5 (they are F-59, a test-only step after this one, with the Grok 4.7 second opinion; the owner's choice, memo O-028 Q1);
+- add a column to `intention` or any other existing table, change `IntentionRecord`, or copy the trigger's trust anywhere (the owner's choice, memo O-028 Q4: it stays in the log under `fired_by_event_id`);
+- change `insert_source_event`, `check_words`, `check_time`, `policy_refusal`, `read_refusal`, `COMMON_WORDS`, `CONTRACTION_PIECES`, or any message;
+- run the matcher on a repeat, from `intend`, or on an `intention.` request;
+- check, refuse, or rewrite an event's `occurred_at` in `append_source_event` (memo O-020 is the owner's call), or read a clock;
+- do arithmetic on `seq` (no `seq + 1`, no counting rows between two numbers): numbers may skip, and only their order counts (memo O-027, planner choice a);
+- migrate, check, or refuse a file written before F-53 or before this step, or fill `intention_word` from rows that already exist (F-50 rebuilds; P00 §4);
+- add ack, cancel, re-arm, the due list, `next_due_at`, the `expired_unfired` flag, or rebuild (F-48, F-49, F-50);
+- add an index on `intention` or fix `intend`'s whole-table duplicate scan (found while planning; its own step if wanted), or add any other index, setting, or dependency;
+- wrap `fire_word_cues`, `event_words`, `read_event_seq`, or `read_event_meta` in an adapter or a tool, or give them a scope (P00 §5; P10 checks this);
+- reword F-58's **Status** (memo O-025);
+- edit `../mvp/` or `../contract/`.
+**Patch or fix:** Fix — builds spec §5's word cue and §12 refinement 1's word index: a reminder that waited on words now fires once on the first later event of its own pair that holds them all, and the lookup reads only the event's own words.

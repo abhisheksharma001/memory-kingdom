@@ -48,3 +48,18 @@ After F-58 merged (PR #62, `6ebc89b`), the planner filled F-53 in `../steps.md`.
 - **F-53** moves `source_event`'s primary key to `seq INTEGER PRIMARY KEY AUTOINCREMENT`, keeps `event_id` as `NOT NULL UNIQUE` so `ON CONFLICT(event_id) DO NOTHING` still applies, and adds `read_event_seq`. Planner choices, open to owner objection: numbers may skip, and a file written before F-53 is neither checked nor migrated. Senior review required (Opus 5.5), then a Grok 4.7 second opinion with the owner's go if it is billed.
 - **Found while planning:** a repeat that stores nothing still uses up a sequence number (SQLite 3.54.1), so `seq` has gaps. P00 §4 now says so: no rule may assume consecutive numbers.
 - **New build order:** F-53, F-47.
+
+## [2026-11-10] plan | P01 step F-47
+After F-53 merged (PR #64, `27523b9`), the planner filled F-47 in `../steps.md`. It is ready. It was run on a scratch copy before the brief was written: with the two O-021 replay tests alone, 88 passed; with all the tests and the matcher not yet wired in, 91 passed and the 12 tests that need a fire failed; with the whole change, 103 passed, and each of the 16 listed breaks failed exactly what it names.
+- **F-47** fires a dormant word reminder once, inside the same transaction as the first later event of its own principal and audience that holds all its words (spec §5 conditions 1–6). A new `intention_word` table, keyed by pair and word, is the word index; a test shows the matcher reads one index row whether 10 or 10,000 reminders are held. It also carries memo O-018 items 1 and 2, O-021, and O-027 items 1 and 4. Planner choices, open to owner objection: the miss and lure sets of spec §12 refinement 5 wait for their own step; an event time not in the form `YYYY-MM-DDTHH:MM:SSZ` fires nothing that expires; a late event may fire both an expired reminder and its renewal; the trigger's trust is read from the log, not copied. Senior review required (Opus 5.5).
+- **Found while planning:** `intend`'s duplicate scan and cap count read the whole `intention` table (no index on the pair), so creates slow down as all pairs' reminders grow.
+- **New build order:** F-47, F-48.
+
+## [2026-11-10] fix | F-47 ticket after its senior review
+The Opus senior review of PR #65 asked for changes (comment `issuecomment-6773763903`): the code in the ticket is right, but its docs step would have let P01 say the miss and lure sets were done. The owner answered memo O-028 the same day, choosing the planner's option on all four questions.
+- **Q1:** the miss and lure sets are now F-59, a tests-only step right after F-47, with the Grok 4.7 second opinion (owner's go if it is billed). P01 §9's F-47 row no longer names them, and F-59 has its own row. The id came from a scan of every branch, worktree, PR, and the memo; the highest was F-58.
+- **Q2:** an event time not in the form `YYYY-MM-DDTHH:MM:SSZ` fires nothing that expires. Spec §5 condition 6 says so.
+- **Q3:** a late-appended event dated before an expiry fires both the expired reminder and its renewal. Spec §5 now says that "late" in decision D is measured by the event's `occurred_at`.
+- **Q4:** the trigger's trust is read from the log through `fired_by_event_id`. Spec §12 refinement 4 says so, and that P08 must decide what a fired reminder shows if that event is erased.
+- **Also from the review:** F-47's **Blocks** now tells F-49 and F-50 to copy the pair into any `intention_word` row they write and test it across pairs, and tells P10's adapters to send the normal time form and not to append inside their own transaction.
+- **New build order:** F-47, F-59, F-48.
