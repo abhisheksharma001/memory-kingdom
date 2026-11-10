@@ -127,11 +127,12 @@
 //! `bundled` enables `libsqlite3-sys`'s bundled SQLite.
 
 use rusqlite::{Connection, OptionalExtension};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Open a SQLite file and create the source-event table if it is absent.
-/// It also creates `intention_spec` and `intention` (F-46), and
-/// `intention_outcome` (F-55).
+/// It also creates `intention_spec` and `intention` (F-46),
+/// `intention_outcome` (F-55), and `intention_word` (F-47).
 ///
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
 /// both bodies on a later open. That body read does not include the caller
@@ -240,7 +241,14 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             existing_intention_id TEXT,
             CHECK ((outcome = 'accepted') = (reason IS NULL)),
             CHECK ((reason IS 'duplicate') = (existing_intention_id IS NOT NULL))
-        );",
+        );
+        CREATE TABLE IF NOT EXISTS intention_word (
+            principal_id TEXT NOT NULL,
+            audience TEXT NOT NULL,
+            word TEXT NOT NULL,
+            intention_id TEXT NOT NULL,
+            PRIMARY KEY (principal_id, audience, word, intention_id)
+        ) WITHOUT ROWID;",
     )?;
     Ok(conn)
 }
@@ -366,6 +374,13 @@ impl From<rusqlite::Error> for AppendError {
 ///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
+///
+/// When this call stores the event, it also fires every dormant word
+/// intention the event cues (`fire_word_cues`), in the same transaction, so
+/// the event and its fires are written together or not at all. A repeat
+/// fires nothing. The transaction comes from
+/// `Connection::unchecked_transaction`, as in `intend`, so this fails with
+/// `Sql` when the caller already has a transaction open.
 pub fn append_source_event(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -375,7 +390,130 @@ pub fn append_source_event(
             "kind: the intention. prefix is reserved for intention calls",
         ));
     }
-    Ok(insert_source_event(conn, event)?)
+    let tx = conn.unchecked_transaction()?;
+    let report = insert_source_event(&tx, event)?;
+    if report == AppendReport::Stored {
+        fire_word_cues(&tx, event)?;
+    }
+    tx.commit()?;
+    Ok(report)
+}
+
+/// The pieces of `body` that a word cue is matched against (spec section 5):
+/// `body` is split at every character that is not a letter or digit
+/// (`char::is_alphanumeric`, the test `check_words` uses), empty pieces are
+/// dropped, each piece is lowercased, and a repeated piece is kept once. An
+/// apostrophe, straight or curly, splits like any other symbol, so `it's`
+/// gives `it` and `s`.
+fn event_words(body: &str) -> BTreeSet<String> {
+    body.split(|c: char| !c.is_alphanumeric())
+        .filter(|piece| !piece.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// The word-index lookup: the intentions of one principal and audience that
+/// wait on one word. It reads only that word's rows (the primary key starts
+/// with these three columns), so its cost does not grow with how many
+/// intentions are held.
+const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
+     WHERE principal_id = ?1 AND audience = ?2 AND word = ?3";
+
+/// Fire every dormant word intention that the stored `event` cues, inside the
+/// caller's open transaction (spec section 5). An intention is cued when all
+/// of these hold:
+///
+/// 1. the event is not an `intention.` kind: only `append_source_event` calls
+///    this, and it refuses those kinds;
+/// 2. the event has the intention's principal and audience: the word index is
+///    read only for that pair;
+/// 3. if the intention has a `task_scope`, the event's `task_id` equals it;
+/// 4. the intention's create request has a smaller `seq` than the event;
+/// 5. the intention is `dormant`;
+/// 6. if the intention has `expires_at`, the event's `occurred_at` is before
+///    it. The event time is used only when it is a real UTC date and time in
+///    the form `YYYY-MM-DDTHH:MM:SSZ` (SQLite's `strftime` gives back the same
+///    text); in any other form the event cannot be shown to be before the
+///    expiry, so it fires nothing that expires;
+///
+/// and every word of the intention is among `event_words(event.body)`. A
+/// fired intention gets state `fired` and `fired_by_event_id`, and its rows
+/// leave the word index, which holds dormant intentions only. The trigger's
+/// trust is the event's own `source_trust`, kept in the log under
+/// `fired_by_event_id`. One event may fire several intentions.
+///
+/// Returns how many word-index rows it read, so a test can check that the
+/// cost follows the event's words, not how many intentions are held.
+fn fire_word_cues(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+) -> Result<usize, rusqlite::Error> {
+    let pieces = event_words(event.body);
+    let mut candidates: BTreeSet<String> = BTreeSet::new();
+    let mut index_rows_read = 0;
+    let mut lookup = conn.prepare(WORD_LOOKUP_SQL)?;
+    for piece in &pieces {
+        let mut rows = lookup.query((event.principal_id, event.audience, piece.as_str()))?;
+        while let Some(row) = rows.next()? {
+            index_rows_read += 1;
+            candidates.insert(row.get(0)?);
+        }
+    }
+    if candidates.is_empty() {
+        return Ok(index_rows_read);
+    }
+    let event_seq: i64 = conn.query_row(
+        "SELECT seq FROM source_event WHERE event_id = ?1",
+        (event.event_id,),
+        |row| row.get(0),
+    )?;
+    let normal: Option<String> = conn.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+        (event.occurred_at,),
+        |row| row.get(0),
+    )?;
+    let event_time = normal.filter(|time| time.as_str() == event.occurred_at);
+    for intention_id in candidates {
+        let row: Option<(String, Option<String>, Option<String>, i64)> = conn
+            .query_row(
+                "SELECT i.words, i.task_scope, i.expires_at, s.seq
+                 FROM intention i JOIN source_event s ON s.event_id = i.intention_id
+                 WHERE i.intention_id = ?1 AND i.state = 'dormant'",
+                (&intention_id,),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?;
+        let Some((words, task_scope, expires_at, created_seq)) = row else {
+            continue;
+        };
+        if !words.split(' ').all(|word| pieces.contains(word)) {
+            continue;
+        }
+        if task_scope.is_some_and(|scope| scope != event.task_id) {
+            continue;
+        }
+        if created_seq >= event_seq {
+            continue;
+        }
+        if let Some(expires) = expires_at {
+            if !event_time.as_ref().is_some_and(|time| *time < expires) {
+                continue;
+            }
+        }
+        conn.execute(
+            "UPDATE intention SET state = 'fired', fired_by_event_id = ?2
+             WHERE intention_id = ?1",
+            (&intention_id, event.event_id),
+        )?;
+        for word in words.split(' ') {
+            conn.execute(
+                "DELETE FROM intention_word
+                 WHERE principal_id = ?1 AND audience = ?2 AND word = ?3 AND intention_id = ?4",
+                (event.principal_id, event.audience, word, &intention_id),
+            )?;
+        }
+    }
+    Ok(index_rows_read)
 }
 
 /// The insert behind `append_source_event`, with no check on `kind`. `intend`
@@ -609,8 +747,8 @@ pub fn read_event_meta(
 
 /// Return the append sequence stored for `event_id`, or `None` when that id
 /// is absent. SQLite sets `seq` on the first insert. A later row gets a
-/// larger number, and no number is reused, even after a row is deleted.
-/// Numbers may skip: a repeat that stores nothing still uses one up. This is
+/// larger number, and no stored row's number is given to another row, even
+/// after a row is deleted. Numbers may skip. This is
 /// an internal reader for tests: it takes no principal or audience, so no
 /// adapter may expose it.
 pub fn read_event_seq(
@@ -679,12 +817,14 @@ pub enum IntentionRefusal {
 /// Why `intend` failed. `Invalid` names the field and means nothing was
 /// stored; it is also returned when the `event_id` already belongs to another
 /// principal and audience, or to an event that is not an `intention.create`.
-/// `CommonWord` holds the common-word list entry that a focal word matched,
-/// and nothing was stored. `Sql` is a database error.
+/// `CommonWord` holds the entry of `COMMON_WORDS` or `CONTRACTION_PIECES`
+/// that a focal word matched, and nothing was stored. `Sql` is a database
+/// error.
 #[derive(Debug)]
 pub enum IntentionError {
     Invalid(&'static str),
-    /// A focal word is on the common-word list, and nothing was stored.
+    /// A focal word is on `COMMON_WORDS` or `CONTRACTION_PIECES`, and nothing
+    /// was stored.
     CommonWord(&'static str),
     Sql(rusqlite::Error),
 }
@@ -990,7 +1130,9 @@ fn read_refusal(
 /// The transaction comes from `Connection::unchecked_transaction`
 /// (rusqlite 0.41.1, `src/transaction.rs` line 478), which takes `&Connection`.
 /// It fails with `Sql` when the caller already has a transaction open.
-/// This does not match events or fire anything.
+/// An accepted word cue also writes one `intention_word` row per word, so
+/// later events can find it. This does not match events: a create's own text
+/// never cues a reminder (spec section 5, condition 1).
 pub fn intend(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -1103,6 +1245,15 @@ pub fn intend(
             event.occurred_at,
         ),
     )?;
+    if let Some(words) = &checked.words {
+        for word in words.split(' ') {
+            tx.execute(
+                "INSERT INTO intention_word (principal_id, audience, word, intention_id)
+                 VALUES (?1, ?2, ?3, ?4)",
+                (event.principal_id, event.audience, word, event.event_id),
+            )?;
+        }
+    }
     tx.execute(
         "INSERT INTO intention_outcome (event_id, outcome) VALUES (?1, 'accepted')",
         (event.event_id,),
@@ -5052,5 +5203,489 @@ mod tests {
             "seq_c {seq_c} must be greater than the deleted seq_b {seq_b}"
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn same_principal_other_audience_cannot_replay_a_refused_create() {
+        use super::IntentionRefusal;
+        let path = intention_path("replay-refused-audience");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_ra_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let refused = intend(
+            &conn,
+            &create_event("evt_ra_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("refused intend");
+        assert_eq!(
+            refused,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_ra_a".to_string()
+            })
+        );
+        let replay = intend(
+            &conn,
+            &NewSourceEvent {
+                audience: "light-harness",
+                ..create_event("evt_ra_b", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        );
+        assert!(matches!(
+            replay,
+            Err(IntentionError::Invalid("event_id: already used"))
+        ));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn same_audience_other_principal_cannot_replay_a_refused_create() {
+        use super::IntentionRefusal;
+        let path = intention_path("replay-refused-principal");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_rp_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let refused = intend(
+            &conn,
+            &create_event("evt_rp_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("refused intend");
+        assert_eq!(
+            refused,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_rp_a".to_string()
+            })
+        );
+        let replay = intend(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                ..create_event("evt_rp_b", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        );
+        assert!(matches!(
+            replay,
+            Err(IntentionError::Invalid("event_id: already used"))
+        ));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Not a test. A consumer event of `prn_abhishek` on `claude-code`, the
+    /// pair `create_event` uses, on task `tsk_int` at `2026-11-10T10:00:00Z`,
+    /// observed.
+    fn cue_event<'a>(event_id: &'a str, body: &'a str) -> NewSourceEvent<'a> {
+        NewSourceEvent {
+            event_id,
+            body,
+            occurred_at: "2026-11-10T10:00:00Z",
+            session_id: "ses_int",
+            task_id: "tsk_int",
+            trace_ids: "[]",
+            contract_version: CONTRACT_VERSION,
+            kind: "lh.observation",
+            principal_id: "prn_abhishek",
+            audience: "claude-code",
+            source_trust: SourceTrust::Observed,
+        }
+    }
+
+    /// Not a test. Appends `event` and checks that this call stored it.
+    fn append_new(conn: &rusqlite::Connection, event: &NewSourceEvent<'_>) {
+        let report = append_source_event(conn, event).expect("append");
+        assert_eq!(report, AppendReport::Stored);
+    }
+
+    /// Not a test. Creates a word intention of `prn_abhishek` on `claude-code`
+    /// and checks that it was created.
+    fn create_words(
+        conn: &rusqlite::Connection,
+        event_id: &str,
+        body: &str,
+        cue: &IntentionCue<'_>,
+    ) {
+        let report = intend(conn, &create_event(event_id, body, SourceTrust::Observed), cue)
+            .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+    }
+
+    /// Not a test. The state and `fired_by_event_id` of an intention of
+    /// `prn_abhishek` on `claude-code`.
+    fn fire_state(conn: &rusqlite::Connection, intention_id: &str) -> (String, Option<String>) {
+        let record = get_intention(conn, "prn_abhishek", "claude-code", intention_id)
+            .expect("get")
+            .expect("record");
+        (record.state, record.fired_by_event_id)
+    }
+
+    /// Not a test. `("dormant", None)`.
+    fn dormant() -> (String, Option<String>) {
+        ("dormant".to_string(), None)
+    }
+
+    /// Not a test. `("fired", Some(event_id))`.
+    fn fired_by(event_id: &str) -> (String, Option<String>) {
+        ("fired".to_string(), Some(event_id.to_string()))
+    }
+
+    #[test]
+    fn later_event_with_every_word_fires_once() {
+        let path = intention_path("cue-fires-once");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_cue_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        assert_eq!(fire_state(&conn, "evt_cue_1"), dormant());
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                source_trust: SourceTrust::Untrusted,
+                ..cue_event("evt_cue_e1", "Deploying? No: DEPLOY to Staging, now.")
+            },
+        );
+        assert_eq!(fire_state(&conn, "evt_cue_1"), fired_by("evt_cue_e1"));
+        let trigger = read_event_meta(&conn, "evt_cue_e1")
+            .expect("meta")
+            .expect("trigger stored");
+        assert_eq!(trigger.source_trust, "untrusted");
+        append_new(&conn, &cue_event("evt_cue_e2", "deploy staging again"));
+        assert_eq!(fire_state(&conn, "evt_cue_1"), fired_by("evt_cue_e1"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn event_missing_a_word_does_not_fire() {
+        let path = intention_path("cue-all-words");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_all_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        append_new(&conn, &cue_event("evt_all_e1", "deploy to production"));
+        append_new(&conn, &cue_event("evt_all_e2", "deployment of staging"));
+        assert_eq!(fire_state(&conn, "evt_all_1"), dormant());
+        append_new(&conn, &cue_event("evt_all_e3", "staging, then deploy"));
+        assert_eq!(fire_state(&conn, "evt_all_1"), fired_by("evt_all_e3"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn other_audience_event_does_not_fire() {
+        let path = intention_path("cue-other-audience");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_aud_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                audience: "light-harness",
+                ..cue_event("evt_aud_e1", "deploy staging")
+            },
+        );
+        assert_eq!(fire_state(&conn, "evt_aud_1"), dormant());
+        append_new(&conn, &cue_event("evt_aud_e2", "deploy staging"));
+        assert_eq!(fire_state(&conn, "evt_aud_1"), fired_by("evt_aud_e2"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn other_principal_event_does_not_fire() {
+        let path = intention_path("cue-other-principal");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_prn_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                ..cue_event("evt_prn_e1", "deploy staging")
+            },
+        );
+        assert_eq!(fire_state(&conn, "evt_prn_1"), dormant());
+        append_new(&conn, &cue_event("evt_prn_e2", "deploy staging"));
+        assert_eq!(fire_state(&conn, "evt_prn_1"), fired_by("evt_prn_e2"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn scoped_intention_fires_only_on_its_task() {
+        let path = intention_path("cue-task");
+        let conn = open(&path).expect("open");
+        create_words(
+            &conn,
+            "evt_task_1",
+            "run the migration check",
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: Some("tsk_deploy"),
+                expires_at: None,
+            },
+        );
+        append_new(&conn, &cue_event("evt_task_e1", "deploy staging"));
+        assert_eq!(fire_state(&conn, "evt_task_1"), dormant());
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                task_id: "tsk_deploy",
+                ..cue_event("evt_task_e2", "deploy staging")
+            },
+        );
+        assert_eq!(fire_state(&conn, "evt_task_1"), fired_by("evt_task_e2"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn event_at_or_after_expiry_does_not_fire() {
+        let path = intention_path("cue-expiry");
+        let conn = open(&path).expect("open");
+        create_words(
+            &conn,
+            "evt_exp_1",
+            "run the migration check",
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-10T12:00:00Z"),
+            },
+        );
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-10T12:00:00Z",
+                ..cue_event("evt_exp_e1", "deploy staging")
+            },
+        );
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-10T12:00:01Z",
+                ..cue_event("evt_exp_e2", "deploy staging")
+            },
+        );
+        assert_eq!(fire_state(&conn, "evt_exp_1"), dormant());
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-10T11:59:59Z",
+                ..cue_event("evt_exp_e3", "deploy staging")
+            },
+        );
+        assert_eq!(fire_state(&conn, "evt_exp_1"), fired_by("evt_exp_e3"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn event_time_in_another_form_fires_nothing_that_expires() {
+        let path = intention_path("cue-expiry-form");
+        let conn = open(&path).expect("open");
+        create_words(
+            &conn,
+            "evt_form_1",
+            "run the migration check",
+            &IntentionCue::Words {
+                words: &["deploy"],
+                task_scope: None,
+                expires_at: Some("2026-11-10T12:00:00Z"),
+            },
+        );
+        create_words(&conn, "evt_form_2", "check the dashboards", &word_cue(&["staging"]));
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-10T11:00:00+00:00",
+                ..cue_event("evt_form_e1", "deploy staging")
+            },
+        );
+        assert_eq!(fire_state(&conn, "evt_form_1"), dormant());
+        assert_eq!(fire_state(&conn, "evt_form_2"), fired_by("evt_form_e1"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn earlier_event_does_not_fire_a_later_intention() {
+        use super::fire_word_cues;
+        let path = intention_path("cue-seq");
+        let conn = open(&path).expect("open");
+        let early = cue_event("evt_seq_early", "deploy staging");
+        append_new(&conn, &early);
+        create_words(&conn, "evt_seq_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        assert_eq!(fire_state(&conn, "evt_seq_1"), dormant());
+        fire_word_cues(&conn, &early).expect("match the earlier event again");
+        assert_eq!(fire_state(&conn, "evt_seq_1"), dormant());
+        append_new(&conn, &cue_event("evt_seq_late", "deploy staging"));
+        assert_eq!(fire_state(&conn, "evt_seq_1"), fired_by("evt_seq_late"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn create_text_never_cues() {
+        let path = intention_path("cue-create-text");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_own_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        create_words(&conn, "evt_own_2", "deploy staging went out", &word_cue(&["release"]));
+        assert_eq!(fire_state(&conn, "evt_own_1"), dormant());
+        assert_eq!(fire_state(&conn, "evt_own_2"), dormant());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn only_a_dormant_intention_fires() {
+        let path = intention_path("cue-states");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_st_acked", "check the queue", &word_cue(&["deploy"]));
+        create_words(&conn, "evt_st_cancelled", "check the logs", &word_cue(&["deploy"]));
+        create_words(&conn, "evt_st_fired", "check the alerts", &word_cue(&["deploy"]));
+        create_words(&conn, "evt_st_dormant", "check the disk", &word_cue(&["deploy"]));
+        set_state(&conn, "evt_st_acked", "acked");
+        set_state(&conn, "evt_st_cancelled", "cancelled");
+        set_state(&conn, "evt_st_fired", "fired");
+        append_new(&conn, &cue_event("evt_st_e1", "deploy"));
+        assert_eq!(fire_state(&conn, "evt_st_acked"), ("acked".to_string(), None));
+        assert_eq!(fire_state(&conn, "evt_st_cancelled"), ("cancelled".to_string(), None));
+        assert_eq!(fire_state(&conn, "evt_st_fired"), fired_by("evt_trigger"));
+        assert_eq!(fire_state(&conn, "evt_st_dormant"), fired_by("evt_st_e1"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn fired_intention_leaves_the_word_index() {
+        let path = intention_path("cue-index");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_idx_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        create_words(&conn, "evt_idx_2", "check the graphs", &word_cue(&["deploy", "rollback"]));
+        let index_rows = |intention_id: &str| -> i64 {
+            conn.query_row(
+                "SELECT COUNT(*) FROM intention_word WHERE intention_id = ?1",
+                (intention_id,),
+                |row| row.get(0),
+            )
+            .expect("count index rows")
+        };
+        assert_eq!(index_rows("evt_idx_1"), 2);
+        assert_eq!(index_rows("evt_idx_2"), 2);
+        append_new(&conn, &cue_event("evt_idx_e1", "deploy staging"));
+        assert_eq!(fire_state(&conn, "evt_idx_1"), fired_by("evt_idx_e1"));
+        assert_eq!(index_rows("evt_idx_1"), 0);
+        assert_eq!(index_rows("evt_idx_2"), 2);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeated_event_fires_nothing() {
+        let path = intention_path("cue-repeat");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_rep_1", "check the migration", &word_cue(&["deploy"]));
+        append_new(&conn, &cue_event("evt_rep_e1", "worker started"));
+        let again = append_source_event(&conn, &cue_event("evt_rep_e1", "deploy staging"))
+            .expect("append again");
+        assert_eq!(again, AppendReport::AlreadyStored);
+        assert_eq!(fire_state(&conn, "evt_rep_1"), dormant());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn one_event_fires_several_intentions() {
+        let path = intention_path("cue-several");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_sev_1", "check the queue", &word_cue(&["deploy"]));
+        create_words(&conn, "evt_sev_2", "check the logs", &word_cue(&["staging"]));
+        create_words(&conn, "evt_sev_3", "check the alerts", &word_cue(&["deploy", "staging"]));
+        append_new(&conn, &cue_event("evt_sev_e1", "deploy staging"));
+        assert_eq!(fire_state(&conn, "evt_sev_1"), fired_by("evt_sev_e1"));
+        assert_eq!(fire_state(&conn, "evt_sev_2"), fired_by("evt_sev_e1"));
+        assert_eq!(fire_state(&conn, "evt_sev_3"), fired_by("evt_sev_e1"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn matcher_reads_the_same_index_rows_from_10_to_10000_held() {
+        use super::{fire_word_cues, WORD_LOOKUP_SQL};
+        let path = intention_path("cue-flat");
+        let conn = open(&path).expect("open");
+        conn.execute_batch("PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;")
+            .expect("faster test writes");
+        create_words(
+            &conn,
+            "evt_flat_target",
+            "run the migration check",
+            &word_cue(&["deploy", "staging"]),
+        );
+        let mut held = 1;
+        let mut index_rows_read = Vec::new();
+        for (round, size) in [10, 100, 1_000, 10_000].into_iter().enumerate() {
+            while held < size {
+                // The cap is 200 per pair: the target's pair takes 199 more,
+                // and the rest go to other audiences, 200 each.
+                let audience = if held < 200 {
+                    "claude-code".to_string()
+                } else {
+                    format!("aud_flat_{}", held / 200)
+                };
+                let event_id = format!("evt_flat_{held}");
+                let word = format!("f{held}");
+                let words = [word.as_str()];
+                let report = intend(
+                    &conn,
+                    &NewSourceEvent {
+                        audience: &audience,
+                        ..create_event(&event_id, "check the queue", SourceTrust::Observed)
+                    },
+                    &word_cue(&words),
+                )
+                .expect("filler");
+                assert_eq!(report, IntendReport::Created);
+                held += 1;
+            }
+            let event_id = format!("evt_flat_probe_{round}");
+            let probe = cue_event(&event_id, "deploy to production");
+            append_new(&conn, &probe);
+            index_rows_read.push(fire_word_cues(&conn, &probe).expect("match"));
+        }
+        assert_eq!(index_rows_read, vec![1, 1, 1, 1]);
+        assert_eq!(fire_state(&conn, "evt_flat_target"), dormant());
+        let mut plan = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {WORD_LOOKUP_SQL}"))
+            .expect("plan");
+        let details: Vec<String> = plan
+            .query_map(("prn_abhishek", "claude-code", "deploy"), |row| row.get(3))
+            .expect("plan rows")
+            .collect::<Result<_, _>>()
+            .expect("plan details");
+        assert!(
+            !details.is_empty() && details.iter().all(|detail| detail.starts_with("SEARCH")),
+            "the word lookup must search the index, not scan: {details:?}"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn every_snowball_contraction_splits_through_event_words() {
+        use super::{event_words, COMMON_WORDS, CONTRACTION_PIECES};
+        const CONTRACTIONS: &str = "i'm you're he's she's it's we're they're i've you've we've \
+            they've i'd you'd he'd she'd we'd they'd i'll you'll he'll she'll we'll they'll \
+            isn't aren't wasn't weren't hasn't haven't hadn't doesn't don't didn't won't \
+            wouldn't shan't shouldn't can't couldn't mustn't let's that's who's what's here's \
+            there's when's where's why's how's";
+        let contractions: Vec<&str> = CONTRACTIONS.split_whitespace().collect();
+        assert_eq!(contractions.len(), 50);
+        for contraction in contractions {
+            let curly = contraction.replace('\'', "\u{2019}");
+            for form in [contraction.to_string(), curly] {
+                let pieces = event_words(&form);
+                assert_eq!(pieces.len(), 2, "{form} must split into two pieces: {pieces:?}");
+                for piece in &pieces {
+                    assert!(
+                        COMMON_WORDS.contains(&piece.as_str())
+                            || CONTRACTION_PIECES.contains(&piece.as_str()),
+                        "piece {piece} of {form} is on neither list"
+                    );
+                }
+            }
+        }
     }
 }

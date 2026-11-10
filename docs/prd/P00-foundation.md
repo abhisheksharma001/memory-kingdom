@@ -61,7 +61,7 @@ None. The foundation is engineering. It enforces three of the cross-cutting rule
 
 `AUTOINCREMENT` is what makes the sequence never reuse a number: without it, SQLite may reuse the number of a deleted last row (sqlite.org/autoinc.html, read live 2026-11-09). Erasure (P08) deletes rows, so this matters.
 
-`seq` may skip numbers. A repeat that stores nothing still uses one up: appending `a`, `b`, `a` again, then `c` gave `c` the number 4 (SQLite 3.54.1, bundled by rusqlite 0.41.1; run on a scratch copy of `6ebc89b` with the F-53 schema, 2026-11-10). So no rule may assume the numbers start at 1 or are consecutive; only their order counts.
+`seq` may skip numbers. No stored row's number is given to another row. A repeat through `append_source_event`, which commits even when it stores nothing, still uses one up: appending `a`, `b`, `a` again, then `c` gave `c` the number 4 (SQLite 3.54.1, bundled by rusqlite 0.41.1; run on a scratch copy of `6ebc89b` with the F-53 schema, 2026-11-10). A repeated `intend` rolls its transaction back and uses none (memo O-027). So no rule may assume the numbers start at 1 or are consecutive; only their order counts.
 
 Files written before F-45 and F-53 are development files. They are not migrated. A schema version field is added when the first real migration is needed, not before.
 
