@@ -1772,7 +1772,7 @@ Restore and rerun to 84 passed. (The `passed` counts in the six breaks above are
 
 ### F-53 — Source events carry an append sequence
 
-**Status:** ready. Planned 2026-11-09 in `prd/P00-foundation.md`; filled 2026-11-10 after F-58 merged (PR #62, `6ebc89b`). The planner applied exactly this change and these two tests to a scratch clone of `6ebc89b`. With the two tests and `read_event_seq` but without the schema change, both new tests failed with `no such column: seq` (`84 passed; 2 failed`). After the schema change 86 passed (the 84 old ones and the 2 new), `7 passed` on the contract tests, clippy printed nothing (also with `--all-targets`), and the section 19 block check against `origin/main` printed `locked-ok`. Each break in **Verify** failed exactly what it names, and restoring left no diff and 86 passed. The diff to `../engine/src/lib.rs` is production +20 / −1 lines (two schema lines for one, and the reader) and tests +121 lines inside `mod tests`, none removed. Found while planning: a repeat that stores nothing still uses up a sequence number. Appending `a`, `b`, `a` again, then `c` gave `a` 1, `b` 2 and `c` 4 (SQLite 3.54.1, bundled by rusqlite 0.41.1); after `c` was deleted and the file opened again, the next row got 5. So `seq` has gaps. P00 rule 2 allows them (it only grows and is never reused), and P00 §4 now says no rule may assume the numbers are consecutive. Choices the PRD does not make are marked *(planner)*; they are open to owner objection.
+**Status:** ready. Planned 2026-11-09 in `prd/P00-foundation.md`; filled 2026-11-10 after F-58 merged (PR #62, `6ebc89b`). The planner applied exactly this change and these two tests to a scratch clone of `6ebc89b`. With the two tests and `read_event_seq` but without the schema change, both new tests failed with `no such column: seq` (`84 passed; 2 failed`). After the schema change 86 passed (the 84 old ones and the 2 new), `7 passed` on the contract tests, clippy printed nothing (also with `--all-targets`), and the section 19 block check against `origin/main` printed `locked-ok`. Each break in **Verify** failed exactly what it names, and restoring left no diff and 86 passed. The diff to `../engine/src/lib.rs` is production +25 / −2 lines (two schema lines for one, the module comment, and the reader) and tests +121 lines inside `mod tests`, none removed. Found while planning: a repeat that stores nothing still uses up a sequence number. Appending `a`, `b`, `a` again, then `c` gave `a` 1, `b` 2 and `c` 4 (SQLite 3.54.1, bundled by rusqlite 0.41.1); after `c` was deleted and the file opened again, the next row got 5. So `seq` has gaps. P00 rule 2 allows them (it only grows and is never reused), and P00 §4 now says no rule may assume the numbers are consecutive. Choices the PRD does not make are marked *(planner)*; they are open to owner objection.
 **PR:** one.
 **Depends on:** F-58 done (PR #62, `6ebc89b`); the counts below assume its 84 tests.
 **Blocks:** F-47 (an event cues only intentions created before it, in `seq` order: `prd/P01-intentions.md` rule 3) and F-50 (rebuild replays the log in `seq` order: P00 rule 10). Both read `seq`; this step does not.
@@ -1781,9 +1781,9 @@ Restore and rerun to 84 passed. (The `passed` counts in the six breaks above are
 **Senior review:** required — it moves the primary key of `source_event`, the log every PRD orders by (the shape of stored data). Opus 5.5, in a fresh session, reads the PR before merge. Then Grok 4.7 gives a second opinion (`prd/index.md`, "Who builds and who reviews") with the standalone message in the working standard's section 14a; if Grok is billed per token, that use needs Abhishek's go first (the $0 spend ceiling).
 **Confidence:** 0.92 — the scratch run above. Not higher because two *(planner)* choices are open to objection: `seq` may skip numbers, and a file written before this step is neither checked nor migrated.
 **Serves:** P00 rule 2 and §4; ADR-016 (`../DECISIONS.md`); NFR-6 through F-50; P01 rule 3 through F-47.
-**Files:** `../engine/src/lib.rs`, `steps.md`, `../.claude/CLAUDE.md` (one bullet), `prd/P00-foundation.md` (the F-53 row in §9 only).
+**Files:** `../engine/src/lib.rs` (the module comment at the top, `open`, one new reader, two tests), `steps.md` (this ticket and the Status paragraph at the top), `../.claude/CLAUDE.md` (one bullet), `prd/P00-foundation.md` (the F-53 row in §9 only).
 **Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 84 tests. The two new tests go at the end of that block, and each imports `read_event_seq` inside its own body, as F-55's tests import `IntentionRefusal`, so the `use super::{...}` list at the top of the block is not edited.
-**Today:** 84 Rust tests after F-58. `open` (`../engine/src/lib.rs` lines 190–241) creates `source_event` with `event_id TEXT PRIMARY KEY`. The table has only SQLite's hidden row number, which a `VACUUM` may renumber and which may reuse a deleted last row's number (P00 rule 2). So nothing records the order in which rows were appended; `recorded_at` has one-second resolution and is audit only. `insert_source_event` (lines 376–408) writes every source event, including the `intention.create` events `intend` writes, with `ON CONFLICT(event_id) DO NOTHING`. Nothing reads an order yet. A file written before this step keeps its old table after it, because `CREATE TABLE IF NOT EXISTS` leaves an existing table as it is: appends still work, and `read_event_seq` fails with `no such column: seq`. P00 §4 calls such files development files and does not migrate them; no production file exists, because the sidecar is not started *(planner: no check is added)*.
+**Today:** 84 Rust tests after F-58. `open` (`../engine/src/lib.rs` lines 190–241) creates `source_event` with `event_id TEXT PRIMARY KEY`. The table has only SQLite's hidden row number, which a `VACUUM` may renumber (P00 rule 2) and which may reuse a deleted last row's number (P00 §4). So nothing records the order in which rows were appended; `recorded_at` has one-second resolution and is audit only. The module comment at the top of the file (lines 1–11) lists the table's columns without `seq`. `insert_source_event` (lines 379–408) writes every source event, including the `intention.create` events `intend` writes, with `ON CONFLICT(event_id) DO NOTHING`. Nothing reads an order yet. A file written before this step keeps its old table after it, because `CREATE TABLE IF NOT EXISTS` leaves an existing table as it is: appends still work, and `read_event_seq` fails with `no such column: seq`. P00 §4 calls such files development files and does not migrate them; no production file exists, because the sidecar is not started *(planner: no check is added)*.
 **Change:**
 1. **Schema.** In `open`, replace the first column line of `source_event`, `event_id TEXT PRIMARY KEY,`, with these two lines:
 
@@ -1793,7 +1793,29 @@ Restore and rerun to 84 passed. (The `passed` counts in the six breaks above are
    ```
 
    Leave every other column as it is, and leave the three intention tables (`intention_spec` and `intention_outcome` keep `event_id TEXT PRIMARY KEY`; `intention` keeps `intention_id TEXT PRIMARY KEY`). `UNIQUE` is what keeps `ON CONFLICT(event_id) DO NOTHING` working, because a conflict target must match a primary key or a unique constraint. `AUTOINCREMENT` is what stops a deleted last row's number being given again (sqlite.org/autoinc.html). Leave `insert_source_event` unchanged: it does not name `seq`, so SQLite sets it.
-2. **Reader.** Right after `read_event_meta` (it ends with `.optional()` and `}`, just before "The one cue an intention carries."), add:
+2. **Module comment.** At the top of `../engine/src/lib.rs`, line 4 lists the columns. Add `seq` in front of `event_id`, so this line:
+
+   ```rust
+   //! Light Harness sidecar. The table has `event_id`, `body`, `recorded_at`,
+   ```
+
+   becomes:
+
+   ```rust
+   //! Light Harness sidecar. The table has `seq`, `event_id`, `body`, `recorded_at`,
+   ```
+
+   Then, right after line 11 (`//! altered.`), add these four lines:
+
+   ```rust
+   //! `seq` is the primary key, set by SQLite on the first insert, and
+   //! `event_id` is unique. A later row gets a larger `seq`, and no number is
+   //! reused, even after a row is deleted. Numbers may skip. Files written
+   //! before `seq` existed are not altered.
+   ```
+
+   Commit this with the schema change.
+3. **Reader.** Right after `read_event_meta` (it ends with `.optional()` and `}`, just before "The one cue an intention carries."), add:
 
    ```rust
    /// Return the append sequence stored for `event_id`, or `None` when that id
@@ -1815,7 +1837,7 @@ Restore and rerun to 84 passed. (The `passed` counts in the six breaks above are
    }
    ```
 
-3. **Tests.** Add these two at the end of `mod tests`, after F-58's last test (`request_time_in_the_form_but_not_a_real_date_skips_nothing`), exactly as written. They use the block's own `test_event`, `TRACE_TEXT`, and `CONTRACT_VERSION`. No test asserts a particular number, because numbers may skip:
+4. **Tests.** Add these two at the end of `mod tests`, after F-58's last test (`request_time_in_the_form_but_not_a_real_date_skips_nothing`), exactly as written. They use the block's own `test_event`, `TRACE_TEXT`, and `CONTRACT_VERSION`. No test asserts a particular number, because numbers may skip:
 
    ```rust
        #[test]
@@ -1940,7 +1962,7 @@ Restore and rerun to 84 passed. (The `passed` counts in the six breaks above are
        }
    ```
 
-4. **Docs**, in a separate commit. In `../.claude/CLAUDE.md`, after the F-58 bullet, add: "- F-53: `source_event` has `seq INTEGER PRIMARY KEY AUTOINCREMENT`, set by SQLite on the first insert, and `event_id` is `NOT NULL UNIQUE`, so a repeat still meets `ON CONFLICT(event_id) DO NOTHING` and keeps its first `seq`. A later row gets a larger `seq`, and a deleted row's number is never given again. Numbers may skip: a repeat that stores nothing still uses one up. `read_event_seq` is an internal reader for tests. That slice adds no rule that reads `seq`, no migration of older files, and no index beyond the one `UNIQUE` makes." In `prd/P00-foundation.md` §9, make the F-53 state cell read "done, PR #(its number), ticket in" followed by the link already in that cell, as the F-44 and F-45 rows read. In this ticket, set **Status** to done with what was learned, and add **Confidence after**.
+5. **Docs**, in a separate commit. In `../.claude/CLAUDE.md`, after the F-58 bullet, add: "- F-53: `source_event` has `seq INTEGER PRIMARY KEY AUTOINCREMENT`, set by SQLite on the first insert, and `event_id` is `NOT NULL UNIQUE`, so a repeat still meets `ON CONFLICT(event_id) DO NOTHING` and keeps its first `seq`. A later row gets a larger `seq`, and a deleted row's number is never given again. Numbers may skip: a repeat that stores nothing still uses one up. `read_event_seq` is an internal reader for tests. That slice adds no rule that reads `seq`, no migration of older files, and no index beyond the one `UNIQUE` makes." In `prd/P00-foundation.md` §9, in the F-53 row's state cell, replace the words "ready, ticket in" with "done, PR #(its number), ticket in", keep the link, and delete everything after the link in that cell (" (filled 2026-11-10 after F-58 merged); must merge before F-47 and F-50"), so the cell reads like the F-44 and F-45 rows. At the top of this file, in the Status paragraph, replace "F-53 (source events carry an append sequence, `prd/P00-foundation.md`) was filled and is ready. Build order now: F-53, then F-47." with "F-53 (source events carry an append sequence) is done. Build order now: F-47 (its ticket is filled after F-53 merges)." In this ticket, set **Status** to done with what was learned, and add **Confidence after**.
 **Acceptance:**
 - WHEN `evt_seq_a` then `evt_seq_b` are appended AND `evt_seq_a` is appended again THEN the repeat SHALL return `AlreadyStored` AND `read_event_seq` for `evt_seq_a` SHALL return the number it returned before the repeat AND that number SHALL be less than `evt_seq_b`'s.
 - WHEN the row with the highest `seq` is deleted through the test connection AND a new event is appended THEN the new row's `seq` SHALL be greater than the deleted row's.
@@ -1958,7 +1980,7 @@ Pass means:
 - clippy prints no warning;
 - the section 19 block check against `origin/main` prints `locked-ok`.
 
-Write the two tests and `read_event_seq` first, and commit them. Before the schema change both new tests fail with `no such column: seq`, with 84 passed and 2 failed. Commit the schema change, and check that 86 pass. Then make three breaks, restoring with `git checkout -- engine/src/lib.rs` between them. Each must fail exactly what is named, and no other test:
+Write the two tests and `read_event_seq` first, and commit them. Before the schema change both new tests fail with `no such column: seq`, with 84 passed and 2 failed. Commit the schema change and the module comment, and check that 86 pass. Then make three breaks, restoring with `git checkout -- engine/src/lib.rs` between them. Each must fail exactly what is named, and no other test:
 1. drop `AUTOINCREMENT` (the line becomes `seq INTEGER PRIMARY KEY,`) → only `deleted_last_seq_is_not_reused` (85 passed, 1 failed): SQLite gives the new row the deleted row's number;
 2. in `read_event_seq`, read `"SELECT MAX(seq) FROM source_event WHERE ?1 IS NOT NULL"` → only `repeat_keeps_its_seq_and_append_order` (85 passed, 1 failed; `left: Some(2)`, `right: Some(1)`);
 3. drop `UNIQUE` (the line becomes `event_id TEXT NOT NULL,`) → 75 tests fail, each with `ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint` (11 passed, 75 failed). This shows the existing tests guard the unique `event_id`, which the old primary key gave for free.
