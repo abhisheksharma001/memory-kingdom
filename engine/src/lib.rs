@@ -4887,7 +4887,7 @@ mod tests {
         // trusted and the old reminder still blocks.
         for (event_id, occurred_at) in [
             ("evt_nd_day", "2026-11-31T10:00:00Z"),
-            ("evt_nd_feb", "2026-02-30T10:00:00Z"),
+            ("evt_nd_feb", "2027-02-30T10:00:00Z"),
             ("evt_nd_month", "2026-13-01T10:00:00Z"),
         ] {
             let again = intend(
