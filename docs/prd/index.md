@@ -79,7 +79,7 @@ Each PRD's slice table names the model and the review for every step. Until a PR
 | PRD | Build | Senior review (Opus 5.5) | Second opinion (Grok 4.7) |
 |---|---|---|---|
 | P00 Foundation | Sonnet 5.5 | F-53 only: it moves the log's primary key | F-53 |
-| P01 Intentions | Sonnet 5.5; F-49 by Opus 5.5 | F-46, F-52, F-55, F-58, F-47, F-49 | F-59 (the miss and lure sets); F-49 |
+| P01 Intentions | Sonnet 5.5; F-49 by Opus 5.5 | F-46, F-52, F-55, F-58, F-47, F-59 (its sets, in the ticket), F-49 | F-59 (the miss and lure sets); F-49 |
 | P10 Transport and adapters | Opus 5.5 for F-51 (secrets in tool output, trust labels); Sonnet 5.5 for the rest | every PR | F-51 |
 | P11 Evaluation harness | Sonnet 5.5 | every PR: it is the yardstick for every later proof test | the scoring rules |
 | P02 Write gate and risk records | Sonnet 5.5 | every PR: trust never rises, and a verified bad outcome must write a risk record | the trust rule |

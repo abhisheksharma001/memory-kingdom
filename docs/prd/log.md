@@ -63,3 +63,10 @@ The Opus senior review of PR #65 asked for changes (comment `issuecomment-677376
 - **Q4:** the trigger's trust is read from the log through `fired_by_event_id`. Spec §12 refinement 4 says so, and that P08 must decide what a fired reminder shows if that event is erased.
 - **Also from the review:** F-47's **Blocks** now tells F-49 and F-50 to copy the pair into any `intention_word` row they write and test it across pairs, and tells P10's adapters to send the normal time form and not to append inside their own transaction.
 - **New build order:** F-47, F-59, F-48.
+
+## [2026-11-11] plan | P01 step F-59
+After F-47 merged (PR #66, `4dbabeb`), the planner filled F-59 in `../steps.md`. It is ready. The whole step was run on a scratch copy before the brief was written: 107 tests passed, clippy was clean, and each of the five listed breaks failed exactly what it names.
+- **F-59** (tests only, decision D-057 Q1) runs three fixed sets through the engine ("all words") and through a rival rule computed in the test ("any one word"), and pins each case's outcome. Exact set: 5 of 5 fire under both rules. Miss set: "all words" misses 9 of 9 and "any one word" misses 7 of 9. Lure set: "all words" raises 6 false alarms of 9 and "any one word" raises 9. P01 §7's falsifier is not met, so the all-words rule stays. That is built in: "any one word" fires on every event "all words" fires on, so the sets measure the size of the gap, not its direction (senior review of PR #67, B2). A fourth test pins review note N1 from the PR #66 senior review: a failing fire rolls back the whole append. The miss set holds memo O-031's two Unicode cases as expected misses.
+- **Senior review:** the sets are a yardstick. Opus 5.5 reviews them in this ticket. On the build PR, Grok 4.7 reads them if the owner gives his go when it is billed; otherwise Opus 5.5 does, in a fresh session.
+- **Found while planning:** memo O-031's suggested fix, lowercasing before the split, does not fix `İ`. Lowercasing first gives `i`, U+0307, `stanbul`, and the split then gives `i` and `stanbul`. Checked with `rustc` 1.98.0.
+- **New build order:** F-59, F-48.
