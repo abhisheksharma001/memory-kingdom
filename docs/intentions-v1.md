@@ -58,13 +58,13 @@ An event cues an intention only if all of these hold:
 3. If the intention has a `task_scope`, the event's `task_id` equals it.
 4. The event was appended after the intention's create request (log order: `seq`, [P00](prd/P00-foundation.md) rule 2).
 5. The intention is still dormant.
-6. If the intention has `expires_at`, the event's `occurred_at` is before it.
+6. If the intention has `expires_at`, the event's `occurred_at` is before it. *(F-47, owner, memo O-028 Q2)* An `occurred_at` not in the form `YYYY-MM-DDTHH:MM:SSZ` cannot be shown to be before it, so such an event fires no intention that has `expires_at`; it still fires one without.
 
 The first event that cues an intention fires it. The intention records that event's id. One event may fire several intentions. One intention fires once (FR-28). Firing happens inside the same transaction as the event's append.
 
 An intention has exactly one cue. `expires_at` is allowed only with a word cue: a time-cued intention simply fires at its time.
 
-**Expiry (decided 2026-11-09, §12 D).** A dormant word intention whose `expires_at` is at or before the caller's `now` is *expired without its cue*. Nothing is written when that happens; it is computed at read time, like a time cue. It appears once in the due list, flagged, until an accepted ack closes it, and it keeps its slot under the cap until then. It no longer blocks a new create of the same reminder *(F-58, §12 B)*. An event whose `occurred_at` is at or after `expires_at` never fires it (condition 6 above).
+**Expiry (decided 2026-11-09, §12 D).** A dormant word intention whose `expires_at` is at or before the caller's `now` is *expired without its cue*. Nothing is written when that happens; it is computed at read time, like a time cue. It appears once in the due list, flagged, until an accepted ack closes it, and it keeps its slot under the cap until then. It no longer blocks a new create of the same reminder *(F-58, §12 B)*. An event whose `occurred_at` is at or after `expires_at` never fires it (condition 6 above). *(F-47, owner, memo O-028 Q3)* "Late" in §12 D ("a late cue never revives it") is measured by the event's own `occurred_at`, not by when the event is appended. An event dated before `expires_at` fires the reminder even when it is appended after that time, and even when the due list has already shown the reminder as expired without its cue. If a renewal of the same reminder is also dormant, the same event fires both, and each needs its own ack.
 
 ## 6. Requests are source events
 
@@ -144,7 +144,7 @@ The engine writes intention identity and provenance (`intention_id`, `principal_
 
 ## 10. Slices
 
-One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, and F-58 are done. Their tickets are in [`steps.md`](steps.md). The others are planned here and are filled one at a time when their predecessor merges. Build order from 2026-11-10, after F-56 merged: F-57, F-58, F-53 (P00), F-47, F-48, F-49, F-50.
+One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, and F-58 are done. Their tickets are in [`steps.md`](steps.md). The others are planned here and are filled one at a time when their predecessor merges. Build order from 2026-11-10, after F-56 merged: F-57, F-58, F-53 (P00), F-47, F-59, F-48, F-49, F-50.
 
 | Id | Slice | Acceptance (short) | Model | Confidence |
 |---|---|---|---|---|
@@ -152,6 +152,7 @@ One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, and 
 | F-45 | Source events carry kind, principal, audience, trust | The first four values survive a repeat with different values | sonnet | 0.85 |
 | F-46 | Create an intention and read it back | `intend` stores a dormant intention; a repeat changes nothing; six words store nothing | sonnet | 0.80 |
 | F-47 | Word cue fires once | A later matching event of the same pair fires it once and records that event and its trust; earlier, other-audience, other-task, `intention.*`, or post-expiry events do not; matching goes through a word index so per-event cost stays flat from 10 to 10,000 active reminders | sonnet | 0.80 |
+| F-59 | Miss and lure sets (tests only; added 2026-11-10, memo O-028 Q1) | Refinement 5's inflected and paraphrased set and its lure set run against "all words" and "any one word", and both rules' miss and false-alarm rates are published; neither rate gates | sonnet | 0.80 |
 | F-48 | Due list and time cue | `list_due_intentions` returns fired and time-due items until acked, within `max_items` and `preview_bytes`, and reports how many were left out; the item has no lease field; nothing due returns empty | sonnet | 0.80 |
 | F-49 | Ack, cancel, and re-arm with the trust rule | An untrusted cancel, ack, or re-arm is stored and refused; a trusted one takes effect once; a re-armed reminder fires only on later events; the commission suite in §12 gives zero fires | sonnet | 0.80 |
 | F-54 | Pin the eight create checks F-46 left untested (test-only, added 2026-11-09) | Each of eight validation rules has a test that fails when the rule is removed | sonnet | 0.92 |
@@ -187,8 +188,8 @@ Evidence: [`mechanisms/prospective-memory.md`](mechanisms/prospective-memory.md)
    - the same after an unfired expiry;
    - rebuild from the log and compare (F-50);
    - a cancel and a matching event in both orders give exactly one outcome, the one the log order implies.
-4. **Fire record keeps the trigger's trust.** The intention stores `fired_by_event_id` and that event's `source_trust`, so a consumer can see "fired by untrusted text".
-5. **Known limit, measured.** Matching is literal after lowercasing, so "Invoices" does not match "invoice", and paraphrases never match. F-47 ships a fixed set of inflected and paraphrased events per test reminder and publishes the miss rate. It also ships a lure set (the word in another sense, after "don't", inside quoted text) and publishes the false-alarm rate. Neither rate is a pass/fail gate in v1.
+4. **Fire record keeps the trigger's trust.** The intention stores `fired_by_event_id` and that event's `source_trust`, so a consumer can see "fired by untrusted text". *(F-47, owner, memo O-028 Q4)* The intention stores only `fired_by_event_id`. The trigger's `source_trust` is read from that event in the log, which never changes (P00 rule 1); no column is added. Erasing a trigger event (P08) would lose that trust, so P08 must decide what a fired reminder shows then.
+5. **Known limit, measured.** Matching is literal after lowercasing, so "Invoices" does not match "invoice", and paraphrases never match. F-47 ships a fixed set of inflected and paraphrased events per test reminder and publishes the miss rate. It also ships a lure set (the word in another sense, after "don't", inside quoted text) and publishes the false-alarm rate. Neither rate is a pass/fail gate in v1. *(F-47, owner, memo O-028 Q1)* Both sets ship in F-59, a tests-only step right after F-47, not in F-47.
 6. **Time cues.** F-48 adds `next_due_at(principal_id, audience)`, the earliest pending `due_at` or `expires_at`, so a host can set one timer instead of polling. If a caller passes a `now` earlier than before, nothing fires twice and no acknowledgement is undone. A time-due item may be hidden until the clock catches up again; callers should pass non-decreasing time.
 7. **Consumer idempotency.** A consumer that acts on a reminder uses `intention_id` as the idempotency key for that action, so "act, crash, see it again" does not act twice. Reads stay write-free; FAUNA does not count presentations.
 
