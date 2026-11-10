@@ -642,10 +642,11 @@ pub enum IntendReport {
 /// that has the same text (trimmed, lowercased), the same word set in any
 /// order, the same `task_scope`, and the same `due_at`. A dormant intention
 /// whose `expires_at` is at or before the request's `occurred_at` is not
-/// matched, when that `occurred_at` is UTC text in the form
-/// `YYYY-MM-DDTHH:MM:SSZ`; in any other form nothing is skipped. `OverCap`
-/// means the pair already has 200 active intentions, expired ones included. A
-/// request that is both is reported as `Duplicate`.
+/// matched, when that `occurred_at` is a real UTC date and time in the form
+/// `YYYY-MM-DDTHH:MM:SSZ` (`2026-11-31T10:00:00Z` is not one); in any other
+/// form nothing is skipped. `OverCap` means the pair already has 200 active
+/// intentions, expired ones included. A request that is both is reported as
+/// `Duplicate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IntentionRefusal {
     Duplicate { existing: String },
@@ -848,8 +849,10 @@ fn check_time(
 ///    part of the match. A `dormant` intention whose `expires_at` is at or
 ///    before the request's `occurred_at` has expired without its cue and is
 ///    skipped (memo D-056).
-///    The request's time is used only when it is UTC text in the form
-///    `YYYY-MM-DDTHH:MM:SSZ`; in any other form nothing is skipped.
+///    The request's time is used only when it is a real UTC date and time in
+///    the form `YYYY-MM-DDTHH:MM:SSZ`, which is when SQLite's `strftime`
+///    gives back the same text (`2026-11-31T10:00:00Z` does not); in any other
+///    form nothing is skipped.
 /// 2. Cap: the pair already holds `INTENTION_ACTIVE_CAP` active intentions.
 ///    An expired intention still counts.
 ///
