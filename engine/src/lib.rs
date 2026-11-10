@@ -374,6 +374,13 @@ impl From<rusqlite::Error> for AppendError {
 ///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
+///
+/// When this call stores the event, it also fires every dormant word
+/// intention the event cues (`fire_word_cues`), in the same transaction, so
+/// the event and its fires are written together or not at all. A repeat
+/// fires nothing. The transaction comes from
+/// `Connection::unchecked_transaction`, as in `intend`, so this fails with
+/// `Sql` when the caller already has a transaction open.
 pub fn append_source_event(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -383,7 +390,13 @@ pub fn append_source_event(
             "kind: the intention. prefix is reserved for intention calls",
         ));
     }
-    Ok(insert_source_event(conn, event)?)
+    let tx = conn.unchecked_transaction()?;
+    let report = insert_source_event(&tx, event)?;
+    if report == AppendReport::Stored {
+        fire_word_cues(&tx, event)?;
+    }
+    tx.commit()?;
+    Ok(report)
 }
 
 /// The pieces of `body` that a word cue is matched against (spec section 5):
@@ -734,8 +747,8 @@ pub fn read_event_meta(
 
 /// Return the append sequence stored for `event_id`, or `None` when that id
 /// is absent. SQLite sets `seq` on the first insert. A later row gets a
-/// larger number, and no number is reused, even after a row is deleted.
-/// Numbers may skip: a repeat that stores nothing still uses one up. This is
+/// larger number, and no stored row's number is given to another row, even
+/// after a row is deleted. Numbers may skip. This is
 /// an internal reader for tests: it takes no principal or audience, so no
 /// adapter may expose it.
 pub fn read_event_seq(
@@ -804,12 +817,14 @@ pub enum IntentionRefusal {
 /// Why `intend` failed. `Invalid` names the field and means nothing was
 /// stored; it is also returned when the `event_id` already belongs to another
 /// principal and audience, or to an event that is not an `intention.create`.
-/// `CommonWord` holds the common-word list entry that a focal word matched,
-/// and nothing was stored. `Sql` is a database error.
+/// `CommonWord` holds the entry of `COMMON_WORDS` or `CONTRACTION_PIECES`
+/// that a focal word matched, and nothing was stored. `Sql` is a database
+/// error.
 #[derive(Debug)]
 pub enum IntentionError {
     Invalid(&'static str),
-    /// A focal word is on the common-word list, and nothing was stored.
+    /// A focal word is on `COMMON_WORDS` or `CONTRACTION_PIECES`, and nothing
+    /// was stored.
     CommonWord(&'static str),
     Sql(rusqlite::Error),
 }
@@ -1115,7 +1130,9 @@ fn read_refusal(
 /// The transaction comes from `Connection::unchecked_transaction`
 /// (rusqlite 0.41.1, `src/transaction.rs` line 478), which takes `&Connection`.
 /// It fails with `Sql` when the caller already has a transaction open.
-/// This does not match events or fire anything.
+/// An accepted word cue also writes one `intention_word` row per word, so
+/// later events can find it. This does not match events: a create's own text
+/// never cues a reminder (spec section 5, condition 1).
 pub fn intend(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -1228,6 +1245,15 @@ pub fn intend(
             event.occurred_at,
         ),
     )?;
+    if let Some(words) = &checked.words {
+        for word in words.split(' ') {
+            tx.execute(
+                "INSERT INTO intention_word (principal_id, audience, word, intention_id)
+                 VALUES (?1, ?2, ?3, ?4)",
+                (event.principal_id, event.audience, word, event.event_id),
+            )?;
+        }
+    }
     tx.execute(
         "INSERT INTO intention_outcome (event_id, outcome) VALUES (?1, 'accepted')",
         (event.event_id,),
