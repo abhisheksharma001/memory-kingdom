@@ -754,6 +754,17 @@ const COMMON_WORDS: &[&str] = &[
     "than", "too", "very",
 ];
 
+// FAUNA's own addition (owner decision 2026-11-10, memo D-055); it is not part
+// of the Snowball list above. These are the pieces of Snowball's 50 left-out
+// contractions, split as spec section 5 splits event text, that are not already
+// in COMMON_WORDS. "can", "won" and "let" are also ordinary words and are
+// refused on purpose.
+const CONTRACTION_PIECES: &[&str] = &[
+    "m", "re", "s", "ve", "d", "ll", "isn", "t", "aren", "wasn", "weren", "hasn", "haven",
+    "hadn", "doesn", "don", "didn", "won", "wouldn", "shan", "shouldn", "can", "couldn",
+    "mustn", "let",
+];
+
 /// A cue that passed validation.
 struct CheckedCue<'a> {
     words: Option<String>,
@@ -763,8 +774,8 @@ struct CheckedCue<'a> {
 }
 
 /// Lowercase each word, keep first-seen order, drop repeats, and join with
-/// single spaces. Every word is 1 to 64 letters or digits and is not on the
-/// common-word list; 1 to 5 remain.
+/// single spaces. Every word is 1 to 64 letters or digits and is on neither
+/// `COMMON_WORDS` nor `CONTRACTION_PIECES`; 1 to 5 remain.
 ///
 /// One pass, in the order given. The first word that fails ends the check, so
 /// a word after a sixth distinct word is never read.
@@ -783,6 +794,9 @@ fn check_words(words: &[&str]) -> Result<String, IntentionError> {
         }
         if let Some(common) = COMMON_WORDS.iter().find(|entry| **entry == lower) {
             return Err(IntentionError::CommonWord(common));
+        }
+        if let Some(piece) = CONTRACTION_PIECES.iter().find(|entry| **entry == lower) {
+            return Err(IntentionError::CommonWord(piece));
         }
         if !kept.contains(&lower) {
             if kept.len() == INTENTION_MAX_WORDS {
@@ -4089,5 +4103,67 @@ mod tests {
             None
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn contraction_piece_stores_nothing() {
+        let path = intention_path("piece");
+        let conn = open(&path).expect("open");
+        let result = intend(
+            &conn,
+            &create_event("evt_piece", "remind me", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "S"],
+                task_scope: None,
+                expires_at: None,
+            },
+        );
+        assert!(matches!(result, Err(IntentionError::CommonWord("s"))));
+        assert_nothing_stored(&conn, "evt_piece");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn contraction_pieces_are_fauna_list() {
+        use super::{COMMON_WORDS, CONTRACTION_PIECES};
+        assert_eq!(CONTRACTION_PIECES.len(), 25);
+        assert_eq!(CONTRACTION_PIECES.first(), Some(&"m"));
+        assert_eq!(CONTRACTION_PIECES.last(), Some(&"let"));
+        let mut seen = std::collections::HashSet::new();
+        for word in CONTRACTION_PIECES {
+            assert!(!word.is_empty(), "empty entry");
+            assert!(
+                word.chars().all(|c| c.is_ascii_lowercase()),
+                "not lowercase letters: {word}"
+            );
+            assert!(seen.insert(*word), "duplicate entry: {word}");
+            assert!(
+                !COMMON_WORDS.contains(word),
+                "already in COMMON_WORDS: {word}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_snowball_contraction_splits_into_listed_words() {
+        use super::{COMMON_WORDS, CONTRACTION_PIECES};
+        const CONTRACTIONS: &str = "i'm you're he's she's it's we're they're i've you've we've \
+            they've i'd you'd he'd she'd we'd they'd i'll you'll he'll she'll we'll they'll \
+            isn't aren't wasn't weren't hasn't haven't hadn't doesn't don't didn't won't \
+            wouldn't shan't shouldn't can't couldn't mustn't let's that's who's what's here's \
+            there's when's where's why's how's";
+        let contractions: Vec<&str> = CONTRACTIONS.split_whitespace().collect();
+        assert_eq!(contractions.len(), 50);
+        for contraction in contractions {
+            for piece in contraction.split(|c: char| !c.is_alphanumeric()) {
+                if piece.is_empty() {
+                    continue;
+                }
+                assert!(
+                    COMMON_WORDS.contains(&piece) || CONTRACTION_PIECES.contains(&piece),
+                    "piece {piece} of {contraction} is on neither list"
+                );
+            }
+        }
     }
 }
