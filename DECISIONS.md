@@ -261,6 +261,8 @@ Full specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
 
 **Addendum 2026-11-10 (owner answer on memo O-014):** the pieces that Snowball's contractions leave when event text is split (`s`, `t`, `ll`, `don`, and 21 more) are refused as focal words too, as FAUNA's own addition to the list (F-56).
 
+**Addendum 2026-11-10, later (owner answer on memo O-017 item 6):** a dormant reminder whose `expires_at` is at or before a new create's `occurred_at` has expired without its cue. It no longer blocks that create as a duplicate, but it keeps its slot under the cap of 200 until it is acknowledged (memo D-056; F-58).
+
 **Revisit:** when R-3 or a later eval shows word cues miss or over-fire on real consumer events, or when a consumer needs shared reminders across audiences.
 
 ## ADR-016 — Log order and recorded policy outcomes
