@@ -642,8 +642,10 @@ pub enum IntendReport {
 /// that has the same text (trimmed, lowercased), the same word set in any
 /// order, the same `task_scope`, and the same `due_at`. A dormant intention
 /// whose `expires_at` is at or before the request's `occurred_at` is not
-/// matched. `OverCap` means the pair already has 200 active intentions,
-/// expired ones included. A request that is both is reported as `Duplicate`.
+/// matched, when that `occurred_at` is UTC text in the form
+/// `YYYY-MM-DDTHH:MM:SSZ`; in any other form nothing is skipped. `OverCap`
+/// means the pair already has 200 active intentions, expired ones included. A
+/// request that is both is reported as `Duplicate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IntentionRefusal {
     Duplicate { existing: String },
@@ -842,9 +844,10 @@ fn check_time(
 /// 1. Duplicate: among the pair's `dormant` and `fired` intentions, in
 ///    `intention_id` order, the first with the same text (both sides trimmed
 ///    and lowercased), the same checked words as a sorted list, the same
-///    `task_scope`, and the same `due_at`. `expires_at` is not compared. A
-///    `dormant` intention whose `expires_at` is at or before the request's
-///    `occurred_at` has expired without its cue and is skipped (memo D-056).
+///    `task_scope`, and the same `due_at`. The request's `expires_at` is not
+///    part of the match. A `dormant` intention whose `expires_at` is at or
+///    before the request's `occurred_at` has expired without its cue and is
+///    skipped (memo D-056).
 ///    The request's time is used only when it is UTC text in the form
 ///    `YYYY-MM-DDTHH:MM:SSZ`; in any other form nothing is skipped.
 /// 2. Cap: the pair already holds `INTENTION_ACTIVE_CAP` active intentions.
