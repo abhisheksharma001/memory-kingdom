@@ -1,7 +1,7 @@
 //! One append-only source event in an embedded SQLite file.
 //!
 //! This is not retrieval, not a Unix socket, not a model call, and not the
-//! Light Harness sidecar. The table has `event_id`, `body`, `recorded_at`,
+//! Light Harness sidecar. The table has `seq`, `event_id`, `body`, `recorded_at`,
 //! `occurred_at`, `session_id`, `task_id`, `trace_ids`, `contract_version`,
 //! `kind`, `principal_id`, `audience`, and `source_trust`.
 //! Those columns are this slice's set, not the E/S/PR/IN/AR schema.
@@ -9,6 +9,10 @@
 //! caller on the first insert. A repeated `event_id` leaves those four
 //! values in place. Files written before those columns existed are not
 //! altered.
+//! `seq` is the primary key, set by SQLite on the first insert, and
+//! `event_id` is unique. A later row gets a larger `seq`, and no number is
+//! reused, even after a row is deleted. Numbers may skip. Files written
+//! before `seq` existed are not altered.
 //! `recorded_at` is the store time SQLite writes on the first insert.
 //! `occurred_at` is the event time the caller passes on that same insert.
 //! `session_id` is the session the caller passes on that same insert.
@@ -191,7 +195,8 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS source_event (
-            event_id TEXT PRIMARY KEY,
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT NOT NULL UNIQUE,
             body TEXT NOT NULL,
             recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
             occurred_at TEXT NOT NULL,
