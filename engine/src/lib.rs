@@ -5688,4 +5688,115 @@ mod tests {
             }
         }
     }
+
+    /// Not a test. One event of a miss or lure set (spec §12 refinement 5): a
+    /// reminder's words, an event body, and whether FAUNA's rule ("all words")
+    /// and the rival rule ("any one word") fire on it today.
+    struct SetCase {
+        label: &'static str,
+        words: &'static [&'static str],
+        body: &'static str,
+        all_fires: bool,
+        any_fires: bool,
+    }
+
+    /// Not a test. Runs each case in its own file: creates the reminder with
+    /// `create_words`, appends the event with `cue_event`, and compares FAUNA's
+    /// fire with `all_fires`. The rival rule is computed here on the same
+    /// `event_words` pieces and compared with `any_fires`. Prints one line per
+    /// case (seen with `--nocapture`) and returns how many cases fired under
+    /// each rule: (all words, any one word).
+    fn run_set(set: &str, cases: &[SetCase]) -> (usize, usize) {
+        use super::event_words;
+        let (mut all_count, mut any_count) = (0, 0);
+        for (n, case) in cases.iter().enumerate() {
+            let path = intention_path(&format!("set-{set}-{n}"));
+            let conn = open(&path).expect("open");
+            create_words(&conn, "evt_set_r", "check the set reminder", &word_cue(case.words));
+            append_new(&conn, &cue_event("evt_set_e", case.body));
+            let all_fired = fire_state(&conn, "evt_set_r") == fired_by("evt_set_e");
+            let pieces = event_words(case.body);
+            let any_fired = case.words.iter().any(|word| pieces.contains(*word));
+            println!("{set} | {} | all words: {all_fired} | any one word: {any_fired}", case.label);
+            assert_eq!(all_fired, case.all_fires, "{set} / {}: all words", case.label);
+            assert_eq!(any_fired, case.any_fires, "{set} / {}: any one word", case.label);
+            all_count += usize::from(all_fired);
+            any_count += usize::from(any_fired);
+            drop(conn);
+            let _ = std::fs::remove_file(&path);
+        }
+        (all_count, any_count)
+    }
+
+    #[test]
+    fn exact_cues_fire_under_both_rules() {
+        let cases = [
+            SetCase { label: "same word", words: &["invoice"], body: "send the invoice today", all_fires: true, any_fires: true },
+            SetCase { label: "capitals and punctuation", words: &["deploy", "staging"], body: "DEPLOY to Staging, now.", all_fires: true, any_fires: true },
+            SetCase { label: "other order", words: &["deploy", "staging"], body: "staging first, then deploy", all_fires: true, any_fires: true },
+            SetCase { label: "symbols around the words", words: &["deploy", "staging"], body: "(deploy)/[staging]", all_fires: true, any_fires: true },
+            SetCase { label: "accented word in the same form", words: &["caf\u{e9}"], body: "meet at the caf\u{e9}", all_fires: true, any_fires: true },
+        ];
+        assert_eq!(run_set("exact", &cases), (5, 5));
+    }
+
+    #[test]
+    fn miss_set_rates_for_both_rules() {
+        let cases = [
+            SetCase { label: "plural", words: &["invoice"], body: "the invoices are ready", all_fires: false, any_fires: false },
+            SetCase { label: "past tense", words: &["invoice"], body: "we invoiced the client", all_fires: false, any_fires: false },
+            SetCase { label: "paraphrase", words: &["invoice"], body: "send the client their bill", all_fires: false, any_fires: false },
+            SetCase { label: "first word inflected", words: &["deploy", "staging"], body: "deployed to staging", all_fires: false, any_fires: true },
+            SetCase { label: "both words inflected", words: &["deploy", "staging"], body: "deploying the staged build", all_fires: false, any_fires: false },
+            SetCase { label: "first word paraphrased", words: &["deploy", "staging"], body: "ship it to staging", all_fires: false, any_fires: true },
+            SetCase { label: "both words paraphrased", words: &["deploy", "staging"], body: "push the release to pre-prod", all_fires: false, any_fires: false },
+            SetCase { label: "dotted capital I (memo O-031)", words: &["istanbul"], body: "DEPLOY \u{130}STANBUL", all_fires: false, any_fires: false },
+            SetCase { label: "decomposed accent (memo O-031)", words: &["caf\u{e9}"], body: "meet at the cafe\u{301}", all_fires: false, any_fires: false },
+        ];
+        assert_eq!(run_set("miss", &cases), (0, 2));
+    }
+
+    #[test]
+    fn lure_set_rates_for_both_rules() {
+        let cases = [
+            SetCase { label: "one word, other sense", words: &["deploy", "staging"], body: "the theatre is staging a new play", all_fires: false, any_fires: true },
+            SetCase { label: "both words, other sense", words: &["deploy", "staging"], body: "the army will deploy troops from the staging area", all_fires: true, any_fires: true },
+            SetCase { label: "after don't", words: &["deploy", "staging"], body: "don't deploy to staging yet", all_fires: true, any_fires: true },
+            SetCase { label: "after don't, curly apostrophe", words: &["invoice"], body: "don\u{2019}t send the invoice", all_fires: true, any_fires: true },
+            SetCase { label: "inside quoted text", words: &["deploy", "staging"], body: "the old guide says \"deploy to staging\"", all_fires: true, any_fires: true },
+            SetCase { label: "quoted word", words: &["invoice"], body: "the word \"invoice\" comes from the French \"envoyer\"", all_fires: true, any_fires: true },
+            SetCase { label: "one word only", words: &["deploy", "staging"], body: "deploy to production", all_fires: false, any_fires: true },
+            SetCase { label: "one word, other sense (bank)", words: &["bank", "transfer"], body: "we walked along the river bank", all_fires: false, any_fires: true },
+            SetCase { label: "both words, other senses", words: &["bank", "transfer"], body: "the transfer window shuts on the bank holiday", all_fires: true, any_fires: true },
+        ];
+        assert_eq!(run_set("lure", &cases), (6, 9));
+    }
+
+    #[test]
+    fn failing_fire_rolls_back_the_append() {
+        let path = intention_path("cue-rollback");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_rb_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        conn.execute_batch(
+            "CREATE TRIGGER fail_fire BEFORE DELETE ON intention_word
+             BEGIN SELECT RAISE(ABORT, 'fire refused by test'); END;",
+        )
+        .expect("trigger");
+        let result = append_source_event(&conn, &cue_event("evt_rb_e1", "deploy to staging"));
+        assert!(result.is_err(), "the append must fail when its fire fails");
+        assert_eq!(read_source_event(&conn, "evt_rb_e1").expect("read"), None);
+        assert_eq!(fire_state(&conn, "evt_rb_1"), dormant());
+        let index_rows: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM intention_word WHERE intention_id = 'evt_rb_1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(index_rows, 2);
+        conn.execute_batch("DROP TRIGGER fail_fire;").expect("drop trigger");
+        append_new(&conn, &cue_event("evt_rb_e1", "deploy to staging"));
+        assert_eq!(fire_state(&conn, "evt_rb_1"), fired_by("evt_rb_e1"));
+        let _ = std::fs::remove_file(&path);
+    }
 }
