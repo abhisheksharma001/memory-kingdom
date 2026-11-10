@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. Build order now: F-53 (its ticket is filled after F-58 merges), then F-47.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence, `prd/P00-foundation.md`) was filled and is ready. Build order now: F-53, then F-47.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -1769,3 +1769,231 @@ Restore and rerun to 84 passed. (The `passed` counts in the six breaks above are
 - edit `../mvp/` or `../contract/`.
 **Patch or fix:** Fix — builds decision D-056: the duplicate rule no longer counts a reminder that has already expired, so the agent can renew it.
 **Confidence after:** 0.9 — `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` printed 79 passed (73 old, 6 new) and `python3 -m pytest contract/ -q` printed `7 passed`; `cargo clippy --manifest-path engine/Cargo.toml --quiet` printed nothing (also with `--all-targets`); the section 19 block check printed `locked-ok`. Before the production change exactly the three named tests failed (`76 passed; 3 failed`). After the commit the 6 breaks each failed exactly the tests named, and restoring left no diff and 79 passed. `/code-review` (medium) gave seven findings; none was fixed, because none ties to an acceptance line or is a security major. (1) The cap still counts an expired reminder, so a pair holding 200 expired ones is refused `OverCap` until a trusted ack closes them; spec §5 and D-056 say so and acceptance line 3 tests it, and F-49 builds the ack. (2) A request time in another form, such as fractional seconds, skips nothing and the create is refused as a duplicate; the ticket and memo O-020 choose this. (3) `occurred_at` is caller text, so a caller can pick whether its own reminders count as expired; this is memo O-020, and the cap bounds it. (4) The `strftime` check repeats `check_time`'s query; the ticket gives these lines. (5) An expired reminder stays `dormant` beside its renewal; spec §5 condition 6 stops it firing, and F-47 must keep that condition. (6) A `fired` reminder past its expiry still blocks, a planner choice open to owner objection. (7) The six tests repeat their set-up, as F-57's do. Not run: rustfmt (not installed), cargo-mutants (not installed), any test CI (none exists). Update after the review: the five review findings are fixed (see **Status**); confidence stays 0.9, because the production lines are the ones already reviewed and the new commits are tests and comments only; the open owner notes (fired past expiry, memo O-020, cap through renewals, F-47 double notice) are unchanged. Update after the second read: the three findings in memo O-023 are fixed (see **Status**); confidence stays 0.9, because no production line has changed since `6772be7`. Update after the third read: the one finding in memo O-024 is fixed (see **Status**); confidence stays 0.9, because the change is one test input.
+
+### F-53 — Source events carry an append sequence
+
+**Status:** ready. Planned 2026-11-09 in `prd/P00-foundation.md`; filled 2026-11-10 after F-58 merged (PR #62, `6ebc89b`). The planner applied exactly this change and these two tests to a scratch clone of `6ebc89b`. With the two tests and `read_event_seq` but without the schema change, both new tests failed with `no such column: seq` (`84 passed; 2 failed`). After the schema change 86 passed (the 84 old ones and the 2 new), `7 passed` on the contract tests, clippy printed nothing (also with `--all-targets`), and the section 19 block check against `origin/main` printed `locked-ok`. Each break in **Verify** failed exactly what it names, and restoring left no diff and 86 passed. The diff to `../engine/src/lib.rs` is production +25 / −2 lines (two schema lines for one, the module comment, and the reader) and tests +121 lines inside `mod tests`, none removed. Found while planning: a repeat that stores nothing still uses up a sequence number. Appending `a`, `b`, `a` again, then `c` gave `a` 1, `b` 2 and `c` 4 (SQLite 3.54.1, bundled by rusqlite 0.41.1); after `c` was deleted and the file opened again, the next row got 5. So `seq` has gaps. P00 rule 2 allows them (it only grows and is never reused), and P00 §4 now says no rule may assume the numbers are consecutive. Choices the PRD does not make are marked *(planner)*; they are open to owner objection.
+**PR:** one.
+**Depends on:** F-58 done (PR #62, `6ebc89b`); the counts below assume its 84 tests.
+**Blocks:** F-47 (an event cues only intentions created before it, in `seq` order: `prd/P01-intentions.md` rule 3) and F-50 (rebuild replays the log in `seq` order: P00 rule 10). Both read `seq`; this step does not.
+**Research:** none. Why `AUTOINCREMENT`, and why not the hidden row number: sqlite.org/autoinc.html and sqlite.org/lang_vacuum.html, read live 2026-11-09 (P00 rule 2 and §4). Everything else was run here (see **Status**).
+**Model:** sonnet, high effort — the brief gives every changed line, both tests, and the breaks.
+**Senior review:** required — it moves the primary key of `source_event`, the log every PRD orders by (the shape of stored data). Opus 5.5, in a fresh session, reads the PR before merge. Then Grok 4.7 gives a second opinion (`prd/index.md`, "Who builds and who reviews") with the standalone message in the working standard's section 14a; if Grok is billed per token, that use needs Abhishek's go first (the $0 spend ceiling).
+**Confidence:** 0.92 — the scratch run above. Not higher because two *(planner)* choices are open to objection: `seq` may skip numbers, and a file written before this step is neither checked nor migrated.
+**Serves:** P00 rule 2 and §4; ADR-016 (`../DECISIONS.md`); NFR-6 through F-50; P01 rule 3 through F-47.
+**Files:** `../engine/src/lib.rs` (the module comment at the top, `open`, one new reader, two tests), `steps.md` (this ticket and the Status paragraph at the top), `../.claude/CLAUDE.md` (one bullet), `prd/P00-foundation.md` (the F-53 row in §9 only).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 84 tests. The two new tests go at the end of that block, and each imports `read_event_seq` inside its own body, as F-55's tests import `IntentionRefusal`, so the `use super::{...}` list at the top of the block is not edited.
+**Today:** 84 Rust tests after F-58. `open` (`../engine/src/lib.rs` lines 190–241) creates `source_event` with `event_id TEXT PRIMARY KEY`. The table has only SQLite's hidden row number, which a `VACUUM` may renumber (P00 rule 2) and which may reuse a deleted last row's number (P00 §4). So nothing records the order in which rows were appended; `recorded_at` has one-second resolution and is audit only. The module comment at the top of the file (lines 1–11) lists the table's columns without `seq`. `insert_source_event` (lines 379–408) writes every source event, including the `intention.create` events `intend` writes, with `ON CONFLICT(event_id) DO NOTHING`. Nothing reads an order yet. A file written before this step keeps its old table after it, because `CREATE TABLE IF NOT EXISTS` leaves an existing table as it is: appends still work, and `read_event_seq` fails with `no such column: seq`. P00 §4 calls such files development files and does not migrate them; no production file exists, because the sidecar is not started *(planner: no check is added)*.
+**Change:**
+1. **Schema.** In `open`, replace the first column line of `source_event`, `event_id TEXT PRIMARY KEY,`, with these two lines:
+
+   ```sql
+               seq INTEGER PRIMARY KEY AUTOINCREMENT,
+               event_id TEXT NOT NULL UNIQUE,
+   ```
+
+   Leave every other column as it is, and leave the three intention tables (`intention_spec` and `intention_outcome` keep `event_id TEXT PRIMARY KEY`; `intention` keeps `intention_id TEXT PRIMARY KEY`). `UNIQUE` is what keeps `ON CONFLICT(event_id) DO NOTHING` working, because a conflict target must match a primary key or a unique constraint. `AUTOINCREMENT` is what stops a deleted last row's number being given again (sqlite.org/autoinc.html). Leave `insert_source_event` unchanged: it does not name `seq`, so SQLite sets it.
+2. **Module comment.** At the top of `../engine/src/lib.rs`, line 4 lists the columns. Add `seq` in front of `event_id`, so this line:
+
+   ```rust
+   //! Light Harness sidecar. The table has `event_id`, `body`, `recorded_at`,
+   ```
+
+   becomes:
+
+   ```rust
+   //! Light Harness sidecar. The table has `seq`, `event_id`, `body`, `recorded_at`,
+   ```
+
+   Then, right after line 11 (`//! altered.`), add these four lines:
+
+   ```rust
+   //! `seq` is the primary key, set by SQLite on the first insert, and
+   //! `event_id` is unique. A later row gets a larger `seq`, and no number is
+   //! reused, even after a row is deleted. Numbers may skip. Files written
+   //! before `seq` existed are not altered.
+   ```
+
+   Commit this with the schema change.
+3. **Reader.** Right after `read_event_meta` (it ends with `.optional()` and `}`, just before "The one cue an intention carries."), add:
+
+   ```rust
+   /// Return the append sequence stored for `event_id`, or `None` when that id
+   /// is absent. SQLite sets `seq` on the first insert. A later row gets a
+   /// larger number, and no number is reused, even after a row is deleted.
+   /// Numbers may skip: a repeat that stores nothing still uses one up. This is
+   /// an internal reader for tests: it takes no principal or audience, so no
+   /// adapter may expose it.
+   pub fn read_event_seq(
+       conn: &Connection,
+       event_id: &str,
+   ) -> Result<Option<i64>, rusqlite::Error> {
+       conn.query_row(
+           "SELECT seq FROM source_event WHERE event_id = ?1",
+           (event_id,),
+           |row| row.get(0),
+       )
+       .optional()
+   }
+   ```
+
+4. **Tests.** Add these two at the end of `mod tests`, after F-58's last test (`request_time_in_the_form_but_not_a_real_date_skips_nothing`), exactly as written. They use the block's own `test_event`, `TRACE_TEXT`, and `CONTRACT_VERSION`. No test asserts a particular number, because numbers may skip:
+
+   ```rust
+       #[test]
+       fn repeat_keeps_its_seq_and_append_order() {
+           use super::read_event_seq;
+           let path = std::env::temp_dir().join(format!(
+               "fauna-engine-seq-order-{}.sqlite",
+               std::process::id()
+           ));
+           let _ = std::fs::remove_file(&path);
+           let conn = open(&path).expect("open");
+           let first = append_source_event(
+               &conn,
+               &test_event(
+                   "evt_seq_a",
+                   "worker started",
+                   "2020-01-02T03:04:05Z",
+                   "ses_source_1",
+                   "tsk_source_1",
+                   TRACE_TEXT,
+                   CONTRACT_VERSION,
+               ),
+           )
+           .expect("append a");
+           assert_eq!(first, AppendReport::Stored);
+           let seq_a = read_event_seq(&conn, "evt_seq_a")
+               .expect("read seq a")
+               .expect("seq a stored");
+           let second = append_source_event(
+               &conn,
+               &test_event(
+                   "evt_seq_b",
+                   "body two",
+                   "2022-03-04T05:06:07Z",
+                   "ses_source_2",
+                   "tsk_source_2",
+                   r#"["trace_two"]"#,
+                   "lh-fauna-two",
+               ),
+           )
+           .expect("append b");
+           assert_eq!(second, AppendReport::Stored);
+           let again = append_source_event(
+               &conn,
+               &test_event(
+                   "evt_seq_a",
+                   "worker started again",
+                   "2021-06-07T08:09:10Z",
+                   "ses_repeat",
+                   "tsk_repeat",
+                   r#"["trace_repeat"]"#,
+                   "lh-fauna-repeat",
+               ),
+           )
+           .expect("append a again");
+           assert_eq!(again, AppendReport::AlreadyStored);
+           let seq_b = read_event_seq(&conn, "evt_seq_b")
+               .expect("read seq b")
+               .expect("seq b stored");
+           assert_eq!(
+               read_event_seq(&conn, "evt_seq_a").expect("read seq a again"),
+               Some(seq_a)
+           );
+           assert!(seq_a < seq_b, "seq_a {seq_a} must be less than seq_b {seq_b}");
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn deleted_last_seq_is_not_reused() {
+           use super::read_event_seq;
+           let path = std::env::temp_dir().join(format!(
+               "fauna-engine-seq-reuse-{}.sqlite",
+               std::process::id()
+           ));
+           let _ = std::fs::remove_file(&path);
+           let conn = open(&path).expect("open");
+           for (event_id, body) in [("evt_seq_a", "worker started"), ("evt_seq_b", "body two")] {
+               let report = append_source_event(
+                   &conn,
+                   &test_event(
+                       event_id,
+                       body,
+                       "2020-01-02T03:04:05Z",
+                       "ses_source_1",
+                       "tsk_source_1",
+                       TRACE_TEXT,
+                       CONTRACT_VERSION,
+                   ),
+               )
+               .expect("append");
+               assert_eq!(report, AppendReport::Stored);
+           }
+           let seq_b = read_event_seq(&conn, "evt_seq_b")
+               .expect("read seq b")
+               .expect("seq b stored");
+           let deleted = conn
+               .execute("DELETE FROM source_event WHERE event_id = 'evt_seq_b'", [])
+               .expect("delete the last row");
+           assert_eq!(deleted, 1);
+           let third = append_source_event(
+               &conn,
+               &test_event(
+                   "evt_seq_c",
+                   "body three",
+                   "2020-01-02T03:04:05Z",
+                   "ses_source_1",
+                   "tsk_source_1",
+                   TRACE_TEXT,
+                   CONTRACT_VERSION,
+               ),
+           )
+           .expect("append c");
+           assert_eq!(third, AppendReport::Stored);
+           let seq_c = read_event_seq(&conn, "evt_seq_c")
+               .expect("read seq c")
+               .expect("seq c stored");
+           assert!(
+               seq_c > seq_b,
+               "seq_c {seq_c} must be greater than the deleted seq_b {seq_b}"
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+   ```
+
+5. **Docs**, in a separate commit. In `../.claude/CLAUDE.md`, after the F-58 bullet, add: "- F-53: `source_event` has `seq INTEGER PRIMARY KEY AUTOINCREMENT`, set by SQLite on the first insert, and `event_id` is `NOT NULL UNIQUE`, so a repeat still meets `ON CONFLICT(event_id) DO NOTHING` and keeps its first `seq`. A later row gets a larger `seq`, and a deleted row's number is never given again. Numbers may skip: a repeat that stores nothing still uses one up. `read_event_seq` is an internal reader for tests. That slice adds no rule that reads `seq`, no migration of older files, and no index beyond the one `UNIQUE` makes." In `prd/P00-foundation.md` §9, in the F-53 row's state cell, replace the words "ready, ticket in" with "done, PR #(its number), ticket in", keep the link, and delete everything after the link in that cell (" (filled 2026-11-10 after F-58 merged); must merge before F-47 and F-50"), so the cell reads like the F-44 and F-45 rows. At the top of this file, in the Status paragraph, replace "F-53 (source events carry an append sequence, `prd/P00-foundation.md`) was filled and is ready. Build order now: F-53, then F-47." with "F-53 (source events carry an append sequence) is done. Build order now: F-47 (its ticket is filled after F-53 merges)." In this ticket, set **Status** to done with what was learned, and add **Confidence after**.
+**Acceptance:**
+- WHEN `evt_seq_a` then `evt_seq_b` are appended AND `evt_seq_a` is appended again THEN the repeat SHALL return `AlreadyStored` AND `read_event_seq` for `evt_seq_a` SHALL return the number it returned before the repeat AND that number SHALL be less than `evt_seq_b`'s.
+- WHEN the row with the highest `seq` is deleted through the test connection AND a new event is appended THEN the new row's `seq` SHALL be greater than the deleted row's.
+- WHEN the 84 existing tests run THEN each SHALL pass without an edit.
+**Verify:** from the repo root, run:
+
+```bash
+cargo test --manifest-path engine/Cargo.toml --quiet -- --test-threads=1
+python3 -m pytest contract/ -q
+cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets
+```
+
+Pass means:
+- 86 Rust tests passed and `7 passed`;
+- clippy prints no warning;
+- the section 19 block check against `origin/main` prints `locked-ok`.
+
+Write the two tests and `read_event_seq` first, and commit them. Before the schema change both new tests fail with `no such column: seq`, with 84 passed and 2 failed. Commit the schema change and the module comment, and check that 86 pass. Then make three breaks, restoring with `git checkout -- engine/src/lib.rs` between them. Each must fail exactly what is named, and no other test:
+1. drop `AUTOINCREMENT` (the line becomes `seq INTEGER PRIMARY KEY,`) → only `deleted_last_seq_is_not_reused` (85 passed, 1 failed): SQLite gives the new row the deleted row's number;
+2. in `read_event_seq`, read `"SELECT MAX(seq) FROM source_event WHERE ?1 IS NOT NULL"` → only `repeat_keeps_its_seq_and_append_order` (85 passed, 1 failed; `left: Some(2)`, `right: Some(1)`);
+3. drop `UNIQUE` (the line becomes `event_id TEXT NOT NULL,`) → 75 tests fail, each with `ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint` (11 passed, 75 failed). This shows the existing tests guard the unique `event_id`, which the old primary key gave for free.
+
+Restore and rerun to 86 passed.
+**Must not:**
+- change `insert_source_event`, its `ON CONFLICT(event_id) DO NOTHING`, or any existing reader;
+- change the intention tables, `intend`, `get_intention`, or any message;
+- add `ORDER BY seq` or any rule that reads `seq` (F-47 and F-50 do);
+- test or assume that `seq` starts at 1 or has no gaps;
+- migrate, check, or refuse a file written before this step, or add a schema version (P00 §4);
+- add an index (`UNIQUE` makes its own), a column, a setting, or a dependency;
+- wrap `read_event_seq` in an adapter or a tool, or give it a scope (P00 §5; P10 checks this);
+- touch `CommonWord`'s doc comment (memo O-018 puts it in F-47), reword F-58's **Status** (memo O-025), or add the replay tests of memo O-021;
+- edit `../mvp/` or `../contract/`.
+**Patch or fix:** Fix — builds P00 rule 2 (ADR-016): the log gets an explicit order that a repeat, a `VACUUM`, or a deletion cannot change, in place of SQLite's hidden row number.
