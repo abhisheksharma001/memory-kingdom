@@ -5053,4 +5053,82 @@ mod tests {
         );
         let _ = std::fs::remove_file(&path);
     }
+
+    #[test]
+    fn same_principal_other_audience_cannot_replay_a_refused_create() {
+        use super::IntentionRefusal;
+        let path = intention_path("replay-refused-audience");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_ra_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let refused = intend(
+            &conn,
+            &create_event("evt_ra_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("refused intend");
+        assert_eq!(
+            refused,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_ra_a".to_string()
+            })
+        );
+        let replay = intend(
+            &conn,
+            &NewSourceEvent {
+                audience: "light-harness",
+                ..create_event("evt_ra_b", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        );
+        assert!(matches!(
+            replay,
+            Err(IntentionError::Invalid("event_id: already used"))
+        ));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn same_audience_other_principal_cannot_replay_a_refused_create() {
+        use super::IntentionRefusal;
+        let path = intention_path("replay-refused-principal");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_rp_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let refused = intend(
+            &conn,
+            &create_event("evt_rp_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("refused intend");
+        assert_eq!(
+            refused,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_rp_a".to_string()
+            })
+        );
+        let replay = intend(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                ..create_event("evt_rp_b", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        );
+        assert!(matches!(
+            replay,
+            Err(IntentionError::Invalid("event_id: already used"))
+        ));
+        let _ = std::fs::remove_file(&path);
+    }
 }
