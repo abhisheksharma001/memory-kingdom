@@ -640,9 +640,10 @@ pub enum IntendReport {
 ///
 /// `Duplicate` names the lowest `intention_id` of the pair's active intentions
 /// that has the same text (trimmed, lowercased), the same word set in any
-/// order, the same `task_scope`, and the same `due_at`. `OverCap` means the
-/// pair already has 200 active intentions. A request that is both is reported
-/// as `Duplicate`.
+/// order, the same `task_scope`, and the same `due_at`. A dormant intention
+/// whose `expires_at` is at or before the request's `occurred_at` is not
+/// matched. `OverCap` means the pair already has 200 active intentions,
+/// expired ones included. A request that is both is reported as `Duplicate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IntentionRefusal {
     Duplicate { existing: String },
@@ -841,8 +842,13 @@ fn check_time(
 /// 1. Duplicate: among the pair's `dormant` and `fired` intentions, in
 ///    `intention_id` order, the first with the same text (both sides trimmed
 ///    and lowercased), the same checked words as a sorted list, the same
-///    `task_scope`, and the same `due_at`. `expires_at` is not compared.
+///    `task_scope`, and the same `due_at`. `expires_at` is not compared. A
+///    `dormant` intention whose `expires_at` is at or before the request's
+///    `occurred_at` has expired without its cue and is skipped (memo D-056).
+///    The request's time is used only when it is UTC text in the form
+///    `YYYY-MM-DDTHH:MM:SSZ`; in any other form nothing is skipped.
 /// 2. Cap: the pair already holds `INTENTION_ACTIVE_CAP` active intentions.
+///    An expired intention still counts.
 ///
 /// Returns `None` when neither refuses. It writes nothing.
 fn policy_refusal(
@@ -857,8 +863,14 @@ fn policy_refusal(
     }
     let wanted_text = event.body.trim().to_lowercase();
     let wanted_words = checked.words.as_deref().map(sorted_words);
+    let normal: Option<String> = conn.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+        (event.occurred_at,),
+        |row| row.get(0),
+    )?;
+    let request_time = normal.filter(|time| time.as_str() == event.occurred_at);
     let mut statement = conn.prepare(
-        "SELECT intention_id, text, words, task_scope, due_at
+        "SELECT intention_id, text, words, task_scope, due_at, expires_at, state
          FROM intention
          WHERE principal_id = ?1 AND audience = ?2 AND state IN ('dormant','fired')
          ORDER BY intention_id",
@@ -870,6 +882,16 @@ fn policy_refusal(
         let words: Option<String> = row.get(2)?;
         let task_scope: Option<String> = row.get(3)?;
         let due_at: Option<String> = row.get(4)?;
+        let expires_at: Option<String> = row.get(5)?;
+        let state: String = row.get(6)?;
+        let expired = state == "dormant"
+            && matches!(
+                (expires_at.as_deref(), request_time.as_deref()),
+                (Some(expires), Some(now)) if expires <= now
+            );
+        if expired {
+            continue;
+        }
         if text.trim().to_lowercase() == wanted_text
             && words.as_deref().map(sorted_words) == wanted_words
             && task_scope.as_deref() == checked.task_scope
