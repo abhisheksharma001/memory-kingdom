@@ -1,7 +1,7 @@
 //! One append-only source event in an embedded SQLite file.
 //!
 //! This is not retrieval, not a Unix socket, not a model call, and not the
-//! Light Harness sidecar. The table has `event_id`, `body`, `recorded_at`,
+//! Light Harness sidecar. The table has `seq`, `event_id`, `body`, `recorded_at`,
 //! `occurred_at`, `session_id`, `task_id`, `trace_ids`, `contract_version`,
 //! `kind`, `principal_id`, `audience`, and `source_trust`.
 //! Those columns are this slice's set, not the E/S/PR/IN/AR schema.
@@ -9,6 +9,10 @@
 //! caller on the first insert. A repeated `event_id` leaves those four
 //! values in place. Files written before those columns existed are not
 //! altered.
+//! `seq` is the primary key, set by SQLite on the first insert, and
+//! `event_id` is unique. A later row gets a larger `seq`, and no number is
+//! reused, even after a row is deleted. Numbers may skip. Files written
+//! before `seq` existed are not altered.
 //! `recorded_at` is the store time SQLite writes on the first insert.
 //! `occurred_at` is the event time the caller passes on that same insert.
 //! `session_id` is the session the caller passes on that same insert.
@@ -191,7 +195,8 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS source_event (
-            event_id TEXT PRIMARY KEY,
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT NOT NULL UNIQUE,
             body TEXT NOT NULL,
             recorded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
             occurred_at TEXT NOT NULL,
@@ -598,6 +603,24 @@ pub fn read_event_meta(
                 source_trust: row.get(3)?,
             })
         },
+    )
+    .optional()
+}
+
+/// Return the append sequence stored for `event_id`, or `None` when that id
+/// is absent. SQLite sets `seq` on the first insert. A later row gets a
+/// larger number, and no number is reused, even after a row is deleted.
+/// Numbers may skip: a repeat that stores nothing still uses one up. This is
+/// an internal reader for tests: it takes no principal or audience, so no
+/// adapter may expose it.
+pub fn read_event_seq(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<Option<i64>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT seq FROM source_event WHERE event_id = ?1",
+        (event_id,),
+        |row| row.get(0),
     )
     .optional()
 }
@@ -4907,6 +4930,127 @@ mod tests {
                 "occurred_at {occurred_at:?} must skip nothing"
             );
         }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_keeps_its_seq_and_append_order() {
+        use super::read_event_seq;
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-seq-order-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        let first = append_source_event(
+            &conn,
+            &test_event(
+                "evt_seq_a",
+                "worker started",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
+        )
+        .expect("append a");
+        assert_eq!(first, AppendReport::Stored);
+        let seq_a = read_event_seq(&conn, "evt_seq_a")
+            .expect("read seq a")
+            .expect("seq a stored");
+        let second = append_source_event(
+            &conn,
+            &test_event(
+                "evt_seq_b",
+                "body two",
+                "2022-03-04T05:06:07Z",
+                "ses_source_2",
+                "tsk_source_2",
+                r#"["trace_two"]"#,
+                "lh-fauna-two",
+            ),
+        )
+        .expect("append b");
+        assert_eq!(second, AppendReport::Stored);
+        let again = append_source_event(
+            &conn,
+            &test_event(
+                "evt_seq_a",
+                "worker started again",
+                "2021-06-07T08:09:10Z",
+                "ses_repeat",
+                "tsk_repeat",
+                r#"["trace_repeat"]"#,
+                "lh-fauna-repeat",
+            ),
+        )
+        .expect("append a again");
+        assert_eq!(again, AppendReport::AlreadyStored);
+        let seq_b = read_event_seq(&conn, "evt_seq_b")
+            .expect("read seq b")
+            .expect("seq b stored");
+        assert_eq!(
+            read_event_seq(&conn, "evt_seq_a").expect("read seq a again"),
+            Some(seq_a)
+        );
+        assert!(seq_a < seq_b, "seq_a {seq_a} must be less than seq_b {seq_b}");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn deleted_last_seq_is_not_reused() {
+        use super::read_event_seq;
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-seq-reuse-{}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let conn = open(&path).expect("open");
+        for (event_id, body) in [("evt_seq_a", "worker started"), ("evt_seq_b", "body two")] {
+            let report = append_source_event(
+                &conn,
+                &test_event(
+                    event_id,
+                    body,
+                    "2020-01-02T03:04:05Z",
+                    "ses_source_1",
+                    "tsk_source_1",
+                    TRACE_TEXT,
+                    CONTRACT_VERSION,
+                ),
+            )
+            .expect("append");
+            assert_eq!(report, AppendReport::Stored);
+        }
+        let seq_b = read_event_seq(&conn, "evt_seq_b")
+            .expect("read seq b")
+            .expect("seq b stored");
+        let deleted = conn
+            .execute("DELETE FROM source_event WHERE event_id = 'evt_seq_b'", [])
+            .expect("delete the last row");
+        assert_eq!(deleted, 1);
+        let third = append_source_event(
+            &conn,
+            &test_event(
+                "evt_seq_c",
+                "body three",
+                "2020-01-02T03:04:05Z",
+                "ses_source_1",
+                "tsk_source_1",
+                TRACE_TEXT,
+                CONTRACT_VERSION,
+            ),
+        )
+        .expect("append c");
+        assert_eq!(third, AppendReport::Stored);
+        let seq_c = read_event_seq(&conn, "evt_seq_c")
+            .expect("read seq c")
+            .expect("seq c stored");
+        assert!(
+            seq_c > seq_b,
+            "seq_c {seq_c} must be greater than the deleted seq_b {seq_b}"
+        );
         let _ = std::fs::remove_file(&path);
     }
 }

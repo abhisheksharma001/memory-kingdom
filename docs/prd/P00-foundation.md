@@ -98,7 +98,7 @@ The `MemoryPort` trait and any transport or socket (P10, R-4); retrieval (P07); 
 |---|---|---|---|---|
 | F-44 | A repeat does not refresh the store time | done, PR #50, ticket in [`../steps.md`](../steps.md#f-44--a-repeat-does-not-refresh-the-store-time) | Sonnet 5.5 | not required: one test, confidence 0.90 |
 | F-45 | Source events carry kind, principal, audience, and trust | done, PR #51, ticket in [`../steps.md`](../steps.md#f-45--source-events-carry-kind-principal-audience-and-trust) | Sonnet 5.5, high effort | not required: it stores the columns, and no rule reads them yet |
-| F-53 | Source events carry an append sequence | ready, ticket in [`../steps.md`](../steps.md#f-53--source-events-carry-an-append-sequence) (filled 2026-11-10 after F-58 merged); must merge before F-47 and F-50 | Sonnet 5.5, high effort; Opus 5.5 fills the ticket | Opus 5.5, then Grok 4.7: it moves the primary key of the log that every PRD orders by |
+| F-53 | Source events carry an append sequence | done, PR #64, ticket in [`../steps.md`](../steps.md#f-53--source-events-carry-an-append-sequence) | Sonnet 5.5, high effort; Opus 5.5 fills the ticket | Opus 5.5, then Grok 4.7: it moves the primary key of the log that every PRD orders by |
 
 Who builds and who reviews, and why: [`index.md`](index.md#who-builds-and-who-reviews).
 
