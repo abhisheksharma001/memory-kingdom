@@ -8,7 +8,7 @@ serves: [FR-1, FR-21, FR-24, FR-63, FR-64, NFR-5, NFR-6]
 mechanism: none
 research: []
 confidence: 0.85
-updated: 2026-11-09
+updated: 2026-11-10
 ---
 
 # P00 — Foundation: event log, scope, trust, and read rules
@@ -61,6 +61,8 @@ None. The foundation is engineering. It enforces three of the cross-cutting rule
 
 `AUTOINCREMENT` is what makes the sequence never reuse a number: without it, SQLite may reuse the number of a deleted last row (sqlite.org/autoinc.html, read live 2026-11-09). Erasure (P08) deletes rows, so this matters.
 
+`seq` may skip numbers. A repeat that stores nothing still uses one up: appending `a`, `b`, `a` again, then `c` gave `c` the number 4 (SQLite 3.54.1, bundled by rusqlite 0.41.1; run on a scratch copy of `6ebc89b` with the F-53 schema, 2026-11-10). So no rule may assume the numbers start at 1 or are consecutive; only their order counts.
+
 Files written before F-45 and F-53 are development files. They are not migrated. A schema version field is added when the first real migration is needed, not before.
 
 ## 5. API
@@ -96,7 +98,7 @@ The `MemoryPort` trait and any transport or socket (P10, R-4); retrieval (P07); 
 |---|---|---|---|---|
 | F-44 | A repeat does not refresh the store time | done, PR #50, ticket in [`../steps.md`](../steps.md#f-44--a-repeat-does-not-refresh-the-store-time) | Sonnet 5.5 | not required: one test, confidence 0.90 |
 | F-45 | Source events carry kind, principal, audience, and trust | done, PR #51, ticket in [`../steps.md`](../steps.md#f-45--source-events-carry-kind-principal-audience-and-trust) | Sonnet 5.5, high effort | not required: it stores the columns, and no rule reads them yet |
-| F-53 | Source events carry an append sequence | planned; filled after F-58 merges (order set 2026-11-09 when F-52 was filled, moved 2026-11-10 when F-56 was added, and again that day when F-57 and F-58 were added); must merge before F-47 and F-50 | Sonnet 5.5, high effort; Opus 5.5 fills the ticket | Opus 5.5, then Grok 4.7: it moves the primary key of the log that every PRD orders by |
+| F-53 | Source events carry an append sequence | ready, ticket in [`../steps.md`](../steps.md#f-53--source-events-carry-an-append-sequence) (filled 2026-11-10 after F-58 merged); must merge before F-47 and F-50 | Sonnet 5.5, high effort; Opus 5.5 fills the ticket | Opus 5.5, then Grok 4.7: it moves the primary key of the log that every PRD orders by |
 
 Who builds and who reviews, and why: [`index.md`](index.md#who-builds-and-who-reviews).
 
