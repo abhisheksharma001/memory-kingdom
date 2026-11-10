@@ -640,9 +640,13 @@ pub enum IntendReport {
 ///
 /// `Duplicate` names the lowest `intention_id` of the pair's active intentions
 /// that has the same text (trimmed, lowercased), the same word set in any
-/// order, the same `task_scope`, and the same `due_at`. `OverCap` means the
-/// pair already has 200 active intentions. A request that is both is reported
-/// as `Duplicate`.
+/// order, the same `task_scope`, and the same `due_at`. A dormant intention
+/// whose `expires_at` is at or before the request's `occurred_at` is not
+/// matched, when that `occurred_at` is a real UTC date and time in the form
+/// `YYYY-MM-DDTHH:MM:SSZ` (`2026-11-31T10:00:00Z` is not one); in any other
+/// form nothing is skipped. `OverCap` means the pair already has 200 active
+/// intentions, expired ones included. A request that is both is reported as
+/// `Duplicate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IntentionRefusal {
     Duplicate { existing: String },
@@ -841,8 +845,16 @@ fn check_time(
 /// 1. Duplicate: among the pair's `dormant` and `fired` intentions, in
 ///    `intention_id` order, the first with the same text (both sides trimmed
 ///    and lowercased), the same checked words as a sorted list, the same
-///    `task_scope`, and the same `due_at`. `expires_at` is not compared.
+///    `task_scope`, and the same `due_at`. The request's `expires_at` is not
+///    part of the match. A `dormant` intention whose `expires_at` is at or
+///    before the request's `occurred_at` has expired without its cue and is
+///    skipped (memo D-056).
+///    The request's time is used only when it is a real UTC date and time in
+///    the form `YYYY-MM-DDTHH:MM:SSZ`, which is when SQLite's `strftime`
+///    gives back the same text (`2026-11-31T10:00:00Z` does not); in any other
+///    form nothing is skipped.
 /// 2. Cap: the pair already holds `INTENTION_ACTIVE_CAP` active intentions.
+///    An expired intention still counts.
 ///
 /// Returns `None` when neither refuses. It writes nothing.
 fn policy_refusal(
@@ -857,8 +869,14 @@ fn policy_refusal(
     }
     let wanted_text = event.body.trim().to_lowercase();
     let wanted_words = checked.words.as_deref().map(sorted_words);
+    let normal: Option<String> = conn.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+        (event.occurred_at,),
+        |row| row.get(0),
+    )?;
+    let request_time = normal.filter(|time| time.as_str() == event.occurred_at);
     let mut statement = conn.prepare(
-        "SELECT intention_id, text, words, task_scope, due_at
+        "SELECT intention_id, text, words, task_scope, due_at, expires_at, state
          FROM intention
          WHERE principal_id = ?1 AND audience = ?2 AND state IN ('dormant','fired')
          ORDER BY intention_id",
@@ -870,6 +888,16 @@ fn policy_refusal(
         let words: Option<String> = row.get(2)?;
         let task_scope: Option<String> = row.get(3)?;
         let due_at: Option<String> = row.get(4)?;
+        let expires_at: Option<String> = row.get(5)?;
+        let state: String = row.get(6)?;
+        let expired = state == "dormant"
+            && matches!(
+                (expires_at.as_deref(), request_time.as_deref()),
+                (Some(expires), Some(now)) if expires <= now
+            );
+        if expired {
+            continue;
+        }
         if text.trim().to_lowercase() == wanted_text
             && words.as_deref().map(sorted_words) == wanted_words
             && task_scope.as_deref() == checked.task_scope
@@ -4429,6 +4457,456 @@ mod tests {
                 existing: "evt_norm_a".to_string()
             })
         );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn expired_reminder_does_not_block_its_renewal() {
+        let path = intention_path("renew-expired");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_renew_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let renewal = intend(
+            &conn,
+            &create_event("evt_renew_b", "run the migration check", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-20T00:00:00Z"),
+            },
+        )
+        .expect("renewal");
+        assert_eq!(renewal, IntendReport::Created);
+        assert_eq!(
+            read_outcome(&conn, "evt_renew_b"),
+            Some(("accepted".to_string(), None, None))
+        );
+        let old = get_intention(&conn, "prn_abhishek", "claude-code", "evt_renew_a")
+            .expect("get")
+            .expect("old record");
+        assert_eq!(old.state, "dormant");
+        assert_eq!(old.expires_at.as_deref(), Some("2026-11-05T00:00:00Z"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn reminder_expiring_at_the_request_time_does_not_block() {
+        let path = intention_path("renew-boundary");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_edge_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-09T10:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let renewal = intend(
+            &conn,
+            &create_event("evt_edge_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("renewal");
+        assert_eq!(renewal, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn unexpired_reminder_still_blocks() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-unexpired");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_live_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-09T10:00:01Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let again = intend(
+            &conn,
+            &create_event("evt_live_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("second intend");
+        assert_eq!(
+            again,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_live_a".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn expired_reminder_still_counts_toward_the_cap() {
+        use super::IntentionRefusal;
+        let path = intention_path("cap-expired");
+        let conn = open(&path).expect("open");
+        for n in 0..200 {
+            let event_id = format!("evt_old_{n}");
+            let word = format!("w{n}");
+            let words = [word.as_str()];
+            let report = intend(
+                &conn,
+                &NewSourceEvent {
+                    occurred_at: "2026-11-01T10:00:00Z",
+                    ..create_event(&event_id, "check the queue", SourceTrust::Observed)
+                },
+                &IntentionCue::Words {
+                    words: &words,
+                    task_scope: None,
+                    expires_at: Some("2026-11-05T00:00:00Z"),
+                },
+            )
+            .expect("fill with expired");
+            assert_eq!(report, IntendReport::Created);
+        }
+        let renewal = intend(
+            &conn,
+            &create_event("evt_cap_renew", "check the queue", SourceTrust::Observed),
+            &word_cue(&["w0"]),
+        )
+        .expect("renewal at the cap");
+        assert_eq!(renewal, IntendReport::Refused(IntentionRefusal::OverCap));
+        assert_eq!(
+            read_outcome(&conn, "evt_cap_renew"),
+            Some(("refused".to_string(), Some("over_cap".to_string()), None))
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn request_time_in_another_form_skips_nothing() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-other-form");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_form_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let again = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-09T10:00:00+00:00",
+                ..create_event("evt_form_b", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("second intend");
+        assert_eq!(
+            again,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_form_a".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn fired_reminder_past_its_expiry_still_blocks() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-fired");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_fx_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        set_state(&conn, "evt_fx_a", "fired");
+        let again = intend(
+            &conn,
+            &create_event("evt_fx_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("second intend");
+        assert_eq!(
+            again,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_fx_a".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn live_renewal_blocks_a_second_renewal() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-chain");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_chain_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let renewal = intend(
+            &conn,
+            &create_event("evt_chain_b", "run the migration check", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-20T00:00:00Z"),
+            },
+        )
+        .expect("renewal");
+        assert_eq!(renewal, IntendReport::Created);
+        let third = intend(
+            &conn,
+            &create_event("evt_chain_c", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("third intend");
+        assert_eq!(
+            third,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_chain_b".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn request_time_one_character_off_the_form_skips_nothing() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-near-form");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_near_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        for (event_id, occurred_at) in [
+            ("evt_near_space", "2026-11-09 10:00:00Z"),
+            ("evt_near_lower", "2026-11-09T10:00:00z"),
+            ("evt_near_trail", "2026-11-09T10:00:00Z "),
+        ] {
+            let again = intend(
+                &conn,
+                &NewSourceEvent {
+                    occurred_at,
+                    ..create_event(event_id, "run the migration check", SourceTrust::Observed)
+                },
+                &word_cue(&["deploy", "staging"]),
+            )
+            .expect("second intend");
+            assert_eq!(
+                again,
+                IntendReport::Refused(IntentionRefusal::Duplicate {
+                    existing: "evt_near_a".to_string()
+                }),
+                "occurred_at {occurred_at:?} must skip nothing"
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn duplicate_names_the_lowest_of_two_live_matches() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-lowest");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_low_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let renewal = intend(
+            &conn,
+            &create_event("evt_low_b", "run the migration check", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-20T00:00:00Z"),
+            },
+        )
+        .expect("renewal");
+        assert_eq!(renewal, IntendReport::Created);
+        // Dated before the old expiry, so neither row has expired for this
+        // request: both match, and the lower id is the one named.
+        let early = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-03T10:00:00Z",
+                ..create_event("evt_low_c", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("early intend");
+        assert_eq!(
+            early,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_low_a".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn duplicate_names_the_lowest_id_even_when_a_higher_one_was_stored_first() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-lowest-reversed");
+        let conn = open(&path).expect("open");
+        // The higher id goes in first, so row order and id order disagree.
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_rev_z", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let renewal = intend(
+            &conn,
+            &create_event("evt_rev_a", "run the migration check", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-20T00:00:00Z"),
+            },
+        )
+        .expect("renewal");
+        assert_eq!(renewal, IntendReport::Created);
+        // Dated before the old expiry, so both rows match. `evt_rev_a` was
+        // stored second but has the lower id, and it is the one named.
+        let early = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-03T10:00:00Z",
+                ..create_event("evt_rev_c", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("early intend");
+        assert_eq!(
+            early,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_rev_a".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn request_time_in_the_form_but_not_a_real_date_skips_nothing() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-not-a-date");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_nd_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        // Each time has the exact shape `YYYY-MM-DDTHH:MM:SSZ` and is after the
+        // old expiry, but SQLite turns it into a different date, so it is not
+        // trusted and the old reminder still blocks.
+        for (event_id, occurred_at) in [
+            ("evt_nd_day", "2026-11-31T10:00:00Z"),
+            ("evt_nd_feb", "2027-02-30T10:00:00Z"),
+            ("evt_nd_month", "2026-13-01T10:00:00Z"),
+        ] {
+            let again = intend(
+                &conn,
+                &NewSourceEvent {
+                    occurred_at,
+                    ..create_event(event_id, "run the migration check", SourceTrust::Observed)
+                },
+                &word_cue(&["deploy", "staging"]),
+            )
+            .expect("second intend");
+            assert_eq!(
+                again,
+                IntendReport::Refused(IntentionRefusal::Duplicate {
+                    existing: "evt_nd_a".to_string()
+                }),
+                "occurred_at {occurred_at:?} must skip nothing"
+            );
+        }
         let _ = std::fs::remove_file(&path);
     }
 }
