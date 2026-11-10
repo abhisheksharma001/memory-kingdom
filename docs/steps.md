@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. Build order now: F-48 (its ticket is filled after F-59 merges).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is ready. Build order now: F-48, then F-49 (its ticket is filled after F-48 merges).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -3029,3 +3029,743 @@ The four tests pass as soon as they are written, because they pin what the code 
 Restore and rerun to 107 passed. The `café` case has no break: no change made with the standard library alone makes the NFD form match, which is why O-031 says its fix needs a new dependency.
 **Must not:** change any production line; edit, skip, or delete an existing test; change a set's words, events, or expected values. If a value differs from this ticket, stop and report it as a finding, and do not edit it to pass. Do not fix memo O-031 or add a dependency (such as `unicode-normalization`). Do not add the rival rule to the engine. Do not edit `../mvp/` or `../contract/`.
 **Patch or fix:** Fix — publishes spec §12 refinement 5's rates for both rules (decision D-057 Q1) and pins review note N1. Memo O-031's matcher fix stays open, in its own step.
+
+### F-48 — The due list, the time cue, and next_due_at
+
+**Status:** ready.
+**PR:** one.
+**Depends on:** F-47 done (PR #66, `4dbabeb`) and F-59 done (PR #68, `d1c93c8`). The counts below assume F-59's 107 tests.
+**Blocks:** F-49 (ack, cancel, re-arm: the due list is what an ack removes an item from, and F-49 replaces the `set_state` calls in F-48's tests with real acks); F-50 (rebuild compares rows, not this list); P10's adapters (they print this list).
+**Research:** none. The whole step was run on a scratch copy of `origin/main` (`d1c93c8`) on 2026-11-11 before this brief was written: 121 tests passed (107 old, 14 new), clippy printed nothing with `--all-targets`, `python3 -m pytest contract/ -q` printed `7 passed`, and each break below failed exactly the tests it names.
+**Model:** sonnet, high effort — the brief gives every line of code and every expected value.
+**Senior review:** required — Opus 5.5, in a fresh session, on the build PR. The PRD row said "not required: the budget and the order have exact tests". The planner raises it because this is the first call that hands reminder text to a consumer, and it must keep pairs apart and write nothing *(planner, open to objection; P01 §9 and `index.md` say so)*. No second opinion from another company is asked for.
+**Confidence:** 0.90 — the scratch run above. It is not higher because the order key for a fired reminder, and what `next_due_at` returns for a time that has passed, are the planner's choices, and the owner has not seen them.
+**Serves:** `intentions-v1.md` §7 (states and delivery, the token budget) and §12 refinement 6 (time cues, `next_due_at`); `prd/P01-intentions.md` §3 rules 5, 9, and 10, §5 (the API), §6 (the budget and nothing-due lines), and §7 (the "Due list under a budget" row); FR-27..30, FR-63; contract case 9.
+**Files:** `../engine/src/lib.rs` (one new block of production code after `get_intention`, and new tests at the end of `mod tests`); `steps.md` (the Status paragraph at the top, and this ticket's **Status**); `prd/P01-intentions.md` (one new paragraph in §7, plus the lead sentence of §9 and its F-48 row); `intentions-v1.md` (the status line, the done-slices sentence of §10, §7, and one sentence at the end of §12 refinement 6); `../.claude/CLAUDE.md` (one bullet).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 107 tests and their helpers. The new `use` line, helpers, and tests go at the end of that block, after F-59's last test (`failing_fire_rolls_back_the_append`). The helpers `create_event`, `create_words`, `cue_event`, `append_new`, `fire_state`, `dormant`, `word_cue`, `intention_path`, and `set_state` already exist; use them and do not redefine any.
+**Today:**
+- After F-59 there are 107 Rust tests. `intend` stores a time cue (`IntentionCue::DueAt`) and a word cue with an optional `expires_at`. `get_intention` (`../engine/src/lib.rs` line 1268) returns one intention to its own pair. Nothing lists what is due: no `list_due_intentions`, no `next_due_at`, no `DueItem`.
+- The `intention` table (line 223) holds `state` (`dormant`, `fired`, `acked`, `cancelled`), `text`, `words`, `due_at`, `expires_at`, `created_trust`, `created_occurred_at`, `task_scope`, and `fired_by_event_id`. A time cue has `due_at` and no `expires_at`; a word cue has `words` and may have `expires_at` (table checks, line 213). So `COALESCE(due_at, expires_at)` is the one pending time of a dormant intention. Both columns are checked to be real UTC times in the form `YYYY-MM-DDTHH:MM:SSZ` at create time (`check_time`, line 987), so comparing them as text is the same as comparing them as times.
+- The trigger's trust is not copied into the intention (memo O-028 Q4; spec §12 refinement 4). It is read from `source_event` through `fired_by_event_id`. P01 §5 says a due item carries that trust, so the list joins the log for it.
+- No ack, cancel, or re-arm exists yet (F-49). A test that needs an `acked` or `cancelled` row sets the state with the existing helper `set_state` (F-57). The query keeps only `fired` and `dormant` rows, so such rows are never listed.
+- `intention` has no index but its primary key. The due query reads the whole table. The cap of 200 active intentions per pair keeps the answer small; the scan itself is the same kind as `intend`'s whole-table duplicate scan, and fixing either is its own step if wanted (see **Must not**).
+**Choices (planner, open to the owner's objection; a reviewer or Abhishek may change any of them before the build):**
+1. **Due time, for the order.** Oldest due first (P01 §5) needs one time per item. It is `due_at` for a time reminder, `expires_at` for an expired word reminder, and, for a fired one, the `occurred_at` of the event that fired it. They are compared as text, then `intention_id`. A fired reminder's trigger `occurred_at` is not checked to be a real time (memo O-020 is the owner's call), so an odd form sorts by its text; the order stays the same on every call.
+2. **A bad `now` is an error.** `now` must be a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`, checked with `check_time`. Anything else returns `IntentionError::Invalid("now: give a UTC time like 2026-11-10T09:00:00Z")`. Guessing would hide or show reminders silently.
+3. **`next_due_at` takes no clock** (P01 §5 gives it no `now`). It returns the earliest `due_at` or `expires_at` among `dormant` intentions, so a time that has already passed is returned too, until that intention leaves `dormant`. A host that sets a timer from it must treat a past time as "call the due list now". A reminder that is due and never acknowledged would keep the result in the past. If that proves a problem, a variant that takes `now` and returns the earliest time after it changes P01 §5 and needs the owner's go; it is not part of this step.
+4. **The item carries `fired_by_trust`** (P01 §5), though spec §7's list names only `fired_by_event_id`; spec §7 gains one sentence.
+5. **No `expires_at` on the item.** Spec §7 does not list it, and an expired item says so with its reason. If a consumer needs the time, it reads `get_intention`.
+6. **Defaults are constants.** Rust has no default arguments, so `DUE_DEFAULT_MAX_ITEMS` (5) and `DUE_DEFAULT_PREVIEW_BYTES` (200) are public constants, and the call takes the two numbers as plain arguments. Spec §7 says "defaults"; the adapters in P10 pass the constants.
+7. **The budget is measured at 10, 100, and 200 held.** P01 §7 names 10, 100, and 1,000, but one pair may hold at most 200 active reminders, so the test stops at the cap.
+**Change:**
+1. **Production code.** In `../engine/src/lib.rs`, between the end of `get_intention` and `#[cfg(test)]`, add this block. Copy it exactly. It adds no `use` line, no dependency, and no column, and it changes no existing line.
+
+   ```rust
+   /// Why an intention is on the due list (spec section 7).
+   ///
+   /// `Fired` is a word reminder that a later event cued. `TimeDue` is a time
+   /// reminder whose `due_at` is at or before the caller's `now`. `ExpiredUnfired`
+   /// is a dormant word reminder whose `expires_at` is at or before `now`: it
+   /// ended without its cue.
+   #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+   pub enum DueReason {
+       Fired,
+       TimeDue,
+       ExpiredUnfired,
+   }
+
+   /// One due reminder, as the due list hands it to a consumer.
+   ///
+   /// `preview` is the reminder text cut to the caller's `preview_bytes` at a
+   /// character boundary, and `truncated` says whether anything was cut off; the
+   /// full text comes from `get_intention`. `words` or `due_at` is the cue.
+   /// `fired_by_event_id` and `fired_by_trust` are set only for `Fired`; the
+   /// trust is read from that event in the log. `created_occurred_at` and
+   /// `created_trust` come from the create request. The item has no lease,
+   /// approval, action, executor, or command field (FR-30, contract case 9).
+   #[derive(Debug, Clone, PartialEq, Eq)]
+   pub struct DueItem {
+       pub intention_id: String,
+       pub reason: DueReason,
+       pub preview: String,
+       pub truncated: bool,
+       pub words: Option<String>,
+       pub due_at: Option<String>,
+       pub fired_by_event_id: Option<String>,
+       pub fired_by_trust: Option<String>,
+       pub created_occurred_at: String,
+       pub created_trust: String,
+       pub principal_id: String,
+       pub audience: String,
+       pub task_scope: Option<String>,
+   }
+
+   /// One page of the due list: at most `max_items` items, and how many more were
+   /// due but left out.
+   #[derive(Debug, Clone, PartialEq, Eq)]
+   pub struct DuePage {
+       pub items: Vec<DueItem>,
+       pub left_out: usize,
+   }
+
+   /// The defaults of spec section 7. `list_due_intentions` takes the numbers as
+   /// arguments; an adapter that has no setting of its own passes these.
+   pub const DUE_DEFAULT_MAX_ITEMS: usize = 5;
+   pub const DUE_DEFAULT_PREVIEW_BYTES: usize = 200;
+
+   /// `text` cut to at most `preview_bytes` bytes at a character boundary, and
+   /// whether anything was cut off.
+   fn cut_preview(text: &str, preview_bytes: usize) -> (String, bool) {
+       if text.len() <= preview_bytes {
+           return (text.to_string(), false);
+       }
+       let mut end = preview_bytes;
+       while !text.is_char_boundary(end) {
+           end -= 1;
+       }
+       (text[..end].to_string(), true)
+   }
+
+   /// The intentions of one principal and audience that are due at `now`, oldest
+   /// due first, then by `intention_id`. The due time is the time cue's `due_at`,
+   /// the expiry of an expired word reminder, or, for a fired one, the
+   /// `occurred_at` of the event that fired it; the times are compared as text.
+   /// `state` is `fired`, or `dormant` with `due_at` or `expires_at` at or before
+   /// `now`. Acknowledged and cancelled intentions are never listed.
+   const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at,
+               i.fired_by_event_id, f.source_trust, i.created_occurred_at,
+               i.created_trust, i.principal_id, i.audience, i.task_scope
+        FROM intention i LEFT JOIN source_event f ON f.event_id = i.fired_by_event_id
+        WHERE i.principal_id = ?1 AND i.audience = ?2
+          AND (i.state = 'fired'
+               OR (i.state = 'dormant'
+                   AND (i.due_at <= ?3 OR i.expires_at <= ?3)))
+        ORDER BY CASE WHEN i.state = 'fired' THEN f.occurred_at
+                      WHEN i.due_at IS NOT NULL THEN i.due_at
+                      ELSE i.expires_at END,
+                 i.intention_id";
+
+   /// List what is due for `principal_id` and `audience` at the caller's `now`
+   /// (spec section 7). `now` must be a real UTC time in the form
+   /// `YYYY-MM-DDTHH:MM:SSZ`, otherwise the call returns `Invalid` naming `now`.
+   /// The page holds at most `max_items` items, each with its text cut to
+   /// `preview_bytes`, and `left_out` counts the due items that did not fit. It
+   /// reads and writes nothing else: no clock, no event, no state. An item stays
+   /// on the list on every call until it leaves `fired` or `dormant` (F-49 adds
+   /// the ack that moves it).
+   pub fn list_due_intentions(
+       conn: &Connection,
+       principal_id: &str,
+       audience: &str,
+       now: &str,
+       max_items: usize,
+       preview_bytes: usize,
+   ) -> Result<DuePage, IntentionError> {
+       check_time(conn, now, "now: give a UTC time like 2026-11-10T09:00:00Z")?;
+       let mut statement = conn.prepare(DUE_SQL)?;
+       let mut rows = statement.query((principal_id, audience, now))?;
+       let mut items = Vec::new();
+       let mut due = 0;
+       while let Some(row) = rows.next()? {
+           due += 1;
+           if items.len() == max_items {
+               continue;
+           }
+           let state: String = row.get(1)?;
+           let due_at: Option<String> = row.get(4)?;
+           let reason = if state == "fired" {
+               DueReason::Fired
+           } else if due_at.is_some() {
+               DueReason::TimeDue
+           } else {
+               DueReason::ExpiredUnfired
+           };
+           let text: String = row.get(2)?;
+           let (preview, truncated) = cut_preview(&text, preview_bytes);
+           items.push(DueItem {
+               intention_id: row.get(0)?,
+               reason,
+               preview,
+               truncated,
+               words: row.get(3)?,
+               due_at,
+               fired_by_event_id: row.get(5)?,
+               fired_by_trust: row.get(6)?,
+               created_occurred_at: row.get(7)?,
+               created_trust: row.get(8)?,
+               principal_id: row.get(9)?,
+               audience: row.get(10)?,
+               task_scope: row.get(11)?,
+           });
+       }
+       Ok(DuePage {
+           left_out: due - items.len(),
+           items,
+       })
+   }
+
+   /// The earliest `due_at` or `expires_at` among the `dormant` intentions of one
+   /// principal and audience, or `None`, so a host can set one timer instead of
+   /// polling (spec section 12, refinement 6). A fired, acknowledged, or
+   /// cancelled intention has no pending time. The call takes no clock, so a time
+   /// that has already passed is returned too, until its intention leaves
+   /// `dormant`.
+   pub fn next_due_at(
+       conn: &Connection,
+       principal_id: &str,
+       audience: &str,
+   ) -> Result<Option<String>, rusqlite::Error> {
+       conn.query_row(
+           "SELECT MIN(COALESCE(due_at, expires_at)) FROM intention
+            WHERE principal_id = ?1 AND audience = ?2 AND state = 'dormant'
+              AND COALESCE(due_at, expires_at) IS NOT NULL",
+           (principal_id, audience),
+           |row| row.get(0),
+       )
+   }
+   ```
+
+   What it does, in plain terms: `DUE_SQL` picks every intention of the pair that is `fired`, or `dormant` with `due_at` or `expires_at` at or before `now`; a `dormant` row with neither time, an `acked` row, and a `cancelled` row never match. The loop counts every due row and builds an item only for the first `max_items`, so `left_out` is the count minus the items. `cut_preview` cuts the text at a character boundary at or below `preview_bytes`. Neither call writes.
+2. **Tests.** At the end of `mod tests`, after `failing_fire_rolls_back_the_append`, add this block. It starts with the `use` line, then four helpers, then fourteen tests. Copy each value exactly. The escapes `\u{e9}` and `\u{1f600}` are there on purpose: they fix how many bytes a character takes.
+
+   ```rust
+       use super::{
+           list_due_intentions, next_due_at, DueItem, DuePage, DueReason, DUE_DEFAULT_MAX_ITEMS,
+           DUE_DEFAULT_PREVIEW_BYTES,
+       };
+
+       /// Not a test. Creates a time intention of `prn_abhishek` on `claude-code`
+       /// and checks that it was created.
+       fn create_time(conn: &rusqlite::Connection, event_id: &str, body: &str, due_at: &str) {
+           let report = intend(
+               conn,
+               &create_event(event_id, body, SourceTrust::Observed),
+               &IntentionCue::DueAt { due_at },
+           )
+           .expect("intend");
+           assert_eq!(report, IntendReport::Created);
+       }
+
+       /// Not a test. The due page of `prn_abhishek` on `claude-code` at `now`,
+       /// with the default budget.
+       fn due_page(conn: &rusqlite::Connection, now: &str) -> DuePage {
+           list_due_intentions(
+               conn,
+               "prn_abhishek",
+               "claude-code",
+               now,
+               DUE_DEFAULT_MAX_ITEMS,
+               DUE_DEFAULT_PREVIEW_BYTES,
+           )
+           .expect("list")
+       }
+
+       /// Not a test. The `(intention_id, reason)` of each item, in page order.
+       fn due_order(page: &DuePage) -> Vec<(&str, DueReason)> {
+           page.items
+               .iter()
+               .map(|item| (item.intention_id.as_str(), item.reason))
+               .collect()
+       }
+
+       #[test]
+       fn due_list_is_empty_when_nothing_is_due() {
+           let path = intention_path("due-empty");
+           let conn = open(&path).expect("open");
+           assert_eq!(
+               due_page(&conn, "2026-11-11T09:00:00Z"),
+               DuePage { items: vec![], left_out: 0 }
+           );
+           create_words(&conn, "evt_de_w", "check the migration", &word_cue(&["deploy", "staging"]));
+           create_time(&conn, "evt_de_t", "call the vendor back", "2026-11-12T09:00:00Z");
+           assert_eq!(
+               due_page(&conn, "2026-11-11T09:00:00Z"),
+               DuePage { items: vec![], left_out: 0 }
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn fired_word_reminder_is_listed_on_every_call_until_it_leaves_fired() {
+           let path = intention_path("due-fired");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_df_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           append_new(&conn, &cue_event("evt_df_e1", "deploy to staging"));
+           let first = due_page(&conn, "2026-11-11T09:00:00Z");
+           assert_eq!(due_order(&first), vec![("evt_df_1", DueReason::Fired)]);
+           assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z"), first);
+           assert_eq!(due_page(&conn, "2026-11-30T09:00:00Z"), first);
+           set_state(&conn, "evt_df_1", "acked");
+           assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z").items, vec![]);
+           set_state(&conn, "evt_df_1", "cancelled");
+           assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z").items, vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn time_reminder_is_due_at_its_time_and_after() {
+           let path = intention_path("due-time");
+           let conn = open(&path).expect("open");
+           create_time(&conn, "evt_dt_1", "call the vendor back", "2026-11-11T09:00:00Z");
+           assert_eq!(due_page(&conn, "2026-11-11T08:59:59Z").items, vec![]);
+           let at = due_page(&conn, "2026-11-11T09:00:00Z");
+           assert_eq!(due_order(&at), vec![("evt_dt_1", DueReason::TimeDue)]);
+           let after = due_page(&conn, "2026-11-12T00:00:00Z");
+           assert_eq!(due_order(&after), vec![("evt_dt_1", DueReason::TimeDue)]);
+           assert_eq!(due_page(&conn, "2026-11-11T08:59:59Z").items, vec![]);
+           assert_eq!(fire_state(&conn, "evt_dt_1"), dormant());
+           set_state(&conn, "evt_dt_1", "acked");
+           assert_eq!(due_page(&conn, "2026-11-12T00:00:00Z").items, vec![]);
+           set_state(&conn, "evt_dt_1", "cancelled");
+           assert_eq!(due_page(&conn, "2026-11-12T00:00:00Z").items, vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn expired_word_reminder_is_flagged_and_a_fired_one_is_not() {
+           let path = intention_path("due-expired");
+           let conn = open(&path).expect("open");
+           create_words(
+               &conn,
+               "evt_dx_1",
+               "check the migration",
+               &IntentionCue::Words {
+                   words: &["deploy", "staging"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-10T12:00:00Z"),
+               },
+           );
+           create_words(
+               &conn,
+               "evt_dx_2",
+               "check the invoice",
+               &IntentionCue::Words {
+                   words: &["invoice"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-10T12:00:00Z"),
+               },
+           );
+           append_new(&conn, &cue_event("evt_dx_e1", "send the invoice"));
+           assert_eq!(due_page(&conn, "2026-11-10T11:59:59Z").items.len(), 1);
+           let page = due_page(&conn, "2026-11-10T12:00:00Z");
+           assert_eq!(
+               due_order(&page),
+               vec![("evt_dx_2", DueReason::Fired), ("evt_dx_1", DueReason::ExpiredUnfired)]
+           );
+           assert_eq!(fire_state(&conn, "evt_dx_1"), dormant());
+           assert_eq!(due_page(&conn, "2026-11-30T00:00:00Z"), page);
+           set_state(&conn, "evt_dx_1", "acked");
+           assert_eq!(due_order(&due_page(&conn, "2026-11-30T00:00:00Z")), vec![("evt_dx_2", DueReason::Fired)]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn due_list_is_oldest_due_first_then_by_id() {
+           let path = intention_path("due-order");
+           let conn = open(&path).expect("open");
+           create_time(&conn, "evt_do_c", "third reminder", "2026-11-11T08:00:00Z");
+           create_time(&conn, "evt_do_b", "second reminder", "2026-11-11T08:00:00Z");
+           create_time(&conn, "evt_do_a", "fourth reminder", "2026-11-11T09:00:00Z");
+           create_words(
+               &conn,
+               "evt_do_x",
+               "check the invoice",
+               &IntentionCue::Words {
+                   words: &["invoice"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-10T07:00:00Z"),
+               },
+           );
+           create_words(&conn, "evt_do_f", "check the migration", &word_cue(&["deploy", "staging"]));
+           append_new(&conn, &cue_event("evt_do_e1", "deploy to staging"));
+           let page = due_page(&conn, "2026-11-12T00:00:00Z");
+           assert_eq!(
+               due_order(&page),
+               vec![
+                   ("evt_do_x", DueReason::ExpiredUnfired),
+                   ("evt_do_f", DueReason::Fired),
+                   ("evt_do_b", DueReason::TimeDue),
+                   ("evt_do_c", DueReason::TimeDue),
+                   ("evt_do_a", DueReason::TimeDue),
+               ]
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn due_page_holds_max_items_and_counts_the_rest() {
+           let path = intention_path("due-page");
+           let conn = open(&path).expect("open");
+           for n in 1..=7 {
+               create_time(
+                   &conn,
+                   &format!("evt_dp_{n}"),
+                   &format!("reminder number {n}"),
+                   &format!("2026-11-11T0{n}:00:00Z"),
+               );
+           }
+           let ask = |max_items: usize| {
+               list_due_intentions(&conn, "prn_abhishek", "claude-code", "2026-11-12T00:00:00Z", max_items, 200)
+                   .expect("list")
+           };
+           let three = ask(3);
+           assert_eq!(
+               three.items.iter().map(|item| item.intention_id.as_str()).collect::<Vec<_>>(),
+               vec!["evt_dp_1", "evt_dp_2", "evt_dp_3"]
+           );
+           assert_eq!(three.left_out, 4);
+           let none = ask(0);
+           assert_eq!((none.items.len(), none.left_out), (0, 7));
+           let all = ask(7);
+           assert_eq!((all.items.len(), all.left_out), (7, 0));
+           let more = ask(100);
+           assert_eq!((more.items.len(), more.left_out), (7, 0));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn preview_is_cut_at_a_character_boundary() {
+           let path = intention_path("due-preview");
+           let conn = open(&path).expect("open");
+           // a is 1 byte, \u{e9} is 2, \u{1f600} is 4, b is 1: 8 bytes in all.
+           create_time(&conn, "evt_dv_1", "a\u{e9}\u{1f600}b", "2026-11-11T09:00:00Z");
+           let cut = |preview_bytes: usize| {
+               let page = list_due_intentions(
+                   &conn, "prn_abhishek", "claude-code", "2026-11-11T09:00:00Z", 5, preview_bytes,
+               )
+               .expect("list");
+               (page.items[0].preview.clone(), page.items[0].truncated)
+           };
+           assert_eq!(cut(0), (String::new(), true));
+           assert_eq!(cut(2), ("a".to_string(), true));
+           assert_eq!(cut(3), ("a\u{e9}".to_string(), true));
+           assert_eq!(cut(6), ("a\u{e9}".to_string(), true));
+           assert_eq!(cut(7), ("a\u{e9}\u{1f600}".to_string(), true));
+           assert_eq!(cut(8), ("a\u{e9}\u{1f600}b".to_string(), false));
+           assert_eq!(cut(200), ("a\u{e9}\u{1f600}b".to_string(), false));
+           let full = get_intention(&conn, "prn_abhishek", "claude-code", "evt_dv_1")
+               .expect("get")
+               .expect("record");
+           assert_eq!(full.text, "a\u{e9}\u{1f600}b");
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn due_item_carries_its_cue_and_provenance() {
+           let path = intention_path("due-fields");
+           let conn = open(&path).expect("open");
+           intend(
+               &conn,
+               &create_event("evt_dm_w", "check the migration", SourceTrust::Untrusted),
+               &IntentionCue::Words {
+                   words: &["deploy", "staging"],
+                   task_scope: Some("tsk_int"),
+                   expires_at: None,
+               },
+           )
+           .expect("intend");
+           create_time(&conn, "evt_dm_t", "call the vendor back", "2026-11-11T09:00:00Z");
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   source_trust: SourceTrust::Untrusted,
+                   ..cue_event("evt_dm_e1", "deploy to staging")
+               },
+           );
+           let page = due_page(&conn, "2026-11-11T09:00:00Z");
+           assert_eq!(
+               page.items,
+               vec![
+                   DueItem {
+                       intention_id: "evt_dm_w".to_string(),
+                       reason: DueReason::Fired,
+                       preview: "check the migration".to_string(),
+                       truncated: false,
+                       words: Some("deploy staging".to_string()),
+                       due_at: None,
+                       fired_by_event_id: Some("evt_dm_e1".to_string()),
+                       fired_by_trust: Some("untrusted".to_string()),
+                       created_occurred_at: "2026-11-09T10:00:00Z".to_string(),
+                       created_trust: "untrusted".to_string(),
+                       principal_id: "prn_abhishek".to_string(),
+                       audience: "claude-code".to_string(),
+                       task_scope: Some("tsk_int".to_string()),
+                   },
+                   DueItem {
+                       intention_id: "evt_dm_t".to_string(),
+                       reason: DueReason::TimeDue,
+                       preview: "call the vendor back".to_string(),
+                       truncated: false,
+                       words: None,
+                       due_at: Some("2026-11-11T09:00:00Z".to_string()),
+                       fired_by_event_id: None,
+                       fired_by_trust: None,
+                       created_occurred_at: "2026-11-09T10:00:00Z".to_string(),
+                       created_trust: "observed".to_string(),
+                       principal_id: "prn_abhishek".to_string(),
+                       audience: "claude-code".to_string(),
+                       task_scope: None,
+                   },
+               ]
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn due_item_has_no_lease_approval_action_or_command_field() {
+           // Naming every field makes this fail to compile when one is added
+           // (FR-30, contract case 9).
+           let item = DueItem {
+               intention_id: String::new(),
+               reason: DueReason::Fired,
+               preview: String::new(),
+               truncated: false,
+               words: None,
+               due_at: None,
+               fired_by_event_id: None,
+               fired_by_trust: None,
+               created_occurred_at: String::new(),
+               created_trust: String::new(),
+               principal_id: String::new(),
+               audience: String::new(),
+               task_scope: None,
+           };
+           let DueItem {
+               intention_id: _,
+               reason: _,
+               preview: _,
+               truncated: _,
+               words: _,
+               due_at: _,
+               fired_by_event_id: _,
+               fired_by_trust: _,
+               created_occurred_at: _,
+               created_trust: _,
+               principal_id: _,
+               audience: _,
+               task_scope: _,
+           } = item;
+       }
+
+       #[test]
+       fn due_list_keeps_pairs_apart() {
+           let path = intention_path("due-pairs");
+           let conn = open(&path).expect("open");
+           for (event_id, principal_id, audience) in [
+               ("evt_dq_1", "prn_abhishek", "claude-code"),
+               ("evt_dq_2", "prn_abhishek", "light-harness"),
+               ("evt_dq_3", "prn_other", "claude-code"),
+           ] {
+               let report = intend(
+                   &conn,
+                   &NewSourceEvent {
+                       principal_id,
+                       audience,
+                       ..create_event(event_id, "call the vendor back", SourceTrust::Observed)
+                   },
+                   &IntentionCue::DueAt { due_at: "2026-11-11T09:00:00Z" },
+               )
+               .expect("intend");
+               assert_eq!(report, IntendReport::Created);
+           }
+           let now = "2026-11-11T09:00:00Z";
+           let ids = |principal_id: &str, audience: &str| {
+               list_due_intentions(&conn, principal_id, audience, now, 5, 200)
+                   .expect("list")
+                   .items
+                   .into_iter()
+                   .map(|item| item.intention_id)
+                   .collect::<Vec<_>>()
+           };
+           assert_eq!(ids("prn_abhishek", "claude-code"), vec!["evt_dq_1"]);
+           assert_eq!(ids("prn_abhishek", "light-harness"), vec!["evt_dq_2"]);
+           assert_eq!(ids("prn_other", "claude-code"), vec!["evt_dq_3"]);
+           assert_eq!(ids("prn_other", "light-harness"), Vec::<String>::new());
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn due_list_refuses_a_now_that_is_not_a_utc_time() {
+           let path = intention_path("due-now");
+           let conn = open(&path).expect("open");
+           for now in ["", "2026-11-11 09:00:00Z", "2026-02-30T09:00:00Z", "2026-11-11T09:00:00"] {
+               let result = list_due_intentions(&conn, "prn_abhishek", "claude-code", now, 5, 200);
+               assert!(
+                   matches!(
+                       result,
+                       Err(IntentionError::Invalid("now: give a UTC time like 2026-11-10T09:00:00Z"))
+                   ),
+                   "now {now:?}"
+               );
+           }
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn reading_the_due_list_and_next_due_at_writes_nothing() {
+           let path = intention_path("due-readonly");
+           {
+               let conn = open(&path).expect("open");
+               create_time(&conn, "evt_dw_1", "call the vendor back", "2026-11-11T09:00:00Z");
+               create_words(&conn, "evt_dw_2", "check the migration", &word_cue(&["deploy", "staging"]));
+               append_new(&conn, &cue_event("evt_dw_e1", "deploy to staging"));
+           }
+           let conn = rusqlite::Connection::open_with_flags(
+               &path,
+               rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+           )
+           .expect("open read-only");
+           let page = list_due_intentions(&conn, "prn_abhishek", "claude-code", "2026-11-12T00:00:00Z", 5, 200)
+               .expect("list on a read-only file");
+           assert_eq!(page.items.len(), 2);
+           next_due_at(&conn, "prn_abhishek", "claude-code").expect("next on a read-only file");
+           drop(conn);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn next_due_at_is_the_earliest_pending_time() {
+           let path = intention_path("due-next");
+           let conn = open(&path).expect("open");
+           let next = || next_due_at(&conn, "prn_abhishek", "claude-code").expect("next");
+           assert_eq!(next(), None);
+           create_words(&conn, "evt_dn_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           assert_eq!(next(), None);
+           create_time(&conn, "evt_dn_2", "call the vendor back", "2026-11-12T09:00:00Z");
+           assert_eq!(next().as_deref(), Some("2026-11-12T09:00:00Z"));
+           create_words(
+               &conn,
+               "evt_dn_3",
+               "check the invoice",
+               &IntentionCue::Words {
+                   words: &["invoice"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-11T12:00:00Z"),
+               },
+           );
+           assert_eq!(next().as_deref(), Some("2026-11-11T12:00:00Z"));
+           // A reminder that fired is no longer pending, whatever its expiry.
+           create_words(
+               &conn,
+               "evt_dn_4",
+               "check the release",
+               &IntentionCue::Words {
+                   words: &["release"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-10T11:00:00Z"),
+               },
+           );
+           assert_eq!(next().as_deref(), Some("2026-11-10T11:00:00Z"));
+           append_new(&conn, &cue_event("evt_dn_e1", "ship the release"));
+           assert_eq!(next().as_deref(), Some("2026-11-11T12:00:00Z"));
+           // Another pair's earlier time does not count.
+           let report = intend(
+               &conn,
+               &NewSourceEvent {
+                   audience: "light-harness",
+                   ..create_event("evt_dn_5", "call the vendor back", SourceTrust::Observed)
+               },
+               &IntentionCue::DueAt { due_at: "2026-11-01T09:00:00Z" },
+           )
+           .expect("intend");
+           assert_eq!(report, IntendReport::Created);
+           assert_eq!(next().as_deref(), Some("2026-11-11T12:00:00Z"));
+           set_state(&conn, "evt_dn_3", "acked");
+           assert_eq!(next().as_deref(), Some("2026-11-12T09:00:00Z"));
+           set_state(&conn, "evt_dn_2", "cancelled");
+           assert_eq!(next(), None);
+           // The call takes no clock: a time long past is still the earliest.
+           create_time(&conn, "evt_dn_6", "water the plants", "2020-01-01T00:00:00Z");
+           assert_eq!(next().as_deref(), Some("2020-01-01T00:00:00Z"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn due_list_bytes_stay_within_the_budget_as_holdings_grow() {
+           // P01 section 7: the rival puts every due reminder in the prompt. FAUNA
+           // hands over at most max_items x preview_bytes of reminder text.
+           // 200 is the most active reminders one pair may hold.
+           let path = intention_path("due-budget");
+           let conn = open(&path).expect("open");
+           let mut held = 0;
+           for target in [10, 100, 200] {
+               while held < target {
+                   held += 1;
+                   let text = format!("{held:03} {}", "x".repeat(296));
+                   create_time(&conn, &format!("evt_db_{held:03}"), &text, "2026-11-11T09:00:00Z");
+               }
+               let page = due_page(&conn, "2026-11-12T00:00:00Z");
+               let handed: usize = page.items.iter().map(|item| item.preview.len()).sum();
+               let rival = held * 300;
+               println!("held {held} | FAUNA hands over {handed} bytes | every reminder would be {rival} bytes");
+               assert_eq!(handed, DUE_DEFAULT_MAX_ITEMS * DUE_DEFAULT_PREVIEW_BYTES);
+               assert_eq!(page.items.len() + page.left_out, held);
+           }
+           let _ = std::fs::remove_file(&path);
+       }
+   ```
+
+   What the tests pin *(the numbers are the scratch run's)*:
+   - **Empty:** nothing due gives an empty page and `left_out` 0, on an empty file and with only future reminders.
+   - **Fired:** a fired word reminder is listed on every call, at any later `now`, with reason `Fired`, and drops off when its state is `acked` or `cancelled`.
+   - **Time:** a time reminder is absent one second before `due_at`, listed at it and after, absent again for an earlier `now` (nothing undone, state still `dormant`), and dropped when `acked` or `cancelled`.
+   - **Expired:** a dormant word reminder is `ExpiredUnfired` from its `expires_at`; one that fired before it expired is still `Fired`; nothing is written when one expires.
+   - **Order:** expired at 2026-11-10T07:00, then fired (its trigger's `occurred_at` is 2026-11-10T10:00), then two time reminders due at the same moment in `intention_id` order, then a later one.
+   - **Page:** 7 due, `max_items` 3 gives 3 items and `left_out` 4; 0 gives none and 7; 7 and 100 give 7 and 0.
+   - **Preview:** an 8-byte text (`a`, `\u{e9}` 2 bytes, `\u{1f600}` 4 bytes, `b`) cut to 0, 2, 3, 6, 7, 8, and 200 bytes gives `""`, `a`, `a\u{e9}`, `a\u{e9}`, `a\u{e9}\u{1f600}`, the whole text, and the whole text, truncated only when something was cut; `get_intention` still returns the whole text.
+   - **Fields:** a fired item and a time item come back with every field set to the value shown, including `fired_by_trust` `untrusted` read from the log. The exhaustive destructure makes adding any field (a lease, an approval, an action, a command) stop the build of the tests (FR-30, case 9).
+   - **Pairs:** three pairs each see only their own reminder.
+   - **Bad `now`:** an empty text, a space instead of `T`, an impossible date, and a missing `Z` are all refused with the `Invalid` text above.
+   - **Writes nothing:** both calls succeed on a file opened read-only, which refuses any write.
+   - **`next_due_at`:** `None` with no pending time; the earliest of a time cue's `due_at` and a word cue's `expires_at`; a fired reminder, an `acked` one, and a `cancelled` one do not count; another pair's earlier time does not count; a time long past is still returned.
+   - **Budget:** with 10, 100, and 200 due, FAUNA hands over 1,000 bytes each time (5 items of 200), where putting every 300-byte reminder in would hand over 3,000, 30,000, and 60,000. This is P01 §7's "Due list under a budget" row.
+3. **Docs**, after the tests pass. Write `<n>` as the PR number.
+   - `prd/P01-intentions.md` §7: after the paragraph that starts "**Published (F-59", add this paragraph:
+
+     > **Published (F-48, PR #<n>).** Due list under a budget: with 10, 100, and 200 reminders due (200 is the most one pair may hold), the list hands a consumer 1,000 bytes of reminder text each time (5 items of at most 200 bytes), where putting every reminder in would hand over 3,000, 30,000, and 60,000 bytes (300-byte reminders). The count left out is reported. The test is `due_list_bytes_stay_within_the_budget_as_holdings_grow` in `engine/src/lib.rs`; the "1,000 active" in the table above is above the cap of 200, so the test stops there.
+   - `prd/P01-intentions.md` §9: in the lead sentence, "F-47, and F-59 are done" becomes "F-47, F-59, and F-48 are done". In the F-48 row, the state cell becomes `done, PR #<n>, ticket in [`../steps.md`](../steps.md#f-48--the-due-list-the-time-cue-and-next_due_at)`.
+   - `intentions-v1.md`: in the status line (line 3), right after "F-59 (the miss and lure sets, tests only) is done; the rates are in [`prd/P01-intentions.md`](prd/P01-intentions.md) §7." add " F-48 (the due list, the time cue, and `next_due_at`) is done." In §10, replace "F-47, and F-59 are done" with "F-47, F-59, and F-48 are done". In §7, after the bullet that starts "- `fired_by_event_id` (word cue only)", add this sentence to that bullet: " and that event's `source_trust`, read from the log (§12, refinement 4) *(F-48)*". At the end of §12 refinement 6, add "*(F-48)* `next_due_at` takes no clock, so it also returns a time that has already passed, until its intention leaves `dormant`."
+   - `../.claude/CLAUDE.md`: after the F-59 bullet, add: "- F-48: `list_due_intentions(conn, principal_id, audience, now, max_items, preview_bytes)` returns the pair's `fired` reminders, its time reminders due at `now`, and its dormant word reminders expired at `now` (reason `Fired`, `TimeDue`, or `ExpiredUnfired`), oldest due first then by id, at most `max_items` with each text cut to `preview_bytes` at a character boundary, and counts the rest in `left_out`. `next_due_at` returns the earliest pending `due_at` or `expires_at` of the pair's dormant reminders. Neither writes. No ack, cancel, or re-arm yet (F-49)."
+   - `steps.md`: in the Status paragraph at the top, replace "F-48 (the due list, the time cue, and `next_due_at`) is ready. Build order now: F-48, then F-49 (its ticket is filled after F-48 merges)." with "F-48 (the due list, the time cue, and `next_due_at`) is done. Build order now: F-49 (its ticket is filled after F-48 merges)." Then set this ticket's **Status** to done, with what was learned.
+**Acceptance:**
+- WHEN nothing is due THEN `list_due_intentions` SHALL return an empty page with `left_out` 0.
+- WHEN a word reminder has fired THEN the list SHALL return it with reason `Fired` on every call, at any `now`, until its state is no longer `fired`.
+- WHEN `now` is at or after a time reminder's `due_at` THEN the list SHALL return it with reason `TimeDue`; WHEN a later call passes an earlier `now` THEN the list SHALL not return it AND no state SHALL change.
+- WHEN `now` is at or after a dormant word reminder's `expires_at` THEN the list SHALL return it with reason `ExpiredUnfired`; a reminder that fired before it expired SHALL keep reason `Fired`.
+- WHEN more reminders are due than `max_items` THEN the page SHALL hold `max_items` items in order (oldest due first, then `intention_id`) AND `left_out` SHALL count the rest; each preview SHALL be at most `preview_bytes` bytes, cut at a character boundary, AND `truncated` SHALL be true exactly when text was cut.
+- WHEN the pair differs in principal or audience THEN its reminders SHALL NOT appear.
+- WHEN `now` is not a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ` THEN the call SHALL return `Invalid` naming `now`.
+- WHEN either call runs on a read-only file THEN it SHALL succeed.
+- WHEN `next_due_at` is called THEN it SHALL return the earliest `due_at` or `expires_at` of the pair's `dormant` reminders, or `None`.
+- WHEN 10, 100, and 200 reminders are due THEN the text handed over SHALL be 1,000 bytes each time.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, `python3 -m pytest contract/ -q`, and `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets`. Pass means:
+- 121 Rust tests passed (107 old, 14 new), and `7 passed`;
+- clippy prints nothing;
+- the section 19 block check against `origin/main` prints `locked-ok`;
+- `git diff origin/main -- engine/src/lib.rs` shows no removed line, and the added lines are one block after `get_intention` and one block at the end of `mod tests`.
+
+To see the budget lines, run `cargo test --manifest-path engine/Cargo.toml due_list_bytes -- --nocapture --test-threads=1`. It prints `held 10 | FAUNA hands over 1000 bytes | every reminder would be 3000 bytes` and two like it. Copy them into the PR body.
+
+The tests pass as soon as they are written, because they pin what the code does, so the breaks are the proof. After the commit, make these eighteen breaks in production code, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Each must fail exactly the tests named (the count is `passed; failed`):
+1. In `DUE_SQL`, replace `AND (i.state = 'fired'\n            OR (i.state = 'dormant'\n                AND (i.due_at <= ?3 OR i.expires_at <= ?3)))` with `AND (i.state = 'dormant'\n                AND (i.due_at <= ?3 OR i.expires_at <= ?3))`, so fired reminders are not listed → `116 passed; 5 failed`: `due_item_carries_its_cue_and_provenance`, `due_list_is_oldest_due_first_then_by_id`, `expired_word_reminder_is_flagged_and_a_fired_one_is_not`, `fired_word_reminder_is_listed_on_every_call_until_it_leaves_fired`, `reading_the_due_list_and_next_due_at_writes_nothing`.
+2. In `DUE_SQL`, `i.due_at <= ?3` becomes `i.due_at < ?3` → `117; 4`: `due_item_carries_its_cue_and_provenance`, `due_list_keeps_pairs_apart`, `preview_is_cut_at_a_character_boundary`, `time_reminder_is_due_at_its_time_and_after`.
+3. In `DUE_SQL`, ` OR i.expires_at <= ?3` is deleted → `119; 2`: `due_list_is_oldest_due_first_then_by_id`, `expired_word_reminder_is_flagged_and_a_fired_one_is_not`.
+4. In `DUE_SQL`, the last two lines `ELSE i.expires_at END,\n              i.intention_id";` become `ELSE i.expires_at END";`, so there is no tie-break → `120; 1`: `due_list_is_oldest_due_first_then_by_id`.
+5. `left_out: due - items.len(),` becomes `left_out: due,` → `119; 2`: `due_list_bytes_stay_within_the_budget_as_holdings_grow`, `due_page_holds_max_items_and_counts_the_rest`.
+6. In `cut_preview`, the three lines `while !text.is_char_boundary(end) { end -= 1; }` are deleted → `120; 1`: `preview_is_cut_at_a_character_boundary` (it panics on the cut inside a character).
+7. In `cut_preview`, `(text[..end].to_string(), true)` becomes `(text[..end].to_string(), false)` → `120; 1`: `preview_is_cut_at_a_character_boundary`.
+8. In `DUE_SQL`, `OR (i.state = 'dormant'\n                AND (i.due_at <= ?3 OR i.expires_at <= ?3)))` becomes `OR (i.due_at <= ?3 OR i.expires_at <= ?3))`, so an `acked` or `cancelled` reminder can be listed → `119; 2`: `expired_word_reminder_is_flagged_and_a_fired_one_is_not`, `time_reminder_is_due_at_its_time_and_after`.
+9. In `DUE_SQL`, `AND i.audience = ?2` becomes `AND ?2 IS NOT NULL` → `120; 1`: `due_list_keeps_pairs_apart`.
+10. In `DUE_SQL`, `WHERE i.principal_id = ?1` becomes `WHERE ?1 IS NOT NULL` → `120; 1`: `due_list_keeps_pairs_apart`.
+11. In `list_due_intentions`, right after the `check_time(...)?;` line, add `conn.execute("UPDATE intention SET state = state", [])?;` → `120; 1`: `reading_the_due_list_and_next_due_at_writes_nothing`.
+12. In `next_due_at`, delete ` AND state = 'dormant'` (and the line break before `AND COALESCE`) → `120; 1`: `next_due_at_is_the_earliest_pending_time`.
+13. In `list_due_intentions`, delete the `check_time(...)?;` line → `120; 1`: `due_list_refuses_a_now_that_is_not_a_utc_time`.
+14. In `next_due_at`, `MIN(COALESCE(due_at, expires_at))` becomes `MIN(due_at)` → `120; 1`: `next_due_at_is_the_earliest_pending_time`.
+15. In `DUE_SQL`, `WHEN i.state = 'fired' THEN f.occurred_at` becomes `WHEN i.state = 'fired' THEN i.created_occurred_at` → `120; 1`: `due_list_is_oldest_due_first_then_by_id`.
+16. In `cut_preview`, `if text.len() <= preview_bytes {` becomes `if true {`, so nothing is cut → `119; 2`: `due_list_bytes_stay_within_the_budget_as_holdings_grow`, `preview_is_cut_at_a_character_boundary`.
+17. In `next_due_at`, add `conn.execute("UPDATE intention SET state = state", [])?;` before `conn.query_row(` → `120; 1`: `reading_the_due_list_and_next_due_at_writes_nothing`.
+18. In `DueItem`, add the field `pub lease: Option<String>,` after `task_scope` → the build stops with `error[E0063]: missing field `lease` in initializer of `DueItem``; the tests that name every field cannot be built either, which is how a lease, approval, action, or command field is kept out (FR-30, case 9).
+
+Restore and rerun to 121 passed.
+**Must not:** change any existing line of production code or any existing test; edit, skip, or delete a test; add a column, an index, a setting, or a dependency; write anything from `list_due_intentions` or `next_due_at` (no state change, no count of how often an item was shown); read a clock (the caller passes `now`); add ack, cancel, or re-arm, or the 7-day half of the duplicate rule (F-49); add `expires_at` or any lease, approval, action, executor, or command field to `DueItem`; give `next_due_at` a `now` argument (choice 3 needs the owner's go); put a dormant, waiting reminder on the list (rule 9); fix `intend`'s whole-table duplicate scan or index `intention` (its own step if wanted); fix memo O-031 or O-020; add a dependency; edit `../mvp/` or `../contract/`. If a value differs from this ticket, stop and report it as a finding, and do not edit it to pass.
+**Patch or fix:** Fix — adds spec §7's due list and §12 refinement 6's `next_due_at`: a consumer can now ask what is due and get a page under a byte budget, with the rest counted.

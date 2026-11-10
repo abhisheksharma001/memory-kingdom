@@ -70,3 +70,12 @@ After F-47 merged (PR #66, `4dbabeb`), the planner filled F-59 in `../steps.md`.
 - **Senior review:** the sets are a yardstick. Opus 5.5 reviews them in this ticket. On the build PR, Grok 4.7 reads them if the owner gives his go when it is billed; otherwise Opus 5.5 does, in a fresh session.
 - **Found while planning:** memo O-031's suggested fix, lowercasing before the split, does not fix `İ`. Lowercasing first gives `i`, U+0307, `stanbul`, and the split then gives `i` and `stanbul`. Checked with `rustc` 1.98.0.
 - **New build order:** F-59, F-48.
+
+## [2026-11-11] plan | P01 step F-48
+After F-59 merged (PR #68, `d1c93c8`), the planner filled F-48 in `../steps.md`. It is ready. The whole step was run on a scratch copy of `origin/main` before the brief was written: 121 tests passed (107 old, 14 new), clippy was clean, and each of the eighteen listed breaks failed exactly what it names.
+- **F-48** adds `list_due_intentions` (fired reminders, time reminders due at `now`, and dormant word reminders expired at `now`; oldest due first, at most `max_items`, each text cut to `preview_bytes` at a character boundary, the rest counted in `left_out`) and `next_due_at`. Neither writes. With 10, 100, and 200 reminders due, the list hands over 1,000 bytes of text each time, where listing every reminder would hand over 3,000, 30,000, and 60,000.
+- **Planner choices, open to objection** (listed in the ticket): the order key of a fired reminder is its trigger's `occurred_at`; a bad `now` is an error; `next_due_at` takes no clock, so it returns a past time too, and a variant with `now` would change P01 §5 and needs the owner's go; the item carries the trigger's trust; the budget is measured up to the cap of 200, not 1,000.
+- **Senior review:** raised from "not required" to Opus 5.5 in a fresh session on the build PR, because it is the first call that hands reminder text to a consumer.
+- **Found while planning:** the due query reads the whole `intention` table, as `intend`'s duplicate scan does; an index is its own step if wanted.
+- **New build order:** F-48, F-49.
+
