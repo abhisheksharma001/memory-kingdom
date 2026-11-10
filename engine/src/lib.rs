@@ -4808,4 +4808,102 @@ mod tests {
         );
         let _ = std::fs::remove_file(&path);
     }
+
+    #[test]
+    fn duplicate_names_the_lowest_id_even_when_a_higher_one_was_stored_first() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-lowest-reversed");
+        let conn = open(&path).expect("open");
+        // The higher id goes in first, so row order and id order disagree.
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_rev_z", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let renewal = intend(
+            &conn,
+            &create_event("evt_rev_a", "run the migration check", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-20T00:00:00Z"),
+            },
+        )
+        .expect("renewal");
+        assert_eq!(renewal, IntendReport::Created);
+        // Dated before the old expiry, so both rows match. `evt_rev_a` was
+        // stored second but has the lower id, and it is the one named.
+        let early = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-03T10:00:00Z",
+                ..create_event("evt_rev_c", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("early intend");
+        assert_eq!(
+            early,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_rev_a".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn request_time_in_the_form_but_not_a_real_date_skips_nothing() {
+        use super::IntentionRefusal;
+        let path = intention_path("renew-not-a-date");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T10:00:00Z",
+                ..create_event("evt_nd_a", "run the migration check", SourceTrust::Observed)
+            },
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-05T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        // Each time has the exact shape `YYYY-MM-DDTHH:MM:SSZ` and is after the
+        // old expiry, but SQLite turns it into a different date, so it is not
+        // trusted and the old reminder still blocks.
+        for (event_id, occurred_at) in [
+            ("evt_nd_day", "2026-11-31T10:00:00Z"),
+            ("evt_nd_feb", "2026-02-30T10:00:00Z"),
+            ("evt_nd_month", "2026-13-01T10:00:00Z"),
+        ] {
+            let again = intend(
+                &conn,
+                &NewSourceEvent {
+                    occurred_at,
+                    ..create_event(event_id, "run the migration check", SourceTrust::Observed)
+                },
+                &word_cue(&["deploy", "staging"]),
+            )
+            .expect("second intend");
+            assert_eq!(
+                again,
+                IntendReport::Refused(IntentionRefusal::Duplicate {
+                    existing: "evt_nd_a".to_string()
+                }),
+                "occurred_at {occurred_at:?} must skip nothing"
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
 }
