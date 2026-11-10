@@ -4166,4 +4166,269 @@ mod tests {
             }
         }
     }
+
+    /// Not a test. Sets `intention_id`'s state directly, because no call can
+    /// fire, acknowledge, or cancel yet (F-47, F-49). A `fired` row also gets
+    /// `fired_by_event_id` `evt_trigger`, as a real fire records one.
+    fn set_state(conn: &rusqlite::Connection, intention_id: &str, state: &str) {
+        let fired_by = (state == "fired").then_some("evt_trigger");
+        let changed = conn
+            .execute(
+                "UPDATE intention SET state = ?1, fired_by_event_id = ?2
+                 WHERE intention_id = ?3",
+                (state, fired_by, intention_id),
+            )
+            .expect("set state");
+        assert_eq!(changed, 1, "no intention {intention_id}");
+    }
+
+    #[test]
+    fn duplicate_needs_the_same_principal_and_audience() {
+        let path = intention_path("dup-half-pair");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_half_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let other_audience = intend(
+            &conn,
+            &NewSourceEvent {
+                audience: "light-harness",
+                ..create_event(
+                    "evt_half_audience",
+                    "run the migration check",
+                    SourceTrust::Observed,
+                )
+            },
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("other audience");
+        assert_eq!(other_audience, IntendReport::Created);
+        let other_principal = intend(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                ..create_event(
+                    "evt_half_principal",
+                    "run the migration check",
+                    SourceTrust::Observed,
+                )
+            },
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("other principal");
+        assert_eq!(other_principal, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn cap_counts_only_the_same_principal_and_audience() {
+        let path = intention_path("cap-half-pair");
+        let conn = open(&path).expect("open");
+        fill_to_cap(&conn);
+        let other_audience = intend(
+            &conn,
+            &NewSourceEvent {
+                audience: "light-harness",
+                ..create_event("evt_cap_audience", "check the queue", SourceTrust::Observed)
+            },
+            &word_cue(&["overflow"]),
+        )
+        .expect("other audience");
+        assert_eq!(other_audience, IntendReport::Created);
+        let other_principal = intend(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                ..create_event("evt_cap_principal", "check the queue", SourceTrust::Observed)
+            },
+            &word_cue(&["overflow"]),
+        )
+        .expect("other principal");
+        assert_eq!(other_principal, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn another_pair_cannot_replay_a_refused_create() {
+        use super::IntentionRefusal;
+        let path = intention_path("replay-refused-other");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_rr_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let refused = intend(
+            &conn,
+            &create_event("evt_rr_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("refused intend");
+        assert_eq!(
+            refused,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_rr_a".to_string()
+            })
+        );
+        let replay = intend(
+            &conn,
+            &NewSourceEvent {
+                principal_id: "prn_other",
+                audience: "light-harness",
+                ..create_event("evt_rr_b", "run the migration check", SourceTrust::Observed)
+            },
+            &word_cue(&["deploy", "staging"]),
+        );
+        assert!(matches!(
+            replay,
+            Err(IntentionError::Invalid("event_id: already used"))
+        ));
+        assert_eq!(
+            read_outcome(&conn, "evt_rr_b"),
+            Some((
+                "refused".to_string(),
+                Some("duplicate".to_string()),
+                Some("evt_rr_a".to_string())
+            ))
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn fired_intention_blocks_a_duplicate() {
+        use super::IntentionRefusal;
+        let path = intention_path("dup-fired");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_fired_a", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        set_state(&conn, "evt_fired_a", "fired");
+        let again = intend(
+            &conn,
+            &create_event("evt_fired_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("second intend");
+        assert_eq!(
+            again,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_fired_a".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn cap_counts_fired_but_not_acked_or_cancelled() {
+        use super::IntentionRefusal;
+        let path = intention_path("cap-states");
+        let conn = open(&path).expect("open");
+        fill_to_cap(&conn);
+        set_state(&conn, "evt_cap_0", "fired");
+        let over = intend(
+            &conn,
+            &create_event("evt_cap_over", "check the queue", SourceTrust::Observed),
+            &word_cue(&["overflow"]),
+        )
+        .expect("over the cap");
+        assert_eq!(over, IntendReport::Refused(IntentionRefusal::OverCap));
+        set_state(&conn, "evt_cap_1", "acked");
+        let after_ack = intend(
+            &conn,
+            &create_event("evt_cap_after_ack", "check the queue", SourceTrust::Observed),
+            &word_cue(&["spare"]),
+        )
+        .expect("after ack");
+        assert_eq!(after_ack, IntendReport::Created);
+        set_state(&conn, "evt_cap_2", "cancelled");
+        let after_cancel = intend(
+            &conn,
+            &create_event("evt_cap_after_cancel", "check the queue", SourceTrust::Observed),
+            &word_cue(&["extra"]),
+        )
+        .expect("after cancel");
+        assert_eq!(after_cancel, IntendReport::Created);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn expires_at_is_not_compared() {
+        use super::IntentionRefusal;
+        let path = intention_path("dup-expiry");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event("evt_exp_a", "run the migration check", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-12-01T00:00:00Z"),
+            },
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let expected = IntendReport::Refused(IntentionRefusal::Duplicate {
+            existing: "evt_exp_a".to_string(),
+        });
+        let later_expiry = intend(
+            &conn,
+            &create_event("evt_exp_b", "run the migration check", SourceTrust::Observed),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-12-31T00:00:00Z"),
+            },
+        )
+        .expect("later expiry");
+        assert_eq!(later_expiry, expected);
+        let no_expiry = intend(
+            &conn,
+            &create_event("evt_exp_c", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("no expiry");
+        assert_eq!(no_expiry, expected);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn stored_side_is_normalised_too() {
+        use super::IntentionRefusal;
+        let path = intention_path("dup-stored-side");
+        let conn = open(&path).expect("open");
+        let first = intend(
+            &conn,
+            &create_event(
+                "evt_norm_a",
+                "  Run the Migration check ",
+                SourceTrust::Observed,
+            ),
+            &word_cue(&["Staging", "deploy"]),
+        )
+        .expect("first intend");
+        assert_eq!(first, IntendReport::Created);
+        let second = intend(
+            &conn,
+            &create_event("evt_norm_b", "run the migration check", SourceTrust::Observed),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("second intend");
+        assert_eq!(
+            second,
+            IntendReport::Refused(IntentionRefusal::Duplicate {
+                existing: "evt_norm_a".to_string()
+            })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
 }
