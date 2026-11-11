@@ -167,6 +167,8 @@ One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, F-58
 | F-58 | An expired reminder no longer blocks its renewal (added 2026-11-10, decision D-056) | A dormant reminder past its `expires_at` at the new request's `occurred_at` is not a duplicate but still counts toward the cap; an unexpired or fired one still blocks | sonnet | 0.88 |
 | F-50 | Rebuild equals the live table | After a scripted sequence, `rebuild_intentions` reproduces the same rows | sonnet | 0.85 |
 | F-51 | Coding-agent adapter | Session-start hook prints due reminders; a local tool can create, list, ack, and cancel | strongest | below 0.7 — blocked by R-7 |
+| F-60 | Fold the dotted capital I (memo O-031 part A; added 2026-11-11) | `İSTANBUL` is stored and matched as `istanbul` and `İT` is refused as `it`; one function folds cue words and event pieces, checked over every letter and digit; no stored word changes | sonnet | 0.90 |
+| F-61 | Compose to NFC before the split (memo O-031 part B; added 2026-11-11; blocked on the owner's go for a dependency) | `cafe` + U+0301 matches `café` at create and at fire; NFC, not NFKC; 19 precomposed nukta letters are refused as cue words | sonnet | 0.85 |
 
 F-47 and F-50 also need F-53 (append sequence, P00). F-51 belongs to P10 in the PRD set.
 
