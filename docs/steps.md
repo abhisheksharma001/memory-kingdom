@@ -3032,7 +3032,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
 
 ### F-48 — The due list, the time cue, and next_due_at
 
-**Status:** done (PR #<n>). Learned: the ticket ran as written, and every value held. 121 Rust tests passed (107 old, 14 new), `python3 -m pytest contract/ -q` printed `7 passed`, and clippy printed nothing with `--all-targets`. The budget test printed 1,000 bytes handed over at 10, 100, and 200 held, against 3,000, 30,000, and 60,000 if every reminder went in. The owner answered choice 3 on 2026-11-11: `next_due_at` takes `after` (P01 §10 D3).
+**Status:** done (PR #70). Learned: the ticket ran as written, and every value held. 121 Rust tests passed (107 old, 14 new), `python3 -m pytest contract/ -q` printed `7 passed`, and clippy printed nothing with `--all-targets`. The budget test printed 1,000 bytes handed over at 10, 100, and 200 held, against 3,000, 30,000, and 60,000 if every reminder went in. The owner answered choice 3 on 2026-11-11: `next_due_at` takes `after` (P01 §10 D3).
 **PR:** one.
 **Depends on:** F-47 done (PR #66, `4dbabeb`) and F-59 done (PR #68, `d1c93c8`). The counts below assume F-59's 107 tests.
 **Blocks:** F-49 (ack, cancel, re-arm: the due list is what an ack removes an item from, and F-49 replaces the `set_state` calls in F-48's tests with real acks); F-50 (rebuild compares rows, not this list); P10's adapters (they print this list).
