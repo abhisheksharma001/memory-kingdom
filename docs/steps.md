@@ -5911,3 +5911,434 @@ Restore and rerun to 148 passed.
 One mutant is equivalent and is not in the list: deleting `i.state IN ('dormant','fired')` and the `OR` after it from the window query changes no answer, because an active reminder has no accepted ack or cancel, so its `NOT EXISTS` is true anyway (second review, H07). The clause stays so a reader sees that active reminders always block.
 **Must not:** edit, skip, or delete an existing test, or replace F-48's `set_state` calls; change any existing production line not named in Change 1 (its items h and i are the two comments outside the new code it updates); add a column to an existing table, or a dependency; read a clock (every time is the request's own `occurred_at`); let an `untrusted` request change any intention or `intention_word` row, or learn from any answer, first time or repeat, whether an id exists; answer a request about another pair's intention differently from one about a missing id; join a request event without its principal and audience check; let ack, cancel, or re-arm write any event but its own, fire a reminder, or return a lease, approval, action, executor, or command; change how `fire_word_cues` judges expiry (choice 1: D-057 Q3 stands); add a rebuild (F-50); decide P01 §10 D5 (issue #76); fix memo O-020, O-029, or O-031; edit `../mvp/` or `../contract/`. If a value differs from this ticket, stop and report it as a finding, and do not edit it to pass.
 **Patch or fix:** Fix — adds spec §8's trust rule and §12's commission suite and 7-day window: a trusted consumer can now close or re-arm a reminder, an untrusted one cannot, and a closed reminder never fires again.
+
+### F-60 — Fold the dotted capital I to i, at create and at fire (memo O-031, part A)
+
+**Status:** ready, waiting for the owner's go on the build order and on how the test-change ships (see **Senior review** and **Change**, step 1). Registered and filled 2026-11-11 from memo O-031, part A: the fix that needs no new dependency. The whole step was run on a scratch copy of `origin/main` (`6f3fe8f`) before this brief was written: 126 Rust tests passed (121 old, 5 new), clippy printed nothing with `--all-targets`, the new tests failed before the fix exactly as step 2 says, each of the six breaks failed exactly the tests it names, and the section 19 block check printed `locked-ok` against the test-change commit (and `LOCK-BROKEN` against `6f3fe8f`, as it must). Revised 2026-11-12 after a fresh Opus 5.5 review of this ticket (approve with changes): the test-change is now stated as a deviation for the owner to approve, a two-dot case and break 6 were added, and the whole step was run again on a fresh scratch copy with the same counts.
+**PR:** one if the owner approves option (a) in **Change**, step 1 (the `test-change` commit and the fix in one PR, a deviation from the working standard); two under option (b).
+**Depends on:** F-59 done (PR #68, `d1c93c8`; it pins the case this step flips) and F-48 done (PR #70, `6f3fe8f`; the counts below assume its 121 tests). The owner's choice of option (a) or (b) in **Change**, step 1. No dependency and no research flag. Planned against `main` at `6f3fe8f` (121 tests). F-62 and F-49, planned on `docs/plan-f49`, also add tests at the end of `mod tests` and also start from 121. Whichever of F-62, F-49, and F-60 merges first, the planner of each of the others refreshes, before building: the test counts (121, 124, 126, and every break count), the "after `<test name>`" anchors in **Locked tests**, and the doc anchor strings such as "F-59, and F-48 are done". This plan PR and F-49's plan PR also edit the same lines (`prd/index.md` line 82, the P01 §9 rows near F-49 and F-50, and the ends of `steps.md` and `prd/log.md`), so they merge one after the other, the second rebased on the first.
+**Blocks:** F-61 (part B, NFC; it builds on `fold_word` and on this step's consistency test). F-50 (rebuild): its replay uses the fold of the build that runs it, see the spec §9 sentence in **Change**, step 6.
+**Research:** none. Checked here with `rustc` 1.98.0 on 2026-11-11, whose Unicode tables are 17.0.0 (`char::UNICODE_VERSION`): of the 149,106 characters that are letters or digits (`char::is_alphanumeric`), `İ` (U+0130) is the only one whose lowercase is more than one character, and the only one whose lowercase holds a character that is not a letter or digit (`i` + U+0307). Lowercasing is idempotent on all of them. The tests in step 5 pin both facts, so a later toolchain whose tables differ fails a test instead of drifting silently.
+**Model:** sonnet, high effort — the brief gives every line of code and every expected value.
+**Senior review:** required — the `test-change` commit edits two expected values in F-59's miss set, which is the yardstick P01 §7's falsifier reads, and the write path now accepts cue words it refused before (words with `İ`). Opus 5.5 in a fresh session reads the PR before merge; it checks that the `test-change` commit holds exactly the two lines in step 1 and nothing else, that `git diff <tc>^ <tc>` (the `test-change` commit against its parent) shows only those two lines, and that `locked-ok` is printed against that commit. No second opinion from another company: the flip follows the code's new output for one existing case, and no new set is written.
+**Confidence:** 0.90 — the scratch run above. Not higher because the way the `test-change` ships is a deviation the owner has not yet approved, and because the counts move if F-62 or F-49 merges first.
+**Serves:** `intentions-v1.md` §5 (the word cue: "Each word is 1–64 letters or digits"; `İ` is a letter, yet `intend` refuses it today); `prd/P01-intentions.md` §7 (the "All focal words must appear" row: exact and miss sets) and §8; memo O-031 part (a).
+**Files:** `../engine/src/lib.rs` (one new function before `event_words`, one line in `event_words`, two lines in `check_words` and its doc comment; in `mod tests`, two values in `miss_set_rates_for_both_rules` in the `test-change` commit, and five new tests at the end); `intentions-v1.md` (§5, §9, §10, status line); `prd/P01-intentions.md` (§7, §8, §9); `../.claude/CLAUDE.md` (one bullet); `steps.md` (the Status paragraph at the top, and this ticket's **Status**).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 121 tests and their helpers. The one exception is the `test-change` commit of step 1, which changes exactly two lines of `miss_set_rates_for_both_rules` and nothing else. After that commit the block is locked again: the five new tests go at the end of the block, after F-48's last test (`due_list_bytes_stay_within_the_budget_as_holdings_grow`, as of `6f3fe8f`; refresh it if F-62 or F-49 merges first), and each new test that needs a private function imports it with `use super::...;` inside its own body, as F-59's tests do.
+**Today:**
+- After F-48 there are 121 Rust tests. `event_words` (`../engine/src/lib.rs` line 408) splits an event's text at every character that is not a letter or digit, then lowercases each piece with `str::to_lowercase`. `check_words` (line 949) lowercases each cue word (line 952) and then refuses it unless every character of the lowercased word is a letter or digit. The stored form goes into `intention_spec.words`, `intention.words`, and the `intention_word` index.
+- `İ` (U+0130) lowercases to `i` followed by U+0307 COMBINING DOT ABOVE, which is not a letter or digit. So an event `DEPLOY İSTANBUL` gives the piece `i\u{307}stanbul`, which never equals a stored `istanbul`, and `intend` refuses the cue word `İSTANBUL` (and `İT`, `DİDN`, `İ`) with `Invalid("words: each word must be 1 to 64 letters or digits")`, though spec §5 calls a word "letters or digits" and `İ` is a letter. F-59 pins the event case as an expected miss ("dotted capital I (memo O-031)").
+- Lowercasing before the split, as memo O-031 first suggested, does not fix it: the lowercased text holds U+0307, and the split cuts `i` from `stanbul` (F-59 planning, `rustc` 1.98.0).
+- No word stored so far can hold U+0307, because `check_words` refused it. So dropping U+0307 after lowercasing changes no stored word: every stored row keeps its meaning, and nothing is migrated or rebuilt. Test `fold_leaves_every_word_stored_before_unchanged` (step 5) proves this over every letter and digit. FAUNA is pre-release: the production system and the Light Harness integration are not implemented (`steps.md` Status), so no real data exists. [P00](prd/P00-foundation.md) §4 calls only the files written before F-45 and F-53 development files that are not migrated; it does not cover later steps, and this step needs no such rule, because no stored word changes.
+- Still a miss after this step, pinned on purpose: a small `i` typed with a separate combining dot (`i` + U+0307, which some tools write when they lowercase `İ` themselves). The split cuts it at the dot, and `intend` still refuses it as a cue word. F-61's NFC does not change this either, because no single character composes from `i` + U+0307.
+- Memo O-031's other notes, none in scope here, each for the reason given: the per-word index lookup that runs even when the pair holds no word reminder (a cost, not a wrong answer; no measured need); the uncapped event body (the body is caller text, and its size limit is open under R-7, P01 §10 D2); `prepare_cached` and `last_insert_rowid` at "lib.rs:476" (the current code at line 454 uses `prepare`, so the note is stale and should be re-checked before anyone acts on it); the `strftime` UTC check repeated in three places (a refactor with no behaviour change); expired or non-dormant rows left in `intention_word` (F-49); the backdated `occurred_at` that fires an expired reminder (accepted, decision D-057 Q3); review note N1 (done: F-59's `failing_fire_rolls_back_the_append`); and the PR #67 re-review note that the rollback test's index-rows assert is vacuous (it is a change to a locked test, so it is its own `test-change` step, unrelated to Unicode). When this step and F-61 close O-031, those notes move to a new memo item so none is dropped.
+**Change:**
+1. **The `test-change` commit, first and alone.** In `miss_set_rates_for_both_rules`, change exactly these two lines and nothing else, and commit them on their own with the message `test-change: F-59 miss set, the dotted capital I case now fires (memo O-031)` and, in its body, the reason: "F-60 folds `İ` to `i` at create and at fire, so this case fires under both rules. F-59's ticket says: 'A later fix of memo O-031 will flip the two miss-set cases marked "(memo O-031)" and must change their expected values in its own step (working standard, section 19).'"
+
+   ```diff
+   -            SetCase { label: "dotted capital I (memo O-031)", words: &["istanbul"], body: "DEPLOY \u{130}STANBUL", all_fires: false, any_fires: false },
+   +            SetCase { label: "dotted capital I (memo O-031)", words: &["istanbul"], body: "DEPLOY \u{130}STANBUL", all_fires: true, any_fires: true },
+   -        assert_eq!(run_set("miss", &cases), (0, 2));
+   +        assert_eq!(run_set("miss", &cases), (1, 3));
+   ```
+
+   **This is a deviation from the working standard, and the owner must approve it before the build.** The standard says, in rule 0.14: "A build or fix step may add tests; it may not edit, skip or delete one. Changing a test is its own step (section 19)." In section 19 (`reference/bugs-and-quality.md` line 92): "While a step builds or fixes code, existing tests are read-only. The builder may add tests; it may not edit, delete, skip or loosen one." and "Changing a test is its own step, titled `test-change`, with the reason." In rule 0.3: "Every step is its own micro-PR." F-59's ticket says: 'A later fix of memo O-031 will flip the two miss-set cases marked "(memo O-031)" and must change their expected values in its own step (working standard, section 19).' No earlier `test-change` step exists in this repo's history, so there is no precedent. The difficulty: neither half can merge green alone, because the flipped values fail on `main` until the fix lands, and the fix fails the old values. The two options:
+   - **(a) One PR, with the `test-change` as its own first commit** *(the planner's recommendation; the owner's call)*. The commit holds only these two lines, is titled `test-change:`, carries the reason, and the senior reviewer reads it on its own. This bends rules 0.3 and 0.14. An earlier draft of this ticket called it a reading of rule 0.2 ("Two things share a step only when the first cannot be verified without the second"); the review rightly called it a deviation. The lock check against that commit (**Verify**) is self-referential, since the commit is inside the same PR: it is sound only together with the separate `git diff <tc>^ <tc>` check, which proves the commit holds nothing but the two lines.
+   - **(b) A separate `test-change` PR** holding only step 1, which is red on its own, either merged first (leaving `main` red until the fix merges) or stacked under the fix PR and merged straight after it. It keeps rules 0.3 and 0.14 to the letter, at the cost of a red PR, which "merge only on green" (section 3, step 7) does not allow without the owner's word either.
+   Under option (b), step 1 is its own PR titled `test-change`, and steps 2 to 6 are the fix PR built on it; nothing else in this ticket changes.
+2. **The new failing tests, second commit.** Add tests 1 to 3 of step 5 at the end of `mod tests`. Run the suite: it must print `121 passed; 3 failed`, the three being `miss_set_rates_for_both_rules` (`miss / dotted capital I (memo O-031): all words`), `dotted_capital_i_common_words_are_refused`, and `dotted_capital_i_folds_to_i_at_create_and_at_fire`. Commit that red state.
+3. **The fix, third commit.** In `../engine/src/lib.rs`:
+   - Right before the doc comment of `event_words` (the line `/// The pieces of `body` that a word cue is matched against (spec section 5):`), add:
+
+     ```rust
+     /// Fold one word, or one piece of event text, for matching (spec section 5):
+     /// lowercase it with `str::to_lowercase`, then drop every U+0307 COMBINING
+     /// DOT ABOVE. `intend` folds each cue word with it and `event_words` folds
+     /// each piece of an event's text with it, so the two sides cannot drift.
+     ///
+     /// Why the dot: `İ` (U+0130) lowercases to `i` followed by U+0307, which is
+     /// not a letter or digit, so `İSTANBUL` would never equal `istanbul` (memo
+     /// O-031). In the standard library's Unicode tables (17.0.0 in rustc 1.98.0)
+     /// `İ` is the only letter or digit whose lowercase is not one letter or
+     /// digit. A piece of event text never holds U+0307 of its own, because the
+     /// split removes it first, so only the dot that lowercasing `İ` makes is
+     /// dropped.
+     fn fold_word(piece: &str) -> String {
+         piece.to_lowercase().replace('\u{307}', "")
+     }
+     ```
+   - In `event_words`, `.map(str::to_lowercase)` becomes `.map(fold_word)`, and its doc comment becomes, line for line:
+
+     ```rust
+     /// The pieces of `body` that a word cue is matched against (spec section 5):
+     /// `body` is split at every character that is not a letter or digit
+     /// (`char::is_alphanumeric`, the test `check_words` uses), empty pieces are
+     /// dropped, each piece is folded (`fold_word`), and a repeated piece is kept
+     /// once. An apostrophe, straight or curly, splits like any other symbol, so
+     /// `it's` gives `it` and `s`.
+     ```
+   - In `check_words`, `let lower = word.to_lowercase();` becomes `let lower = fold_word(word);`, and `|| !lower.chars().all(char::is_alphanumeric)` becomes `|| !word.chars().all(char::is_alphanumeric)`. The second change matters: the word **as given** must be letters or digits only, the same test the split applies to event text. Checking the folded form instead would accept `i\u{307}stanbul` (the dot dropped) while event text splits it at the dot, so create and fire would drift (break 3 shows it). The length check stays on the folded form; for a word that is letters or digits only, the folded form has the same number of characters.
+   - The first paragraph of the doc comment of `check_words` (its first three lines, from `/// Lowercase each word` to `/// `COMMON_WORDS` nor `CONTRACTION_PIECES`; 1 to 5 remain.`) becomes, line for line:
+
+     ```rust
+     /// Fold each word (`fold_word`), keep first-seen order, drop repeats, and join
+     /// with single spaces. Every word, as given, is letters or digits only, folds
+     /// to 1 to 64 characters, and is on neither `COMMON_WORDS` nor
+     /// `CONTRACTION_PIECES`; 1 to 5 remain.
+     ```
+   - Add tests 4 and 5 of step 5 at the end of `mod tests`. Run the suite: `126 passed`.
+4. **No other production line changes.** The duplicate rule's text comparison (`trim().to_lowercase()`, lines 1033 and 1064) compares reminder text, not cue words, and stays as it is. The common-word lists stay as they are: they are checked against the folded word, so `İT` is refused as `it` and `DİDN` as `didn` with no new entry.
+5. **Tests.** Copy each exactly; the escapes (`\u{130}`, `\u{307}`) fix which code points are used, which a copy and paste could change.
+
+   ```rust
+       #[test]
+       fn dotted_capital_i_folds_to_i_at_create_and_at_fire() {
+           let path = intention_path("fold-dotted-i");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_fold_1", "book the flight", &word_cue(&["\u{130}STANBUL"]));
+           create_words(&conn, "evt_fold_2", "check the hotel", &word_cue(&["istanbul"]));
+           create_words(&conn, "evt_fold_3", "meet on the avenue", &word_cue(&["\u{130}ST\u{130}KLAL"]));
+           let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_fold_1")
+               .expect("get")
+               .expect("record");
+           assert_eq!(record.words.as_deref(), Some("istanbul"));
+           let two_dots = get_intention(&conn, "prn_abhishek", "claude-code", "evt_fold_3")
+               .expect("get")
+               .expect("record");
+           assert_eq!(two_dots.words.as_deref(), Some("istiklal"));
+           append_new(&conn, &cue_event("evt_fold_e1", "DEPLOY \u{130}STANBUL"));
+           assert_eq!(fire_state(&conn, "evt_fold_1"), fired_by("evt_fold_e1"));
+           assert_eq!(fire_state(&conn, "evt_fold_2"), fired_by("evt_fold_e1"));
+           assert_eq!(fire_state(&conn, "evt_fold_3"), dormant());
+           append_new(&conn, &cue_event("evt_fold_e2", "walk down \u{130}ST\u{130}KLAL"));
+           assert_eq!(fire_state(&conn, "evt_fold_3"), fired_by("evt_fold_e2"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn dotted_capital_i_common_words_are_refused() {
+           use super::event_words;
+           let path = intention_path("fold-common");
+           let conn = open(&path).expect("open");
+           for (n, (word, entry)) in [("\u{130}T", "it"), ("D\u{130}DN", "didn"), ("\u{130}", "i")]
+               .into_iter()
+               .enumerate()
+           {
+               let event_id = format!("evt_fold_c{n}");
+               let result = intend(
+                   &conn,
+                   &create_event(&event_id, "remind me", SourceTrust::Observed),
+                   &word_cue(&[word]),
+               );
+               assert!(
+                   matches!(result, Err(IntentionError::CommonWord(found)) if found == entry),
+                   "{word:?} must be refused as the common word {entry:?}, got {result:?}"
+               );
+               assert_nothing_stored(&conn, &event_id);
+           }
+           let pieces: Vec<String> = event_words("\u{130}T'S").into_iter().collect();
+           assert_eq!(pieces, ["it", "s"]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn small_i_with_a_separate_dot_is_refused_and_splits() {
+           use super::event_words;
+           let path = intention_path("fold-separate-dot");
+           let conn = open(&path).expect("open");
+           let result = intend(
+               &conn,
+               &create_event("evt_fold_dot", "remind me", SourceTrust::Observed),
+               &word_cue(&["i\u{307}stanbul"]),
+           );
+           assert!(matches!(
+               result,
+               Err(IntentionError::Invalid(
+                   "words: each word must be 1 to 64 letters or digits"
+               ))
+           ));
+           assert_nothing_stored(&conn, "evt_fold_dot");
+           let pieces: Vec<String> = event_words("deploy i\u{307}stanbul").into_iter().collect();
+           assert_eq!(pieces, ["deploy", "i", "stanbul"]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn cue_words_and_event_words_fold_the_same_way() {
+           use super::{check_words, event_words, fold_word};
+           let mut checked = 0;
+           for code in 0..=0x10FFFF_u32 {
+               let Some(letter) = char::from_u32(code) else { continue };
+               if !letter.is_alphanumeric() {
+                   continue;
+               }
+               let word = format!("{letter}zz");
+               let pieces: Vec<String> = event_words(&word).into_iter().collect();
+               match check_words(&[word.as_str()]) {
+                   Ok(stored) => {
+                       assert!(stored.chars().all(char::is_alphanumeric), "U+{code:04X}: {stored:?}");
+                       assert_eq!(fold_word(&stored), stored, "U+{code:04X}: fold twice");
+                       assert_eq!(pieces, std::slice::from_ref(&stored), "U+{code:04X}: event side");
+                   }
+                   Err(IntentionError::Invalid(
+                       "words: each word must be 1 to 64 letters or digits",
+                   )) => {
+                       assert!(pieces.len() > 1, "U+{code:04X}: refused, yet one piece {pieces:?}");
+                   }
+                   Err(error) => panic!("U+{code:04X}: {error:?}"),
+               }
+               checked += 1;
+           }
+           assert!(checked > 100_000, "only {checked} letters and digits checked");
+       }
+
+       #[test]
+       fn fold_leaves_every_word_stored_before_unchanged() {
+           use super::fold_word;
+           let mut refused_before = Vec::new();
+           for code in 0..=0x10FFFF_u32 {
+               let Some(letter) = char::from_u32(code) else { continue };
+               if !letter.is_alphanumeric() {
+                   continue;
+               }
+               let lower = letter.to_lowercase().to_string();
+               if lower.chars().all(char::is_alphanumeric) {
+                   assert_eq!(fold_word(&lower), lower, "U+{code:04X}");
+               } else {
+                   refused_before.push(code);
+               }
+           }
+           assert_eq!(refused_before, [0x130]);
+       }
+   ```
+
+   What each pins:
+   - `dotted_capital_i_folds_to_i_at_create_and_at_fire`: `İSTANBUL` is accepted as a cue word and stored as `istanbul`; an event `DEPLOY İSTANBUL` fires both that reminder and one created as `istanbul`; `İSTİKLAL`, with two dotted capitals, is stored as `istiklal` (every dot is dropped, not only the first) and is fired by an event holding it, not by the `İSTANBUL` event.
+   - `dotted_capital_i_common_words_are_refused` (O-031 with F-52 and F-56): a common word or contraction piece typed with `İ` is refused as the list entry it folds to, with the exact `CommonWord` entry, and nothing is stored; the event text `İT'S` gives the pieces `it` and `s`.
+   - `small_i_with_a_separate_dot_is_refused_and_splits`: the remaining miss, pinned so a change to it is seen.
+   - `cue_words_and_event_words_fold_the_same_way`: the single-function rule, proved over every letter and digit. For each one, the word `<letter>zz` (the `zz` keeps it off the common-word lists) is either stored as some form, and then an event whose text is that word gives exactly that one piece, or it is refused as not letters or digits, and then the event side splits it into more than one piece, so it could never have matched. A fold applied on one side only fails here (breaks 1 and 2). The refused branch is not reached after this step; it is there so F-61 can add composition without editing this test.
+   - `fold_leaves_every_word_stored_before_unchanged`: the data-shape proof. Every word `check_words` could store before this step is a lowercase string of letters and digits; folding leaves every such letter unchanged, and the only letter whose lowercase was refused before is `İ`. So no stored row changes meaning, and no migration or rebuild is needed.
+6. **Docs, fourth commit, after the tests pass.** Write `<n>` as the PR number.
+   - `intentions-v1.md` §5, in the **Word cue** paragraph: `Each word is 1–64 letters or digits, stored lowercase, with duplicates removed.` becomes `Each word, as given, is letters or digits only; it is stored folded (below), 1–64 characters after folding, with duplicates removed.` And `An event's text is split at every character that is not a letter or digit, and each piece is lowercased.` becomes: `An event's text is split at every character that is not a letter or digit, and each piece is folded. *(F-60, memo O-031)* To fold is to lowercase (Rust's `str::to_lowercase`) and then drop U+0307 COMBINING DOT ABOVE, so `İSTANBUL` folds to `istanbul`: in Rust's Unicode tables `İ` (U+0130) is the only letter or digit whose lowercase is not a single letter or digit. Cue words and event pieces are folded by one function. The common-word list is checked after folding, so `İT` is refused as `it`. Folding is lowercasing, not full Unicode case folding: `STRASSE` does not match `straße`. A small `i` typed with a separate combining dot (`i` then U+0307) is still split at the dot, and is refused as a cue word.`
+   - `intentions-v1.md` §9, at the end of the paragraph that starts "`rebuild_intentions` empties the intention table": add ` *(F-60)* The replay matches events with the fold of the build that runs it. A file whose events were appended under an older fold is a development file ([P00](prd/P00-foundation.md) §4) and is not migrated; for such a file the replay can fire a reminder the live run did not.`
+   - `intentions-v1.md` status line (line 3): after `F-48 (the due list, the time cue, and `next_due_at`) is done.` add ` F-60 (the dotted capital `İ` folds to `i` at create and at fire; memo O-031) is done.` In §10, `F-59, and F-48 are done.` becomes `F-59, F-48, and F-60 are done.`
+   - `prd/P01-intentions.md` §7: after the paragraph that starts `**Published (F-48, PR #70).**`, add: `**Updated (F-60, PR #<n>).** The miss set's dotted capital `İ` case (memo O-031) now fires under both rules: "all words" fires on 1 of the 9 (miss rate 8/9) and "any one word" on 3 (6/9). The exact and lure sets are unchanged. The case's expected values changed in the PR's own `test-change` commit. The one O-031 case left is the accent typed as a separate mark (F-61).`
+   - `prd/P01-intentions.md` §8: `Unicode normalisation beyond lowercasing` becomes `Unicode normalisation beyond folding (lowercasing, then dropping the dot that lowercasing `İ` leaves; F-60)`.
+   - `prd/P01-intentions.md` §9: in the lead sentence, `F-59, and F-48 are done` becomes `F-59, F-48, and F-60 are done`; in the F-60 row, the state cell becomes `done, PR #<n>, ticket in [`../steps.md`](../steps.md#f-60--fold-the-dotted-capital-i-to-i-at-create-and-at-fire-memo-o-031-part-a)`.
+   - `../.claude/CLAUDE.md`: after the F-48 bullet, add `- F-60: `fold_word` lowercases a cue word or a piece of event text and drops U+0307, so `İSTANBUL` is stored and matched as `istanbul`, and `İT` is refused as the common word `it`. A cue word must be letters or digits as given. One function folds both sides, and a test checks every letter and digit. No stored word changes, so nothing is migrated. F-59's dotted capital I case was flipped in the PR's own `test-change` commit. No dependency was added.`
+   - `steps.md`: in the Status paragraph at the top, add after its last sentence: ` F-60 (the dotted capital İ folds to i; memo O-031 part A) is done.` Then set this ticket's **Status** to done, with what was learned.
+**Acceptance:**
+- WHEN a cue word holds `İ` THEN `intend` SHALL store it folded, every `İ` becoming `i` (`İSTANBUL` as `istanbul`, `İSTİKLAL` as `istiklal`), AND an event whose text holds that word with `İ` or `I` capitals or in plain lowercase SHALL fire it. (Dotless `ı`, and `i` followed by a separate U+0307, are other spellings and do not match.)
+- WHEN a cue word folds to an entry of `COMMON_WORDS` or `CONTRACTION_PIECES` THEN `intend` SHALL refuse it with `CommonWord(<that entry>)` AND SHALL store nothing.
+- WHEN a cue word, as given, holds a character that is not a letter or digit (including U+0307) THEN `intend` SHALL refuse it with `Invalid("words: each word must be 1 to 64 letters or digits")`.
+- For every letter or digit `c`, the word `<c>zz` SHALL either be stored as some form `w` with `event_words("<c>zz")` equal to exactly `{w}`, or be refused as not letters or digits with `event_words("<c>zz")` giving more than one piece (property, checked exhaustively).
+- Every word storable before this step SHALL fold to itself, so no stored row changes meaning (property, checked exhaustively).
+- WHEN F-59's miss set runs THEN "all words" SHALL fire on exactly "dotted capital I (memo O-031)" AND "any one word" SHALL fire on exactly that case, "first word inflected", and "first word paraphrased"; the exact and lure sets SHALL give (5, 5) and (6, 9) as before.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, `python3 -m pytest contract/ -q`, and `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets`. Pass means:
+- after commit 2, `121 passed; 3 failed` (the three named in step 2); after commit 3, 126 Rust tests passed (121 old, 5 new), and `7 passed`;
+- clippy prints nothing;
+- `git diff <test-change commit>^ <test-change commit>` shows exactly the two removed and two added lines of step 1, in `engine/src/lib.rs`, and nothing else;
+- the section 19 block check, run with the `test-change` commit as `<base>`, prints `locked-ok`:
+  ```
+  f=engine/src/lib.rs; b=$(git log --format=%H -1 --grep='^test-change:' origin/main..HEAD); o=$(git show $b:$f | sed -n '/^mod tests {/,$p' | sed '$d')
+  n=$(sed -n '/^mod tests {/,$p' $f); [[ "$n" == "$o"$'\n'* ]] && echo locked-ok || echo LOCK-BROKEN
+  ```
+  (Against `origin/main` it prints `LOCK-BROKEN`, because of the two flipped lines; that is expected and is why the base is the `test-change` commit. This check alone would accept any edit made inside that commit, so it counts only together with the `git diff <tc>^ <tc>` check above.)
+
+To see the published lines, run `cargo test --manifest-path engine/Cargo.toml miss_set -- --nocapture --test-threads=1` and copy the miss lines into the PR body.
+
+After commit 3, make six breaks in production code, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Each must fail exactly the tests named:
+1. In `event_words`, `.map(fold_word)` becomes `.map(str::to_lowercase)` (fire side not folded) → `122 passed; 4 failed`: `cue_words_and_event_words_fold_the_same_way`, `dotted_capital_i_common_words_are_refused`, `dotted_capital_i_folds_to_i_at_create_and_at_fire`, `miss_set_rates_for_both_rules`.
+2. In `check_words`, `let lower = fold_word(word);` becomes `let lower = word.to_lowercase();` (create side not folded) → `123 passed; 3 failed`: `cue_words_and_event_words_fold_the_same_way`, `dotted_capital_i_common_words_are_refused`, `dotted_capital_i_folds_to_i_at_create_and_at_fire`.
+3. In `check_words`, `|| !word.chars().all(char::is_alphanumeric)` becomes `|| !lower.chars().all(char::is_alphanumeric)` (checks the folded form) → `125 passed; 1 failed`: `small_i_with_a_separate_dot_is_refused_and_splits`.
+4. In `fold_word`, `piece.to_lowercase().replace('\u{307}', "")` becomes `piece.to_lowercase()` → `122 passed; 4 failed`: the same four as break 1.
+5. In `fold_word`, `piece.to_lowercase().replace('\u{307}', "")` becomes `piece.to_lowercase().replace('\u{307}', "").replace('\u{df}', "ss")` (a fold that would change a stored word) → `125 passed; 1 failed`: `fold_leaves_every_word_stored_before_unchanged`.
+6. In `fold_word`, `.replace('\u{307}', "")` becomes `.replacen('\u{307}', "", 1)` (only the first dot is dropped) → `125 passed; 1 failed`: `dotted_capital_i_folds_to_i_at_create_and_at_fire` (`İSTİKLAL` is stored as `isti\u{307}klal`). The fresh review found this mutant alive in the first draft, which had no word with two dotted capitals.
+
+Restore and rerun to 126 passed. `cargo-mutants` (working standard, section 19) is not installed on this machine (`cargo mutants --version` printed "no such command" on 2026-11-12), so these six breaks stand in for mutation testing; the owner may want it installed (`cargo install cargo-mutants`) so the builder can run `cargo mutants --in-diff` on the changed lines instead.
+**Must not:** add a dependency; compose or decompose text (that is F-61); change the split rule (which characters split), the common-word lists, the 64-character limit, or the duplicate rule's text comparison; edit, skip, or delete any test other than the two lines of step 1, and edit those only in the `test-change` commit; change the label of the flipped case; migrate or rewrite any stored row. If a count or a failing test differs from this ticket, stop and report it as a finding; do not edit a value to pass. Do not edit `../mvp/` or `../contract/`.
+**Patch or fix:** Fix — `../engine/src/lib.rs` line 411 (`.map(str::to_lowercase)`) and line 952 left the dot that lowercasing `İ` makes, so the piece never equalled the stored word and the cue word was refused; `fold_word` drops it on both sides from one function, and the word as given is checked with the same letter-or-digit test the split uses.
+
+### F-61 — Compose text to NFC before the split, at create and at fire (memo O-031, part B)
+
+**Status:** blocked — on the owner's go for one new dependency, `unicode-normalization` (it brings one more, `tinyvec`), and on the four choices under **Decisions for the owner** below. Until he says yes, nothing here is built and the decomposed-accent case stays a pinned miss (P01 §8 says so today). Registered and filled 2026-11-11 from memo O-031, part B. The whole step was run on a scratch copy of F-60's result (itself built on `6f3fe8f`), with the crate added only in that copy: 128 Rust tests passed (126 old, 2 new), clippy printed nothing with `--all-targets`, the new tests failed before the fix exactly as step 2 says, and each of the four breaks failed exactly the tests it names. No dependency was added to the repo. Revised 2026-11-12 after the fresh Opus 5.5 review: decision 4 (stored reminders) added, the P00 citation corrected, weekly downloads cited, and the whole step run again on a fresh scratch copy of the revised F-60 with the same counts.
+**PR:** one or two, by the same owner's choice as F-60 (**Change**, step 1 there, options (a) and (b)).
+**Depends on:** F-60 done (this step calls its `fold_word`, and its `cue_words_and_event_words_fold_the_same_way` must stay green with composition added). The owner's go for the dependency. The owner's answers to decisions 1 to 4 below, and to F-60's option (a) or (b) for the `test-change`. The counts below assume F-60 merged onto `6f3fe8f` (126 tests); if F-62 or F-49 merges first, refresh them as F-60's **Depends on** says.
+**Blocks:** nothing. F-50's rebuild sentence (F-60) covers files written before this step.
+**Research:** latest — answered by the planner on 2026-11-11, cited below. The builder re-checks the crate's version with `cargo info unicode-normalization` and puts in the PR the registry link, first-publish date, and download count (working standard, section 20, rule 5).
+
+| Fact (as of 2026-11-11) | Value | Source, read 2026-11-11 |
+|---|---|---|
+| Latest version | 0.1.26, published 2026-10-16 (26 days ago, past a 7-day cooldown), by Manishearth | crates.io API `https://crates.io/api/v1/crates/unicode-normalization`, live |
+| First published | 2015-04-15 | same |
+| Downloads | 674,020,144 in all; 145,695,805 in the last 90 days; 15,400,293 in the seven full days 2026-11-04 to 2026-11-10 (UTC), so about 15.4 million a week | same, and `https://crates.io/api/v1/crates/unicode-normalization/downloads` (daily counts), read live 2026-11-11 |
+| Licence | `(MIT OR Apache-2.0) AND Unicode-3.0` (the crate ships `LICENSE-UNICODE`, "UNICODE LICENSE V3"); 0.1.25 and earlier said `MIT OR Apache-2.0` | crate manifest, downloaded with `cargo` into a scratch project |
+| Licence fit with Apache-2.0 (ADR-007) | MIT, Zlib, and "Unicode, Inc. License Agreement – Data Files and Software" are in the ASF's Category A | `https://www.apache.org/legal/resolved.html`, live. The ASF entry links unicode.org's Exhibit 1, which now holds the Unicode License v3; that the two are the same licence is the planner's reading (medium confidence), see **Confidence** |
+| MSRV | `rust-version = "1.36"`; this repo builds with rustc 1.98.0 | crate manifest |
+| Build script | none (`build = false`), in it and in `tinyvec` | crate manifests |
+| `no_std` | yes: `#![cfg_attr(not(feature = "std"), no_std)]`, `std` is the only feature and is on by default; it needs `alloc` | crate `src/lib.rs` line 45 |
+| Dependencies | one: `tinyvec` 1.13.3 (`Zlib OR Apache-2.0 OR MIT`, published 2026-09-13), with feature `alloc`. `cargo tree -e normal` on the scratch copy adds exactly these two crates; `Cargo.lock` grows by 16 lines | crates.io API; `cargo tree` in the scratch copy |
+| Size | crate 130,122 bytes packed; `src/` 696 KB unpacked (mostly tables); the scratch release build of `fauna-engine` took 33 s | crates.io API; scratch build |
+| Unicode version | 18.0.0 (`UNICODE_VERSION`), against 17.0.0 in the standard library of rustc 1.98.0 | crate `src/tables.rs` line 18; `char::UNICODE_VERSION` |
+| Maintenance | repo `unicode-rs/unicode-normalization` not archived, last push 2026-10-29, 18 open issues | `gh api repos/unicode-rs/unicode-normalization`, live |
+| Known advisories | none for `unicode-normalization` or `tinyvec` | OSV API `https://api.osv.dev/v1/query`, live |
+| Alternative: `icu_normalizer` | 2.4.0 (2026-10-22), `Unicode-3.0`, MSRV 1.88, 536,741 bytes packed; `cargo tree -e normal` lists about 25 crates, including `syn` and other procedural macros | crates.io API, live; scratch `cargo tree` |
+
+**Model:** sonnet, high effort — the brief gives every line of code and every expected value.
+**Senior review:** required — three triggers: a new dependency; the meaning of stored data changes (the `intention_word` index key holds a different form for 1,090 letters, see **Today**); and the `test-change` commit edits F-59's miss set, the yardstick P01 §7 reads. Opus 5.5 in a fresh session reads the PR before merge, including the dependency facts the PR cites.
+**Confidence:** 0.85 — the scratch run above, with the crate in place. Not higher because the owner has not chosen NFC over NFKC or accepted the 19 refused letters, and because the ASF entry names the Unicode licence under its older title; if the reviewer reads the licence fit differently, the step stops.
+**Serves:** `intentions-v1.md` §5; `prd/P01-intentions.md` §7 and §8 (§8 today rules this out: "Unicode normalisation beyond lowercasing (the standard library has none, and no dependency is added; accented forms are part of the measured miss set)"); memo O-031 part (b).
+**Decisions for the owner (answer before the build; the ticket is written for the recommended answers):**
+1. **The dependency.** (a) Add `unicode-normalization` 0.1.26 *(recommended)*: two small, widely used, permissively licensed crates, no build script, no advisories; it fixes the case for every script, not just Latin. (b) A hand-written composition table for Latin only, standard library only: about 400 pairs for Latin-1, Latin Extended-A, and Latin Extended Additional, plus canonical ordering for letters with two marks (Vietnamese); easy to get subtly wrong, never complete, and its data comes from the Unicode Character Database, which carries the same Unicode licence, so it saves no licence work. (c) `icu_normalizer`: correct, but about 25 crates and procedural macros for one function. (d) Skip: keep the decomposed accent as a pinned miss, as P01 §8 says today. Cost of (a): two crates in `Cargo.lock`, one more licence notice (Unicode-3.0) to keep with any binary, and the crate's Unicode version can run ahead of the standard library's (18.0.0 against 17.0.0 today). Risk of (a): low; a letter new in Unicode 18 is not yet a letter to the standard library, so it splits on both sides alike. When it matters: decomposed text comes mostly from macOS file names in tool output, so before P10's adapters feed real tool output is soon enough.
+2. **NFC or NFKC.** (a) NFC *(recommended, and what this ticket builds)*: it joins a letter and its separate accent and changes nothing else that a reader would see. (b) NFKC would also turn full-width `ＤＥＰＬＯＹ` into `deploy`, the ligature `ﬁ` into `fi`, and `x²` into `x2`. It is not a drop-in: with NFKC the scratch run failed `cue_words_and_event_words_fold_the_same_way` at U+037A (GREEK YPOGEGRAMMENI composes to a space and a combining mark, so the cue is refused while the event text keeps one piece). NFKC would need its own planning.
+3. **The 19 nukta letters.** NFC decomposes 19 precomposed Indic letters (U+0958–095F, U+09DC, U+09DD, U+09DF, U+0A33, U+0A36, U+0A59–0A5B, U+0A5E, U+0B5C, U+0B5D) into a letter and a nukta, and the nukta is not a letter or digit. So after this step a cue word holding one is refused, and event text splits at the nukta. Today such a word is accepted only when both sides used the precomposed letter. (a) Accept it *(recommended for this step)*, pinned by a test, and decide the wider question below in its own step; (b) first change the split so a combining mark joins the word it follows. See **Found while planning**.
+4. **Reminders already stored.** After this step, a dormant reminder created before it whose cue words hold any of the 1,090 changed letters silently never fires, because the index keeps the old form while event text arrives composed; a reminder holding one of the 19 nukta letters can never match, because event text now splits at the nukta. Nothing reports this. P00 §4 says "A schema version field is added when the first real migration is needed, not before." (a) Accept it *(recommended: FAUNA is pre-release, no real data exists, and the Light Harness integration is not implemented)*, and say so in spec §9; (b) require a migration step first (re-compose and re-fold `intention_spec.words`, `intention.words`, and `intention_word` when a file is opened, behind a schema version), which is its own ticket with a senior review.
+**Files:** `../engine/Cargo.toml` (one line), `../engine/Cargo.lock` (the two new packages, written by `cargo`), `../engine/src/lib.rs` (one `use` line, one new function before `fold_word`, two lines in `event_words`, two lines in `check_words`; in `mod tests`, two values in `miss_set_rates_for_both_rules` in the `test-change` commit, and two new tests at the end); `intentions-v1.md` (§5, §9, status line, §10); `prd/P01-intentions.md` (§7, §8, §9); `../.claude/CLAUDE.md` (one bullet); `steps.md` (the Status paragraph, and this ticket's **Status**).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 126 tests after F-60 and their helpers, except the two lines of step 1, changed only in the `test-change` commit. The two new tests go at the end of the block, after F-60's last test (`fold_leaves_every_word_stored_before_unchanged`).
+**Today (after F-60):**
+- `event_words` splits an event's text at every character that is not a letter or digit and folds each piece; `check_words` checks the word as given and folds it. Nothing composes. In the NFD text `cafe\u{301}` (macOS file names are stored this way), the accent U+0301 is not a letter, so the text splits into `cafe`, and a cue stored as `café` (U+00E9) misses; the cue word `cafe\u{301}` is refused. F-59 pins the event case as an expected miss ("decomposed accent (memo O-031)").
+- A capital `İ` written as `I` + U+0307 (its NFD form) also misses after F-60, because the split cuts it at the dot. NFC turns it back into `İ`, so this step fixes it too.
+- **Stored data.** Composing at create changes the stored form of 1,090 single letters, checked over every letter and digit in the scratch run: CJK compatibility ideographs (U+F900–FAD9, U+2F800–2FA1D) become the unified ideographs, Greek letters with oxia become the tonos forms, Hebrew presentation forms decompose, and some Tibetan and Indic letters decompose. Of those, 19 become refused (decision 3). The column shapes do not change, but the content of `intention_spec.words`, `intention.words`, and the `intention_word` key does, which is why a senior review is required. No real data exists: FAUNA is pre-release, and the Light Harness integration is proposed, not implemented (`steps.md` Status). [P00](prd/P00-foundation.md) §4 calls only the files written before F-45 and F-53 development files that are not migrated (`prd/P00-foundation.md` line 66); no rule yet covers files written after them. This ticket does no migration and no rebuild, under decision 4 (a); spec §9's F-60 sentence already says that a replay of an older file can differ.
+- The common-word lists are all ASCII, which NFC leaves alone, so they are unaffected; a full-width `ＴＨＥ` stays full-width under NFC and is not on the list (decision 2).
+**Change:**
+1. **The `test-change` commit, first and alone,** under the option the owner chose for F-60 step 1 (a deviation from rules 0.3 and 0.14 under option (a); quoted there). Message `test-change: F-59 miss set, the decomposed accent case now fires (memo O-031)`, with the reason in its body: "F-61 composes text to NFC at create and at fire, so this case fires under both rules. F-59's ticket says: 'A later fix of memo O-031 will flip the two miss-set cases marked "(memo O-031)" and must change their expected values in its own step (working standard, section 19).'"
+
+   ```diff
+   -            SetCase { label: "decomposed accent (memo O-031)", words: &["caf\u{e9}"], body: "meet at the cafe\u{301}", all_fires: false, any_fires: false },
+   +            SetCase { label: "decomposed accent (memo O-031)", words: &["caf\u{e9}"], body: "meet at the cafe\u{301}", all_fires: true, any_fires: true },
+   -        assert_eq!(run_set("miss", &cases), (1, 3));
+   +        assert_eq!(run_set("miss", &cases), (2, 4));
+   ```
+2. **The new failing tests, second commit.** Add the two tests of step 4 at the end of `mod tests`. Run the suite: `125 passed; 3 failed`, the three being `miss_set_rates_for_both_rules` (`miss / decomposed accent (memo O-031): all words`), `decomposed_accent_composes_at_create_and_at_fire`, and `cue_words_are_stored_in_composed_form`. Commit that red state.
+3. **The fix, third commit.**
+   - `../engine/Cargo.toml`, under `[dependencies]`, after the `rusqlite` line: `unicode-normalization = "0.1.26"`. Run `cargo build` so `Cargo.lock` gains `unicode-normalization` 0.1.26 and `tinyvec` 1.13.3, and commit the lock file. If `cargo` resolves any other version or any third crate, stop and report it.
+   - `../engine/src/lib.rs`, after `use std::collections::BTreeSet;`: `use unicode_normalization::UnicodeNormalization;`.
+   - Right before the doc comment of `fold_word`, add:
+
+     ```rust
+     /// Compose `text` to Unicode NFC (canonical composition, Unicode Standard
+     /// Annex #15) with the `unicode-normalization` crate, so an accent typed as a
+     /// separate mark (`e` then U+0301, as macOS file names hold it) becomes one
+     /// letter (`é`) before the split (memo O-031). `intend` composes each cue
+     /// word and `event_words` composes each event's text with it. NFC, not NFKC:
+     /// full-width letters, ligatures, and superscripts are left as they are.
+     fn compose(text: &str) -> String {
+         text.nfc().collect()
+     }
+     ```
+   - `event_words` becomes:
+
+     ```rust
+     fn event_words(body: &str) -> BTreeSet<String> {
+         let composed = compose(body);
+         composed
+             .split(|c: char| !c.is_alphanumeric())
+             .filter(|piece| !piece.is_empty())
+             .map(fold_word)
+             .collect()
+     }
+     ```
+     Its doc comment becomes, line for line:
+
+     ```rust
+     /// The pieces of `body` that a word cue is matched against (spec section 5):
+     /// `body` is composed (`compose`), then split at every character that is not
+     /// a letter or digit (`char::is_alphanumeric`, the test `check_words` uses),
+     /// empty pieces are dropped, each piece is folded (`fold_word`), and a
+     /// repeated piece is kept once. An apostrophe, straight or curly, splits like
+     /// any other symbol, so `it's` gives `it` and `s`.
+     ```
+   - In `check_words`, `let lower = fold_word(word);` becomes the two lines `let composed = compose(word);` and `let lower = fold_word(&composed);`, and `|| !word.chars().all(char::is_alphanumeric)` becomes `|| !composed.chars().all(char::is_alphanumeric)`. The first paragraph of its doc comment becomes, line for line:
+
+     ```rust
+     /// Compose (`compose`) and fold (`fold_word`) each word, keep first-seen order,
+     /// drop repeats, and join with single spaces. Every word, once composed, is
+     /// letters or digits only, folds to 1 to 64 characters, and is on neither
+     /// `COMMON_WORDS` nor `CONTRACTION_PIECES`; 1 to 5 remain.
+     ```
+   - Run the suite: 128 passed.
+4. **Tests.** Copy each exactly.
+
+   ```rust
+       #[test]
+       fn decomposed_accent_composes_at_create_and_at_fire() {
+           let path = intention_path("compose-accent");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_nfc_1", "book a table", &word_cue(&["cafe\u{301}"]));
+           create_words(&conn, "evt_nfc_2", "check the menu", &word_cue(&["caf\u{e9}"]));
+           create_words(&conn, "evt_nfc_3", "book the flight", &word_cue(&["istanbul"]));
+           let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_nfc_1")
+               .expect("get")
+               .expect("record");
+           assert_eq!(record.words.as_deref(), Some("caf\u{e9}"));
+           append_new(&conn, &cue_event("evt_nfc_e1", "meet at the CAFE\u{301}"));
+           assert_eq!(fire_state(&conn, "evt_nfc_1"), fired_by("evt_nfc_e1"));
+           assert_eq!(fire_state(&conn, "evt_nfc_2"), fired_by("evt_nfc_e1"));
+           assert_eq!(fire_state(&conn, "evt_nfc_3"), dormant());
+           append_new(&conn, &cue_event("evt_nfc_e2", "DEPLOY I\u{307}STANBUL"));
+           assert_eq!(fire_state(&conn, "evt_nfc_3"), fired_by("evt_nfc_e2"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn cue_words_are_stored_in_composed_form() {
+           use super::check_words;
+           assert_eq!(check_words(&["\u{f900}"]).expect("compatibility ideograph"), "\u{8c48}");
+           assert_eq!(check_words(&["\u{1f71}"]).expect("alpha with oxia"), "\u{3ac}");
+           assert_eq!(
+               check_words(&["\u{ff24}\u{ff25}\u{ff30}"]).expect("full-width letters"),
+               "\u{ff44}\u{ff45}\u{ff50}"
+           );
+           let mut refused = Vec::new();
+           for code in 0..=0x10FFFF_u32 {
+               let Some(letter) = char::from_u32(code) else { continue };
+               if !letter.is_alphanumeric() {
+                   continue;
+               }
+               match check_words(&[format!("{letter}zz").as_str()]) {
+                   Ok(_) => {}
+                   Err(IntentionError::Invalid(
+                       "words: each word must be 1 to 64 letters or digits",
+                   )) => refused.push(code),
+                   Err(error) => panic!("U+{code:04X}: {error:?}"),
+               }
+           }
+           let mut expected: Vec<u32> = (0x958..=0x95F).collect();
+           expected.extend([0x9DC, 0x9DD, 0x9DF, 0xA33, 0xA36, 0xA59, 0xA5A, 0xA5B, 0xA5E, 0xB5C, 0xB5D]);
+           assert_eq!(refused, expected);
+       }
+   ```
+
+   What each pins: the first, both O-031 decomposed forms (the accent, and `I` + U+0307), at create (`cafe\u{301}` is stored as `café`) and at fire, and that the accent event does not fire an unrelated reminder. The second, the stored form NFC gives (a compatibility ideograph, a Greek oxia letter), that full-width letters are left alone (NFC, not NFKC; decision 2), and the exact list of letters that become refused (decision 3). If a later crate version changes that list, this test fails and someone decides; that is on purpose. F-60's `cue_words_and_event_words_fold_the_same_way` now reaches its refused branch for those 19 letters and still passes unchanged; it is what proves that create and fire compose alike. F-60's `fold_leaves_every_word_stored_before_unchanged` still passes, because `fold_word` does not change; what composition changes is pinned here instead.
+5. **Docs, fourth commit, after the tests pass.** Write `<n>` as the PR number.
+   - `intentions-v1.md` §5, **Word cue**: `Each word, as given, is letters or digits only;` becomes `Each word, once composed (below), is letters or digits only;`. At the end of the F-60 sentences (after `and is refused as a cue word.`), add: ` *(F-61, memo O-031)* Before the split, an event's text is composed to Unicode NFC (Unicode Standard Annex #15, with the `unicode-normalization` crate), and so is each cue word before it is checked, so an accent typed as a separate mark (`e` then U+0301, as macOS file names hold it) matches the same letter typed as one character, and `I` then U+0307 matches `İ`. NFC, not NFKC: full-width letters, ligatures, and superscripts are left as they are. Nineteen precomposed Indic letters with a nukta (U+0958–095F, U+09DC, U+09DD, U+09DF, U+0A33, U+0A36, U+0A59–0A5B, U+0A5E, U+0B5C, U+0B5D) compose to a letter and a nukta, which is not a letter or digit, so a cue word holding one is refused and event text splits at the nukta.`
+   - `intentions-v1.md` §9, after F-60's sentence: add ` *(F-61)* A reminder stored before F-61 whose cue words hold a letter that NFC changes keeps its old form, so no composed event matches it; for a nukta letter none ever can. This was accepted for files written before F-61 (the owner's decision 4 (a) in the F-61 ticket); no file is migrated.` (Under decision 4 (b), this sentence is replaced by the migration step's own.)
+   - `intentions-v1.md` status line: after the F-60 sentence, add ` F-61 (text is composed to NFC before the split; memo O-031) is done.` In §10, `F-48, and F-60 are done.` becomes `F-48, F-60, and F-61 are done.`
+   - `prd/P01-intentions.md` §7: after F-60's `**Updated (F-60, PR #...)**` paragraph, add: `**Updated (F-61, PR #<n>).** The miss set's decomposed accent case (memo O-031) now fires under both rules: "all words" fires on 2 of the 9 (miss rate 7/9) and "any one word" on 4 (5/9). The exact and lure sets are unchanged. Both O-031 cases are now fixed; the misses left are inflections and paraphrases, which literal matching does not cover by design.`
+   - `prd/P01-intentions.md` §8: `Unicode normalisation beyond folding (lowercasing, then dropping the dot that lowercasing `İ` leaves; F-60)` becomes `Unicode normalisation beyond NFC and folding (F-60, F-61): no NFKC, so full-width letters stay as they are, and no full case folding, so `straße` does not match `STRASSE``, and the parenthetical `(the standard library has none, and no dependency is added; accented forms are part of the measured miss set)` is removed.
+   - `prd/P01-intentions.md` §9: in the lead sentence, `F-48, and F-60 are done` becomes `F-48, F-60, and F-61 are done`; the F-61 row's state cell becomes `done, PR #<n>, ticket in [`../steps.md`](../steps.md#f-61--compose-text-to-nfc-before-the-split-at-create-and-at-fire-memo-o-031-part-b)`.
+   - `../.claude/CLAUDE.md`: after the F-60 bullet, add `- F-61: `compose` turns an event's text and each cue word into Unicode NFC before the split, with the `unicode-normalization` crate (0.1.26, MIT or Apache-2.0 and Unicode-3.0; it brings `tinyvec`), the first dependency after rusqlite. `cafe` + U+0301 now matches `café`, and `I` + U+0307 matches `İ`. NFC, not NFKC. Nineteen precomposed Indic nukta letters are now refused as cue words. Development files are not migrated. F-59's decomposed accent case was flipped in the PR's own `test-change` commit.`
+   - `steps.md`: in the Status paragraph at the top, add ` F-61 (text is composed to NFC before the split; memo O-031 part B) is done.` Then set this ticket's **Status** to done, with what was learned.
+**Acceptance:**
+- WHEN an event's text or a cue word holds a letter followed by a separate combining accent that NFC composes THEN it SHALL match the same letter written as one character (`cafe\u{301}` as `café`, `I\u{307}` as `İ`).
+- WHEN a cue word is created THEN it SHALL be stored in NFC, folded (U+F900 as U+8C48, U+1F71 as U+03AC), and full-width letters SHALL be stored full-width (lowercased).
+- WHEN a cue word holds one of the 19 listed nukta letters THEN `intend` SHALL refuse it with `Invalid("words: each word must be 1 to 64 letters or digits")`, and no other letter or digit (with `zz` after it) SHALL be refused.
+- For every letter or digit, F-60's create-and-fire property SHALL still hold with composition on both sides.
+- WHEN F-59's miss set runs THEN "all words" SHALL fire on exactly its two memo O-031 cases AND "any one word" SHALL fire on exactly those two, "first word inflected", and "first word paraphrased"; the exact and lure sets SHALL give (5, 5) and (6, 9) as before.
+**Verify:** the same three commands as F-60. Pass means:
+- after commit 2, `125 passed; 3 failed` (the three named in step 2); after commit 3, 128 Rust tests passed (126 old, 2 new), and `7 passed`;
+- clippy prints nothing;
+- `cargo tree --manifest-path engine/Cargo.toml -e normal` shows exactly `unicode-normalization v0.1.26` and, under it, `tinyvec v1.13.3`, added beside `rusqlite`'s tree;
+- `git diff <test-change commit>^ <test-change commit>` shows exactly the two removed and two added lines of step 1, in `engine/src/lib.rs`, and nothing else, and the section 19 block check with that commit as `<base>` (the command in F-60's **Verify**, scoped to `origin/main..HEAD`) prints `locked-ok`;
+- the PR body cites the crate's registry link (`https://crates.io/crates/unicode-normalization`), its first-publish date, its weekly downloads (gates section 20, rule 5; about 15.4 million a week as of 2026-11-11), and its licence, read on the build day.
+
+After commit 3, make four breaks, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Each must fail exactly the tests named:
+1. In `event_words`, `let composed = compose(body);` becomes `let composed = body.to_string();` (fire side not composed) → `125 passed; 3 failed`: `cue_words_and_event_words_fold_the_same_way`, `decomposed_accent_composes_at_create_and_at_fire`, `miss_set_rates_for_both_rules`.
+2. In `check_words`, `let composed = compose(word);` becomes `let composed = word.to_string();` (create side not composed) → `125 passed; 3 failed`: `cue_words_and_event_words_fold_the_same_way`, `cue_words_are_stored_in_composed_form`, `decomposed_accent_composes_at_create_and_at_fire`.
+3. In `compose`, `text.nfc().collect()` becomes `text.nfkc().collect()` → `126 passed; 2 failed`: `cue_words_and_event_words_fold_the_same_way` (at U+037A) and `cue_words_are_stored_in_composed_form`.
+4. In `check_words`, `|| !composed.chars().all(char::is_alphanumeric)` becomes `|| !word.chars().all(char::is_alphanumeric)` (checks the word before composing) → `125 passed; 3 failed`: `cue_words_and_event_words_fold_the_same_way`, `cue_words_are_stored_in_composed_form`, `decomposed_accent_composes_at_create_and_at_fire`.
+
+Restore and rerun to 128 passed. As in F-60, `cargo-mutants` is not installed, so these breaks stand in for mutation testing.
+**Must not:** build anything before the owner's go for the dependency; add any dependency but `unicode-normalization` (and the `tinyvec` it brings); use NFKC or full case folding; change `fold_word`, the split rule, the common-word lists, the 64-character limit, or the duplicate rule's text comparison; edit, skip, or delete any test other than the two lines of step 1, and edit those only in the `test-change` commit; migrate or rewrite any stored row. If a count, a crate version, or a failing test differs from this ticket, stop and report it. Do not edit `../mvp/` or `../contract/`.
+**Patch or fix:** Fix — `event_words` and `check_words` compared code points, not characters, so a letter written with a separate accent split at the accent (`../engine/src/lib.rs` `event_words`, the `split` on `!c.is_alphanumeric()`); composing to NFC on both sides before the split removes that cause.
+**Found while planning (for a new memo item, not this step):** the split treats every combining mark that is not a letter as a word break. In Devanagari the virama (U+094D) and the nukta (U+093C) are such marks, and so are Thai tone marks (U+0E48). So `स्टेजिंग` ("staging") splits into `स` and `टेजिंग`, and `प्रोजेक्ट` ("project") into three pieces, and `intend` refuses any such word as a cue (checked with `rustc` 1.98.0, 2026-11-11). Most Hindi words with a conjunct cannot be cue words today. It is a missed fire or a refused create, never a fire for another pair. A fix would let a combining mark (Unicode General_Category M) join the word it follows; the standard library cannot tell a mark from other symbols, but this step's crate can (`unicode_normalization::char::is_combining_mark`). It changes the split rule, so it is the owner's call and its own step.
