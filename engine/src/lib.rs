@@ -6663,4 +6663,76 @@ mod tests {
         );
         let _ = std::fs::remove_file(&path);
     }
+
+    #[test]
+    fn dotted_capital_i_folds_to_i_at_create_and_at_fire() {
+        let path = intention_path("fold-dotted-i");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_fold_1", "book the flight", &word_cue(&["\u{130}STANBUL"]));
+        create_words(&conn, "evt_fold_2", "check the hotel", &word_cue(&["istanbul"]));
+        create_words(&conn, "evt_fold_3", "meet on the avenue", &word_cue(&["\u{130}ST\u{130}KLAL"]));
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_fold_1")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.words.as_deref(), Some("istanbul"));
+        let two_dots = get_intention(&conn, "prn_abhishek", "claude-code", "evt_fold_3")
+            .expect("get")
+            .expect("record");
+        assert_eq!(two_dots.words.as_deref(), Some("istiklal"));
+        append_new(&conn, &cue_event("evt_fold_e1", "DEPLOY \u{130}STANBUL"));
+        assert_eq!(fire_state(&conn, "evt_fold_1"), fired_by("evt_fold_e1"));
+        assert_eq!(fire_state(&conn, "evt_fold_2"), fired_by("evt_fold_e1"));
+        assert_eq!(fire_state(&conn, "evt_fold_3"), dormant());
+        append_new(&conn, &cue_event("evt_fold_e2", "walk down \u{130}ST\u{130}KLAL"));
+        assert_eq!(fire_state(&conn, "evt_fold_3"), fired_by("evt_fold_e2"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn dotted_capital_i_common_words_are_refused() {
+        use super::event_words;
+        let path = intention_path("fold-common");
+        let conn = open(&path).expect("open");
+        for (n, (word, entry)) in [("\u{130}T", "it"), ("D\u{130}DN", "didn"), ("\u{130}", "i")]
+            .into_iter()
+            .enumerate()
+        {
+            let event_id = format!("evt_fold_c{n}");
+            let result = intend(
+                &conn,
+                &create_event(&event_id, "remind me", SourceTrust::Observed),
+                &word_cue(&[word]),
+            );
+            assert!(
+                matches!(result, Err(IntentionError::CommonWord(found)) if found == entry),
+                "{word:?} must be refused as the common word {entry:?}, got {result:?}"
+            );
+            assert_nothing_stored(&conn, &event_id);
+        }
+        let pieces: Vec<String> = event_words("\u{130}T'S").into_iter().collect();
+        assert_eq!(pieces, ["it", "s"]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn small_i_with_a_separate_dot_is_refused_and_splits() {
+        use super::event_words;
+        let path = intention_path("fold-separate-dot");
+        let conn = open(&path).expect("open");
+        let result = intend(
+            &conn,
+            &create_event("evt_fold_dot", "remind me", SourceTrust::Observed),
+            &word_cue(&["i\u{307}stanbul"]),
+        );
+        assert!(matches!(
+            result,
+            Err(IntentionError::Invalid(
+                "words: each word must be 1 to 64 letters or digits"
+            ))
+        ));
+        assert_nothing_stored(&conn, "evt_fold_dot");
+        let pieces: Vec<String> = event_words("deploy i\u{307}stanbul").into_iter().collect();
+        assert_eq!(pieces, ["deploy", "i", "stanbul"]);
+        let _ = std::fs::remove_file(&path);
+    }
 }
