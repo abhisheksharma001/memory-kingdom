@@ -1297,6 +1297,178 @@ pub fn get_intention(
     .optional()
 }
 
+/// Why an intention is on the due list (spec section 7).
+///
+/// `Fired` is a word reminder that a later event cued. `TimeDue` is a time
+/// reminder whose `due_at` is at or before the caller's `now`. `ExpiredUnfired`
+/// is a dormant word reminder whose `expires_at` is at or before `now`: it
+/// ended without its cue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DueReason {
+    Fired,
+    TimeDue,
+    ExpiredUnfired,
+}
+
+/// One due reminder, as the due list hands it to a consumer.
+///
+/// `preview` is the reminder text cut to the caller's `preview_bytes` at a
+/// character boundary, and `truncated` says whether anything was cut off; the
+/// full text comes from `get_intention`. `words` or `due_at` is the cue.
+/// `fired_by_event_id` and `fired_by_trust` are set only for `Fired`; the
+/// trust is read from that event in the log. `created_occurred_at` and
+/// `created_trust` come from the create request. The item has no lease,
+/// approval, action, executor, or command field (FR-30, contract case 9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DueItem {
+    pub intention_id: String,
+    pub reason: DueReason,
+    pub preview: String,
+    pub truncated: bool,
+    pub words: Option<String>,
+    pub due_at: Option<String>,
+    pub fired_by_event_id: Option<String>,
+    pub fired_by_trust: Option<String>,
+    pub created_occurred_at: String,
+    pub created_trust: String,
+    pub principal_id: String,
+    pub audience: String,
+    pub task_scope: Option<String>,
+}
+
+/// One page of the due list: at most `max_items` items, and how many more were
+/// due but left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuePage {
+    pub items: Vec<DueItem>,
+    pub left_out: usize,
+}
+
+/// The defaults of spec section 7. `list_due_intentions` takes the numbers as
+/// arguments; an adapter that has no setting of its own passes these.
+pub const DUE_DEFAULT_MAX_ITEMS: usize = 5;
+pub const DUE_DEFAULT_PREVIEW_BYTES: usize = 200;
+
+/// `text` cut to at most `preview_bytes` bytes at a character boundary, and
+/// whether anything was cut off.
+fn cut_preview(text: &str, preview_bytes: usize) -> (String, bool) {
+    if text.len() <= preview_bytes {
+        return (text.to_string(), false);
+    }
+    let mut end = preview_bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    (text[..end].to_string(), true)
+}
+
+/// The intentions of one principal and audience that are due at `now`, oldest
+/// due first, then by `intention_id`. The due time is the time cue's `due_at`,
+/// the expiry of an expired word reminder, or, for a fired one, the
+/// `occurred_at` of the event that fired it; the times are compared as text.
+/// `state` is `fired`, or `dormant` with `due_at` or `expires_at` at or before
+/// `now`. Acknowledged and cancelled intentions are never listed. A fired
+/// intention whose trigger event is not in the log has no trigger time and no
+/// trigger trust; SQLite sorts its missing time first.
+const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at,
+            i.fired_by_event_id, f.source_trust, i.created_occurred_at,
+            i.created_trust, i.principal_id, i.audience, i.task_scope
+     FROM intention i LEFT JOIN source_event f ON f.event_id = i.fired_by_event_id
+     WHERE i.principal_id = ?1 AND i.audience = ?2
+       AND (i.state = 'fired'
+            OR (i.state = 'dormant'
+                AND (i.due_at <= ?3 OR i.expires_at <= ?3)))
+     ORDER BY CASE WHEN i.state = 'fired' THEN f.occurred_at
+                   WHEN i.due_at IS NOT NULL THEN i.due_at
+                   ELSE i.expires_at END,
+              i.intention_id";
+
+/// List what is due for `principal_id` and `audience` at the caller's `now`
+/// (spec section 7). `now` must be a real UTC time in the form
+/// `YYYY-MM-DDTHH:MM:SSZ`, otherwise the call returns `Invalid` naming `now`.
+/// The page holds at most `max_items` items, each with its text cut to
+/// `preview_bytes`, and `left_out` counts the due items that did not fit. It
+/// reads no clock and writes nothing: no event, no state. An item stays
+/// on the list on every call until it leaves `fired` or `dormant` (F-49 adds
+/// the ack that moves it).
+pub fn list_due_intentions(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    now: &str,
+    max_items: usize,
+    preview_bytes: usize,
+) -> Result<DuePage, IntentionError> {
+    check_time(conn, now, "now: must be a UTC time like 2026-11-10T09:00:00Z")?;
+    let mut statement = conn.prepare(DUE_SQL)?;
+    let mut rows = statement.query((principal_id, audience, now))?;
+    let mut items = Vec::new();
+    let mut due = 0;
+    while let Some(row) = rows.next()? {
+        due += 1;
+        if items.len() == max_items {
+            continue;
+        }
+        let state: String = row.get(1)?;
+        let due_at: Option<String> = row.get(4)?;
+        let reason = if state == "fired" {
+            DueReason::Fired
+        } else if due_at.is_some() {
+            DueReason::TimeDue
+        } else {
+            DueReason::ExpiredUnfired
+        };
+        let text: String = row.get(2)?;
+        let (preview, truncated) = cut_preview(&text, preview_bytes);
+        items.push(DueItem {
+            intention_id: row.get(0)?,
+            reason,
+            preview,
+            truncated,
+            words: row.get(3)?,
+            due_at,
+            fired_by_event_id: row.get(5)?,
+            fired_by_trust: row.get(6)?,
+            created_occurred_at: row.get(7)?,
+            created_trust: row.get(8)?,
+            principal_id: row.get(9)?,
+            audience: row.get(10)?,
+            task_scope: row.get(11)?,
+        });
+    }
+    Ok(DuePage {
+        left_out: due - items.len(),
+        items,
+    })
+}
+
+/// The earliest `due_at` or `expires_at` strictly after `after` among the
+/// `dormant` intentions of one principal and audience, or `None`, so a host can
+/// set one timer instead of polling (spec section 12, refinement 6). A host
+/// passes as `after` the same time it passed as `now` to the due-list read this
+/// follows, reading its clock once: a time at or before it is already due and is
+/// on that page, so it is skipped, and the answer is the next time still to
+/// come. A later `after` would skip a time due in between; an earlier one is
+/// safe and only returns a time that is already due. A fired, acknowledged, or cancelled intention has no pending time.
+/// `after` must be a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`,
+/// otherwise the call returns `Invalid` naming `after`. It writes nothing.
+pub fn next_due_at(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    after: &str,
+) -> Result<Option<String>, IntentionError> {
+    check_time(conn, after, "after: must be a UTC time like 2026-11-10T09:00:00Z")?;
+    let next = conn.query_row(
+        "SELECT MIN(COALESCE(due_at, expires_at)) FROM intention
+         WHERE principal_id = ?1 AND audience = ?2 AND state = 'dormant'
+           AND COALESCE(due_at, expires_at) > ?3",
+        (principal_id, audience, after),
+        |row| row.get(0),
+    )?;
+    Ok(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -5797,6 +5969,584 @@ mod tests {
         conn.execute_batch("DROP TRIGGER fail_fire;").expect("drop trigger");
         append_new(&conn, &cue_event("evt_rb_e1", "deploy to staging"));
         assert_eq!(fire_state(&conn, "evt_rb_1"), fired_by("evt_rb_e1"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    use super::{
+        list_due_intentions, next_due_at, DueItem, DuePage, DueReason, DUE_DEFAULT_MAX_ITEMS,
+        DUE_DEFAULT_PREVIEW_BYTES,
+    };
+
+    /// Not a test. Creates a time intention of `prn_abhishek` on `claude-code`
+    /// and checks that it was created.
+    fn create_time(conn: &rusqlite::Connection, event_id: &str, body: &str, due_at: &str) {
+        let report = intend(
+            conn,
+            &create_event(event_id, body, SourceTrust::Observed),
+            &IntentionCue::DueAt { due_at },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+    }
+
+    /// Not a test. The due page of `prn_abhishek` on `claude-code` at `now`,
+    /// with the default budget.
+    fn due_page(conn: &rusqlite::Connection, now: &str) -> DuePage {
+        list_due_intentions(
+            conn,
+            "prn_abhishek",
+            "claude-code",
+            now,
+            DUE_DEFAULT_MAX_ITEMS,
+            DUE_DEFAULT_PREVIEW_BYTES,
+        )
+        .expect("list")
+    }
+
+    /// Not a test. The `(intention_id, reason)` of each item, in page order.
+    fn due_order(page: &DuePage) -> Vec<(&str, DueReason)> {
+        page.items
+            .iter()
+            .map(|item| (item.intention_id.as_str(), item.reason))
+            .collect()
+    }
+
+    #[test]
+    fn due_list_is_empty_when_nothing_is_due() {
+        let path = intention_path("due-empty");
+        let conn = open(&path).expect("open");
+        assert_eq!(
+            due_page(&conn, "2026-11-11T09:00:00Z"),
+            DuePage { items: vec![], left_out: 0 }
+        );
+        create_words(&conn, "evt_de_w", "check the migration", &word_cue(&["deploy", "staging"]));
+        create_time(&conn, "evt_de_t", "call the vendor back", "2026-11-12T09:00:00Z");
+        assert_eq!(
+            due_page(&conn, "2026-11-11T09:00:00Z"),
+            DuePage { items: vec![], left_out: 0 }
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn fired_word_reminder_is_listed_on_every_call_until_it_leaves_fired() {
+        let path = intention_path("due-fired");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_df_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        append_new(&conn, &cue_event("evt_df_e1", "deploy to staging"));
+        let first = due_page(&conn, "2026-11-11T09:00:00Z");
+        assert_eq!(due_order(&first), vec![("evt_df_1", DueReason::Fired)]);
+        assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z"), first);
+        assert_eq!(due_page(&conn, "2026-11-30T09:00:00Z"), first);
+        // Any `now`, even one before the trigger's `occurred_at`.
+        assert_eq!(due_page(&conn, "2026-11-01T00:00:00Z"), first);
+        set_state(&conn, "evt_df_1", "acked");
+        assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z").items, vec![]);
+        set_state(&conn, "evt_df_1", "cancelled");
+        assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z").items, vec![]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn time_reminder_is_due_at_its_time_and_after() {
+        let path = intention_path("due-time");
+        let conn = open(&path).expect("open");
+        create_time(&conn, "evt_dt_1", "call the vendor back", "2026-11-11T09:00:00Z");
+        assert_eq!(due_page(&conn, "2026-11-11T08:59:59Z").items, vec![]);
+        let at = due_page(&conn, "2026-11-11T09:00:00Z");
+        assert_eq!(due_order(&at), vec![("evt_dt_1", DueReason::TimeDue)]);
+        let after = due_page(&conn, "2026-11-12T00:00:00Z");
+        assert_eq!(due_order(&after), vec![("evt_dt_1", DueReason::TimeDue)]);
+        assert_eq!(due_page(&conn, "2026-11-11T08:59:59Z").items, vec![]);
+        assert_eq!(fire_state(&conn, "evt_dt_1"), dormant());
+        set_state(&conn, "evt_dt_1", "acked");
+        assert_eq!(due_page(&conn, "2026-11-12T00:00:00Z").items, vec![]);
+        set_state(&conn, "evt_dt_1", "cancelled");
+        assert_eq!(due_page(&conn, "2026-11-12T00:00:00Z").items, vec![]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn expired_word_reminder_is_flagged_and_a_fired_one_is_not() {
+        let path = intention_path("due-expired");
+        let conn = open(&path).expect("open");
+        create_words(
+            &conn,
+            "evt_dx_1",
+            "check the migration",
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: None,
+                expires_at: Some("2026-11-10T12:00:00Z"),
+            },
+        );
+        create_words(
+            &conn,
+            "evt_dx_2",
+            "check the invoice",
+            &IntentionCue::Words {
+                words: &["invoice"],
+                task_scope: None,
+                expires_at: Some("2026-11-10T12:00:00Z"),
+            },
+        );
+        append_new(&conn, &cue_event("evt_dx_e1", "send the invoice"));
+        assert_eq!(due_page(&conn, "2026-11-10T11:59:59Z").items.len(), 1);
+        let page = due_page(&conn, "2026-11-10T12:00:00Z");
+        assert_eq!(
+            due_order(&page),
+            vec![("evt_dx_2", DueReason::Fired), ("evt_dx_1", DueReason::ExpiredUnfired)]
+        );
+        assert_eq!(fire_state(&conn, "evt_dx_1"), dormant());
+        assert_eq!(due_page(&conn, "2026-11-30T00:00:00Z"), page);
+        set_state(&conn, "evt_dx_1", "acked");
+        assert_eq!(due_order(&due_page(&conn, "2026-11-30T00:00:00Z")), vec![("evt_dx_2", DueReason::Fired)]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_list_is_oldest_due_first_then_by_id() {
+        let path = intention_path("due-order");
+        let conn = open(&path).expect("open");
+        create_time(&conn, "evt_do_c", "third reminder", "2026-11-11T08:00:00Z");
+        create_time(&conn, "evt_do_b", "second reminder", "2026-11-11T08:00:00Z");
+        create_time(&conn, "evt_do_a", "fourth reminder", "2026-11-11T09:00:00Z");
+        create_words(
+            &conn,
+            "evt_do_x",
+            "check the invoice",
+            &IntentionCue::Words {
+                words: &["invoice"],
+                task_scope: None,
+                expires_at: Some("2026-11-10T07:00:00Z"),
+            },
+        );
+        create_words(&conn, "evt_do_f", "check the migration", &word_cue(&["deploy", "staging"]));
+        append_new(&conn, &cue_event("evt_do_e1", "deploy to staging"));
+        let page = due_page(&conn, "2026-11-12T00:00:00Z");
+        assert_eq!(
+            due_order(&page),
+            vec![
+                ("evt_do_x", DueReason::ExpiredUnfired),
+                ("evt_do_f", DueReason::Fired),
+                ("evt_do_b", DueReason::TimeDue),
+                ("evt_do_c", DueReason::TimeDue),
+                ("evt_do_a", DueReason::TimeDue),
+            ]
+        );
+        // A fired reminder whose trigger event is not in the log (`set_state`
+        // points at `evt_trigger`, which was never appended) has no trigger
+        // time, so it sorts first, and it has no trigger trust.
+        set_state(&conn, "evt_do_a", "fired");
+        let page = due_page(&conn, "2026-11-12T00:00:00Z");
+        assert_eq!(
+            due_order(&page)[0],
+            ("evt_do_a", DueReason::Fired)
+        );
+        assert_eq!(page.items[0].fired_by_event_id.as_deref(), Some("evt_trigger"));
+        assert_eq!(page.items[0].fired_by_trust, None);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_page_holds_max_items_and_counts_the_rest() {
+        let path = intention_path("due-page");
+        let conn = open(&path).expect("open");
+        for n in 1..=7 {
+            create_time(
+                &conn,
+                &format!("evt_dp_{n}"),
+                &format!("reminder number {n}"),
+                &format!("2026-11-11T0{n}:00:00Z"),
+            );
+        }
+        let ask = |max_items: usize| {
+            list_due_intentions(&conn, "prn_abhishek", "claude-code", "2026-11-12T00:00:00Z", max_items, 200)
+                .expect("list")
+        };
+        let three = ask(3);
+        assert_eq!(
+            three.items.iter().map(|item| item.intention_id.as_str()).collect::<Vec<_>>(),
+            vec!["evt_dp_1", "evt_dp_2", "evt_dp_3"]
+        );
+        assert_eq!(three.left_out, 4);
+        let none = ask(0);
+        assert_eq!((none.items.len(), none.left_out), (0, 7));
+        let all = ask(7);
+        assert_eq!((all.items.len(), all.left_out), (7, 0));
+        let more = ask(100);
+        assert_eq!((more.items.len(), more.left_out), (7, 0));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn preview_is_cut_at_a_character_boundary() {
+        let path = intention_path("due-preview");
+        let conn = open(&path).expect("open");
+        // a is 1 byte, \u{e9} is 2, \u{1f600} is 4, b is 1: 8 bytes in all.
+        create_time(&conn, "evt_dv_1", "a\u{e9}\u{1f600}b", "2026-11-11T09:00:00Z");
+        let cut = |preview_bytes: usize| {
+            let page = list_due_intentions(
+                &conn, "prn_abhishek", "claude-code", "2026-11-11T09:00:00Z", 5, preview_bytes,
+            )
+            .expect("list");
+            (page.items[0].preview.clone(), page.items[0].truncated)
+        };
+        assert_eq!(cut(0), (String::new(), true));
+        assert_eq!(cut(2), ("a".to_string(), true));
+        assert_eq!(cut(3), ("a\u{e9}".to_string(), true));
+        assert_eq!(cut(6), ("a\u{e9}".to_string(), true));
+        assert_eq!(cut(7), ("a\u{e9}\u{1f600}".to_string(), true));
+        assert_eq!(cut(8), ("a\u{e9}\u{1f600}b".to_string(), false));
+        assert_eq!(cut(200), ("a\u{e9}\u{1f600}b".to_string(), false));
+        // Every budget from 0 to one past the length: the preview is the
+        // longest prefix that ends on a character boundary and fits.
+        let text = "a\u{e9}\u{1f600}b";
+        for preview_bytes in 0..=text.len() + 1 {
+            let (preview, truncated) = cut(preview_bytes);
+            let end = (0..=preview_bytes.min(text.len()))
+                .rev()
+                .find(|&end| text.is_char_boundary(end))
+                .expect("0 is a boundary");
+            assert_eq!(preview, &text[..end], "preview_bytes {preview_bytes}");
+            assert!(preview.len() <= preview_bytes, "preview_bytes {preview_bytes}");
+            assert_eq!(truncated, preview.len() < text.len(), "preview_bytes {preview_bytes}");
+        }
+        let full = get_intention(&conn, "prn_abhishek", "claude-code", "evt_dv_1")
+            .expect("get")
+            .expect("record");
+        assert_eq!(full.text, "a\u{e9}\u{1f600}b");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_item_carries_its_cue_and_provenance() {
+        let path = intention_path("due-fields");
+        let conn = open(&path).expect("open");
+        intend(
+            &conn,
+            &create_event("evt_dm_w", "check the migration", SourceTrust::Verified),
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: Some("tsk_int"),
+                expires_at: None,
+            },
+        )
+        .expect("intend");
+        create_time(&conn, "evt_dm_t", "call the vendor back", "2026-11-11T09:00:00Z");
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                source_trust: SourceTrust::Untrusted,
+                ..cue_event("evt_dm_e1", "deploy to staging")
+            },
+        );
+        let page = due_page(&conn, "2026-11-11T09:00:00Z");
+        assert_eq!(
+            page.items,
+            vec![
+                DueItem {
+                    intention_id: "evt_dm_w".to_string(),
+                    reason: DueReason::Fired,
+                    preview: "check the migration".to_string(),
+                    truncated: false,
+                    words: Some("deploy staging".to_string()),
+                    due_at: None,
+                    fired_by_event_id: Some("evt_dm_e1".to_string()),
+                    fired_by_trust: Some("untrusted".to_string()),
+                    created_occurred_at: "2026-11-09T10:00:00Z".to_string(),
+                    created_trust: "verified".to_string(),
+                    principal_id: "prn_abhishek".to_string(),
+                    audience: "claude-code".to_string(),
+                    task_scope: Some("tsk_int".to_string()),
+                },
+                DueItem {
+                    intention_id: "evt_dm_t".to_string(),
+                    reason: DueReason::TimeDue,
+                    preview: "call the vendor back".to_string(),
+                    truncated: false,
+                    words: None,
+                    due_at: Some("2026-11-11T09:00:00Z".to_string()),
+                    fired_by_event_id: None,
+                    fired_by_trust: None,
+                    created_occurred_at: "2026-11-09T10:00:00Z".to_string(),
+                    created_trust: "observed".to_string(),
+                    principal_id: "prn_abhishek".to_string(),
+                    audience: "claude-code".to_string(),
+                    task_scope: None,
+                },
+            ]
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_item_has_no_lease_approval_action_or_command_field() {
+        // Naming every field makes this fail to compile when one is added
+        // (FR-30, contract case 9).
+        let item = DueItem {
+            intention_id: String::new(),
+            reason: DueReason::Fired,
+            preview: String::new(),
+            truncated: false,
+            words: None,
+            due_at: None,
+            fired_by_event_id: None,
+            fired_by_trust: None,
+            created_occurred_at: String::new(),
+            created_trust: String::new(),
+            principal_id: String::new(),
+            audience: String::new(),
+            task_scope: None,
+        };
+        let DueItem {
+            intention_id: _,
+            reason: _,
+            preview: _,
+            truncated: _,
+            words: _,
+            due_at: _,
+            fired_by_event_id: _,
+            fired_by_trust: _,
+            created_occurred_at: _,
+            created_trust: _,
+            principal_id: _,
+            audience: _,
+            task_scope: _,
+        } = item;
+    }
+
+    #[test]
+    fn due_list_keeps_pairs_apart() {
+        // Each pair holds a due time reminder, a fired word reminder (cued by
+        // an event of that pair), and an expired word reminder.
+        let path = intention_path("due-pairs");
+        let conn = open(&path).expect("open");
+        for (n, principal_id, audience) in [
+            (1, "prn_abhishek", "claude-code"),
+            (2, "prn_abhishek", "light-harness"),
+            (3, "prn_other", "claude-code"),
+        ] {
+            let time_id = format!("evt_dq_t{n}");
+            let fired_id = format!("evt_dq_f{n}");
+            let expired_id = format!("evt_dq_x{n}");
+            let cue_id = format!("evt_dq_e{n}");
+            for (event, cue) in [
+                (
+                    create_event(&time_id, "call the vendor back", SourceTrust::Observed),
+                    IntentionCue::DueAt { due_at: "2026-11-11T09:00:00Z" },
+                ),
+                (
+                    create_event(&fired_id, "check the migration", SourceTrust::Observed),
+                    IntentionCue::Words {
+                        words: &["deploy", "staging"],
+                        task_scope: None,
+                        expires_at: None,
+                    },
+                ),
+                (
+                    create_event(&expired_id, "check the invoice", SourceTrust::Observed),
+                    IntentionCue::Words {
+                        words: &["invoice"],
+                        task_scope: None,
+                        expires_at: Some("2026-11-10T12:00:00Z"),
+                    },
+                ),
+            ] {
+                let report = intend(&conn, &NewSourceEvent { principal_id, audience, ..event }, &cue)
+                    .expect("intend");
+                assert_eq!(report, IntendReport::Created);
+            }
+            append_new(
+                &conn,
+                &NewSourceEvent {
+                    principal_id,
+                    audience,
+                    ..cue_event(&cue_id, "deploy to staging")
+                },
+            );
+        }
+        let now = "2026-11-11T09:00:00Z";
+        let ids = |principal_id: &str, audience: &str| {
+            let mut ids = list_due_intentions(&conn, principal_id, audience, now, 5, 200)
+                .expect("list")
+                .items
+                .into_iter()
+                .map(|item| item.intention_id)
+                .collect::<Vec<_>>();
+            ids.sort();
+            ids
+        };
+        assert_eq!(ids("prn_abhishek", "claude-code"), vec!["evt_dq_f1", "evt_dq_t1", "evt_dq_x1"]);
+        assert_eq!(ids("prn_abhishek", "light-harness"), vec!["evt_dq_f2", "evt_dq_t2", "evt_dq_x2"]);
+        assert_eq!(ids("prn_other", "claude-code"), vec!["evt_dq_f3", "evt_dq_t3", "evt_dq_x3"]);
+        assert_eq!(ids("prn_other", "light-harness"), Vec::<String>::new());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_list_refuses_a_now_that_is_not_a_utc_time() {
+        let path = intention_path("due-now");
+        let conn = open(&path).expect("open");
+        for now in ["", "2026-11-11 09:00:00Z", "2026-02-30T09:00:00Z", "2026-11-11T09:00:00"] {
+            let result = list_due_intentions(&conn, "prn_abhishek", "claude-code", now, 5, 200);
+            assert!(
+                matches!(
+                    result,
+                    Err(IntentionError::Invalid("now: must be a UTC time like 2026-11-10T09:00:00Z"))
+                ),
+                "now {now:?}"
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn reading_the_due_list_and_next_due_at_writes_nothing() {
+        let path = intention_path("due-readonly");
+        {
+            let conn = open(&path).expect("open");
+            create_time(&conn, "evt_dw_1", "call the vendor back", "2026-11-11T09:00:00Z");
+            create_words(&conn, "evt_dw_2", "check the migration", &word_cue(&["deploy", "staging"]));
+            append_new(&conn, &cue_event("evt_dw_e1", "deploy to staging"));
+            create_words(
+                &conn,
+                "evt_dw_3",
+                "check the invoice",
+                &IntentionCue::Words {
+                    words: &["invoice"],
+                    task_scope: None,
+                    expires_at: Some("2026-11-10T12:00:00Z"),
+                },
+            );
+        }
+        let conn = rusqlite::Connection::open_with_flags(
+            &path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("open read-only");
+        let page = list_due_intentions(&conn, "prn_abhishek", "claude-code", "2026-11-12T00:00:00Z", 5, 200)
+            .expect("list on a read-only file");
+        assert_eq!(page.items.len(), 3);
+        // A full page, a cut preview, and items left out.
+        let page = list_due_intentions(&conn, "prn_abhishek", "claude-code", "2026-11-12T00:00:00Z", 1, 3)
+            .expect("short page on a read-only file");
+        assert_eq!((page.items.len(), page.left_out, page.items[0].truncated), (1, 2, true));
+        assert!(list_due_intentions(&conn, "prn_abhishek", "claude-code", "not a time", 5, 200).is_err());
+        assert_eq!(
+            next_due_at(&conn, "prn_abhishek", "claude-code", "2026-11-01T00:00:00Z")
+                .expect("next on a read-only file")
+                .as_deref(),
+            Some("2026-11-10T12:00:00Z")
+        );
+        assert!(next_due_at(&conn, "prn_abhishek", "claude-code", "not a time").is_err());
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn next_due_at_is_the_earliest_time_after_the_one_given() {
+        let path = intention_path("due-next");
+        let conn = open(&path).expect("open");
+        let next = |after: &str| next_due_at(&conn, "prn_abhishek", "claude-code", after).expect("next");
+        let early = "2026-11-01T00:00:00Z";
+        assert_eq!(next(early), None);
+        create_words(&conn, "evt_dn_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        assert_eq!(next(early), None);
+        create_time(&conn, "evt_dn_2", "call the vendor back", "2026-11-12T09:00:00Z");
+        assert_eq!(next(early).as_deref(), Some("2026-11-12T09:00:00Z"));
+        create_words(
+            &conn,
+            "evt_dn_3",
+            "check the invoice",
+            &IntentionCue::Words {
+                words: &["invoice"],
+                task_scope: None,
+                expires_at: Some("2026-11-11T12:00:00Z"),
+            },
+        );
+        assert_eq!(next(early).as_deref(), Some("2026-11-11T12:00:00Z"));
+        // A reminder that fired is no longer pending, whatever its expiry.
+        create_words(
+            &conn,
+            "evt_dn_4",
+            "check the release",
+            &IntentionCue::Words {
+                words: &["release"],
+                task_scope: None,
+                expires_at: Some("2026-11-10T11:00:00Z"),
+            },
+        );
+        assert_eq!(next(early).as_deref(), Some("2026-11-10T11:00:00Z"));
+        append_new(&conn, &cue_event("evt_dn_e1", "ship the release"));
+        assert_eq!(next(early).as_deref(), Some("2026-11-11T12:00:00Z"));
+        // Another pair's earlier time does not count, whether the pair differs
+        // in audience or in principal.
+        for (event_id, principal_id, audience) in [
+            ("evt_dn_5", "prn_abhishek", "light-harness"),
+            ("evt_dn_7", "prn_other", "claude-code"),
+        ] {
+            let report = intend(
+                &conn,
+                &NewSourceEvent {
+                    principal_id,
+                    audience,
+                    ..create_event(event_id, "call the vendor back", SourceTrust::Observed)
+                },
+                &IntentionCue::DueAt { due_at: "2026-11-02T09:00:00Z" },
+            )
+            .expect("intend");
+            assert_eq!(report, IntendReport::Created);
+        }
+        assert_eq!(next(early).as_deref(), Some("2026-11-11T12:00:00Z"));
+        // Only a time strictly after `after` counts: a time at or before it is
+        // already due, and is on the due list instead.
+        assert_eq!(next("2026-11-11T11:59:59Z").as_deref(), Some("2026-11-11T12:00:00Z"));
+        assert_eq!(next("2026-11-11T12:00:00Z").as_deref(), Some("2026-11-12T09:00:00Z"));
+        assert_eq!(next("2026-11-12T09:00:00Z"), None);
+        // A time long past is due and never acknowledged, yet the host still
+        // learns the next time to come.
+        create_time(&conn, "evt_dn_6", "water the plants", "2020-01-01T00:00:00Z");
+        assert_eq!(next(early).as_deref(), Some("2026-11-11T12:00:00Z"));
+        assert_eq!(next("2019-12-31T00:00:00Z").as_deref(), Some("2020-01-01T00:00:00Z"));
+        set_state(&conn, "evt_dn_3", "acked");
+        assert_eq!(next(early).as_deref(), Some("2026-11-12T09:00:00Z"));
+        set_state(&conn, "evt_dn_2", "cancelled");
+        assert_eq!(next(early), None);
+        for after in ["", "2026-11-11 09:00:00Z", "2026-02-30T09:00:00Z", "2026-11-11T09:00:00"] {
+            let result = next_due_at(&conn, "prn_abhishek", "claude-code", after);
+            assert!(
+                matches!(
+                    result,
+                    Err(IntentionError::Invalid("after: must be a UTC time like 2026-11-10T09:00:00Z"))
+                ),
+                "after {after:?}"
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_list_bytes_stay_within_the_budget_as_holdings_grow() {
+        // P01 section 7: the rival puts every due reminder in the prompt. FAUNA
+        // hands over at most max_items x preview_bytes of reminder text.
+        // 200 is the most active reminders one pair may hold.
+        let path = intention_path("due-budget");
+        let conn = open(&path).expect("open");
+        let mut held = 0;
+        for target in [10, 100, 200] {
+            while held < target {
+                held += 1;
+                let text = format!("{held:03} {}", "x".repeat(296));
+                create_time(&conn, &format!("evt_db_{held:03}"), &text, "2026-11-11T09:00:00Z");
+            }
+            let page = due_page(&conn, "2026-11-12T00:00:00Z");
+            let handed: usize = page.items.iter().map(|item| item.preview.len()).sum();
+            let rival = held * 300;
+            println!("held {held} | FAUNA hands over {handed} bytes | every reminder would be {rival} bytes");
+            assert_eq!(handed, DUE_DEFAULT_MAX_ITEMS * DUE_DEFAULT_PREVIEW_BYTES);
+            assert_eq!(page.items.len() + page.left_out, held);
+        }
         let _ = std::fs::remove_file(&path);
     }
 }
