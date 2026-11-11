@@ -3036,7 +3036,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
 **PR:** one.
 **Depends on:** F-47 done (PR #66, `4dbabeb`) and F-59 done (PR #68, `d1c93c8`). The counts below assume F-59's 107 tests.
 **Blocks:** F-49 (ack, cancel, re-arm: the due list is what an ack removes an item from, and F-49 replaces the `set_state` calls in F-48's tests with real acks); F-50 (rebuild compares rows, not this list); P10's adapters (they print this list).
-**Research:** none. The whole step was run on a scratch copy of `origin/main` (`d1c93c8`) on 2026-11-11 before this brief was written: 121 tests passed (107 old, 14 new), clippy printed nothing with `--all-targets`, `python3 -m pytest contract/ -q` printed `7 passed`, and each break below failed exactly the tests it names.
+**Research:** none. The whole step was run on a scratch copy of `origin/main` (`d1c93c8`) on 2026-11-11 before this brief was written: 121 tests passed (107 old, 14 new), clippy printed nothing with `--all-targets`, `python3 -m pytest contract/ -q` printed `7 passed`, and each break below failed exactly the tests it names. A fresh Opus 5.5 review of this ticket (round 1, 2026-11-11) found two unpinned behaviours (another principal in `next_due_at`, the trigger's trust taken from the create); the tests and breaks 19 to 22 were added for them and the whole run repeated.
 **Model:** sonnet, high effort — the brief gives every line of code and every expected value.
 **Senior review:** required — Opus 5.5, in a fresh session, on the build PR. The PRD row said "not required: the budget and the order have exact tests". The planner raises it because this is the first call that hands reminder text to a consumer, and it must keep pairs apart and write nothing *(planner, open to objection; P01 §9 and `index.md` say so)*. No second opinion from another company is asked for.
 **Confidence:** 0.90 — the scratch run above. It is not higher because the order key for a fired reminder, and what `next_due_at` returns for a time that has passed, are the planner's choices, and the owner has not seen them.
@@ -3045,14 +3045,15 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
 **Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 107 tests and their helpers. The new `use` line, helpers, and tests go at the end of that block, after F-59's last test (`failing_fire_rolls_back_the_append`). The helpers `create_event`, `create_words`, `cue_event`, `append_new`, `fire_state`, `dormant`, `word_cue`, `intention_path`, and `set_state` already exist; use them and do not redefine any.
 **Today:**
 - After F-59 there are 107 Rust tests. `intend` stores a time cue (`IntentionCue::DueAt`) and a word cue with an optional `expires_at`. `get_intention` (`../engine/src/lib.rs` line 1268) returns one intention to its own pair. Nothing lists what is due: no `list_due_intentions`, no `next_due_at`, no `DueItem`.
-- The `intention` table (line 223) holds `state` (`dormant`, `fired`, `acked`, `cancelled`), `text`, `words`, `due_at`, `expires_at`, `created_trust`, `created_occurred_at`, `task_scope`, and `fired_by_event_id`. A time cue has `due_at` and no `expires_at`; a word cue has `words` and may have `expires_at` (table checks, line 213). So `COALESCE(due_at, expires_at)` is the one pending time of a dormant intention. Both columns are checked to be real UTC times in the form `YYYY-MM-DDTHH:MM:SSZ` at create time (`check_time`, line 987), so comparing them as text is the same as comparing them as times.
+- The `intention` table (line 223) holds `state` (`dormant`, `fired`, `acked`, `cancelled`), `text`, `words`, `due_at`, `expires_at`, `created_trust`, `created_occurred_at`, `task_scope`, and `fired_by_event_id`. A time cue has `due_at` and no `expires_at`; a word cue has `words` and may have `expires_at`. The `intention` table itself does not check this; it holds because `intend` copies the cue from `intention_spec`, whose checks (line 213) require it. So `COALESCE(due_at, expires_at)` is the one pending time of a dormant intention. Both columns are checked to be real UTC times in the form `YYYY-MM-DDTHH:MM:SSZ` at create time (`check_time`, line 987), so comparing them as text is the same as comparing them as times.
 - The trigger's trust is not copied into the intention (memo O-028 Q4; spec §12 refinement 4). It is read from `source_event` through `fired_by_event_id`. P01 §5 says a due item carries that trust, so the list joins the log for it.
 - No ack, cancel, or re-arm exists yet (F-49). A test that needs an `acked` or `cancelled` row sets the state with the existing helper `set_state` (F-57). The query keeps only `fired` and `dormant` rows, so such rows are never listed.
 - `intention` has no index but its primary key. The due query reads the whole table. The cap of 200 active intentions per pair keeps the answer small; the scan itself is the same kind as `intend`'s whole-table duplicate scan, and fixing either is its own step if wanted (see **Must not**).
+- Found in round 1 review, not fixed here (for F-49 and P10): P01 §2 says an expired reminder is "never revived by a late cue". The due list calls a word reminder `ExpiredUnfired` by the caller's `now`, but F-47 fires by the event's `occurred_at`. So an event delivered late, with `occurred_at` before `expires_at`, can turn a reminder already shown as expired into `Fired`. F-48 does not change firing.
 **Choices (planner, open to the owner's objection; a reviewer or Abhishek may change any of them before the build):**
-1. **Due time, for the order.** Oldest due first (P01 §5) needs one time per item. It is `due_at` for a time reminder, `expires_at` for an expired word reminder, and, for a fired one, the `occurred_at` of the event that fired it. They are compared as text, then `intention_id`. A fired reminder's trigger `occurred_at` is not checked to be a real time (memo O-020 is the owner's call), so an odd form sorts by its text; the order stays the same on every call.
+1. **Due time, for the order.** Oldest due first (P01 §5) needs one time per item. It is `due_at` for a time reminder, `expires_at` for an expired word reminder, and, for a fired one, the `occurred_at` of the event that fired it. They are compared as text, then `intention_id`. A fired reminder's trigger `occurred_at` is not checked to be a real time (memo O-020 is the owner's call), so an odd form sorts by its text; the order stays the same on every call. A fired reminder whose trigger event is not in the log (possible after P08's erasure) has no trigger time, so SQLite sorts it first, and its `fired_by_trust` is `None`; a test pins this. Sorting fired reminders by fire order (`seq`) instead would need no format check, but needs a column, which this step must not add.
 2. **A bad `now` is an error.** `now` must be a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`, checked with `check_time`. Anything else returns `IntentionError::Invalid("now: give a UTC time like 2026-11-10T09:00:00Z")`. Guessing would hide or show reminders silently.
-3. **`next_due_at` takes no clock** (P01 §5 gives it no `now`). It returns the earliest `due_at` or `expires_at` among `dormant` intentions, so a time that has already passed is returned too, until that intention leaves `dormant`. A host that sets a timer from it must treat a past time as "call the due list now". A reminder that is due and never acknowledged would keep the result in the past. If that proves a problem, a variant that takes `now` and returns the earliest time after it changes P01 §5 and needs the owner's go; it is not part of this step.
+3. **`next_due_at` takes no clock** (P01 §5 gives it no `now`). It returns the earliest `due_at` or `expires_at` among `dormant` intentions, so a time that has already passed is returned too, until that intention leaves `dormant`. A host that sets a timer from it must treat a past time as "call the due list now". A reminder that is due and never acknowledged would keep the result in the past. If that proves a problem, a variant that takes `now` (or `after`) and returns the earliest time after it changes P01 §5 and spec §12 refinement 6 and needs the owner's go; it is not part of this step. *Round 1 review (Opus 5.5, 2026-11-11) rated this major: once anything is due and not acked, which is always true until F-49, a host timer set from this value fires at once, every time, so it never learns the next future time. The reviewer asks the owner to decide before the build, because changing the signature after P10's adapters use it costs more. The build waits for that decision.*
 4. **The item carries `fired_by_trust`** (P01 §5), though spec §7's list names only `fired_by_event_id`; spec §7 gains one sentence.
 5. **No `expires_at` on the item.** Spec §7 does not list it, and an expired item says so with its reason. If a consumer needs the time, it reads `get_intention`.
 6. **Defaults are constants.** Rust has no default arguments, so `DUE_DEFAULT_MAX_ITEMS` (5) and `DUE_DEFAULT_PREVIEW_BYTES` (200) are public constants, and the call takes the two numbers as plain arguments. Spec §7 says "defaults"; the adapters in P10 pass the constants.
@@ -3131,7 +3132,9 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
    /// the expiry of an expired word reminder, or, for a fired one, the
    /// `occurred_at` of the event that fired it; the times are compared as text.
    /// `state` is `fired`, or `dormant` with `due_at` or `expires_at` at or before
-   /// `now`. Acknowledged and cancelled intentions are never listed.
+   /// `now`. Acknowledged and cancelled intentions are never listed. A fired
+   /// intention whose trigger event is not in the log has no trigger time and no
+   /// trigger trust; SQLite sorts its missing time first.
    const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at,
                i.fired_by_event_id, f.source_trust, i.created_occurred_at,
                i.created_trust, i.principal_id, i.audience, i.task_scope
@@ -3150,7 +3153,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
    /// `YYYY-MM-DDTHH:MM:SSZ`, otherwise the call returns `Invalid` naming `now`.
    /// The page holds at most `max_items` items, each with its text cut to
    /// `preview_bytes`, and `left_out` counts the due items that did not fit. It
-   /// reads and writes nothing else: no clock, no event, no state. An item stays
+   /// reads no clock and writes nothing: no event, no state. An item stays
    /// on the list on every call until it leaves `fired` or `dormant` (F-49 adds
    /// the ack that moves it).
    pub fn list_due_intentions(
@@ -3217,8 +3220,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
    ) -> Result<Option<String>, rusqlite::Error> {
        conn.query_row(
            "SELECT MIN(COALESCE(due_at, expires_at)) FROM intention
-            WHERE principal_id = ?1 AND audience = ?2 AND state = 'dormant'
-              AND COALESCE(due_at, expires_at) IS NOT NULL",
+            WHERE principal_id = ?1 AND audience = ?2 AND state = 'dormant'",
            (principal_id, audience),
            |row| row.get(0),
        )
@@ -3226,7 +3228,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
    ```
 
    What it does, in plain terms: `DUE_SQL` picks every intention of the pair that is `fired`, or `dormant` with `due_at` or `expires_at` at or before `now`; a `dormant` row with neither time, an `acked` row, and a `cancelled` row never match. The loop counts every due row and builds an item only for the first `max_items`, so `left_out` is the count minus the items. `cut_preview` cuts the text at a character boundary at or below `preview_bytes`. Neither call writes.
-2. **Tests.** At the end of `mod tests`, after `failing_fire_rolls_back_the_append`, add this block. It starts with the `use` line, then four helpers, then fourteen tests. Copy each value exactly. The escapes `\u{e9}` and `\u{1f600}` are there on purpose: they fix how many bytes a character takes.
+2. **Tests.** At the end of `mod tests`, after `failing_fire_rolls_back_the_append`, add this block. It starts with the `use` line, then three helpers, then fourteen tests. Copy each value exactly. The escapes `\u{e9}` and `\u{1f600}` are there on purpose: they fix how many bytes a character takes.
 
    ```rust
        use super::{
@@ -3389,6 +3391,17 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
                    ("evt_do_a", DueReason::TimeDue),
                ]
            );
+           // A fired reminder whose trigger event is not in the log (`set_state`
+           // points at `evt_trigger`, which was never appended) has no trigger
+           // time, so it sorts first, and it has no trigger trust.
+           set_state(&conn, "evt_do_a", "fired");
+           let page = due_page(&conn, "2026-11-12T00:00:00Z");
+           assert_eq!(
+               due_order(&page)[0],
+               ("evt_do_a", DueReason::Fired)
+           );
+           assert_eq!(page.items[0].fired_by_event_id.as_deref(), Some("evt_trigger"));
+           assert_eq!(page.items[0].fired_by_trust, None);
            let _ = std::fs::remove_file(&path);
        }
 
@@ -3443,6 +3456,19 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
            assert_eq!(cut(7), ("a\u{e9}\u{1f600}".to_string(), true));
            assert_eq!(cut(8), ("a\u{e9}\u{1f600}b".to_string(), false));
            assert_eq!(cut(200), ("a\u{e9}\u{1f600}b".to_string(), false));
+           // Every budget from 0 to one past the length: the preview is the
+           // longest prefix that ends on a character boundary and fits.
+           let text = "a\u{e9}\u{1f600}b";
+           for preview_bytes in 0..=text.len() + 1 {
+               let (preview, truncated) = cut(preview_bytes);
+               let end = (0..=preview_bytes.min(text.len()))
+                   .rev()
+                   .find(|&end| text.is_char_boundary(end))
+                   .expect("0 is a boundary");
+               assert_eq!(preview, &text[..end], "preview_bytes {preview_bytes}");
+               assert!(preview.len() <= preview_bytes, "preview_bytes {preview_bytes}");
+               assert_eq!(truncated, preview.len() < text.len(), "preview_bytes {preview_bytes}");
+           }
            let full = get_intention(&conn, "prn_abhishek", "claude-code", "evt_dv_1")
                .expect("get")
                .expect("record");
@@ -3456,7 +3482,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
            let conn = open(&path).expect("open");
            intend(
                &conn,
-               &create_event("evt_dm_w", "check the migration", SourceTrust::Untrusted),
+               &create_event("evt_dm_w", "check the migration", SourceTrust::Verified),
                &IntentionCue::Words {
                    words: &["deploy", "staging"],
                    task_scope: Some("tsk_int"),
@@ -3486,7 +3512,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
                        fired_by_event_id: Some("evt_dm_e1".to_string()),
                        fired_by_trust: Some("untrusted".to_string()),
                        created_occurred_at: "2026-11-09T10:00:00Z".to_string(),
-                       created_trust: "untrusted".to_string(),
+                       created_trust: "verified".to_string(),
                        principal_id: "prn_abhishek".to_string(),
                        audience: "claude-code".to_string(),
                        task_scope: Some("tsk_int".to_string()),
@@ -3658,17 +3684,24 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
            assert_eq!(next().as_deref(), Some("2026-11-10T11:00:00Z"));
            append_new(&conn, &cue_event("evt_dn_e1", "ship the release"));
            assert_eq!(next().as_deref(), Some("2026-11-11T12:00:00Z"));
-           // Another pair's earlier time does not count.
-           let report = intend(
-               &conn,
-               &NewSourceEvent {
-                   audience: "light-harness",
-                   ..create_event("evt_dn_5", "call the vendor back", SourceTrust::Observed)
-               },
-               &IntentionCue::DueAt { due_at: "2026-11-01T09:00:00Z" },
-           )
-           .expect("intend");
-           assert_eq!(report, IntendReport::Created);
+           // Another pair's earlier time does not count, whether the pair differs
+           // in audience or in principal.
+           for (event_id, principal_id, audience) in [
+               ("evt_dn_5", "prn_abhishek", "light-harness"),
+               ("evt_dn_7", "prn_other", "claude-code"),
+           ] {
+               let report = intend(
+                   &conn,
+                   &NewSourceEvent {
+                       principal_id,
+                       audience,
+                       ..create_event(event_id, "call the vendor back", SourceTrust::Observed)
+                   },
+                   &IntentionCue::DueAt { due_at: "2026-11-01T09:00:00Z" },
+               )
+               .expect("intend");
+               assert_eq!(report, IntendReport::Created);
+           }
            assert_eq!(next().as_deref(), Some("2026-11-11T12:00:00Z"));
            set_state(&conn, "evt_dn_3", "acked");
            assert_eq!(next().as_deref(), Some("2026-11-12T09:00:00Z"));
@@ -3710,21 +3743,21 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
    - **Fired:** a fired word reminder is listed on every call, at any later `now`, with reason `Fired`, and drops off when its state is `acked` or `cancelled`.
    - **Time:** a time reminder is absent one second before `due_at`, listed at it and after, absent again for an earlier `now` (nothing undone, state still `dormant`), and dropped when `acked` or `cancelled`.
    - **Expired:** a dormant word reminder is `ExpiredUnfired` from its `expires_at`; one that fired before it expired is still `Fired`; nothing is written when one expires.
-   - **Order:** expired at 2026-11-10T07:00, then fired (its trigger's `occurred_at` is 2026-11-10T10:00), then two time reminders due at the same moment in `intention_id` order, then a later one.
+   - **Order:** expired at 2026-11-10T07:00, then fired (its trigger's `occurred_at` is 2026-11-10T10:00), then two time reminders due at the same moment in `intention_id` order, then a later one. Then that later one is set `fired` with a trigger that is not in the log: it moves to the front, with `fired_by_trust` `None`.
    - **Page:** 7 due, `max_items` 3 gives 3 items and `left_out` 4; 0 gives none and 7; 7 and 100 give 7 and 0.
-   - **Preview:** an 8-byte text (`a`, `\u{e9}` 2 bytes, `\u{1f600}` 4 bytes, `b`) cut to 0, 2, 3, 6, 7, 8, and 200 bytes gives `""`, `a`, `a\u{e9}`, `a\u{e9}`, `a\u{e9}\u{1f600}`, the whole text, and the whole text, truncated only when something was cut; `get_intention` still returns the whole text.
-   - **Fields:** a fired item and a time item come back with every field set to the value shown, including `fired_by_trust` `untrusted` read from the log. The exhaustive destructure makes adding any field (a lease, an approval, an action, a command) stop the build of the tests (FR-30, case 9).
+   - **Preview:** an 8-byte text (`a`, `\u{e9}` 2 bytes, `\u{1f600}` 4 bytes, `b`) cut to 0, 2, 3, 6, 7, 8, and 200 bytes gives `""`, `a`, `a\u{e9}`, `a\u{e9}`, `a\u{e9}\u{1f600}`, the whole text, and the whole text, truncated only when something was cut; then every budget from 0 to 9 bytes is checked against the longest prefix that ends on a character boundary and fits; `get_intention` still returns the whole text.
+   - **Fields:** a fired item and a time item come back with every field set to the value shown, including `fired_by_trust` `untrusted` read from the log while the create was `verified`, so the trigger's trust cannot be taken from the create. The exhaustive destructure makes adding any field (a lease, an approval, an action, a command) stop the build of the tests (FR-30, case 9).
    - **Pairs:** three pairs each see only their own reminder.
    - **Bad `now`:** an empty text, a space instead of `T`, an impossible date, and a missing `Z` are all refused with the `Invalid` text above.
    - **Writes nothing:** both calls succeed on a file opened read-only, which refuses any write.
-   - **`next_due_at`:** `None` with no pending time; the earliest of a time cue's `due_at` and a word cue's `expires_at`; a fired reminder, an `acked` one, and a `cancelled` one do not count; another pair's earlier time does not count; a time long past is still returned.
+   - **`next_due_at`:** `None` with no pending time; the earliest of a time cue's `due_at` and a word cue's `expires_at`; a fired reminder, an `acked` one, and a `cancelled` one do not count; another pair's earlier time does not count, whether it differs in audience or in principal; a time long past is still returned.
    - **Budget:** with 10, 100, and 200 due, FAUNA hands over 1,000 bytes each time (5 items of 200), where putting every 300-byte reminder in would hand over 3,000, 30,000, and 60,000. This is P01 §7's "Due list under a budget" row.
 3. **Docs**, after the tests pass. Write `<n>` as the PR number.
    - `prd/P01-intentions.md` §7: after the paragraph that starts "**Published (F-59", add this paragraph:
 
      > **Published (F-48, PR #<n>).** Due list under a budget: with 10, 100, and 200 reminders due (200 is the most one pair may hold), the list hands a consumer 1,000 bytes of reminder text each time (5 items of at most 200 bytes), where putting every reminder in would hand over 3,000, 30,000, and 60,000 bytes (300-byte reminders). The count left out is reported. The test is `due_list_bytes_stay_within_the_budget_as_holdings_grow` in `engine/src/lib.rs`; the "1,000 active" in the table above is above the cap of 200, so the test stops there.
    - `prd/P01-intentions.md` §9: in the lead sentence, "F-47, and F-59 are done" becomes "F-47, F-59, and F-48 are done". In the F-48 row, the state cell becomes `done, PR #<n>, ticket in [`../steps.md`](../steps.md#f-48--the-due-list-the-time-cue-and-next_due_at)`.
-   - `intentions-v1.md`: in the status line (line 3), right after "F-59 (the miss and lure sets, tests only) is done; the rates are in [`prd/P01-intentions.md`](prd/P01-intentions.md) §7." add " F-48 (the due list, the time cue, and `next_due_at`) is done." In §10, replace "F-47, and F-59 are done" with "F-47, F-59, and F-48 are done". In §7, after the bullet that starts "- `fired_by_event_id` (word cue only)", add this sentence to that bullet: " and that event's `source_trust`, read from the log (§12, refinement 4) *(F-48)*". At the end of §12 refinement 6, add "*(F-48)* `next_due_at` takes no clock, so it also returns a time that has already passed, until its intention leaves `dormant`."
+   - `intentions-v1.md`: in the status line (line 3), right after "F-59 (the miss and lure sets, tests only) is done; the rates are in [`prd/P01-intentions.md`](prd/P01-intentions.md) §7." add " F-48 (the due list, the time cue, and `next_due_at`) is done." In §10, replace "F-47, and F-59 are done" with "F-47, F-59, and F-48 are done". In §7, after the bullet that starts "- `fired_by_event_id` (word cue only)", add this sentence to that bullet: " and that event's `source_trust`, read from the log (§12, refinement 4) *(F-48)*". In §7, replace "With the defaults, the hook prints at most about 1,200 bytes of reminder text. That is roughly 300 tokens of English" with "With the defaults, the list hands over at most 1,000 bytes of reminder text (5 items of 200); the hook adds each item's id and reason. That is roughly 250 tokens of English". At the end of §12 refinement 6, add "*(F-48)* `next_due_at` takes no clock, so it also returns a time that has already passed, until its intention leaves `dormant`."
    - `../.claude/CLAUDE.md`: after the F-59 bullet, add: "- F-48: `list_due_intentions(conn, principal_id, audience, now, max_items, preview_bytes)` returns the pair's `fired` reminders, its time reminders due at `now`, and its dormant word reminders expired at `now` (reason `Fired`, `TimeDue`, or `ExpiredUnfired`), oldest due first then by id, at most `max_items` with each text cut to `preview_bytes` at a character boundary, and counts the rest in `left_out`. `next_due_at` returns the earliest pending `due_at` or `expires_at` of the pair's dormant reminders. Neither writes. No ack, cancel, or re-arm yet (F-49)."
    - `steps.md`: in the Status paragraph at the top, replace "F-48 (the due list, the time cue, and `next_due_at`) is ready. Build order now: F-48, then F-49 (its ticket is filled after F-48 merges)." with "F-48 (the due list, the time cue, and `next_due_at`) is done. Build order now: F-49 (its ticket is filled after F-48 merges)." Then set this ticket's **Status** to done, with what was learned.
 **Acceptance:**
@@ -3733,10 +3766,11 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
 - WHEN `now` is at or after a time reminder's `due_at` THEN the list SHALL return it with reason `TimeDue`; WHEN a later call passes an earlier `now` THEN the list SHALL not return it AND no state SHALL change.
 - WHEN `now` is at or after a dormant word reminder's `expires_at` THEN the list SHALL return it with reason `ExpiredUnfired`; a reminder that fired before it expired SHALL keep reason `Fired`.
 - WHEN more reminders are due than `max_items` THEN the page SHALL hold `max_items` items in order (oldest due first, then `intention_id`) AND `left_out` SHALL count the rest; each preview SHALL be at most `preview_bytes` bytes, cut at a character boundary, AND `truncated` SHALL be true exactly when text was cut.
-- WHEN the pair differs in principal or audience THEN its reminders SHALL NOT appear.
+- WHEN the pair differs in principal or audience THEN its reminders SHALL NOT appear on the due list AND its times SHALL NOT count for `next_due_at`.
+- WHEN a reminder fired THEN its item SHALL carry the trust of the event that fired it, read from the log; WHEN that event is not in the log THEN the item SHALL come first with no trigger trust.
 - WHEN `now` is not a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ` THEN the call SHALL return `Invalid` naming `now`.
 - WHEN either call runs on a read-only file THEN it SHALL succeed.
-- WHEN `next_due_at` is called THEN it SHALL return the earliest `due_at` or `expires_at` of the pair's `dormant` reminders, or `None`.
+- WHEN `next_due_at` is called THEN it SHALL return the earliest `due_at` or `expires_at` of that pair's `dormant` reminders, or `None`.
 - WHEN 10, 100, and 200 reminders are due THEN the text handed over SHALL be 1,000 bytes each time.
 **Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, `python3 -m pytest contract/ -q`, and `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets`. Pass means:
 - 121 Rust tests passed (107 old, 14 new), and `7 passed`;
@@ -3746,7 +3780,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
 
 To see the budget lines, run `cargo test --manifest-path engine/Cargo.toml due_list_bytes -- --nocapture --test-threads=1`. It prints `held 10 | FAUNA hands over 1000 bytes | every reminder would be 3000 bytes` and two like it. Copy them into the PR body.
 
-The tests pass as soon as they are written, because they pin what the code does, so the breaks are the proof. After the commit, make these eighteen breaks in production code, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Each must fail exactly the tests named (the count is `passed; failed`):
+The tests pass as soon as they are written, because they pin what the code does, so the breaks are the proof. After the commit, make these twenty-two breaks in production code, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Each must fail exactly the tests named (the count is `passed; failed`):
 1. In `DUE_SQL`, replace `AND (i.state = 'fired'\n            OR (i.state = 'dormant'\n                AND (i.due_at <= ?3 OR i.expires_at <= ?3)))` with `AND (i.state = 'dormant'\n                AND (i.due_at <= ?3 OR i.expires_at <= ?3))`, so fired reminders are not listed → `116 passed; 5 failed`: `due_item_carries_its_cue_and_provenance`, `due_list_is_oldest_due_first_then_by_id`, `expired_word_reminder_is_flagged_and_a_fired_one_is_not`, `fired_word_reminder_is_listed_on_every_call_until_it_leaves_fired`, `reading_the_due_list_and_next_due_at_writes_nothing`.
 2. In `DUE_SQL`, `i.due_at <= ?3` becomes `i.due_at < ?3` → `117; 4`: `due_item_carries_its_cue_and_provenance`, `due_list_keeps_pairs_apart`, `preview_is_cut_at_a_character_boundary`, `time_reminder_is_due_at_its_time_and_after`.
 3. In `DUE_SQL`, ` OR i.expires_at <= ?3` is deleted → `119; 2`: `due_list_is_oldest_due_first_then_by_id`, `expired_word_reminder_is_flagged_and_a_fired_one_is_not`.
@@ -3758,13 +3792,17 @@ The tests pass as soon as they are written, because they pin what the code does,
 9. In `DUE_SQL`, `AND i.audience = ?2` becomes `AND ?2 IS NOT NULL` → `120; 1`: `due_list_keeps_pairs_apart`.
 10. In `DUE_SQL`, `WHERE i.principal_id = ?1` becomes `WHERE ?1 IS NOT NULL` → `120; 1`: `due_list_keeps_pairs_apart`.
 11. In `list_due_intentions`, right after the `check_time(...)?;` line, add `conn.execute("UPDATE intention SET state = state", [])?;` → `120; 1`: `reading_the_due_list_and_next_due_at_writes_nothing`.
-12. In `next_due_at`, delete ` AND state = 'dormant'` (and the line break before `AND COALESCE`) → `120; 1`: `next_due_at_is_the_earliest_pending_time`.
+12. In `next_due_at`, delete ` AND state = 'dormant'` (the end of the `WHERE` line, just before the closing `"`) → `120; 1`: `next_due_at_is_the_earliest_pending_time`.
 13. In `list_due_intentions`, delete the `check_time(...)?;` line → `120; 1`: `due_list_refuses_a_now_that_is_not_a_utc_time`.
 14. In `next_due_at`, `MIN(COALESCE(due_at, expires_at))` becomes `MIN(due_at)` → `120; 1`: `next_due_at_is_the_earliest_pending_time`.
 15. In `DUE_SQL`, `WHEN i.state = 'fired' THEN f.occurred_at` becomes `WHEN i.state = 'fired' THEN i.created_occurred_at` → `120; 1`: `due_list_is_oldest_due_first_then_by_id`.
 16. In `cut_preview`, `if text.len() <= preview_bytes {` becomes `if true {`, so nothing is cut → `119; 2`: `due_list_bytes_stay_within_the_budget_as_holdings_grow`, `preview_is_cut_at_a_character_boundary`.
 17. In `next_due_at`, add `conn.execute("UPDATE intention SET state = state", [])?;` before `conn.query_row(` → `120; 1`: `reading_the_due_list_and_next_due_at_writes_nothing`.
 18. In `DueItem`, add the field `pub lease: Option<String>,` after `task_scope` → the build stops with `error[E0063]: missing field `lease` in initializer of `DueItem``; the tests that name every field cannot be built either, which is how a lease, approval, action, or command field is kept out (FR-30, case 9).
+19. In `next_due_at`, `WHERE principal_id = ?1` becomes `WHERE ?1 IS NOT NULL` → `120; 1`: `next_due_at_is_the_earliest_pending_time`.
+20. In `next_due_at`, `AND audience = ?2` becomes `AND ?2 IS NOT NULL` → `120; 1`: `next_due_at_is_the_earliest_pending_time`.
+21. In `DUE_SQL`, `i.fired_by_event_id, f.source_trust,` becomes `i.fired_by_event_id, CASE WHEN i.fired_by_event_id IS NOT NULL THEN i.created_trust END,`, so the trigger's trust is taken from the create → `119; 2`: `due_item_carries_its_cue_and_provenance`, `due_list_is_oldest_due_first_then_by_id`.
+22. In `DUE_SQL`, `LEFT JOIN source_event f` becomes `JOIN source_event f`, so every reminder without a trigger in the log drops off → `112; 9`: `due_item_carries_its_cue_and_provenance`, `due_list_bytes_stay_within_the_budget_as_holdings_grow`, `due_list_is_oldest_due_first_then_by_id`, `due_list_keeps_pairs_apart`, `due_page_holds_max_items_and_counts_the_rest`, `expired_word_reminder_is_flagged_and_a_fired_one_is_not`, `preview_is_cut_at_a_character_boundary`, `reading_the_due_list_and_next_due_at_writes_nothing`, `time_reminder_is_due_at_its_time_and_after`.
 
 Restore and rerun to 121 passed.
 **Must not:** change any existing line of production code or any existing test; edit, skip, or delete a test; add a column, an index, a setting, or a dependency; write anything from `list_due_intentions` or `next_due_at` (no state change, no count of how often an item was shown); read a clock (the caller passes `now`); add ack, cancel, or re-arm, or the 7-day half of the duplicate rule (F-49); add `expires_at` or any lease, approval, action, executor, or command field to `DueItem`; give `next_due_at` a `now` argument (choice 3 needs the owner's go); put a dormant, waiting reminder on the list (rule 9); fix `intend`'s whole-table duplicate scan or index `intention` (its own step if wanted); fix memo O-031 or O-020; add a dependency; edit `../mvp/` or `../contract/`. If a value differs from this ticket, stop and report it as a finding, and do not edit it to pass.
