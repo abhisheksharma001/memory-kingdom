@@ -1,6 +1,6 @@
 # Intentions v1 — engine specification
 
-Status: **proposed**. Slice F-46 is implemented (a create request is stored and read back by its pair); the rest is not. F-54 (tests only) and F-52 (malformed creates store nothing) are done, and their tickets are in [`steps.md`](steps.md) (2026-11-09); the rules F-52 added are marked *(F-52)* below. F-55 (stored duplicate and cap refusals) and F-56 (contraction pieces are common words) are done; their rules are marked *(F-55)* and *(F-56)*. F-57 (tests for five duplicate and cap gaps) and F-58 (an expired reminder no longer blocks its renewal; owner decision of 2026-11-10) are done; the rule F-58 added is marked *(F-58)*. F-47 (a later event of the same pair fires a dormant word reminder once, through a word index) is done. F-59 (the miss and lure sets, tests only) is done; the rates are in [`prd/P01-intentions.md`](prd/P01-intentions.md) §7. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63), and again the same day with the PRD set: short form [`prd/P01-intentions.md`](prd/P01-intentions.md), log order and recorded outcomes from [ADR-016](../DECISIONS.md#adr-016--log-order-and-recorded-policy-outcomes). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
+Status: **proposed**. Slice F-46 is implemented (a create request is stored and read back by its pair); the rest is not. F-54 (tests only) and F-52 (malformed creates store nothing) are done, and their tickets are in [`steps.md`](steps.md) (2026-11-09); the rules F-52 added are marked *(F-52)* below. F-55 (stored duplicate and cap refusals) and F-56 (contraction pieces are common words) are done; their rules are marked *(F-55)* and *(F-56)*. F-57 (tests for five duplicate and cap gaps) and F-58 (an expired reminder no longer blocks its renewal; owner decision of 2026-11-10) are done; the rule F-58 added is marked *(F-58)*. F-47 (a later event of the same pair fires a dormant word reminder once, through a word index) is done. F-59 (the miss and lure sets, tests only) is done; the rates are in [`prd/P01-intentions.md`](prd/P01-intentions.md) §7. F-48 (the due list, the time cue, and `next_due_at`) is done. Written 2026-11-07 from Abhishek's answers in that day's grill. Updated 2026-11-09 with the token budget in §7 (PRD FR-63), and again the same day with the PRD set: short form [`prd/P01-intentions.md`](prd/P01-intentions.md), log order and recorded outcomes from [ADR-016](../DECISIONS.md#adr-016--log-order-and-recorded-policy-outcomes). Mechanism research for this feature is open as R-8. Decisions are recorded in [ADR-015](../DECISIONS.md#adr-015--intentions-v1). Requirements: PRD v3.1 FR-27..30 and Success 1. Consumer contract: [`light-harness-integration.md`](light-harness-integration.md) §4. Contract case 9: [`../fixtures/case-09-intention-fire.json`](../fixtures/case-09-intention-fire.json).
 
 An intention is a reminder an agent leaves for its future self: "when the words *deploy* and *staging* show up, tell me to run the migration check", or "at 09:00 on Tuesday, tell me to call the vendor back". FAUNA stores it, notices when it is due, and hands it back. It never runs anything.
 
@@ -108,9 +108,9 @@ and is not `acked` or `cancelled`. It keeps returning an intention on every call
 Each returned item is a notification:
 
 - `intention_id`
-- the reminder text
+- why it is due (`Fired`, `TimeDue`, or `ExpiredUnfired`), and the reminder text cut to `preview_bytes` with a `truncated` flag *(F-48)*
 - the cue: the words, or `due_at`
-- `fired_by_event_id` (word cue only)
+- `fired_by_event_id` (word cue only) and that event's `source_trust`, read from the log (§12, refinement 4) *(F-48)*
 - the create request's `occurred_at` and `source_trust`, so the consumer can show "this reminder came from untrusted content"
 - `principal_id`, `audience`, and `task_scope`
 
@@ -122,8 +122,12 @@ It carries no lease, approval, action, executor, or command field (FR-30, case 9
 - Each item carries the reminder text cut to `preview_bytes`, at a character boundary, plus a `truncated` flag. The list also reports how many due items were left out.
 - The full text comes from `get_intention(principal_id, audience, intention_id)` only when the agent asks. Another pair's id returns nothing.
 - Order is oldest due first, then `intention_id`, so the same state always gives the same page.
+- The due time is `due_at` for a time reminder, `expires_at` for an expired word reminder, and the `occurred_at` of the event that fired a fired one; a fired reminder whose trigger is not in the log has no trigger time and comes first, with no trigger trust *(F-48, planner)*.
+- A `now` that is not a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ` returns `Invalid` (`now: must be a UTC time like 2026-11-10T09:00:00Z`) *(F-48, planner)*.
+- The defaults are the public constants `DUE_DEFAULT_MAX_ITEMS` (5) and `DUE_DEFAULT_PREVIEW_BYTES` (200); the call takes both numbers as arguments *(F-48, planner)*.
+- The item has no `expires_at`; an expired item says so with its reason, and `get_intention` gives the time *(F-48, planner)*.
 - When nothing is due, the result is empty and the session-start hook prints nothing.
-- With the defaults, the hook prints at most about 1,200 bytes of reminder text. That is roughly 300 tokens of English, an approximation that varies by tokenizer.
+- With the defaults, the list hands over at most 1,000 bytes of reminder text (5 items of 200); the hook adds each item's id and reason. That is roughly 250 tokens of English *(F-48, corrected)*, an approximation that varies by tokenizer.
 
 ## 8. Trust rule
 
@@ -144,7 +148,7 @@ The engine writes intention identity and provenance (`intention_id`, `principal_
 
 ## 10. Slices
 
-One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, F-58, F-47, and F-59 are done. Their tickets are in [`steps.md`](steps.md). The others are planned here and are filled one at a time when their predecessor merges. Build order from 2026-11-10, after F-56 merged: F-57, F-58, F-53 (P00), F-47, F-59, F-48, F-49, F-50.
+One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, F-58, F-47, F-59, and F-48 are done. Their tickets are in [`steps.md`](steps.md). The others are planned here and are filled one at a time when their predecessor merges. Build order from 2026-11-10, after F-56 merged: F-57, F-58, F-53 (P00), F-47, F-59, F-48, F-49, F-50.
 
 | Id | Slice | Acceptance (short) | Model | Confidence |
 |---|---|---|---|---|
@@ -153,7 +157,7 @@ One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, F-58
 | F-46 | Create an intention and read it back | `intend` stores a dormant intention; a repeat changes nothing; six words store nothing | sonnet | 0.80 |
 | F-47 | Word cue fires once | A later matching event of the same pair fires it once and records the firing event's id (`fired_by_event_id`), and its trust is read from the log through that id; earlier, other-audience, other-task, `intention.*`, or post-expiry events do not; matching goes through a word index so per-event cost stays flat from 10 to 10,000 active reminders | sonnet | 0.80 |
 | F-59 | Miss and lure sets (tests only; added 2026-11-10, memo O-028 Q1) | Refinement 5's inflected and paraphrased set and its lure set run against "all words" and "any one word", and both rules' miss and false-alarm rates are published; neither rate gates | sonnet | 0.80 |
-| F-48 | Due list and time cue | `list_due_intentions` returns fired and time-due items until acked, within `max_items` and `preview_bytes`, and reports how many were left out; the item has no lease field; nothing due returns empty | sonnet | 0.80 |
+| F-48 | Due list and time cue | `list_due_intentions` returns fired, time-due, and expired-unfired items until acked, within `max_items` and `preview_bytes`, and reports how many were left out; the item has no lease field; nothing due returns empty | sonnet | 0.80 |
 | F-49 | Ack, cancel, and re-arm with the trust rule | An untrusted cancel, ack, or re-arm is stored and refused; a trusted one takes effect once; a re-armed reminder fires only on later events; the commission suite in §12 gives zero fires | sonnet | 0.80 |
 | F-54 | Pin the eight create checks F-46 left untested (test-only, added 2026-11-09) | Each of eight validation rules has a test that fails when the rule is removed | sonnet | 0.92 |
 | F-52 | Malformed creates store nothing (split 2026-11-09) | A common focal word, an empty or over-256-byte `task_scope`, or an `event_id` held by anything but this pair's own create is malformed and stores nothing; `append_source_event` refuses `intention.` kinds | sonnet | 0.88 |
