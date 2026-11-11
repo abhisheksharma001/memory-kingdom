@@ -1368,12 +1368,14 @@ fn cut_preview(text: &str, preview_bytes: usize) -> (String, bool) {
 /// `occurred_at` of the event that fired it; the times are compared as text.
 /// `state` is `fired`, or `dormant` with `due_at` or `expires_at` at or before
 /// `now`. Acknowledged and cancelled intentions are never listed. A fired
-/// intention whose trigger event is not in the log has no trigger time and no
-/// trigger trust; SQLite sorts its missing time first.
+/// intention whose trigger event is not in the log, or is in it under another
+/// principal or audience, has no trigger time and no trigger trust; SQLite
+/// sorts its missing time first.
 const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at,
             i.fired_by_event_id, f.source_trust, i.created_occurred_at,
             i.created_trust, i.principal_id, i.audience, i.task_scope
      FROM intention i LEFT JOIN source_event f ON f.event_id = i.fired_by_event_id
+          AND f.principal_id = i.principal_id AND f.audience = i.audience
      WHERE i.principal_id = ?1 AND i.audience = ?2
        AND (i.state = 'fired'
             OR (i.state = 'dormant'
@@ -6547,6 +6549,118 @@ mod tests {
             assert_eq!(handed, DUE_DEFAULT_MAX_ITEMS * DUE_DEFAULT_PREVIEW_BYTES);
             assert_eq!(page.items.len() + page.left_out, held);
         }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_item_never_reads_another_pairs_trigger() {
+        // If erasure (P08) ever frees a trigger's event_id, another pair's
+        // event could take it. Each case stores `evt_trigger` under another
+        // pair and points a fired reminder at it, as `set_state` does.
+        for (case, principal_id, audience) in [
+            ("principal", "prn_other", "claude-code"),
+            ("audience", "prn_abhishek", "light-harness"),
+        ] {
+            let path = intention_path(&format!("due-foreign-trigger-{case}"));
+            let conn = open(&path).expect("open");
+            create_words(&conn, "evt_ft_1", "check the migration", &word_cue(&["deploy", "staging"]));
+            create_time(&conn, "evt_ft_2", "call the vendor back", "2026-11-11T09:00:00Z");
+            append_new(
+                &conn,
+                &NewSourceEvent {
+                    occurred_at: "2026-11-12T09:00:00Z",
+                    principal_id,
+                    audience,
+                    source_trust: SourceTrust::Untrusted,
+                    ..cue_event("evt_trigger", "worker started")
+                },
+            );
+            set_state(&conn, "evt_ft_1", "fired");
+            let page = due_page(&conn, "2026-11-13T00:00:00Z");
+            assert_eq!(
+                due_order(&page),
+                vec![("evt_ft_1", DueReason::Fired), ("evt_ft_2", DueReason::TimeDue)],
+                "case {case}"
+            );
+            assert_eq!(page.items[0].fired_by_event_id.as_deref(), Some("evt_trigger"), "case {case}");
+            assert_eq!(page.items[0].fired_by_trust, None, "case {case}");
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    #[test]
+    fn refused_and_empty_reads_on_a_read_only_file_write_nothing() {
+        let path = intention_path("due-readonly-edges");
+        {
+            let conn = open(&path).expect("open");
+            create_time(&conn, "evt_dr_1", "call the vendor back", "2026-11-11T09:00:00Z");
+        }
+        let conn = rusqlite::Connection::open_with_flags(
+            &path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("open read-only");
+        assert!(matches!(
+            list_due_intentions(&conn, "prn_abhishek", "claude-code", "not a time", 5, 200),
+            Err(IntentionError::Invalid("now: must be a UTC time like 2026-11-10T09:00:00Z"))
+        ));
+        assert!(matches!(
+            next_due_at(&conn, "prn_abhishek", "claude-code", "not a time"),
+            Err(IntentionError::Invalid("after: must be a UTC time like 2026-11-10T09:00:00Z"))
+        ));
+        assert_eq!(
+            list_due_intentions(&conn, "prn_abhishek", "claude-code", "2026-11-12T00:00:00Z", 0, 200)
+                .expect("an empty page on a read-only file"),
+            DuePage { items: vec![], left_out: 1 }
+        );
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_reason_has_exactly_three_kinds() {
+        // No wildcard arm: a new reason fails to compile here, so whoever adds
+        // one must decide whether it may carry an action (FR-30, case 9).
+        let names: Vec<&str> = [DueReason::Fired, DueReason::TimeDue, DueReason::ExpiredUnfired]
+            .into_iter()
+            .map(|reason| match reason {
+                DueReason::Fired => "fired",
+                DueReason::TimeDue => "time_due",
+                DueReason::ExpiredUnfired => "expired_unfired",
+            })
+            .collect();
+        assert_eq!(names, vec!["fired", "time_due", "expired_unfired"]);
+    }
+
+    #[test]
+    fn waiting_scoped_reminders_are_never_listed() {
+        // P01 section 3 rule 9: the waiting list never enters a prompt.
+        let path = intention_path("due-scoped-waiting");
+        let conn = open(&path).expect("open");
+        create_words(
+            &conn,
+            "evt_dsw_1",
+            "check the migration",
+            &IntentionCue::Words {
+                words: &["deploy", "staging"],
+                task_scope: Some("tsk_int"),
+                expires_at: None,
+            },
+        );
+        create_words(
+            &conn,
+            "evt_dsw_2",
+            "check the invoice",
+            &IntentionCue::Words {
+                words: &["invoice"],
+                task_scope: Some("tsk_int"),
+                expires_at: Some("2026-11-20T09:00:00Z"),
+            },
+        );
+        assert_eq!(
+            due_page(&conn, "2026-11-11T09:00:00Z"),
+            DuePage { items: vec![], left_out: 0 }
+        );
         let _ = std::fs::remove_file(&path);
     }
 }
