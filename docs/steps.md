@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. Build order now: F-49 (its ticket is filled after F-48 merges).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. Build order now (proposed 2026-11-12, the owner may reorder): F-62, then F-60, then F-49, then F-61.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -3035,7 +3035,7 @@ Restore and rerun to 107 passed. The `café` case has no break: no change made w
 **Status:** done (PR #70). Learned: the ticket ran as written, and every value held. 121 Rust tests passed (107 old, 14 new), `python3 -m pytest contract/ -q` printed `7 passed`, and clippy printed nothing with `--all-targets`. The budget test printed 1,000 bytes handed over at 10, 100, and 200 held, against 3,000, 30,000, and 60,000 if every reminder went in. The owner answered choice 3 on 2026-11-11: `next_due_at` takes `after` (P01 §10 D3).
 **PR:** one.
 **Depends on:** F-47 done (PR #66, `4dbabeb`) and F-59 done (PR #68, `d1c93c8`). The counts below assume F-59's 107 tests.
-**Blocks:** F-49 (ack, cancel, re-arm: the due list is what an ack removes an item from, and F-49 replaces the `set_state` calls in F-48's tests with real acks); F-50 (rebuild compares rows, not this list); P10's adapters (they print this list).
+**Blocks:** F-49 (ack, cancel, re-arm: the due list is what an ack removes an item from, and F-49 replaces the `set_state` calls in F-48's tests with real acks; *correction 2026-11-12, F-49 ticket: F-48's tests are locked, so F-49 leaves those calls as they are and adds new tests with real acks instead*); F-50 (rebuild compares rows, not this list); P10's adapters (they print this list).
 **Research:** none. The whole step was run on a scratch copy of `origin/main` (`d1c93c8`) on 2026-11-11 before this brief was written: 121 tests passed (107 old, 14 new), clippy printed nothing with `--all-targets`, `python3 -m pytest contract/ -q` printed `7 passed`, and each break below failed exactly the tests it names. A fresh Opus 5.5 review of this ticket (round 1, 2026-11-11) found two unpinned behaviours (another principal in `next_due_at`, the trigger's trust taken from the create); the tests and breaks 19 to 22 were added for them and the whole run repeated. A second fresh review (round 2, same day) found that pair isolation was tested only on time reminders, and that the read-only proof skipped the expired path and a full page; the tests now cover both, breaks 23 to 27 were added, and the run was repeated again. The owner then chose a `next_due_at` that takes `after` (P01 §10 D3); `next_due_at`, its test, the read-only test, and breaks 12, 14, 17, 19, 20, and 28 to 30 were rewritten for it, and the whole run was repeated a third time. A third fresh Opus 5.5 review of that rewrite (2026-11-11) approved it with text changes: the host must pass the same time as `after` that it passed as `now`; they were applied.
 **Model:** sonnet, high effort — the brief gives every line of code and every expected value.
 **Senior review:** required — Opus 5.5, in a fresh session, on the build PR. The PRD row said "not required: the budget and the order have exact tests". The planner raises it because this is the first call that hands reminder text to a consumer, and it must keep pairs apart and write nothing *(planner, open to objection; P01 §9 and `index.md` say so)*. No second opinion from another company is asked for.
@@ -3896,3 +3896,2018 @@ The tests pass as soon as they are written, because they pin what the code does,
 Restore and rerun to 121 passed.
 **Must not:** change any existing line of production code or any existing test; edit, skip, or delete a test; add a column, an index, a setting, or a dependency; write anything from `list_due_intentions` or `next_due_at` (no state change, no count of how often an item was shown); read a clock (the caller passes `now` and `after`); add ack, cancel, or re-arm, or the 7-day half of the duplicate rule (F-49); add `expires_at` or any lease, approval, action, executor, or command field to `DueItem`; give `next_due_at` any argument but `after`, or let it return a time at or before `after`; put a dormant, waiting reminder on the list (rule 9); fix `intend`'s whole-table duplicate scan or index `intention` (its own step if wanted); fix memo O-031 or O-020; add a dependency; edit `../mvp/` or `../contract/`. If a value differs from this ticket, stop and report it as a finding, and do not edit it to pass.
 **Patch or fix:** Fix — adds spec §7's due list and §12 refinement 6's `next_due_at`: a consumer can now ask what is due and get a page under a byte budget, with the rest counted.
+
+### F-62 — Close the F-48 review: a pair guard on the trigger join, and four test gaps
+
+**Status:** ready (ticket filled 2026-11-11 by the F-49 planner; not built). The owner said "do it" for issue #72. Planner choice: the guard and the three test gaps (#71, #73, #74) and the wording nit (#75) go together in this one step, before F-49, because all five are findings of one review (PR #70) on one function, `list_due_intentions`, and the guard needs a senior review anyway. Folding them into F-49 was rejected: they are unrelated to ack, cancel, and re-arm, and would blur F-49's break list (mystandard rule 2). A separate tests-only step was rejected: one more PR cycle for four small tests, and its "no senior review" would not hold once the guard rides with it.
+**PR:** one.
+**Depends on:** F-48 done (PR #70, `6f3fe8f`). The counts below assume F-48's 121 tests. PR #77 (docs only) adds P01 §10 D5 and D6, and this step's docs edit D6's answer cell, so PR #77 merges before this step is built (if #77 is closed instead, skip that one edit and say so in the PR). **Build order (proposed 2026-11-12, the owner may reorder):** F-62 (this step), then F-60 (O-031 part A, planned on `docs/plan-o031`, PR #78), then F-49, then F-61 (O-031 part B, which waits for the owner's go on a new dependency). All four were planned against `6f3fe8f` with 121 tests, and each adds tests at the end of `mod tests`. Whoever builds later than planned refreshes, before building: the test counts (here 121 and 125, and every break count), the "after `<test name>`" anchor in **Locked tests**, and the doc anchor strings this ticket quotes (such as "F-59, and F-48 are done" and "Build order now"). The plan PRs also edit the same lines (`prd/index.md` line 82, the P01 §9 rows, the end of `steps.md`), so they merge one after the other, the second rebased on the first.
+**Blocks:** F-49 (its counts assume these 125 tests); P08 (erasure may free an `event_id`; with this guard a reused id cannot lend another pair's trust or time to a fired reminder).
+**Research:** none. The whole step was run on a scratch copy of `origin/main` (`6f3fe8f`) on 2026-11-11 before this brief was written, and again on a fresh copy on 2026-11-12 after the ticket review: 125 tests passed (121 old, 4 new) in a serial run, `python3 -m pytest contract/ -q` printed `7 passed`, clippy printed nothing with `--all-targets`, and each break below failed exactly the test it names.
+**Model:** sonnet, high effort — the brief gives every line.
+**Senior review:** required — the guard changes who may read what: a due item must never carry another pair's trigger trust or time (access, mystandard 14a). Opus 5.5, in a fresh session, on the build PR. No second opinion: the change is one join condition.
+**Confidence:** 0.92 — the scratch run above. Not higher because the guard is latent today (no path stores a trigger under another pair), so its test builds that state by hand.
+**Serves:** `intentions-v1.md` §3 (pairs are isolated) and §7 (the due item, the budget); `prd/P01-intentions.md` §3 rule 9, §5, §10 D6; FR-63; contract case 9; issues #71, #72, #73, #74, #75.
+**Files:** `../engine/src/lib.rs` (two doc-comment lines above `DUE_SQL` become three, and one SQL line is added to it; new tests at the end of `mod tests`); `prd/P01-intentions.md` (§7, §9, §10 D6); `intentions-v1.md` (§7, §10, status line); `../.claude/CLAUDE.md` (one bullet); `steps.md` (the Status paragraph at the top, and this ticket's **Status**).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 121 tests and their helpers. The new tests go at the end of that block, after F-48's last test (`due_list_bytes_stay_within_the_budget_as_holdings_grow`). They use the existing helpers `intention_path`, `create_words`, `word_cue`, `create_time`, `append_new`, `cue_event`, `set_state`, `due_page`, and `due_order`, and the names F-48's `use` line brought in; add no `use` line and redefine nothing.
+**Today:**
+- `DUE_SQL` (`../engine/src/lib.rs` line 1373) joins the trigger with `LEFT JOIN source_event f ON f.event_id = i.fired_by_event_id` and does not compare the pair (issue #72). F-47 fires only from an event of the same pair, so today the join cannot cross pairs. If P08's erasure ever frees an `event_id` and another pair's event takes it, a fired reminder would show that event's trust as `fired_by_trust` and sort by its `occurred_at`.
+- F-48's read-only test checks only `.is_err()` for a bad `now` or `after`, so a write made only on a refused call, or only when `max_items` is 0, passes every test (issue #71). No test matches `DueReason` without a wildcard, so a new reason passes unnoticed (#73). The nothing-due test holds no reminder with a `task_scope`, so a query that lists scoped waiting reminders passes (#74).
+- P01 §7 and spec §7 say the list hands over at most 1,000 bytes of reminder text. That counts `preview` only; `words` and `task_scope` also reach the consumer, bounded by the create limits (5 words of at most 64 letters or digits each, and at most 256 bytes) (#75).
+- This step changes the F-48 ticket's copy-exactly `DUE_SQL`. That ticket stays as the record of what F-48 built; this ticket is the record of the change.
+**Change:**
+1. **Production code.** In `../engine/src/lib.rs`, in the doc comment above `DUE_SQL`, replace:
+
+   ```rust
+   /// `now`. Acknowledged and cancelled intentions are never listed. A fired
+   /// intention whose trigger event is not in the log has no trigger time and no
+   /// trigger trust; SQLite sorts its missing time first.
+   ```
+
+   with:
+
+   ```rust
+   /// `now`. Acknowledged and cancelled intentions are never listed. A fired
+   /// intention whose trigger event is not in the log, or is in it under another
+   /// principal or audience, has no trigger time and no trigger trust; SQLite
+   /// sorts its missing time first.
+   ```
+
+   and right after the line `     FROM intention i LEFT JOIN source_event f ON f.event_id = i.fired_by_event_id` add this one line:
+
+   ```rust
+             AND f.principal_id = i.principal_id AND f.audience = i.audience
+   ```
+
+   Nothing else in production code changes.
+2. **Tests.** At the end of `mod tests`, after `due_list_bytes_stay_within_the_budget_as_holdings_grow`, add these four tests. Copy each value exactly.
+
+   ```rust
+       #[test]
+       fn due_item_never_reads_another_pairs_trigger() {
+           // If erasure (P08) ever frees a trigger's event_id, another pair's
+           // event could take it. Each case stores `evt_trigger` under another
+           // pair and points a fired reminder at it, as `set_state` does.
+           for (case, principal_id, audience) in [
+               ("principal", "prn_other", "claude-code"),
+               ("audience", "prn_abhishek", "light-harness"),
+           ] {
+               let path = intention_path(&format!("due-foreign-trigger-{case}"));
+               let conn = open(&path).expect("open");
+               create_words(&conn, "evt_ft_1", "check the migration", &word_cue(&["deploy", "staging"]));
+               create_time(&conn, "evt_ft_2", "call the vendor back", "2026-11-11T09:00:00Z");
+               append_new(
+                   &conn,
+                   &NewSourceEvent {
+                       occurred_at: "2026-11-12T09:00:00Z",
+                       principal_id,
+                       audience,
+                       source_trust: SourceTrust::Untrusted,
+                       ..cue_event("evt_trigger", "worker started")
+                   },
+               );
+               set_state(&conn, "evt_ft_1", "fired");
+               let page = due_page(&conn, "2026-11-13T00:00:00Z");
+               assert_eq!(
+                   due_order(&page),
+                   vec![("evt_ft_1", DueReason::Fired), ("evt_ft_2", DueReason::TimeDue)],
+                   "case {case}"
+               );
+               assert_eq!(page.items[0].fired_by_event_id.as_deref(), Some("evt_trigger"), "case {case}");
+               assert_eq!(page.items[0].fired_by_trust, None, "case {case}");
+               let _ = std::fs::remove_file(&path);
+           }
+       }
+
+       #[test]
+       fn refused_and_empty_reads_on_a_read_only_file_write_nothing() {
+           let path = intention_path("due-readonly-edges");
+           {
+               let conn = open(&path).expect("open");
+               create_time(&conn, "evt_dr_1", "call the vendor back", "2026-11-11T09:00:00Z");
+           }
+           let conn = rusqlite::Connection::open_with_flags(
+               &path,
+               rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+           )
+           .expect("open read-only");
+           assert!(matches!(
+               list_due_intentions(&conn, "prn_abhishek", "claude-code", "not a time", 5, 200),
+               Err(IntentionError::Invalid("now: must be a UTC time like 2026-11-10T09:00:00Z"))
+           ));
+           assert!(matches!(
+               next_due_at(&conn, "prn_abhishek", "claude-code", "not a time"),
+               Err(IntentionError::Invalid("after: must be a UTC time like 2026-11-10T09:00:00Z"))
+           ));
+           assert_eq!(
+               list_due_intentions(&conn, "prn_abhishek", "claude-code", "2026-11-12T00:00:00Z", 0, 200)
+                   .expect("an empty page on a read-only file"),
+               DuePage { items: vec![], left_out: 1 }
+           );
+           drop(conn);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn due_reason_has_exactly_three_kinds() {
+           // No wildcard arm: a new reason fails to compile here, so whoever adds
+           // one must decide whether it may carry an action (FR-30, case 9).
+           let names: Vec<&str> = [DueReason::Fired, DueReason::TimeDue, DueReason::ExpiredUnfired]
+               .into_iter()
+               .map(|reason| match reason {
+                   DueReason::Fired => "fired",
+                   DueReason::TimeDue => "time_due",
+                   DueReason::ExpiredUnfired => "expired_unfired",
+               })
+               .collect();
+           assert_eq!(names, vec!["fired", "time_due", "expired_unfired"]);
+       }
+
+       #[test]
+       fn waiting_scoped_reminders_are_never_listed() {
+           // P01 section 3 rule 9: the waiting list never enters a prompt.
+           let path = intention_path("due-scoped-waiting");
+           let conn = open(&path).expect("open");
+           create_words(
+               &conn,
+               "evt_dsw_1",
+               "check the migration",
+               &IntentionCue::Words {
+                   words: &["deploy", "staging"],
+                   task_scope: Some("tsk_int"),
+                   expires_at: None,
+               },
+           );
+           create_words(
+               &conn,
+               "evt_dsw_2",
+               "check the invoice",
+               &IntentionCue::Words {
+                   words: &["invoice"],
+                   task_scope: Some("tsk_int"),
+                   expires_at: Some("2026-11-20T09:00:00Z"),
+               },
+           );
+           assert_eq!(
+               due_page(&conn, "2026-11-11T09:00:00Z"),
+               DuePage { items: vec![], left_out: 0 }
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+   ```
+
+3. **Docs**, after the tests pass. Write `<n>` as the PR number.
+   - `prd/P01-intentions.md` §7: at the end of the paragraph that starts "**Published (F-48", add: " The 1,000 bytes count the `preview` only. An item's `words` and `task_scope` reach the consumer too; they are bounded by the create limits (5 words of at most 64 letters or digits each, and a `task_scope` of at most 256 bytes), not by the page budget *(F-62, issue #75)*."
+   - `prd/P01-intentions.md` §5, in the `list_due_intentions` bullet: "a fired reminder whose trigger is not in the log comes first" becomes "a fired reminder whose trigger is not in the log, or is stored under another pair, comes first *(F-62)*".
+   - `intentions-v1.md` §7: at the end of the bullet that starts "- With the defaults, the list hands over at most 1,000 bytes", add the same sentence. In the bullet that starts "- The due time is `due_at` for a time reminder", "a fired reminder whose trigger is not in the log has no trigger time" becomes "a fired reminder whose trigger is not in the log, or is stored under another pair, has no trigger time *(F-62)*". In the status line (line 3), after "F-48 (the due list, the time cue, and `next_due_at`) is done." add " F-62 (a pair guard on the due list's trigger join, and four test gaps from the F-48 review) is done." In §10, replace "F-59, and F-48 are done" with "F-59, F-48, and F-62 are done".
+   - `prd/P01-intentions.md` §10, row D6: the answer cell becomes "Decided 2026-11-11 by the owner ("do it"): the join compares the trigger's principal and audience with the reminder's; a trigger of another pair counts as missing. Built in F-62, PR #<n> (issue #72)." §9: the F-62 row's state becomes `done, PR #<n>, ticket in [`../steps.md`](../steps.md#f-62--close-the-f-48-review-a-pair-guard-on-the-trigger-join-and-four-test-gaps)`, and in the lead sentence "F-59, and F-48 are done" becomes "F-59, F-48, and F-62 are done". In the line under §10 that lists issues #71, #73, #74, #75, add at its end: " All four are closed by F-62."
+   - `../.claude/CLAUDE.md`: after the F-48 bullet, add: "- F-62: the due list reads a fired reminder's trigger only from an event of the same principal and audience; a trigger stored under another pair counts as missing (no trust, sorted first). Four more tests pin the F-48 review's gaps (exact errors and `max_items` 0 on a read-only file, every `DueReason` named, scoped waiting reminders never listed). No ack yet (F-49)."
+   - `steps.md`: in the Status paragraph at the top, "Build order now (proposed 2026-11-12, the owner may reorder): F-62, then F-60, then F-49, then F-61." becomes "F-62 (the F-48 review's follow-ups) is done. Build order now (proposed 2026-11-12, the owner may reorder): F-60, then F-49, then F-61." (if the line reads differently by then, remove F-62 from the order and keep the rest). Then set this ticket's **Status** to done, with what was learned.
+   - Close issues #71, #72, #73, #74, and #75 with the PR (`Closes #71` and so on in the PR body).
+**Acceptance:**
+- WHEN a fired reminder's `fired_by_event_id` names an event stored under another principal, or another audience, THEN its due item SHALL carry no trigger trust AND SHALL sort as a reminder whose trigger is not in the log (first).
+- WHEN `list_due_intentions` or `next_due_at` refuses a bad time on a read-only file THEN it SHALL return exactly `Invalid` with its message (no database error); WHEN `max_items` is 0 THEN the page SHALL be empty with every due item counted in `left_out`, and nothing SHALL be written.
+- WHEN a new `DueReason` variant is added THEN the tests SHALL not compile until it is named.
+- WHEN only scoped word reminders that are still waiting exist THEN the due list SHALL be empty.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, `python3 -m pytest contract/ -q`, and `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets`. Pass means:
+- 125 Rust tests passed (121 old, 4 new), and `7 passed`;
+- clippy prints nothing;
+- the section 19 block check against `origin/main` prints `locked-ok`;
+- `git diff origin/main -- engine/src/lib.rs` shows exactly two removed lines (the last two lines of the doc comment above `DUE_SQL`), and the added lines are the three doc-comment lines that replace them, the one join line, and one block at the end of `mod tests`.
+
+The tests pass as soon as they are written, so the breaks are the proof. After the commit, make these eight breaks, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Each must fail exactly the test named (`124 passed; 1 failed`), except break 7:
+1. Delete the added line `          AND f.principal_id = i.principal_id AND f.audience = i.audience` → `due_item_never_reads_another_pairs_trigger`.
+2. In that line, delete `AND f.principal_id = i.principal_id ` (keep the audience half) → `due_item_never_reads_another_pairs_trigger`.
+3. In that line, delete ` AND f.audience = i.audience` (keep the principal half) → `due_item_never_reads_another_pairs_trigger`.
+4. In `list_due_intentions`, replace `check_time(conn, now, "now: must be a UTC time like 2026-11-10T09:00:00Z")?;` with `if let Err(error) = check_time(conn, now, "now: must be a UTC time like 2026-11-10T09:00:00Z") { conn.execute("UPDATE intention SET state = state", [])?; return Err(error); }` → `refused_and_empty_reads_on_a_read_only_file_write_nothing`.
+5. The same in `next_due_at`, with `after` and its message → `refused_and_empty_reads_on_a_read_only_file_write_nothing`.
+6. In `list_due_intentions`, right after its `check_time(...)?;` line, add `if max_items == 0 { conn.execute("UPDATE intention SET state = state", [])?; }` → `refused_and_empty_reads_on_a_read_only_file_write_nothing`.
+7. In `DueReason`, add the variant `Snoozed,` after `ExpiredUnfired,` → the build stops with `error[E0004]: non-exhaustive patterns: `DueReason::Snoozed` not covered` in `due_reason_has_exactly_three_kinds`.
+8. In `DUE_SQL`, `AND (i.state = 'fired'` becomes `AND (i.state = 'fired' OR i.task_scope IS NOT NULL` → `waiting_scoped_reminders_are_never_listed`.
+
+Restore and rerun to 125 passed.
+**Must not:** change any production line except the doc comment and the one join line above; edit, skip, or delete an existing test (the F-48 read-only test stays as it is; #71 asked to change it, and the new test covers it instead); add a column, an index, a table, or a dependency; change the order rule for any reminder whose trigger is of its own pair; decide P01 §10 D5 (issue #76, the owner's); add ack, cancel, or re-arm (F-49); edit `../mvp/` or `../contract/`. If a value differs from this ticket, stop and report it as a finding, and do not edit it to pass.
+**Patch or fix:** Fix — closes the five findings of the F-48 senior review that were not design questions: a fired reminder can no longer read another pair's trigger, and four test gaps are pinned.
+
+### F-49 — Ack, cancel, and re-arm under the trust rule, the commission suite, and the 7-day duplicate window
+
+**Status:** ready (ticket filled 2026-11-11; revised 2026-11-12 after a fresh Opus 5.5 review of the ticket, which approved it with changes and found no security major: owner checks in the two new joins, the trust compared on a repeat, the duplicate window moved into the query, and tests for six behaviours that no test pinned; then, after a second review the same day, the re-arm point counts re-arms only, a cancelled reminder is pinned closed, repeats with another trust and re-arms of dormant time and expiring reminders are tested, and two owner questions are written down; not built). Planner choices 1 to 13 below are open to the owner's objection before the build.
+**PR:** one.
+**Depends on:** F-62 done (the counts below assume its 125 tests). F-48 done (PR #70, `6f3fe8f`). F-55 (the `intention_outcome` table, whose `reason` has no list of allowed values, so the reasons below need no change to it). **Build order (proposed 2026-11-12, the owner may reorder):** F-62, then F-60 (O-031 part A, planned on `docs/plan-o031`, PR #78), then this step, then F-61 (O-031 part B, which waits for the owner's go on a new dependency). These tickets were all planned against `6f3fe8f`, and each adds tests at the end of `mod tests`. Under the proposed order F-60 merges before this step, so before building, the builder refreshes: the test counts (here 125, 148, and every break count), the "after `<test name>`" anchor in **Locked tests** (it becomes F-60's last test), and the doc anchor strings this ticket quotes (such as "F-48, and F-62 are done" and the build-order sentence). F-60 changes `event_words` and `check_words` only; a re-arm here writes back the words already stored, which F-60 leaves unchanged, so no line of this ticket's code depends on it.
+**Blocks:** F-50 (rebuild must replay `intention_ref` and `intention_outcome` rows, reproduce `acked`, `cancelled`, and a re-armed `dormant` with no `fired_by_event_id`, and rewrite `intention_word` rows for re-armed reminders under the reminder's own pair; and rebuild runs `fire_word_cues`, whose condition 4 now reads the latest accepted re-arm of the reminder from the log. F-50 must leave that point as it is: it counts accepted re-arm requests only, so a later ack or cancel already in the log does not stop a replayed trigger (`replayed_trigger_fires_again_when_only_a_later_ack_follows_it`); and F-50 must not bound it by the replayed event's own `seq` ("the latest re-arm before this event"): the second review tried that, and it fails `rearmed_reminder_fires_only_on_events_after_the_rearm` and `second_rearm_moves_the_point_again`, because a direct re-match of an old event would then fire a reminder that was re-armed after it); P10's adapters (their ack and cancel tools call these functions, and they label `source_trust`; how a model-initiated call is labelled is open under R-7).
+**Research:** none. The whole step was run on a fresh scratch copy of `origin/main` (`6f3fe8f`) with F-62 applied, on 2026-11-12, after the ticket review: 148 tests passed (125 old, 23 new) in a serial run, `python3 -m pytest contract/ -q` printed `7 passed`, clippy printed nothing with `--all-targets`, the section 19 block check printed `locked-ok`, and each of the 50 breaks below failed exactly the tests it names (run again on fresh copies after the second review). The code blocks below were taken back out of this ticket and rebuild the scratch file byte for byte.
+**Model:** opus 5.5, high effort — mystandard 14a, `prd/index.md`, and decision D-053: a step that *is* a trust rule is built by the strongest model.
+**Senior review:** required — it is the trust rule (who may make a reminder leave the due list, or fire again), it adds a table and an index (`intention_ref`), and it changes what the write path refuses (the 7-day duplicate window). Opus 5.5, in a fresh session, on the build PR. Then a second opinion from Grok 4.7, only with the owner's go if it is billed, because the commission suite is this PRD's main proof and the model that writes the rule should not alone write its exam (`prd/P01-intentions.md` §9). Use the second-opinion message of mystandard 14a with this rule: "An untrusted request can never make a reminder leave the due list or fire again; an acknowledged or cancelled reminder never fires again; a request about another principal's or audience's reminder gets the same answer as one about a reminder that does not exist."
+**Confidence:** 0.78 — the scratch run above. Lowered from 0.86, then from 0.80: the first ticket review found two joins without an owner check, a repeat that skipped the trust check, and six behaviours no test pinned; the second found that the re-arm point would have broken F-50's replay and that nothing pinned a cancelled reminder closed. Each version was less right than its number said. All are fixed and re-run, but thirteen planner choices still wait for the owner, four of them new policy (choice 1 on late cues, choice 2 on repeats with another trust, choice 4 on repeats, choice 9 on unknown times in the window), and formatting and mutation testing were run by no one (`rustfmt` and `cargo-mutants` are not installed). Under 0.85, the senior review is required on this count too.
+**Serves:** `intentions-v1.md` §6 (requests are source events), §8 (the trust rule), §12 refinement 3 (the commission suite, except the rebuild case, which is F-50) and decision B (the 7-day half); `prd/P01-intentions.md` §3 rules 1, 6, 7, and 8, §5 (the ack, cancel, and re-arm calls), §6 (the commission-suite, untrusted-request, and other-pair lines), §7 (the "Explicit states" row), §10 D4; FR-27..30; contract case 9.
+**Files:** `../engine/src/lib.rs` (a new table and index in `open`; changed lines in `fire_word_cues`, `IntentionRefusal`'s doc comment, `policy_refusal`, and the doc comments of `list_due_intentions` and `insert_source_event`; one new block after `next_due_at`; new tests at the end of `mod tests`); `prd/P01-intentions.md` (§2, §3 rules 6, 7, and 10, §5, §6, §7, §9, §10 D4); `intentions-v1.md` (status line, §5, §8, §10, §12 refinement 3 and decisions B and D); `../.claude/CLAUDE.md` (one bullet); `steps.md` (the Status paragraph at the top, and this ticket's **Status**).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 125 tests and their helpers. The new type, helpers, and tests go at the end of that block, after F-62's last test (`waiting_scoped_reminders_are_never_listed`). Each new test imports the new names it uses with a `use` line inside its own function (section 19); the type `RequestCall` names `super::RequestReport` in full, so the block adds no `use` line of its own. The new helpers are `request_event`, `ref_target`, `index_words`, `indexed`, `event_count`, `create_fired`, and `accept_as_ref`. The helpers `create_event`, `intention_path`, `read_outcome`, `word_cue`, `cue_event`, `append_new`, `create_words`, `fire_state`, `dormant`, `fired_by`, `create_time`, `due_page`, and `due_order` already exist; use them and do not redefine any. The F-48 tests that call `set_state` to make a row `acked` or `cancelled` stay as they are: the F-48 ticket's **Blocks** line said F-49 would replace those calls with real acks, but that would edit locked tests (mystandard rule 14). The new tests use real acks instead.
+**Today:**
+- After F-62 there are 125 Rust tests. Nothing can acknowledge, cancel, or re-arm a reminder: a fired, time-due, or expired reminder stays on the due list for good, and the only way a row becomes `acked` or `cancelled` is the test helper `set_state`. `append_source_event` refuses any `intention.` kind (F-52), so these requests can enter only through new calls.
+- `intention_outcome` (`../engine/src/lib.rs` line 237) has `event_id`, `outcome` (`accepted` or `refused`), `reason` (free text, `NULL` exactly when accepted), and `existing_intention_id` (set exactly when the reason is `duplicate`).
+- `intention_word` (line 245) holds one row per word of each dormant word reminder, keyed by `(principal_id, audience, word, intention_id)`. F-47 removes a reminder's rows when it fires.
+- `fire_word_cues` (line 447) fires a dormant reminder only when its create request has a smaller `seq` than the event (condition 4, line 495). On the live path that always holds; it matters when old events are matched again (F-50's rebuild, and the direct calls in the tests).
+- `policy_refusal` (line 1023) scans only `dormant` and `fired` rows, so an acknowledged or cancelled reminder never blocks a duplicate. Spec §12 B says one closed within the last 7 days must; F-55 left that half for this step.
+- The doc comment of `list_due_intentions` (line 1394) says "(F-49 adds the ack that moves it)"; Change 1 h brings it up to date. The doc comment of `insert_source_event` (line 519) says only `intend` calls it directly; Change 1 i adds `request_intention`. These are the two comments outside the new code this step touches.
+- P01 §10 D4 (memo O-032) asks this planner what happens when a cue dated before a word reminder's expiry is delivered after the due list showed the reminder as expired; see choice 1.
+**Planner choices** (open to the owner's objection; a reviewer or Abhishek may change any of them before the build):
+1. **A late-dated cue (P01 §10 D4, memo O-032): the ack is the fix; firing does not change, and this step does it.** Options considered: (a) keep firing by the event's own `occurred_at`, and let a trusted ack end the reminder; (b) refuse to fire a reminder whose `expires_at` is at or before the event's store time `recorded_at`, which is SQLite's own clock, so a rule would read a clock (spec §1: the caller supplies time) and firing would depend on when an event arrives, not on what it says; (c) write an "expired" record when the due list first shows an expired item, which breaks "reading writes nothing" (P01 rule 5) and needs a write path with no request behind it; (d) a new `intention.expire` request, which is an ack under another name. Recommended: (a). The owner already chose it on 2026-11-10 (memo D-057 Q3, spec §5): "late" means the event's own `occurred_at` is at or after `expires_at`, and an event dated before the expiry fires the reminder even after the list showed it as expired. P01 §2's "never revived by a late cue" uses "late" in that sense, so the PRD and the spec agree once §2 says so; this step's docs make it say so, and record D4 as answered. What F-49 adds is the end of it: once a trusted ack closes the reminder, no cue of any date fires it. Between the list showing `ExpiredUnfired` and the ack, the item can turn into `Fired`; it stays one item with the same `intention_id`, and a consumer keys its action on that id (spec §12 refinement 7), so nothing is done twice. Tests: `commission_trigger_after_an_unfired_expiry_fires_nothing` (acked, then a late-dated event fires nothing) and `late_dated_cue_fires_an_expired_reminder_until_it_is_acked` (the D-057 behaviour, pinned so a later change is a decision, not an accident). No function in the firing path changes for this.
+2. **Trust first, then the pair, and the same trust on a repeat.** An `untrusted` request is refused (`Untrusted`) before the reminder is looked up, so its answer never depends on what exists: a missing id, another pair's id, and an existing one all give `Untrusted` (`untrusted_ack_cancel_and_rearm_are_stored_and_refused` sends all three). A `verified` or `observed` request then looks the reminder up by `intention_id`, `principal_id`, and `audience` together, as `get_intention` does, so another pair's id and a missing id both give `NotFound`, with the same stored reason. **A repeat must also carry the stored request's `source_trust`** (choice 4): a repeat with another trust is `Invalid("event_id: already used")` and stores nothing, the answer F-52 and F-55 give to an `event_id` held by anything but the caller's own request. Without this, an `untrusted` replay of a trusted request's `event_id` would hear `AlreadyStored` or `Refused(NotFound)` and learn whether the id it named exists (found by the ticket review; same pair only, the caller must already hold the `event_id`, and nothing changes). This is option (a), the planner's default. **Option (b), the owner's call:** keep the repeat as the first version had it (no trust compared), correct this text to say an untrusted replay of a trusted request learns that request's answer, and pin that with a test. With (a), an untrusted caller can never: acknowledge, cancel, or re-arm anything; learn whether an id exists, first time or on a repeat; or change any row but its own source event, `intention_ref` row, and `refused` outcome row. Like any caller, it can still tell a taken `event_id` from a free one (`Invalid("event_id: already used")`); adapters mint unguessable ids for that reason (spec §6, memo O-010).
+3. **Five refusal reasons, stored as text** in `intention_outcome.reason`: `untrusted`, `not_found`, `closed` (already acknowledged or cancelled), `not_due` (an ack of a dormant reminder before its time), `not_fired` (a re-arm of a dormant reminder). An accepted request stores `accepted` with no reason. No change to the table (F-55 left `reason` open for this).
+4. **A repeated request returns its first answer** (as F-55 does for creates): this pair's request of the same kind and the same `source_trust` (choice 2) with the same `event_id` returns `AlreadyStored` if it was accepted and the same `Refused` if it was refused, and writes nothing. It does not compare the new body, time, or target: the first one wins, as for every source event (memo O-015 item 2 is the same choice for creates). A repeat that names another reminder returns `AlreadyStored` and leaves that reminder untouched (`repeat_of_a_request_returns_its_first_answer` pins it). An `event_id` held by anything else (another kind, another pair, a create, a consumer event) is malformed: `Invalid("event_id: already used")`, nothing stored, as F-52 does for creates. Spec §6 says only "AlreadyStored"; P01 §5 already lists `Refused` as a possible answer.
+5. **What is malformed** (nothing stored, `Invalid`): a `kind` that is not the call's own (`kind: must be intention.ack`, `.cancel`, `.rearm`); a body over 4096 bytes, counted in bytes, not characters (`body: must be at most 4096 bytes`; the body is a free note and may be empty). The cap bounds the body only: `intention_id` (stored in `intention_ref`) and the envelope fields (`session_id`, `task_id`, `trace_ids`, `contract_version`, `principal_id`, `audience`) have no size limit, here or in any earlier step, so a refused request can still store a long value in one of them. A cap is the owner's call (see **Known costs**); a taken `event_id` (choice 4). The request's `occurred_at` is not checked (memo O-020 is the owner's call). It is used only where a time matters, and only when SQLite's `strftime` gives it back unchanged, as F-58 does: an ack of a dormant reminder with a time in another form is `NotDue`, and the 7-day window treats it as unknown (choice 9).
+6. **When an ack is due.** From `fired`: always. From `dormant`: when the request's `occurred_at` is at or after the reminder's `due_at`, or the `expires_at` of a word reminder (spec §8); compared as text, which is safe because both are in the exact form. A word reminder with no `expires_at` that has not fired is never due, so it can be cancelled but not acknowledged.
+7. **Re-arm** (spec §8, decision A) works from `fired` only. It sets `dormant`, clears `fired_by_event_id` (the log keeps who fired it), and writes the reminder's `intention_word` rows again. Condition 4 of `fire_word_cues` then compares with the `seq` of the latest (`MAX`) accepted re-arm request of this reminder, of its own principal and audience (choice 13), not the create's, so an event stored before the re-arm never fires it again, even when matched again (F-50). A refused re-arm, a re-arm of another reminder, and a re-arm row of another pair do not move that point; a second re-arm moves it again (`second_rearm_moves_the_point_again`). Only re-arm requests count (`a.kind = 'intention.rearm'`). Live, only a re-arm can be on a dormant reminder, because an accepted ack or cancel closes it for good; but in F-50's replay the reminder is dormant again while its later ack or cancel already sits in the log, and without the filter that ack would move the point and stop the replayed trigger from firing (found by the second review; `replayed_trigger_fires_again_when_only_a_later_ack_follows_it`). A time reminder never fires, so it cannot be re-armed (`NotFired`); nor can a dormant word reminder, with or without `expires_at` (`rearm_returns_only_a_fired_reminder_to_dormant` tries all three). A re-armed word reminder already past its `expires_at` shows as `ExpiredUnfired` on the next list.
+8. **The word index stays in step with the state.** An accepted ack or cancel deletes the reminder's `intention_word` rows (a fired one has none left). An accepted re-arm inserts one row per word. Both use the full key, `intention_id` included, so closing one reminder never removes the rows of another that waits on the same word (`cancel_works_from_dormant_and_fired` checks one), with the request's `principal_id` and `audience`, which equal the reminder's because the lookup in choice 2 matched both (F-47 **Blocks**, review finding 3); `rearm_returns_only_a_fired_reminder_to_dormant` checks the rows and that events of the other two pairs do not fire it.
+9. **The 7-day window** (spec §12 B). An `acked` or `cancelled` reminder blocks a duplicate unless its accepted ack or cancel request has an `occurred_at` at or before the new request's `occurred_at` minus 7 days (SQLite `strftime('%Y-%m-%dT%H:%M:%SZ', time, '-7 days')`). So a reminder closed exactly 7 days earlier no longer blocks, the same "at or before" edge F-58 uses for expiry. When either time is not in the exact form, or no accepted ack or cancel is in the log (only possible through a direct write such as `set_state`), the reminder is not skipped: an unknown time refuses rather than lets a duplicate through, as F-58's "nothing is skipped" does. The closing request's own `occurred_at` is caller text and is not checked against anything (memo O-020, the owner's call): a trusted ack dated far in the past opens the window at once. A re-arm, a refused ack or cancel, and an ack or cancel row of another pair (choice 13) never start the window. The test sits in the query's `WHERE`, so a closed reminder outside its window never reaches the Rust loop (see **Known costs**). The 7 days stay in the SQL text, as F-55 kept 200 a constant: a setting comes when a consumer needs another number.
+10. **One new table and one index.** `intention_ref (event_id TEXT PRIMARY KEY, intention_id TEXT NOT NULL)` (P01 §4 names it), and `intention_ref_by_intention` on `intention_id`, because both the matcher (choice 7) and the duplicate scan (choice 9) look rows up by the reminder. No column is added to an existing table, and no existing row changes shape. Files written before this step get the table on their next `open` (`CREATE TABLE IF NOT EXISTS`); no migration.
+11. **No action field.** `RequestReport` and `RequestRefusal` carry no lease, approval, action, executor, or command (FR-30, contract case 9). An accepted request writes exactly one source event (its own) and never fires a reminder. `request_report_carries_no_action` matches both enums with no wildcard, so adding a variant fails to compile.
+12. **`read_refusal` is not changed** (memo O-015 item 1 asked F-49 to make it name `over_cap` explicitly). It is called only for an `event_id` whose stored event is this pair's `intention.create`, and a create's outcome row can hold only `duplicate` or `over_cap`; an ack, cancel, or re-arm has its own `event_id`. So the new reasons never reach it. The new requests read their own reasons with an explicit list (`RequestRefusal::ALL`). If the owner agrees, memo O-015 item 1 can be closed as answered by this choice.
+13. **The owner check sits in each join** (mystandard section 19, rule of 2026-11-11, the same pattern F-62 closes for issue #72). Both new joins from `intention_ref` to `source_event` (the matcher's re-arm point in `fire_word_cues`, alias `a`, and the duplicate window in `policy_refusal`, alias `c`) compare the request event's `principal_id` and `audience` with the reminder's. Today no call can store an accepted request of another pair that names this reminder, so the checks are latent; if erasure (P08), a rebuild bug, or a hand edit ever left such a row, a foreign re-arm would stop the reminder's own older event from firing on a re-match, and a foreign ack would let a duplicate through. `foreign_rearm_row_never_moves_the_matchers_point` and `foreign_ack_row_never_opens_the_duplicate_window` build those rows by hand (`accept_as_ref`), one of each pair half.
+
+**Not decided here, and what needs the owner's go:**
+- P01 §10 D5 (issue #76, the due page filled by an untrusted old `due_at` or a flood) stays the owner's. This step makes it a little better and not worse: a trusted consumer can now clear a filled page by acknowledging or cancelling, and cancelling frees a slot under the cap of 200, while an untrusted caller still cannot remove anyone's reminder. Refused requests are stored, so an untrusted flood of acks grows the log by at most 4096 bytes of body each, as any consumer event already can; that is not a page-slot question.
+- Schema: one new table and one new index (choice 10), so the senior review is required; no existing table changes. No new dependency. No spend, except the Grok 4.7 second opinion if it is billed, which needs the owner's go.
+- Choice 2's repeat rule: option (a) is built; option (b) is the owner's to pick instead.
+- **Acknowledging an expired reminder blocks its renewal for 7 days** (found by the second review; the owner's policy call; this ticket does not change it). After F-58, a dormant reminder past its `expires_at` does not block a new create of the same reminder (decision D-056). Once that reminder is acknowledged it is `acked`, and the 7-day window makes it block again: the review's probe got `Refused(Duplicate)` for the renewal after the ack, and `Created` without the ack. That follows spec §12 B to the letter, but works against D-056's intent and the natural flow "see it expired, acknowledge it, create it again". Options: (a) keep it as specified; (b) also leave out a closed reminder whose `expires_at` is at or before the new request's `occurred_at`, mirroring F-58 (one more condition in the window query, and one test). **Recommended: (b)**, because D-056 decided that an expired reminder should not stand in the way of its renewal, and an ack should not undo that. If the owner picks (b) before the build, the planner amends this ticket; after the build, (b) is its own step.
+
+**Known costs** (planner, from the ticket review; not fixed here):
+- The duplicate scan now reads every intention the pair ever held, closed ones included, and runs one correlated `NOT EXISTS` for each closed row; before, it read only `dormant` and `fired` rows. Moving the window test into the `WHERE` keeps closed rows outside their window out of the Rust loop, but SQLite still reads them, because `intention` has no index on `(principal_id, audience)` (memo O-029) and nothing removes closed rows. Memos O-015 item 3 and O-029 assumed at most 200 rows per pair; that bound no longer holds for the scan.
+- Every request naming a reminder adds an `intention_ref` row, refused ones too, and both the matcher's re-arm point and the window read all rows naming that reminder through `intention_ref_by_intention`. A same-pair caller, trusted or not, can lengthen that read by sending refused requests, each a stored source event of at most 4096 bytes of body.
+- Proposed memo item, for the owner to file: "O-0xx (P2): no field of a request has a size cap except the body (4096 bytes): `intention_id`, `session_id`, `task_id`, `trace_ids`, `contract_version`, `principal_id`, and `audience` are stored as given, so a refused request, or any consumer event, can store a long value. Options: a cap per field in `intend`, `request_intention`, and `append_source_event` (malformed above it), or one cap on the whole envelope. Its own step; it changes what the write path accepts, so a senior review."
+- Proposed memo item, for the owner to file: "O-0xx (P2): F-49's duplicate scan reads every intention a pair ever held, with one correlated NOT EXISTS per closed row, and its re-arm point and window read every intention_ref row naming a reminder, refused ones included. No measured need yet. Fix when one appears, in its own step with a senior review: an index on intention(principal_id, audience, state), and a partial index or an accepted-only table for closing and re-arm requests."
+
+**State transitions** (request kind against stored state; "→" is the new state, a name in `code` is the refusal; every cell needs a `verified` or `observed` request of the same pair, else `untrusted` or `not_found`):
+
+| Stored state | ack | cancel | re-arm |
+|---|---|---|---|
+| `dormant`, due (`due_at` or `expires_at` at or before the request's `occurred_at`) | → `acked`; index rows removed | → `cancelled`; index rows removed | `not_fired` |
+| `dormant`, not due, or a word reminder with no `expires_at`, or the request time not in the form | `not_due` | → `cancelled`; index rows removed | `not_fired` |
+| `fired` | → `acked` (keeps `fired_by_event_id`) | → `cancelled` (keeps `fired_by_event_id`) | → `dormant`; `fired_by_event_id` cleared; index rows written; only later events fire it |
+| `acked` | `closed` | `closed` | `closed` |
+| `cancelled` | `closed` | `closed` | `closed` |
+
+Every cell holds for a repeat only when it carries the first request's trust (choice 2). `acked` and `cancelled` are final: nothing fires them, the due list never shows them, `next_due_at` skips them, and they do not count toward the cap of 200. They block a duplicate create for 7 days after their ack or cancel (choice 9).
+
+**Change:**
+1. **Production code**, in `../engine/src/lib.rs`. Copy each block exactly; every quoted line is a whole line. No `use` line and no dependency is added.
+
+   a. In `open`, add the `intention_ref` table and its index right after the `intention_outcome` table. Replace:
+
+   ```rust
+               CHECK ((reason IS 'duplicate') = (existing_intention_id IS NOT NULL))
+           );
+   ```
+
+   with:
+
+   ```rust
+               CHECK ((reason IS 'duplicate') = (existing_intention_id IS NOT NULL))
+           );
+           CREATE TABLE IF NOT EXISTS intention_ref (
+               event_id TEXT PRIMARY KEY,
+               intention_id TEXT NOT NULL
+           );
+           CREATE INDEX IF NOT EXISTS intention_ref_by_intention ON intention_ref (intention_id);
+   ```
+
+   b. In the doc comment above `fire_word_cues`, replace condition 4:
+
+   ```rust
+   /// 4. the intention's create request has a smaller `seq` than the event;
+   ```
+
+   with:
+
+   ```rust
+   /// 4. the intention's create request, or its latest accepted re-arm request
+   ///    of the same principal and audience when it has one, has a smaller `seq`
+   ///    than the event. Only re-arm requests count: in a replay (F-50) a
+   ///    dormant intention can already have a later accepted ack or cancel in
+   ///    the log, and that must not move the point;
+   ```
+
+   c. In `fire_word_cues`, replace the query that reads a candidate:
+
+   ```rust
+                   "SELECT i.words, i.task_scope, i.expires_at, s.seq
+                    FROM intention i JOIN source_event s ON s.event_id = i.intention_id
+                    WHERE i.intention_id = ?1 AND i.state = 'dormant'",
+   ```
+
+   with:
+
+   ```rust
+                   "SELECT i.words, i.task_scope, i.expires_at,
+                           COALESCE((SELECT MAX(a.seq) FROM intention_ref r
+                                     JOIN intention_outcome o ON o.event_id = r.event_id
+                                     JOIN source_event a ON a.event_id = r.event_id
+                                          AND a.principal_id = i.principal_id
+                                          AND a.audience = i.audience
+                                     WHERE r.intention_id = i.intention_id
+                                       AND a.kind = 'intention.rearm'
+                                       AND o.outcome = 'accepted'), s.seq)
+                    FROM intention i JOIN source_event s ON s.event_id = i.intention_id
+                    WHERE i.intention_id = ?1 AND i.state = 'dormant'",
+   ```
+
+   d. In `fire_word_cues`, below that query, replace:
+
+   ```rust
+           let Some((words, task_scope, expires_at, created_seq)) = row else {
+   ```
+
+   with:
+
+   ```rust
+           let Some((words, task_scope, expires_at, armed_seq)) = row else {
+   ```
+
+   and, a few lines below that, replace:
+
+   ```rust
+           if created_seq >= event_seq {
+   ```
+
+   with:
+
+   ```rust
+           if armed_seq >= event_seq {
+   ```
+
+   e. In the doc comment above `IntentionRefusal`, replace its first two lines:
+
+   ```rust
+   /// `Duplicate` names the lowest `intention_id` of the pair's active intentions
+   /// that has the same text (trimmed, lowercased), the same word set in any
+   ```
+
+   with:
+
+   ```rust
+   /// `Duplicate` names the lowest `intention_id` of the pair's intentions that
+   /// are active, or were acknowledged or cancelled less than 7 days before the
+   /// request's `occurred_at`, and that have the same text (trimmed,
+   /// lowercased), the same word set in any
+   ```
+
+   f. In the doc comment above `policy_refusal`, replace:
+
+   ```rust
+   /// 1. Duplicate: among the pair's `dormant` and `fired` intentions, in
+   ///    `intention_id` order, the first with the same text (both sides trimmed
+   ```
+
+   with:
+
+   ```rust
+   /// 1. Duplicate: among the pair's intentions, in
+   ///    `intention_id` order, the first with the same text (both sides trimmed
+   ```
+
+   and, in the same comment, replace:
+
+   ```rust
+   ///    form nothing is skipped.
+   /// 2. Cap: the pair already holds `INTENTION_ACTIVE_CAP` active intentions.
+   ```
+
+   with:
+
+   ```rust
+   ///    form nothing is skipped.
+   ///    An `acked` or `cancelled` intention is left out of the query when its
+   ///    accepted ack or cancel request, of the same principal and audience, has
+   ///    an `occurred_at` in that form at or before the request's time minus 7
+   ///    days (spec section 12 B, F-49). When either time is in another form, or
+   ///    no such ack or cancel is in the log, it is not left out.
+   /// 2. Cap: the pair already holds `INTENTION_ACTIVE_CAP` active intentions.
+   ```
+
+   g. In `policy_refusal`, replace:
+
+   ```rust
+       let request_time = normal.filter(|time| time.as_str() == event.occurred_at);
+       let mut statement = conn.prepare(
+           "SELECT intention_id, text, words, task_scope, due_at, expires_at, state
+            FROM intention
+            WHERE principal_id = ?1 AND audience = ?2 AND state IN ('dormant','fired')
+            ORDER BY intention_id",
+       )?;
+       let mut rows = statement.query((event.principal_id, event.audience))?;
+   ```
+
+   with:
+
+   ```rust
+       let request_time = normal.filter(|time| time.as_str() == event.occurred_at);
+       let window_start: Option<String> = match &request_time {
+           Some(time) => conn.query_row(
+               "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1, '-7 days')",
+               (time,),
+               |row| row.get(0),
+           )?,
+           None => None,
+       };
+       let mut statement = conn.prepare(
+           "SELECT i.intention_id, i.text, i.words, i.task_scope, i.due_at, i.expires_at, i.state
+            FROM intention i
+            WHERE i.principal_id = ?1 AND i.audience = ?2
+              AND (i.state IN ('dormant','fired')
+                   OR NOT EXISTS (SELECT 1 FROM intention_ref r
+                                  JOIN intention_outcome o ON o.event_id = r.event_id
+                                  JOIN source_event c ON c.event_id = r.event_id
+                                       AND c.principal_id = i.principal_id
+                                       AND c.audience = i.audience
+                                  WHERE r.intention_id = i.intention_id
+                                    AND o.outcome = 'accepted'
+                                    AND c.kind IN ('intention.ack', 'intention.cancel')
+                                    AND strftime('%Y-%m-%dT%H:%M:%SZ', c.occurred_at) = c.occurred_at
+                                    AND c.occurred_at <= ?3))
+            ORDER BY i.intention_id",
+       )?;
+       let mut rows = statement.query((event.principal_id, event.audience, &window_start))?;
+   ```
+
+   h. In the doc comment above `list_due_intentions`, replace its last three lines:
+
+   ```rust
+   /// reads no clock and writes nothing: no event, no state. An item stays
+   /// on the list on every call until it leaves `fired` or `dormant` (F-49 adds
+   /// the ack that moves it).
+   ```
+
+   with:
+
+   ```rust
+   /// reads no clock and writes nothing: no event, no state. An item stays
+   /// on the list on every call until it leaves `fired` or `dormant`: an
+   /// accepted ack or cancel moves it (F-49).
+   ```
+
+   i. In the doc comment above `insert_source_event`, replace:
+
+   ```rust
+   /// The insert behind `append_source_event`, with no check on `kind`. `intend`
+   /// calls it directly, because only an intention call may write an
+   /// `intention.` kind.
+   ```
+
+   with:
+
+   ```rust
+   /// The insert behind `append_source_event`, with no check on `kind`. `intend`
+   /// and `request_intention` call it directly, because only an intention call
+   /// may write an `intention.` kind.
+   ```
+
+   j. Between the end of `next_due_at` and `#[cfg(test)]`, add this block:
+
+   ```rust
+   /// What an ack, cancel, or re-arm request did (spec sections 6 and 8).
+   ///
+   /// `Accepted` means this call stored the request and changed the intention.
+   /// `AlreadyStored` means the `event_id` was already this principal and
+   /// audience's accepted request of the same kind and the same `source_trust`,
+   /// so nothing changed.
+   /// `Refused` means policy refused a well-formed request: the source event,
+   /// its `intention_ref` row, and a `refused` outcome row are stored, and the
+   /// intention is unchanged. A repeat of a refused request returns the same
+   /// `Refused` and writes nothing. No variant carries a lease, approval, action,
+   /// executor, or command (FR-30, contract case 9).
+   #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+   pub enum RequestReport {
+       Accepted,
+       AlreadyStored,
+       Refused(RequestRefusal),
+   }
+
+   /// Why policy refused a well-formed ack, cancel, or re-arm, in the order the
+   /// checks run. `Untrusted`: the request's `source_trust` is `untrusted`.
+   /// `NotFound`: the principal and audience hold no intention with that id; an
+   /// id of another pair gives the same answer. `Closed`: the intention is
+   /// already acknowledged or cancelled. `NotDue`: an ack of a dormant intention
+   /// whose `due_at`, or `expires_at`, is not at or before the request's
+   /// `occurred_at`. `NotFired`: a re-arm of a dormant intention.
+   #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+   pub enum RequestRefusal {
+       Untrusted,
+       NotFound,
+       Closed,
+       NotDue,
+       NotFired,
+   }
+
+   impl RequestRefusal {
+       const ALL: [Self; 5] = [
+           Self::Untrusted,
+           Self::NotFound,
+           Self::Closed,
+           Self::NotDue,
+           Self::NotFired,
+       ];
+
+       /// The `reason` text stored in `intention_outcome`.
+       fn as_text(self) -> &'static str {
+           match self {
+               Self::Untrusted => "untrusted",
+               Self::NotFound => "not_found",
+               Self::Closed => "closed",
+               Self::NotDue => "not_due",
+               Self::NotFired => "not_fired",
+           }
+       }
+   }
+
+   /// The three request kinds that name an existing intention.
+   #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+   enum RequestKind {
+       Ack,
+       Cancel,
+       Rearm,
+   }
+
+   /// The state a request moves an intention to, or why it is refused
+   /// (spec section 8). `state` is the intention's stored state, `due` its
+   /// `due_at` or `expires_at`, and `request_time` the request's `occurred_at`
+   /// when it is a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`.
+   fn next_state(
+       kind: RequestKind,
+       state: &str,
+       due: Option<&str>,
+       request_time: Option<&str>,
+   ) -> Result<&'static str, RequestRefusal> {
+       match (kind, state) {
+           (_, "acked" | "cancelled") => Err(RequestRefusal::Closed),
+           (RequestKind::Ack, "fired") => Ok("acked"),
+           (RequestKind::Ack, _) => match (due, request_time) {
+               (Some(due), Some(time)) if due <= time => Ok("acked"),
+               _ => Err(RequestRefusal::NotDue),
+           },
+           (RequestKind::Cancel, _) => Ok("cancelled"),
+           (RequestKind::Rearm, "fired") => Ok("dormant"),
+           (RequestKind::Rearm, _) => Err(RequestRefusal::NotFired),
+       }
+   }
+
+   /// Store one ack, cancel, or re-arm request and, unless policy refuses it,
+   /// apply it, in one transaction (spec sections 6 and 8).
+   ///
+   /// Malformed, nothing stored: a `kind` that is not the call's own, or a body
+   /// over 4096 bytes (the body is a free note and may be empty), or an
+   /// `event_id` already held by anything but this pair's request of the same
+   /// kind and the same `source_trust` (`Invalid("event_id: already used")`).
+   /// A repeat of this pair's request of the same kind and trust returns its
+   /// first answer: `AlreadyStored` when it was accepted, the same `Refused` when
+   /// it was refused. Comparing the trust means an `untrusted` replay of a
+   /// trusted request's id learns nothing about the intention it named.
+   ///
+   /// Otherwise the source event and an `intention_ref` row naming
+   /// `intention_id` are stored, and the checks run in this order: an
+   /// `untrusted` request is refused before the intention is looked up; the
+   /// intention is looked up by `intention_id`, principal, and audience, so
+   /// another pair's id is `NotFound` like a missing one; then `next_state`.
+   /// An accepted ack or cancel sets the state and removes the intention's
+   /// `intention_word` rows; an accepted re-arm sets `dormant`, clears
+   /// `fired_by_event_id`, and writes one `intention_word` row per word under
+   /// the intention's own principal and audience. Every request gets an
+   /// `intention_outcome` row. Nothing here reads a clock or fires a reminder.
+   fn request_intention(
+       conn: &Connection,
+       event: &NewSourceEvent<'_>,
+       intention_id: &str,
+       kind: RequestKind,
+   ) -> Result<RequestReport, IntentionError> {
+       let (kind_text, kind_message) = match kind {
+           RequestKind::Ack => ("intention.ack", "kind: must be intention.ack"),
+           RequestKind::Cancel => ("intention.cancel", "kind: must be intention.cancel"),
+           RequestKind::Rearm => ("intention.rearm", "kind: must be intention.rearm"),
+       };
+       if event.kind != kind_text {
+           return Err(IntentionError::Invalid(kind_message));
+       }
+       if event.body.len() > INTENTION_BODY_MAX_BYTES {
+           return Err(IntentionError::Invalid("body: must be at most 4096 bytes"));
+       }
+       let tx = conn.unchecked_transaction()?;
+       if insert_source_event(&tx, event)? == AppendReport::AlreadyStored {
+           let ours = read_event_meta(&tx, event.event_id)?.is_some_and(|meta| {
+               meta.kind == kind_text
+                   && meta.principal_id == event.principal_id
+                   && meta.audience == event.audience
+                   && meta.source_trust == event.source_trust.as_text()
+           });
+           if !ours {
+               return Err(IntentionError::Invalid("event_id: already used"));
+           }
+           let reason: Option<String> = tx
+               .query_row(
+                   "SELECT reason FROM intention_outcome
+                    WHERE event_id = ?1 AND outcome = 'refused'",
+                   (event.event_id,),
+                   |row| row.get(0),
+               )
+               .optional()?;
+           let refusal = reason.and_then(|text| {
+               RequestRefusal::ALL
+                   .into_iter()
+                   .find(|refusal| refusal.as_text() == text)
+           });
+           return Ok(match refusal {
+               Some(refusal) => RequestReport::Refused(refusal),
+               None => RequestReport::AlreadyStored,
+           });
+       }
+       tx.execute(
+           "INSERT INTO intention_ref (event_id, intention_id) VALUES (?1, ?2)",
+           (event.event_id, intention_id),
+       )?;
+       let decision = if event.source_trust == SourceTrust::Untrusted {
+           Err(RequestRefusal::Untrusted)
+       } else {
+           let row: Option<(String, Option<String>, Option<String>)> = tx
+               .query_row(
+                   "SELECT state, words, COALESCE(due_at, expires_at) FROM intention
+                    WHERE intention_id = ?1 AND principal_id = ?2 AND audience = ?3",
+                   (intention_id, event.principal_id, event.audience),
+                   |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+               )
+               .optional()?;
+           match row {
+               None => Err(RequestRefusal::NotFound),
+               Some((state, words, due)) => {
+                   let normal: Option<String> = tx.query_row(
+                       "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+                       (event.occurred_at,),
+                       |row| row.get(0),
+                   )?;
+                   let request_time = normal.filter(|time| time.as_str() == event.occurred_at);
+                   next_state(kind, &state, due.as_deref(), request_time.as_deref())
+                       .map(|next| (next, words))
+               }
+           }
+       };
+       let (next, words) = match decision {
+           Err(refusal) => {
+               tx.execute(
+                   "INSERT INTO intention_outcome (event_id, outcome, reason)
+                    VALUES (?1, 'refused', ?2)",
+                   (event.event_id, refusal.as_text()),
+               )?;
+               tx.commit()?;
+               return Ok(RequestReport::Refused(refusal));
+           }
+           Ok(accepted) => accepted,
+       };
+       let words: Vec<&str> = words.as_deref().map_or(Vec::new(), |words| words.split(' ').collect());
+       if next == "dormant" {
+           tx.execute(
+               "UPDATE intention SET state = 'dormant', fired_by_event_id = NULL
+                WHERE intention_id = ?1",
+               (intention_id,),
+           )?;
+           for word in &words {
+               tx.execute(
+                   "INSERT INTO intention_word (principal_id, audience, word, intention_id)
+                    VALUES (?1, ?2, ?3, ?4)",
+                   (event.principal_id, event.audience, word, intention_id),
+               )?;
+           }
+       } else {
+           tx.execute(
+               "UPDATE intention SET state = ?2 WHERE intention_id = ?1",
+               (intention_id, next),
+           )?;
+           for word in &words {
+               tx.execute(
+                   "DELETE FROM intention_word
+                    WHERE principal_id = ?1 AND audience = ?2 AND word = ?3 AND intention_id = ?4",
+                   (event.principal_id, event.audience, word, intention_id),
+               )?;
+           }
+       }
+       tx.execute(
+           "INSERT INTO intention_outcome (event_id, outcome) VALUES (?1, 'accepted')",
+           (event.event_id,),
+       )?;
+       tx.commit()?;
+       Ok(RequestReport::Accepted)
+   }
+
+   /// Acknowledge intention `intention_id` with an `intention.ack` request
+   /// (spec section 8). Accepted from `fired`, or from `dormant` once the
+   /// request's `occurred_at` is at or after the `due_at`, or the `expires_at`
+   /// of a word reminder; the intention becomes `acked` and leaves the due list
+   /// for good. Needs a `verified` or `observed` request. See
+   /// `request_intention` for what is stored and refused.
+   pub fn ack_intention(
+       conn: &Connection,
+       event: &NewSourceEvent<'_>,
+       intention_id: &str,
+   ) -> Result<RequestReport, IntentionError> {
+       request_intention(conn, event, intention_id, RequestKind::Ack)
+   }
+
+   /// Cancel intention `intention_id` with an `intention.cancel` request
+   /// (spec section 8). Accepted from `dormant` or `fired`; the intention becomes
+   /// `cancelled` and never fires or appears on the due list again. Needs a
+   /// `verified` or `observed` request. See `request_intention`.
+   pub fn cancel_intention(
+       conn: &Connection,
+       event: &NewSourceEvent<'_>,
+       intention_id: &str,
+   ) -> Result<RequestReport, IntentionError> {
+       request_intention(conn, event, intention_id, RequestKind::Cancel)
+   }
+
+   /// Re-arm intention `intention_id` with an `intention.rearm` request
+   /// (spec section 8, decision A). Accepted from `fired` only; the intention
+   /// becomes `dormant` again, with no `fired_by_event_id`, and only an event
+   /// appended after this request can fire it (`fire_word_cues`, condition 4).
+   /// Needs a `verified` or `observed` request. See `request_intention`.
+   pub fn rearm_intention(
+       conn: &Connection,
+       event: &NewSourceEvent<'_>,
+       intention_id: &str,
+   ) -> Result<RequestReport, IntentionError> {
+       request_intention(conn, event, intention_id, RequestKind::Rearm)
+   }
+   ```
+
+   Why each part *(planner)*: choices 2 to 13 above. Nothing else in production code changes; in particular `append_source_event`, `intend`, `get_intention`, and `next_due_at` keep every line, and `list_due_intentions` changes only in its doc comment (h), and `insert_source_event` only in its doc comment (i).
+2. **Tests.** At the end of `mod tests`, after `waiting_scoped_reminders_are_never_listed`, add this block. It starts with a type and seven helpers, then twenty-three tests; each test that uses a new name imports it with a `use` line inside its own function. Copy each value exactly.
+
+   ```rust
+       /// Not a test. One of `ack_intention`, `cancel_intention`, `rearm_intention`.
+       type RequestCall = fn(
+           &rusqlite::Connection,
+           &NewSourceEvent<'_>,
+           &str,
+       ) -> Result<super::RequestReport, IntentionError>;
+
+       /// Not a test. An ack, cancel, or re-arm request of `prn_abhishek` on
+       /// `claude-code` at `2026-11-11T09:00:00Z`, with body `done`.
+       fn request_event<'a>(
+           event_id: &'a str,
+           kind: &'a str,
+           source_trust: SourceTrust,
+       ) -> NewSourceEvent<'a> {
+           NewSourceEvent {
+               event_id,
+               body: "done",
+               occurred_at: "2026-11-11T09:00:00Z",
+               session_id: "ses_int",
+               task_id: "tsk_int",
+               trace_ids: "[]",
+               contract_version: CONTRACT_VERSION,
+               kind,
+               principal_id: "prn_abhishek",
+               audience: "claude-code",
+               source_trust,
+           }
+       }
+
+       /// Not a test. The `intention_id` a request's `intention_ref` row names.
+       fn ref_target(conn: &rusqlite::Connection, event_id: &str) -> Option<String> {
+           use rusqlite::OptionalExtension;
+           conn.query_row(
+               "SELECT intention_id FROM intention_ref WHERE event_id = ?1",
+               (event_id,),
+               |row| row.get(0),
+           )
+           .optional()
+           .expect("read ref")
+       }
+
+       /// Not a test. The `(principal_id, audience, word)` index rows of one
+       /// intention, sorted.
+       fn index_words(conn: &rusqlite::Connection, intention_id: &str) -> Vec<(String, String, String)> {
+           let mut statement = conn
+               .prepare(
+                   "SELECT principal_id, audience, word FROM intention_word
+                    WHERE intention_id = ?1 ORDER BY principal_id, audience, word",
+               )
+               .expect("prepare");
+           let rows = statement
+               .query_map((intention_id,), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+               .expect("query");
+           rows.map(|row| row.expect("row")).collect()
+       }
+
+       /// Not a test. `index_words` of a reminder of `prn_abhishek` on
+       /// `claude-code` that waits on `words`.
+       fn indexed(words: &[&str]) -> Vec<(String, String, String)> {
+           words
+               .iter()
+               .map(|word| ("prn_abhishek".to_string(), "claude-code".to_string(), word.to_string()))
+               .collect()
+       }
+
+       /// Not a test. How many source events are stored.
+       fn event_count(conn: &rusqlite::Connection) -> i64 {
+           conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0))
+               .expect("count events")
+       }
+
+       /// Not a test. A word reminder `intention_id` on `deploy` and `staging`,
+       /// fired by `trigger_id` (body `deploy to staging`).
+       fn create_fired(conn: &rusqlite::Connection, intention_id: &str, body: &str, trigger_id: &str) {
+           create_words(conn, intention_id, body, &word_cue(&["deploy", "staging"]));
+           append_new(conn, &cue_event(trigger_id, "deploy to staging"));
+           assert_eq!(fire_state(conn, intention_id), fired_by(trigger_id));
+       }
+
+       /// Not a test. Turns a stored, refused request into an accepted one that
+       /// names `target`, as no call can (another pair's request is refused).
+       /// Erasure (P08) or a bug could leave such rows; the joins must not trust
+       /// them.
+       fn accept_as_ref(conn: &rusqlite::Connection, event_id: &str, target: &str) {
+           conn.execute(
+               "UPDATE intention_outcome SET outcome = 'accepted', reason = NULL WHERE event_id = ?1",
+               (event_id,),
+           )
+           .expect("accept");
+           conn.execute(
+               "UPDATE intention_ref SET intention_id = ?2 WHERE event_id = ?1",
+               (event_id, target),
+           )
+           .expect("retarget");
+       }
+
+       #[test]
+       fn untrusted_ack_cancel_and_rearm_are_stored_and_refused() {
+           use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-untrusted");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_ut_1", "check the migration", "evt_ut_e1");
+           create_time(&conn, "evt_ut_2", "call the vendor back", "2026-11-10T09:00:00Z");
+           let before = due_page(&conn, "2026-11-11T09:00:00Z");
+           assert_eq!(before.items.len(), 2);
+           let calls: [(RequestCall, &str, &str, &str); 4] = [
+               (ack_intention, "intention.ack", "evt_ut_a", "evt_ut_1"),
+               (cancel_intention, "intention.cancel", "evt_ut_c1", "evt_ut_1"),
+               (cancel_intention, "intention.cancel", "evt_ut_c2", "evt_ut_2"),
+               (rearm_intention, "intention.rearm", "evt_ut_r", "evt_ut_1"),
+           ];
+           for (call, kind, event_id, target) in calls {
+               let report = call(&conn, &request_event(event_id, kind, SourceTrust::Untrusted), target)
+                   .expect("request");
+               assert_eq!(report, RequestReport::Refused(RequestRefusal::Untrusted), "{event_id}");
+               let meta = read_event_meta(&conn, event_id).expect("meta").expect("stored");
+               assert_eq!((meta.kind.as_str(), meta.source_trust.as_str()), (kind, "untrusted"));
+               assert_eq!(ref_target(&conn, event_id).as_deref(), Some(target));
+               assert_eq!(
+                   read_outcome(&conn, event_id),
+                   Some(("refused".to_string(), Some("untrusted".to_string()), None))
+               );
+           }
+           // A missing id and another pair's id get the same answer.
+           let other = intend(
+               &conn,
+               &NewSourceEvent {
+                   principal_id: "prn_other",
+                   ..create_event("evt_ut_o", "call the vendor back", SourceTrust::Observed)
+               },
+               &IntentionCue::DueAt { due_at: "2026-11-10T09:00:00Z" },
+           )
+           .expect("other pair's intend");
+           assert_eq!(other, IntendReport::Created);
+           let calls: [(RequestCall, &str, &str, &str); 3] = [
+               (ack_intention, "intention.ack", "evt_ut_m1", "evt_ut_missing"),
+               (cancel_intention, "intention.cancel", "evt_ut_m2", "evt_ut_o"),
+               (rearm_intention, "intention.rearm", "evt_ut_m3", "evt_ut_missing"),
+           ];
+           for (call, kind, event_id, target) in calls {
+               let report = call(&conn, &request_event(event_id, kind, SourceTrust::Untrusted), target)
+                   .expect("request");
+               assert_eq!(report, RequestReport::Refused(RequestRefusal::Untrusted), "{event_id}");
+               assert_eq!(
+                   read_outcome(&conn, event_id),
+                   Some(("refused".to_string(), Some("untrusted".to_string()), None))
+               );
+           }
+           assert_eq!(fire_state(&conn, "evt_ut_1"), fired_by("evt_ut_e1"));
+           assert_eq!(fire_state(&conn, "evt_ut_2"), dormant());
+           assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z"), before);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn trusted_ack_takes_effect_once() {
+           use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-ack");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_ta_1", "check the migration", "evt_ta_e1");
+           let events = event_count(&conn);
+           let report = ack_intention(
+               &conn,
+               &request_event("evt_ta_a", "intention.ack", SourceTrust::Verified),
+               "evt_ta_1",
+           )
+           .expect("ack");
+           assert_eq!(report, RequestReport::Accepted);
+           assert_eq!(event_count(&conn), events + 1);
+           assert_eq!(
+               fire_state(&conn, "evt_ta_1"),
+               ("acked".to_string(), Some("evt_ta_e1".to_string()))
+           );
+           assert_eq!(read_outcome(&conn, "evt_ta_a"), Some(("accepted".to_string(), None, None)));
+           assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z").items, vec![]);
+           let again = ack_intention(
+               &conn,
+               &request_event("evt_ta_a", "intention.ack", SourceTrust::Verified),
+               "evt_ta_1",
+           )
+           .expect("repeat");
+           assert_eq!(again, RequestReport::AlreadyStored);
+           assert_eq!(event_count(&conn), events + 1);
+           let calls: [(RequestCall, &str, &str); 3] = [
+               (ack_intention, "intention.ack", "evt_ta_b"),
+               (cancel_intention, "intention.cancel", "evt_ta_c"),
+               (rearm_intention, "intention.rearm", "evt_ta_r"),
+           ];
+           for (call, kind, event_id) in calls {
+               let report = call(&conn, &request_event(event_id, kind, SourceTrust::Observed), "evt_ta_1")
+                   .expect("request");
+               assert_eq!(report, RequestReport::Refused(RequestRefusal::Closed), "{event_id}");
+               assert_eq!(
+                   read_outcome(&conn, event_id),
+                   Some(("refused".to_string(), Some("closed".to_string()), None))
+               );
+           }
+           assert_eq!(
+               fire_state(&conn, "evt_ta_1"),
+               ("acked".to_string(), Some("evt_ta_e1".to_string()))
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn ack_of_a_dormant_reminder_waits_until_it_is_due() {
+           use super::{ack_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-ack-due");
+           let conn = open(&path).expect("open");
+           create_time(&conn, "evt_ad_t", "call the vendor back", "2026-11-11T09:00:00Z");
+           create_words(&conn, "evt_ad_w", "check the migration", &word_cue(&["deploy", "staging"]));
+           create_words(
+               &conn,
+               "evt_ad_x",
+               "check the invoice",
+               &IntentionCue::Words {
+                   words: &["invoice"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-11T09:00:00Z"),
+               },
+           );
+           let ack = |event_id: &str, occurred_at: &str, target: &str| {
+               ack_intention(
+                   &conn,
+                   &NewSourceEvent {
+                       occurred_at,
+                       ..request_event(event_id, "intention.ack", SourceTrust::Observed)
+                   },
+                   target,
+               )
+               .expect("ack")
+           };
+           let not_due = RequestReport::Refused(RequestRefusal::NotDue);
+           assert_eq!(ack("evt_ad_a1", "2026-11-11T08:59:59Z", "evt_ad_t"), not_due);
+           assert_eq!(ack("evt_ad_a2", "2026-11-11T09:00:00Z", "evt_ad_t"), RequestReport::Accepted);
+           assert_eq!(ack("evt_ad_a3", "2026-12-01T00:00:00Z", "evt_ad_w"), not_due);
+           assert_eq!(index_words(&conn, "evt_ad_w"), indexed(&["deploy", "staging"]));
+           assert_eq!(ack("evt_ad_a4", "2026-11-11T08:59:59Z", "evt_ad_x"), not_due);
+           assert_eq!(ack("evt_ad_a5", "2026-11-12T09:00:00+00:00", "evt_ad_x"), not_due);
+           assert_eq!(index_words(&conn, "evt_ad_x"), indexed(&["invoice"]));
+           assert_eq!(ack("evt_ad_a6", "2026-11-11T09:00:00Z", "evt_ad_x"), RequestReport::Accepted);
+           assert_eq!(
+               read_outcome(&conn, "evt_ad_a1"),
+               Some(("refused".to_string(), Some("not_due".to_string()), None))
+           );
+           assert_eq!(fire_state(&conn, "evt_ad_t"), ("acked".to_string(), None));
+           assert_eq!(fire_state(&conn, "evt_ad_w"), dormant());
+           assert_eq!(fire_state(&conn, "evt_ad_x"), ("acked".to_string(), None));
+           assert_eq!(index_words(&conn, "evt_ad_x"), vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn cancel_works_from_dormant_and_fired() {
+           use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-cancel");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_cn_1", "check the invoice", &word_cue(&["invoice", "audit"]));
+           create_words(&conn, "evt_cn_4", "pay the invoice", &word_cue(&["invoice", "review"]));
+           create_fired(&conn, "evt_cn_2", "check the migration", "evt_cn_e1");
+           create_time(&conn, "evt_cn_3", "call the vendor back", "2026-11-20T09:00:00Z");
+           let cancel = |event_id: &str, target: &str| {
+               cancel_intention(
+                   &conn,
+                   &request_event(event_id, "intention.cancel", SourceTrust::Verified),
+                   target,
+               )
+               .expect("cancel")
+           };
+           assert_eq!(cancel("evt_cn_c1", "evt_cn_1"), RequestReport::Accepted);
+           assert_eq!(fire_state(&conn, "evt_cn_1"), ("cancelled".to_string(), None));
+           assert_eq!(index_words(&conn, "evt_cn_1"), vec![]);
+           // A live reminder that shares the word `invoice` keeps its rows.
+           assert_eq!(index_words(&conn, "evt_cn_4"), indexed(&["invoice", "review"]));
+           assert_eq!(cancel("evt_cn_c2", "evt_cn_2"), RequestReport::Accepted);
+           assert_eq!(
+               fire_state(&conn, "evt_cn_2"),
+               ("cancelled".to_string(), Some("evt_cn_e1".to_string()))
+           );
+           assert_eq!(
+               next_due_at(&conn, "prn_abhishek", "claude-code", "2026-11-11T09:00:00Z")
+                   .expect("next")
+                   .as_deref(),
+               Some("2026-11-20T09:00:00Z")
+           );
+           assert_eq!(cancel("evt_cn_c3", "evt_cn_3"), RequestReport::Accepted);
+           assert_eq!(fire_state(&conn, "evt_cn_3"), ("cancelled".to_string(), None));
+           assert_eq!(
+               next_due_at(&conn, "prn_abhishek", "claude-code", "2026-11-11T09:00:00Z").expect("next"),
+               None
+           );
+           assert_eq!(
+               cancel("evt_cn_c4", "evt_cn_1"),
+               RequestReport::Refused(RequestRefusal::Closed)
+           );
+           // A cancelled reminder stays closed: no trusted re-arm or ack opens it.
+           let rearm = request_event("evt_cn_r1", "intention.rearm", SourceTrust::Verified);
+           assert_eq!(
+               rearm_intention(&conn, &rearm, "evt_cn_2").expect("rearm"),
+               RequestReport::Refused(RequestRefusal::Closed)
+           );
+           let ack = request_event("evt_cn_a1", "intention.ack", SourceTrust::Verified);
+           assert_eq!(
+               ack_intention(&conn, &ack, "evt_cn_2").expect("ack"),
+               RequestReport::Refused(RequestRefusal::Closed)
+           );
+           assert_eq!(
+               fire_state(&conn, "evt_cn_2"),
+               ("cancelled".to_string(), Some("evt_cn_e1".to_string()))
+           );
+           assert_eq!(due_page(&conn, "2026-11-30T09:00:00Z").items, vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn rearm_returns_only_a_fired_reminder_to_dormant() {
+           use super::{rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-rearm");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_ra_1", "check the invoice", &word_cue(&["invoice", "audit"]));
+           create_fired(&conn, "evt_ra_2", "check the migration", "evt_ra_e1");
+           let rearm = |event_id: &str, target: &str| {
+               rearm_intention(
+                   &conn,
+                   &request_event(event_id, "intention.rearm", SourceTrust::Observed),
+                   target,
+               )
+               .expect("rearm")
+           };
+           assert_eq!(
+               rearm("evt_ra_r1", "evt_ra_1"),
+               RequestReport::Refused(RequestRefusal::NotFired)
+           );
+           assert_eq!(
+               read_outcome(&conn, "evt_ra_r1"),
+               Some(("refused".to_string(), Some("not_fired".to_string()), None))
+           );
+           assert_eq!(fire_state(&conn, "evt_ra_1"), dormant());
+           create_time(&conn, "evt_ra_3", "call the vendor back", "2026-11-20T09:00:00Z");
+           create_words(
+               &conn,
+               "evt_ra_4",
+               "pay the bill",
+               &IntentionCue::Words {
+                   words: &["bill", "payment"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-20T09:00:00Z"),
+               },
+           );
+           for (event_id, target) in [("evt_ra_r3", "evt_ra_3"), ("evt_ra_r4", "evt_ra_4")] {
+               assert_eq!(rearm(event_id, target), RequestReport::Refused(RequestRefusal::NotFired));
+               assert_eq!(fire_state(&conn, target), dormant());
+           }
+           assert_eq!(index_words(&conn, "evt_ra_2"), vec![]);
+           assert_eq!(rearm("evt_ra_r2", "evt_ra_2"), RequestReport::Accepted);
+           assert_eq!(fire_state(&conn, "evt_ra_2"), dormant());
+           assert_eq!(index_words(&conn, "evt_ra_2"), indexed(&["deploy", "staging"]));
+           assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z").items, vec![]);
+           // The rows it wrote belong to the reminder's own pair.
+           for (principal_id, audience) in [("prn_other", "claude-code"), ("prn_abhishek", "light-harness")] {
+               append_new(
+                   &conn,
+                   &NewSourceEvent {
+                       principal_id,
+                       audience,
+                       ..cue_event(&format!("evt_ra_x_{principal_id}_{audience}"), "deploy to staging")
+                   },
+               );
+           }
+           assert_eq!(fire_state(&conn, "evt_ra_2"), dormant());
+           append_new(&conn, &cue_event("evt_ra_e2", "deploy to staging again"));
+           assert_eq!(fire_state(&conn, "evt_ra_2"), fired_by("evt_ra_e2"));
+           assert_eq!(index_words(&conn, "evt_ra_2"), vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn rearmed_reminder_fires_only_on_events_after_the_rearm() {
+           use super::{fire_word_cues, rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-rearm-seq");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_rs_1", "check the migration", "evt_rs_e1");
+           append_new(&conn, &cue_event("evt_rs_e2", "worker started"));
+           let rearm = |event_id: &str, source_trust: SourceTrust| {
+               rearm_intention(
+                   &conn,
+                   &request_event(event_id, "intention.rearm", source_trust),
+                   "evt_rs_1",
+               )
+               .expect("rearm")
+           };
+           assert_eq!(rearm("evt_rs_r1", SourceTrust::Verified), RequestReport::Accepted);
+           // Events stored before the re-arm, matched again as F-50's rebuild
+           // would, fire nothing.
+           fire_word_cues(&conn, &cue_event("evt_rs_e1", "deploy to staging")).expect("match e1");
+           fire_word_cues(&conn, &cue_event("evt_rs_e2", "deploy to staging")).expect("match e2");
+           assert_eq!(fire_state(&conn, "evt_rs_1"), dormant());
+           // A refused re-arm does not move the point after which events count.
+           append_new(&conn, &cue_event("evt_rs_e3", "worker stopped"));
+           assert_eq!(
+               rearm("evt_rs_r2", SourceTrust::Untrusted),
+               RequestReport::Refused(RequestRefusal::Untrusted)
+           );
+           fire_word_cues(&conn, &cue_event("evt_rs_e3", "deploy to staging")).expect("match e3");
+           assert_eq!(fire_state(&conn, "evt_rs_1"), fired_by("evt_rs_e3"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn requests_about_another_pairs_intention_look_like_a_missing_one() {
+           use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-pairs");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_rp_1", "check the migration", "evt_rp_e1");
+           let calls: [(RequestCall, &str); 3] = [
+               (ack_intention, "intention.ack"),
+               (cancel_intention, "intention.cancel"),
+               (rearm_intention, "intention.rearm"),
+           ];
+           let mut n = 0;
+           for (principal_id, audience, target) in [
+               ("prn_other", "claude-code", "evt_rp_1"),
+               ("prn_abhishek", "light-harness", "evt_rp_1"),
+               ("prn_abhishek", "claude-code", "evt_rp_missing"),
+           ] {
+               for (call, kind) in calls {
+                   n += 1;
+                   let event_id = format!("evt_rp_q{n}");
+                   let report = call(
+                       &conn,
+                       &NewSourceEvent {
+                           principal_id,
+                           audience,
+                           ..request_event(&event_id, kind, SourceTrust::Verified)
+                       },
+                       target,
+                   )
+                   .expect("request");
+                   assert_eq!(
+                       report,
+                       RequestReport::Refused(RequestRefusal::NotFound),
+                       "{principal_id} {audience} {kind}"
+                   );
+                   assert_eq!(
+                       read_outcome(&conn, &event_id),
+                       Some(("refused".to_string(), Some("not_found".to_string()), None))
+                   );
+               }
+           }
+           assert_eq!(fire_state(&conn, "evt_rp_1"), fired_by("evt_rp_e1"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn malformed_requests_store_nothing() {
+           use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-malformed");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_rm_1", "check the migration", "evt_rm_e1");
+           let assert_absent = |event_id: &str| {
+               assert_eq!(read_source_event(&conn, event_id).expect("read"), None, "{event_id}");
+               assert_eq!(ref_target(&conn, event_id), None, "{event_id}");
+               assert_eq!(read_outcome(&conn, event_id), None, "{event_id}");
+           };
+           let wrong_kind: [(RequestCall, &str, &'static str); 3] = [
+               (ack_intention, "intention.cancel", "kind: must be intention.ack"),
+               (cancel_intention, "intention.rearm", "kind: must be intention.cancel"),
+               (rearm_intention, "intention.ack", "kind: must be intention.rearm"),
+           ];
+           for (call, kind, message) in wrong_kind {
+               let result = call(&conn, &request_event("evt_rm_k", kind, SourceTrust::Verified), "evt_rm_1");
+               assert!(matches!(result, Err(IntentionError::Invalid(m)) if m == message), "{message}");
+               assert_absent("evt_rm_k");
+           }
+           let long = "x".repeat(4097);
+           let result = cancel_intention(
+               &conn,
+               &NewSourceEvent {
+                   body: &long,
+                   ..request_event("evt_rm_b", "intention.cancel", SourceTrust::Verified)
+               },
+               "evt_rm_1",
+           );
+           assert!(matches!(result, Err(IntentionError::Invalid("body: must be at most 4096 bytes"))));
+           assert_absent("evt_rm_b");
+           // 4096 characters but 4097 bytes: the limit counts bytes.
+           let wide = format!("{}\u{e9}", "x".repeat(4095));
+           assert_eq!((wide.chars().count(), wide.len()), (4096, 4097));
+           let result = cancel_intention(
+               &conn,
+               &NewSourceEvent {
+                   body: &wide,
+                   ..request_event("evt_rm_w", "intention.cancel", SourceTrust::Verified)
+               },
+               "evt_rm_1",
+           );
+           assert!(matches!(result, Err(IntentionError::Invalid("body: must be at most 4096 bytes"))));
+           assert_absent("evt_rm_w");
+           // Taken ids: the reminder's own create, a consumer event, this pair's
+           // ack sent again as a cancel, and another pair's cancel.
+           assert_eq!(
+               ack_intention(&conn, &request_event("evt_rm_a", "intention.ack", SourceTrust::Untrusted), "evt_rm_1")
+                   .expect("ack"),
+               RequestReport::Refused(RequestRefusal::Untrusted)
+           );
+           cancel_intention(
+               &conn,
+               &NewSourceEvent {
+                   principal_id: "prn_other",
+                   ..request_event("evt_rm_o", "intention.cancel", SourceTrust::Verified)
+               },
+               "evt_rm_x",
+           )
+           .expect("other pair's cancel");
+           for (event_id, kind, principal_id) in [
+               ("evt_rm_1", "intention.cancel", "prn_abhishek"),
+               ("evt_rm_e1", "intention.cancel", "prn_abhishek"),
+               ("evt_rm_a", "intention.cancel", "prn_abhishek"),
+               ("evt_rm_o", "intention.cancel", "prn_abhishek"),
+           ] {
+               let result = cancel_intention(
+                   &conn,
+                   &NewSourceEvent {
+                       principal_id,
+                       ..request_event(event_id, kind, SourceTrust::Verified)
+                   },
+                   "evt_rm_1",
+               );
+               assert!(
+                   matches!(result, Err(IntentionError::Invalid("event_id: already used"))),
+                   "{event_id}"
+               );
+           }
+           assert_eq!(ref_target(&conn, "evt_rm_1"), None);
+           assert_eq!(ref_target(&conn, "evt_rm_e1"), None);
+           assert_eq!(ref_target(&conn, "evt_rm_o").as_deref(), Some("evt_rm_x"));
+           assert_eq!(fire_state(&conn, "evt_rm_1"), fired_by("evt_rm_e1"));
+           // A body of exactly 4096 bytes, or an empty one, is well formed.
+           let full = "x".repeat(4096);
+           assert_eq!(
+               rearm_intention(
+                   &conn,
+                   &NewSourceEvent {
+                       body: &full,
+                       ..request_event("evt_rm_full", "intention.rearm", SourceTrust::Untrusted)
+                   },
+                   "evt_rm_1",
+               )
+               .expect("full body"),
+               RequestReport::Refused(RequestRefusal::Untrusted)
+           );
+           assert_eq!(
+               ack_intention(
+                   &conn,
+                   &NewSourceEvent {
+                       body: "",
+                       ..request_event("evt_rm_empty", "intention.ack", SourceTrust::Verified)
+                   },
+                   "evt_rm_1",
+               )
+               .expect("empty body"),
+               RequestReport::Accepted
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn repeat_of_a_request_returns_its_first_answer() {
+           use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-repeat");
+           let conn = open(&path).expect("open");
+           create_time(&conn, "evt_rr_1", "call the vendor back", "2026-11-11T09:00:00Z");
+           create_time(&conn, "evt_rr_2", "renew the domain", "2026-11-11T09:00:00Z");
+           let early = NewSourceEvent {
+               occurred_at: "2026-11-11T08:00:00Z",
+               ..request_event("evt_rr_a1", "intention.ack", SourceTrust::Observed)
+           };
+           let not_due = RequestReport::Refused(RequestRefusal::NotDue);
+           assert_eq!(ack_intention(&conn, &early, "evt_rr_1").expect("ack"), not_due);
+           // The same id again, now dated after the due time: the first answer.
+           let events = event_count(&conn);
+           let late = NewSourceEvent {
+               occurred_at: "2026-11-11T10:00:00Z",
+               ..request_event("evt_rr_a1", "intention.ack", SourceTrust::Observed)
+           };
+           assert_eq!(ack_intention(&conn, &late, "evt_rr_1").expect("repeat"), not_due);
+           assert_eq!(event_count(&conn), events);
+           assert_eq!(fire_state(&conn, "evt_rr_1"), dormant());
+           let accepted = request_event("evt_rr_a2", "intention.ack", SourceTrust::Observed);
+           assert_eq!(ack_intention(&conn, &accepted, "evt_rr_1").expect("ack"), RequestReport::Accepted);
+           assert_eq!(
+               ack_intention(&conn, &accepted, "evt_rr_1").expect("repeat"),
+               RequestReport::AlreadyStored
+           );
+           // A repeat naming another target is still the first request: the
+           // other reminder is not touched.
+           assert_eq!(
+               ack_intention(&conn, &accepted, "evt_rr_2").expect("repeat, other target"),
+               RequestReport::AlreadyStored
+           );
+           assert_eq!(fire_state(&conn, "evt_rr_2"), dormant());
+           assert_eq!(ref_target(&conn, "evt_rr_a2").as_deref(), Some("evt_rr_1"));
+           let missing = request_event("evt_rr_n", "intention.cancel", SourceTrust::Verified);
+           assert_eq!(
+               cancel_intention(&conn, &missing, "evt_rr_missing").expect("cancel"),
+               RequestReport::Refused(RequestRefusal::NotFound)
+           );
+           let untrusted = request_event("evt_rr_u", "intention.ack", SourceTrust::Untrusted);
+           assert_eq!(
+               ack_intention(&conn, &untrusted, "evt_rr_1").expect("ack"),
+               RequestReport::Refused(RequestRefusal::Untrusted)
+           );
+           let events = event_count(&conn);
+           // Another pair, the same pair with another kind, or the same request
+           // with another trust cannot replay it: an untrusted replay of a
+           // trusted request learns nothing about what it named.
+           for (principal_id, audience) in [("prn_other", "claude-code"), ("prn_abhishek", "light-harness")] {
+               let result = ack_intention(
+                   &conn,
+                   &NewSourceEvent {
+                       principal_id,
+                       audience,
+                       ..request_event("evt_rr_a1", "intention.ack", SourceTrust::Observed)
+                   },
+                   "evt_rr_1",
+               );
+               assert!(matches!(result, Err(IntentionError::Invalid("event_id: already used"))));
+           }
+           let result = rearm_intention(
+               &conn,
+               &request_event("evt_rr_a1", "intention.rearm", SourceTrust::Observed),
+               "evt_rr_1",
+           );
+           assert!(matches!(result, Err(IntentionError::Invalid("event_id: already used"))));
+           for (event_id, source_trust) in [
+               ("evt_rr_a2", SourceTrust::Untrusted),
+               ("evt_rr_a2", SourceTrust::Verified),
+               ("evt_rr_a1", SourceTrust::Untrusted),
+           ] {
+               let result = ack_intention(
+                   &conn,
+                   &request_event(event_id, "intention.ack", source_trust),
+                   "evt_rr_1",
+               );
+               assert!(
+                   matches!(result, Err(IntentionError::Invalid("event_id: already used"))),
+                   "{event_id} {source_trust:?}"
+               );
+           }
+           for source_trust in [SourceTrust::Untrusted, SourceTrust::Observed] {
+               let result = cancel_intention(
+                   &conn,
+                   &request_event("evt_rr_n", "intention.cancel", source_trust),
+                   "evt_rr_missing",
+               );
+               assert!(
+                   matches!(result, Err(IntentionError::Invalid("event_id: already used"))),
+                   "{source_trust:?}"
+               );
+           }
+           for source_trust in [SourceTrust::Verified, SourceTrust::Observed] {
+               let result = ack_intention(
+                   &conn,
+                   &request_event("evt_rr_u", "intention.ack", source_trust),
+                   "evt_rr_1",
+               );
+               assert!(
+                   matches!(result, Err(IntentionError::Invalid("event_id: already used"))),
+                   "{source_trust:?}"
+               );
+           }
+           assert_eq!(event_count(&conn), events);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn request_report_carries_no_action() {
+           use super::{RequestRefusal, RequestReport};
+           // No wildcard arm: a new variant, or one that carries data such as a
+           // lease or a command, fails to compile here (FR-30, contract case 9).
+           let reports = [
+               RequestReport::Accepted,
+               RequestReport::AlreadyStored,
+               RequestReport::Refused(RequestRefusal::Untrusted),
+               RequestReport::Refused(RequestRefusal::NotFound),
+               RequestReport::Refused(RequestRefusal::Closed),
+               RequestReport::Refused(RequestRefusal::NotDue),
+               RequestReport::Refused(RequestRefusal::NotFired),
+           ];
+           let names: Vec<&str> = reports
+               .into_iter()
+               .map(|report| match report {
+                   RequestReport::Accepted => "accepted",
+                   RequestReport::AlreadyStored => "already_stored",
+                   RequestReport::Refused(RequestRefusal::Untrusted) => "untrusted",
+                   RequestReport::Refused(RequestRefusal::NotFound) => "not_found",
+                   RequestReport::Refused(RequestRefusal::Closed) => "closed",
+                   RequestReport::Refused(RequestRefusal::NotDue) => "not_due",
+                   RequestReport::Refused(RequestRefusal::NotFired) => "not_fired",
+               })
+               .collect();
+           assert_eq!(
+               names,
+               vec!["accepted", "already_stored", "untrusted", "not_found", "closed", "not_due", "not_fired"]
+           );
+       }
+
+       #[test]
+       fn commission_trigger_replayed_after_ack_fires_nothing() {
+           use super::{ack_intention, fire_word_cues, RequestReport};
+           let path = intention_path("com-ack");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_ca_1", "check the migration", "evt_ca_e1");
+           let ack = request_event("evt_ca_a", "intention.ack", SourceTrust::Verified);
+           assert_eq!(ack_intention(&conn, &ack, "evt_ca_1").expect("ack"), RequestReport::Accepted);
+           let trigger = cue_event("evt_ca_e1", "deploy to staging");
+           assert_eq!(
+               append_source_event(&conn, &trigger).expect("replay"),
+               AppendReport::AlreadyStored
+           );
+           fire_word_cues(&conn, &trigger).expect("match the trigger again");
+           append_new(&conn, &cue_event("evt_ca_e2", "deploy to staging"));
+           assert_eq!(
+               fire_state(&conn, "evt_ca_1"),
+               ("acked".to_string(), Some("evt_ca_e1".to_string()))
+           );
+           assert_eq!(due_page(&conn, "2026-11-12T09:00:00Z").items, vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn commission_trigger_replayed_after_cancel_fires_nothing() {
+           use super::{cancel_intention, fire_word_cues, RequestReport};
+           let path = intention_path("com-cancel");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_cc_1", "check the migration", "evt_cc_e1");
+           let cancel = request_event("evt_cc_c", "intention.cancel", SourceTrust::Verified);
+           assert_eq!(cancel_intention(&conn, &cancel, "evt_cc_1").expect("cancel"), RequestReport::Accepted);
+           let trigger = cue_event("evt_cc_e1", "deploy to staging");
+           assert_eq!(
+               append_source_event(&conn, &trigger).expect("replay"),
+               AppendReport::AlreadyStored
+           );
+           fire_word_cues(&conn, &trigger).expect("match the trigger again");
+           append_new(&conn, &cue_event("evt_cc_e2", "deploy to staging"));
+           assert_eq!(
+               fire_state(&conn, "evt_cc_1"),
+               ("cancelled".to_string(), Some("evt_cc_e1".to_string()))
+           );
+           assert_eq!(due_page(&conn, "2026-11-12T09:00:00Z").items, vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn commission_trigger_after_an_unfired_expiry_fires_nothing() {
+           use super::{ack_intention, RequestReport};
+           let path = intention_path("com-expiry");
+           let conn = open(&path).expect("open");
+           create_words(
+               &conn,
+               "evt_ce_1",
+               "check the invoice",
+               &IntentionCue::Words {
+                   words: &["invoice", "audit"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-10T12:00:00Z"),
+               },
+           );
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-10T12:00:00Z",
+                   ..cue_event("evt_ce_e1", "invoice audit")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_ce_1"), dormant());
+           assert_eq!(
+               due_order(&due_page(&conn, "2026-11-11T09:00:00Z")),
+               vec![("evt_ce_1", DueReason::ExpiredUnfired)]
+           );
+           let ack = request_event("evt_ce_a", "intention.ack", SourceTrust::Verified);
+           assert_eq!(ack_intention(&conn, &ack, "evt_ce_1").expect("ack"), RequestReport::Accepted);
+           // Delivered late, dated before the expiry: the ack has closed it.
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-10T11:00:00Z",
+                   ..cue_event("evt_ce_e2", "invoice audit")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_ce_1"), ("acked".to_string(), None));
+           assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z").items, vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn late_dated_cue_fires_an_expired_reminder_until_it_is_acked() {
+           use super::{ack_intention, RequestReport};
+           // Memo D-057 Q3 and spec section 5: "late" is the event's own
+           // occurred_at. An event dated before the expiry fires the reminder
+           // even after the due list showed it as expired; the ack ends that.
+           let path = intention_path("com-late-cue");
+           let conn = open(&path).expect("open");
+           create_words(
+               &conn,
+               "evt_cl_1",
+               "check the invoice",
+               &IntentionCue::Words {
+                   words: &["invoice", "audit"],
+                   task_scope: None,
+                   expires_at: Some("2026-11-10T12:00:00Z"),
+               },
+           );
+           assert_eq!(
+               due_order(&due_page(&conn, "2026-11-11T09:00:00Z")),
+               vec![("evt_cl_1", DueReason::ExpiredUnfired)]
+           );
+           append_new(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-10T11:00:00Z",
+                   ..cue_event("evt_cl_e1", "invoice audit")
+               },
+           );
+           assert_eq!(fire_state(&conn, "evt_cl_1"), fired_by("evt_cl_e1"));
+           assert_eq!(
+               due_order(&due_page(&conn, "2026-11-11T09:00:00Z")),
+               vec![("evt_cl_1", DueReason::Fired)]
+           );
+           let ack = request_event("evt_cl_a", "intention.ack", SourceTrust::Verified);
+           assert_eq!(ack_intention(&conn, &ack, "evt_cl_1").expect("ack"), RequestReport::Accepted);
+           assert_eq!(due_page(&conn, "2026-11-11T09:00:00Z").items, vec![]);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn commission_cancel_and_cue_in_either_order_give_one_outcome() {
+           use super::{cancel_intention, RequestReport};
+           let path = intention_path("com-order");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_co_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           create_words(&conn, "evt_co_2", "check the invoice", &word_cue(&["invoice", "audit"]));
+           // Cancel first, then the cue: cancelled, never fired.
+           let cancel = request_event("evt_co_c1", "intention.cancel", SourceTrust::Verified);
+           assert_eq!(cancel_intention(&conn, &cancel, "evt_co_1").expect("cancel"), RequestReport::Accepted);
+           append_new(&conn, &cue_event("evt_co_e1", "deploy to staging"));
+           assert_eq!(fire_state(&conn, "evt_co_1"), ("cancelled".to_string(), None));
+           // The cue first, then the cancel: fired once, then cancelled.
+           append_new(&conn, &cue_event("evt_co_e2", "invoice audit"));
+           assert_eq!(fire_state(&conn, "evt_co_2"), fired_by("evt_co_e2"));
+           let cancel = request_event("evt_co_c2", "intention.cancel", SourceTrust::Verified);
+           assert_eq!(cancel_intention(&conn, &cancel, "evt_co_2").expect("cancel"), RequestReport::Accepted);
+           append_new(&conn, &cue_event("evt_co_e3", "invoice audit"));
+           assert_eq!(
+               fire_state(&conn, "evt_co_2"),
+               ("cancelled".to_string(), Some("evt_co_e2".to_string()))
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn commission_same_create_after_completion_is_a_duplicate() {
+           use super::{ack_intention, cancel_intention, RequestReport};
+           use super::IntentionRefusal;
+           let path = intention_path("com-window");
+           let conn = open(&path).expect("open");
+           // One reminder closed by an ack, one by a cancel, both at
+           // 2026-11-01T10:00:00Z.
+           for (event_id, body, due_at) in [
+               ("evt_cw_1", "call the vendor back", "2026-11-01T09:00:00Z"),
+               ("evt_cw_2", "renew the domain", "2026-11-02T09:00:00Z"),
+           ] {
+               let report = intend(
+                   &conn,
+                   &NewSourceEvent {
+                       occurred_at: "2026-10-31T10:00:00Z",
+                       ..create_event(event_id, body, SourceTrust::Observed)
+                   },
+                   &IntentionCue::DueAt { due_at },
+               )
+               .expect("intend");
+               assert_eq!(report, IntendReport::Created);
+           }
+           let closed_at = "2026-11-01T10:00:00Z";
+           let ack = NewSourceEvent {
+               occurred_at: closed_at,
+               ..request_event("evt_cw_a", "intention.ack", SourceTrust::Verified)
+           };
+           assert_eq!(ack_intention(&conn, &ack, "evt_cw_1").expect("ack"), RequestReport::Accepted);
+           let cancel = NewSourceEvent {
+               occurred_at: closed_at,
+               ..request_event("evt_cw_c", "intention.cancel", SourceTrust::Verified)
+           };
+           assert_eq!(cancel_intention(&conn, &cancel, "evt_cw_2").expect("cancel"), RequestReport::Accepted);
+           let again = |event_id: &str, body: &str, due_at: &str, occurred_at: &str| {
+               intend(
+                   &conn,
+                   &NewSourceEvent {
+                       occurred_at,
+                       ..create_event(event_id, body, SourceTrust::Observed)
+                   },
+                   &IntentionCue::DueAt { due_at },
+               )
+               .expect("intend again")
+           };
+           for (n, existing, body, due_at) in [
+               (1, "evt_cw_1", "call the vendor back", "2026-11-01T09:00:00Z"),
+               (2, "evt_cw_2", "renew the domain", "2026-11-02T09:00:00Z"),
+           ] {
+               assert_eq!(
+                   again(&format!("evt_cw_{n}_in"), body, due_at, "2026-11-08T09:59:59Z"),
+                   IntendReport::Refused(IntentionRefusal::Duplicate { existing: existing.to_string() })
+               );
+               assert_eq!(
+                   again(&format!("evt_cw_{n}_out"), body, due_at, "2026-11-08T10:00:00Z"),
+                   IntendReport::Created
+               );
+           }
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn duplicate_window_needs_both_times_in_the_utc_form() {
+           use super::{ack_intention, RequestReport};
+           use super::IntentionRefusal;
+           let path = intention_path("com-window-form");
+           let conn = open(&path).expect("open");
+           // Closed in the form, re-sent with a request time in another form.
+           create_time(&conn, "evt_wf_1", "call the vendor back", "2026-11-10T09:00:00Z");
+           let ack = request_event("evt_wf_a1", "intention.ack", SourceTrust::Verified);
+           assert_eq!(ack_intention(&conn, &ack, "evt_wf_1").expect("ack"), RequestReport::Accepted);
+           // Closed with a time in another form, re-sent in the form.
+           create_fired(&conn, "evt_wf_2", "check the migration", "evt_wf_e1");
+           let odd = NewSourceEvent {
+               occurred_at: "2026-11-11T09:00:00+00:00",
+               ..request_event("evt_wf_a2", "intention.ack", SourceTrust::Verified)
+           };
+           assert_eq!(ack_intention(&conn, &odd, "evt_wf_2").expect("ack"), RequestReport::Accepted);
+           let time_cue = IntentionCue::DueAt { due_at: "2026-11-10T09:00:00Z" };
+           let words_cue = word_cue(&["deploy", "staging"]);
+           for (event_id, body, cue, occurred_at, existing) in [
+               ("evt_wf_3", "call the vendor back", &time_cue, "2026-12-30T09:00:00+00:00", "evt_wf_1"),
+               ("evt_wf_4", "check the migration", &words_cue, "2026-12-30T09:00:00Z", "evt_wf_2"),
+           ] {
+               let report = intend(
+                   &conn,
+                   &NewSourceEvent { occurred_at, ..create_event(event_id, body, SourceTrust::Observed) },
+                   cue,
+               )
+               .expect("intend");
+               assert_eq!(
+                   report,
+                   IntendReport::Refused(IntentionRefusal::Duplicate { existing: existing.to_string() }),
+                   "{event_id}"
+               );
+           }
+           let report = intend(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-12-30T09:00:00Z",
+                   ..create_event("evt_wf_5", "call the vendor back", SourceTrust::Observed)
+               },
+               &time_cue,
+           )
+           .expect("intend");
+           assert_eq!(report, IntendReport::Created);
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn duplicate_window_starts_at_the_ack_not_a_rearm() {
+           use super::{ack_intention, rearm_intention, RequestRefusal, RequestReport};
+           use super::IntentionRefusal;
+           let path = intention_path("com-window-rearm");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_wr_1", "check the migration", "evt_wr_e1");
+           let rearm = NewSourceEvent {
+               occurred_at: "2026-11-01T10:00:00Z",
+               ..request_event("evt_wr_r", "intention.rearm", SourceTrust::Verified)
+           };
+           assert_eq!(rearm_intention(&conn, &rearm, "evt_wr_1").expect("rearm"), RequestReport::Accepted);
+           append_new(&conn, &cue_event("evt_wr_e2", "deploy to staging"));
+           let ack = NewSourceEvent {
+               occurred_at: "2026-11-12T10:00:00Z",
+               ..request_event("evt_wr_a", "intention.ack", SourceTrust::Verified)
+           };
+           assert_eq!(ack_intention(&conn, &ack, "evt_wr_1").expect("ack"), RequestReport::Accepted);
+           let report = intend(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-15T10:00:00Z",
+                   ..create_event("evt_wr_2", "check the migration", SourceTrust::Observed)
+               },
+               &word_cue(&["deploy", "staging"]),
+           )
+           .expect("intend");
+           assert_eq!(
+               report,
+               IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_wr_1".to_string() })
+           );
+           // A refused ack, however old, does not close a reminder.
+           create_words(&conn, "evt_wr_3", "check the rollback", &word_cue(&["rollback"]));
+           append_new(&conn, &cue_event("evt_wr_e3", "rollback"));
+           let refused = NewSourceEvent {
+               occurred_at: "2026-11-01T10:00:00Z",
+               ..request_event("evt_wr_a3", "intention.ack", SourceTrust::Untrusted)
+           };
+           assert_eq!(
+               ack_intention(&conn, &refused, "evt_wr_3").expect("ack"),
+               RequestReport::Refused(RequestRefusal::Untrusted)
+           );
+           let report = intend(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-15T10:00:00Z",
+                   ..create_event("evt_wr_4", "check the rollback", SourceTrust::Observed)
+               },
+               &word_cue(&["rollback"]),
+           )
+           .expect("intend");
+           assert_eq!(
+               report,
+               IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_wr_3".to_string() })
+           );
+           // Closed now by a trusted ack: the old refused ack still does not
+           // start its window.
+           let close = NewSourceEvent {
+               occurred_at: "2026-11-12T10:00:00Z",
+               ..request_event("evt_wr_a4", "intention.ack", SourceTrust::Verified)
+           };
+           assert_eq!(ack_intention(&conn, &close, "evt_wr_3").expect("ack"), RequestReport::Accepted);
+           let report = intend(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-15T10:00:00Z",
+                   ..create_event("evt_wr_5", "check the rollback", SourceTrust::Observed)
+               },
+               &word_cue(&["rollback"]),
+           )
+           .expect("intend");
+           assert_eq!(
+               report,
+               IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_wr_3".to_string() })
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn second_rearm_moves_the_point_again() {
+           use super::{fire_word_cues, rearm_intention, RequestReport};
+           let path = intention_path("req-rearm-twice");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_r2_1", "check the migration", "evt_r2_e1");
+           let rearm = |event_id: &str| {
+               rearm_intention(
+                   &conn,
+                   &request_event(event_id, "intention.rearm", SourceTrust::Verified),
+                   "evt_r2_1",
+               )
+               .expect("rearm")
+           };
+           assert_eq!(rearm("evt_r2_r1"), RequestReport::Accepted);
+           append_new(&conn, &cue_event("evt_r2_e2", "deploy to staging"));
+           assert_eq!(fire_state(&conn, "evt_r2_1"), fired_by("evt_r2_e2"));
+           append_new(&conn, &cue_event("evt_r2_e3", "worker started"));
+           assert_eq!(rearm("evt_r2_r2"), RequestReport::Accepted);
+           // Stored after the first re-arm but before the second: still too old.
+           fire_word_cues(&conn, &cue_event("evt_r2_e3", "deploy to staging")).expect("match e3");
+           fire_word_cues(&conn, &cue_event("evt_r2_e2", "deploy to staging")).expect("match e2");
+           assert_eq!(fire_state(&conn, "evt_r2_1"), dormant());
+           append_new(&conn, &cue_event("evt_r2_e4", "deploy to staging"));
+           assert_eq!(fire_state(&conn, "evt_r2_1"), fired_by("evt_r2_e4"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn another_reminders_rearm_does_not_move_this_ones_point() {
+           use super::{fire_word_cues, rearm_intention, RequestReport};
+           let path = intention_path("req-rearm-own");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_ro_1", "check the invoice", &word_cue(&["invoice", "audit"]));
+           create_fired(&conn, "evt_ro_2", "check the migration", "evt_ro_e1");
+           append_new(&conn, &cue_event("evt_ro_e2", "worker started"));
+           let rearm = request_event("evt_ro_r", "intention.rearm", SourceTrust::Verified);
+           assert_eq!(rearm_intention(&conn, &rearm, "evt_ro_2").expect("rearm"), RequestReport::Accepted);
+           // evt_ro_e2 is after evt_ro_1's create; evt_ro_2's re-arm is not
+           // evt_ro_1's.
+           fire_word_cues(&conn, &cue_event("evt_ro_e2", "invoice audit")).expect("match e2");
+           assert_eq!(fire_state(&conn, "evt_ro_1"), fired_by("evt_ro_e2"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn foreign_rearm_row_never_moves_the_matchers_point() {
+           use super::{fire_word_cues, rearm_intention, RequestRefusal, RequestReport};
+           let path = intention_path("req-rearm-foreign");
+           let conn = open(&path).expect("open");
+           create_words(&conn, "evt_fr_1", "check the migration", &word_cue(&["deploy", "staging"]));
+           append_new(&conn, &cue_event("evt_fr_e1", "worker started"));
+           for (event_id, principal_id, audience) in [
+               ("evt_fr_r1", "prn_other", "claude-code"),
+               ("evt_fr_r2", "prn_abhishek", "light-harness"),
+           ] {
+               let report = rearm_intention(
+                   &conn,
+                   &NewSourceEvent {
+                       principal_id,
+                       audience,
+                       ..request_event(event_id, "intention.rearm", SourceTrust::Verified)
+                   },
+                   "evt_fr_missing",
+               )
+               .expect("foreign rearm");
+               assert_eq!(report, RequestReport::Refused(RequestRefusal::NotFound));
+               accept_as_ref(&conn, event_id, "evt_fr_1");
+           }
+           fire_word_cues(&conn, &cue_event("evt_fr_e1", "deploy to staging")).expect("match e1");
+           assert_eq!(fire_state(&conn, "evt_fr_1"), fired_by("evt_fr_e1"));
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn foreign_ack_row_never_opens_the_duplicate_window() {
+           use super::{ack_intention, RequestRefusal, RequestReport};
+           use super::IntentionRefusal;
+           let path = intention_path("req-window-foreign");
+           let conn = open(&path).expect("open");
+           create_time(&conn, "evt_fw_1", "call the vendor back", "2026-11-10T09:00:00Z");
+           let ack = request_event("evt_fw_a", "intention.ack", SourceTrust::Verified);
+           assert_eq!(ack_intention(&conn, &ack, "evt_fw_1").expect("ack"), RequestReport::Accepted);
+           for (event_id, principal_id, audience) in [
+               ("evt_fw_f1", "prn_other", "claude-code"),
+               ("evt_fw_f2", "prn_abhishek", "light-harness"),
+           ] {
+               let report = ack_intention(
+                   &conn,
+                   &NewSourceEvent {
+                       occurred_at: "2026-10-01T09:00:00Z",
+                       principal_id,
+                       audience,
+                       ..request_event(event_id, "intention.ack", SourceTrust::Verified)
+                   },
+                   "evt_fw_missing",
+               )
+               .expect("foreign ack");
+               assert_eq!(report, RequestReport::Refused(RequestRefusal::NotFound));
+               accept_as_ref(&conn, event_id, "evt_fw_1");
+           }
+           let report = intend(
+               &conn,
+               &NewSourceEvent {
+                   occurred_at: "2026-11-12T09:00:00Z",
+                   ..create_event("evt_fw_2", "call the vendor back", SourceTrust::Observed)
+               },
+               &IntentionCue::DueAt { due_at: "2026-11-10T09:00:00Z" },
+           )
+           .expect("intend");
+           assert_eq!(
+               report,
+               IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_fw_1".to_string() })
+           );
+           let _ = std::fs::remove_file(&path);
+       }
+
+       #[test]
+       fn replayed_trigger_fires_again_when_only_a_later_ack_follows_it() {
+           use super::{ack_intention, fire_word_cues, RequestReport};
+           // F-50's rebuild replays the log through `fire_word_cues` while the
+           // reminder is dormant again, with its later ack already in the log.
+           // Only a re-arm moves the point, so the trigger fires as it did live.
+           let path = intention_path("req-replay-ack");
+           let conn = open(&path).expect("open");
+           create_fired(&conn, "evt_rp2_1", "check the migration", "evt_rp2_e1");
+           let ack = request_event("evt_rp2_a", "intention.ack", SourceTrust::Verified);
+           assert_eq!(ack_intention(&conn, &ack, "evt_rp2_1").expect("ack"), RequestReport::Accepted);
+           conn.execute_batch(
+               "UPDATE intention SET fired_by_event_id = NULL, state = 'dormant'
+                WHERE intention_id = 'evt_rp2_1';
+                INSERT INTO intention_word (principal_id, audience, word, intention_id) VALUES
+                ('prn_abhishek', 'claude-code', 'deploy', 'evt_rp2_1'),
+                ('prn_abhishek', 'claude-code', 'staging', 'evt_rp2_1');",
+           )
+           .expect("reset the projection as a rebuild would");
+           fire_word_cues(&conn, &cue_event("evt_rp2_e1", "deploy to staging")).expect("replay");
+           assert_eq!(fire_state(&conn, "evt_rp2_1"), fired_by("evt_rp2_e1"));
+           let _ = std::fs::remove_file(&path);
+       }
+   ```
+
+3. **Docs**, after the tests pass. Write `<n>` as the PR number.
+   - `prd/P01-intentions.md` front matter: `updated:` becomes the build date. §2, third bullet: after "never revived by a late cue" add " (one dated at or after its expiry, or any cue after the ack; spec §5; a cue dated before the expiry still fires it until a trusted ack, decision D-057 Q3)". §3 rule 1: after "a repeated create that policy refused returns that refusal again (F-55)." add " A repeated ack, cancel, or re-arm returns its first answer (`AlreadyStored`, or the same refusal) only when it is this pair's request of the same kind and the same `source_trust`; an `event_id` held by anything else makes it malformed *(F-49)*." §3 rule 6: at its end add " A refused request is stored with its reason (`untrusted`, `not_found`, `closed`, `not_due`, or `not_fired`); a repeat of a request with the same trust returns its first answer, and one with another trust is malformed *(F-49)*." §3 rule 7: replace "(F-55; the 7-day half is F-49)" with "(F-55 and F-49). The 7 days run from the `occurred_at` of the accepted ack or cancel of the same principal and audience; one closed at or before the new request's `occurred_at` minus 7 days no longer blocks, and when either time is not in the form `YYYY-MM-DDTHH:MM:SSZ` it still blocks *(F-49, planner)*". §3 rule 10: "a later event never fires it" becomes "an event dated at or after its `expires_at` never fires it, and after an accepted ack no event does (decision D-057 Q3; F-49)". §5: the line "- `ack_intention`, `cancel_intention`, `rearm_intention(conn, event, intention_id) -> Accepted | AlreadyStored | Refused { reason }`." becomes "- `ack_intention`, `cancel_intention`, `rearm_intention(conn, event, intention_id) -> RequestReport`: `Accepted`, `AlreadyStored`, or `Refused(RequestRefusal)` with `Untrusted`, `NotFound`, `Closed`, `NotDue`, or `NotFired`; a wrong kind, a body over 4096 bytes, or a taken `event_id` (a repeat with another trust included) is `Invalid` with nothing stored. Neither carries a lease, approval, action, executor, or command *(F-49)*." §6, the commission-suite line: "the same after an unfired expiry;" becomes "a cue dated at or after the expiry of an unfired reminder, and any cue after its ack;". §7, the "Explicit states" row: "Zero repeat fires" becomes "Zero fires in every case". §7: after the paragraph that starts "**Published (F-48", add: "**Published (F-49, PR #<n>).** Explicit states against the commission suite: replaying the trigger after an ack, the same after a cancel, a cue after an unfired expiry (also one dated before the expiry and delivered after the ack), a cancel and a cue in both orders, and the same create sent again within 7 days of completion all gave zero fires; the duplicate was refused and named. The rebuild case is F-50. The tests are the five `commission_` tests in `engine/src/lib.rs`." §9: in the lead sentence "F-48, and F-62 are done" becomes "F-48, F-62, and F-49 are done" (refresh this string if F-60 merged first); the F-49 row's state becomes `done, PR #<n>, ticket in [`../steps.md`](../steps.md#f-49--ack-cancel-and-re-arm-under-the-trust-rule-the-commission-suite-and-the-7-day-duplicate-window)`. §10, row D4: the answer cell becomes "Answered 2026-11-11 by the F-49 planner (ticket choice 1), open to the owner's objection: firing keeps the event's own `occurred_at` (decision D-057 Q3, spec §5), so 'late' in §2 means dated at or after the expiry; a trusted ack ends the reminder, and after it no cue of any date fires it. Built in F-49, PR #<n>."
+   - `intentions-v1.md`: in the status line (line 3), insert " F-49 (ack, cancel, and re-arm under the trust rule, the commission suite, and the 7-day duplicate window) is done." immediately before " Written 2026-11-07 from Abhishek's answers in that day's grill." (that sentence stays in place whichever steps merged first). §5, condition 4: "4. The event was appended after the intention's create request" becomes "4. The event was appended after the intention's create request, or after its latest accepted re-arm request of the same principal and audience *(F-49)*". §5, in the paragraph that starts "**Expiry (decided 2026-11-09, §12 D).**": the quote '"Late" in §12 D ("a late cue never revives it")' becomes '"Late" in §12 D ("a cue dated at or after its expiry never revives it")', and at the end of the paragraph add " An accepted ack ends this: an acknowledged reminder never fires *(F-49)*." §6: at the end of the paragraph that starts "Each intention operation is a source event", add " A second delivery of an ack, cancel, or re-arm returns its first answer (`AlreadyStored`, or the same refusal) only when it has the same kind, principal, audience, and `source_trust`; otherwise it is malformed *(F-49)*." In the next paragraph, "an `event_id` already used by anything but this pair's own create" becomes "an `event_id` already used by anything but this pair's own create, or, for an ack, cancel, or re-arm, by anything but this pair's own request of the same kind and trust; an ack, cancel, or re-arm body over 4096 bytes *(F-49)*". §8: after the bullet that starts "- A request naming an intention of another principal or audience", add: "- *(F-49, planner)* The trust check comes first, so an `untrusted` request is refused as `untrusted` whatever it names, a missing id included. A refused request stores its reason: `untrusted`, `not_found` (no such intention for this pair, including another pair's), `closed` (already acknowledged or cancelled), `not_due`, or `not_fired`. A repeat of this pair's request of the same kind and the same `source_trust` returns its first answer; an `event_id` held by anything else, the same request sent with another trust included, is malformed, so an `untrusted` replay of a trusted request's id learns nothing about what it named. A body over 4096 bytes is malformed; the body may be empty. An ack of a dormant intention uses the request's `occurred_at` only when it is in the form `YYYY-MM-DDTHH:MM:SSZ`. A re-arm clears `fired_by_event_id` and puts the words back in the index; the matcher then counts only events after the latest accepted re-arm of that intention, by its own principal and audience." §10: "F-59, F-48, and F-62 are done" becomes "F-59, F-48, F-62, and F-49 are done" (refresh this string if F-60 merged first). §12 refinement 3, the case "   - the same after an unfired expiry;" becomes "   - a cue dated at or after the expiry of an unfired reminder, and any cue after its ack *(F-49)*;". §12 B: replace "The 7-day half needs the acknowledged and cancelled states, so it is built in F-49." with "*(F-49, planner:)* the 7 days run from the `occurred_at` of the accepted ack or cancel of the same principal and audience; a reminder closed at or before the new request's `occurred_at` minus 7 days no longer blocks. When either time is not in the form `YYYY-MM-DDTHH:MM:SSZ`, or no such ack or cancel is in the log, it still blocks. A re-arm, or a refused ack or cancel, never starts the window." §12 D: "a late cue never revives it" becomes "a cue dated at or after its expiry never revives it, and after the ack no cue does (§5; decision D-057 Q3; F-49)".
+   - `../.claude/CLAUDE.md`: after the last step bullet (F-62's, or F-60's if it merged first), add: "- F-49: `ack_intention`, `cancel_intention`, and `rearm_intention(conn, event, intention_id)` store an `intention.ack`, `.cancel`, or `.rearm` request with an `intention_ref` row (new table, indexed by `intention_id`) and an outcome, and return `RequestReport` (`Accepted`, `AlreadyStored`, or `Refused` with `Untrusted`, `NotFound`, `Closed`, `NotDue`, or `NotFired`). An `untrusted` request is refused before any lookup; another pair's id is `NotFound`; a repeat must carry the first request's trust. Ack works from `fired`, or from `dormant` once due at the request's `occurred_at`; cancel from `dormant` or `fired`; re-arm from `fired` only, back to `dormant` with the words re-indexed, and only events after the latest accepted re-arm fire it. Acknowledged and cancelled reminders block a duplicate for 7 days from their ack or cancel. Both joins to the request event check its principal and audience. No lease, approval, action, or command field."
+   - `steps.md`: in the Status paragraph at the top, remove F-49 from the build-order sentence and put " F-49 (ack, cancel, and re-arm under the trust rule) is done." before that sentence (if F-49 was the last step in it, the sentence becomes "Build order now: F-50 (its ticket is filled after F-49 merges)."). Then set this ticket's **Status** to done, with what was learned.
+**Acceptance:**
+- WHEN an `untrusted` request acks, cancels, or re-arms THEN it SHALL be stored with its `intention_ref` row and a `refused` outcome with reason `untrusted` AND return `Refused(Untrusted)` AND leave the intention and the due list unchanged.
+- WHEN a `verified` or `observed` request acks a `fired` reminder THEN it SHALL return `Accepted` AND the reminder SHALL be `acked` AND leave the due list; WHEN the same `event_id` is sent again THEN it SHALL return `AlreadyStored` and write nothing; WHEN any later ack, cancel, or re-arm names it THEN it SHALL return `Refused(Closed)`.
+- WHEN an ack names a `dormant` reminder whose `due_at` or `expires_at` is after the request's `occurred_at`, or that has neither, or the request's `occurred_at` is not in the form `YYYY-MM-DDTHH:MM:SSZ` THEN it SHALL return `Refused(NotDue)`.
+- WHEN a trusted cancel names a `dormant` or `fired` reminder THEN it SHALL be `cancelled`, its index rows SHALL be gone, AND `next_due_at` SHALL no longer return its time.
+- WHEN a trusted re-arm names a `fired` reminder THEN it SHALL be `dormant` with no `fired_by_event_id` AND its words SHALL be back in the index under its own pair AND only an event stored after the latest accepted re-arm SHALL fire it; WHEN it names a `dormant` one THEN it SHALL return `Refused(NotFired)`.
+- WHEN a read, ack, cancel, or re-arm names another pair's intention THEN the result SHALL be the same as for an id that does not exist (`Refused(NotFound)`, stored reason `not_found`).
+- WHEN an `untrusted` request names a missing id or another pair's id THEN it SHALL return `Refused(Untrusted)`, as for an existing one.
+- WHEN a trusted re-arm or ack names a `cancelled` reminder THEN it SHALL return `Refused(Closed)` AND the reminder SHALL stay `cancelled`; WHEN a re-arm names a `dormant` time reminder, or a `dormant` word reminder with or without `expires_at`, THEN it SHALL return `Refused(NotFired)`.
+- WHEN a replay (F-50) matches a reminder's trigger again while the reminder is dormant, and only an accepted ack or cancel follows the trigger in the log, THEN the trigger SHALL fire it, as it did live.
+- WHEN a request's kind is not the call's own, its body is over 4096 bytes (counted in bytes), or its `event_id` is held by anything but this pair's request of the same kind and the same `source_trust` THEN it SHALL return `Invalid` AND store nothing; WHEN this pair repeats a refused request with the same trust THEN it SHALL return the same `Refused`; WHEN a repeat names another reminder THEN it SHALL return the first answer AND leave that reminder unchanged.
+- WHEN an ack or cancel closes a word reminder THEN the index rows of every other reminder SHALL stay, those sharing a word included.
+- WHEN an accepted re-arm, ack, or cancel row in the log belongs to another principal or audience THEN the matcher's re-arm point and the 7-day window SHALL ignore it; WHEN a reminder is re-armed twice THEN only events after the second re-arm SHALL fire it.
+- WHEN any case of the commission suite runs THEN FAUNA SHALL produce zero fires: the triggering event replayed after an ack; the same after a cancel; a cue after an unfired expiry, also one dated before the expiry and delivered after the ack; a cancel and a matching event in both orders, each giving the single outcome its log order implies; the same create sent again after completion, refused as a duplicate. (The rebuild case is F-50.)
+- WHEN a create matches an `acked` or `cancelled` reminder whose accepted ack or cancel has an `occurred_at` later than the create's `occurred_at` minus 7 days THEN it SHALL be refused as a duplicate naming it; WHEN that time is at or before it THEN it SHALL be created; WHEN either time is not in the form `YYYY-MM-DDTHH:MM:SSZ` THEN it SHALL be refused.
+- WHEN an event dated before a word reminder's `expires_at` is stored after the due list showed the reminder as `ExpiredUnfired`, and before an ack, THEN it SHALL fire it (decision D-057 Q3); WHEN the reminder was acknowledged first THEN it SHALL NOT.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, `python3 -m pytest contract/ -q`, and `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets`. Pass means:
+- 148 Rust tests passed (125 old, 23 new), and `7 passed`;
+- clippy prints nothing;
+- the section 19 block check against `origin/main` prints `locked-ok`;
+- `git diff origin/main -- engine/src/lib.rs` removes exactly 16 lines, all production lines named in Change 1 (none inside `mod tests`), and the added lines are those of Change 1 and one block at the end of `mod tests`.
+
+The tests pass as soon as they are written, because they pin what the code does, so the breaks are the proof. After the commit, make these fifty breaks in production code, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Each must fail exactly the tests named (the count is `passed; failed`):
+1. In `request_intention`, `let decision = if event.source_trust == SourceTrust::Untrusted {` becomes `let decision = if false {`, so untrusted requests are judged like trusted ones → `143 passed; 5 failed`: `duplicate_window_starts_at_the_ack_not_a_rearm`, `malformed_requests_store_nothing`, `rearmed_reminder_fires_only_on_events_after_the_rearm`, `repeat_of_a_request_returns_its_first_answer`, `untrusted_ack_cancel_and_rearm_are_stored_and_refused`.
+2. In `request_intention`'s lookup, `AND principal_id = ?2` becomes `AND ?2 IS NOT NULL` → `147 passed; 1 failed`: `requests_about_another_pairs_intention_look_like_a_missing_one`.
+3. In `request_intention`'s lookup, `AND audience = ?3` becomes `AND ?3 IS NOT NULL` → `147 passed; 1 failed`: `requests_about_another_pairs_intention_look_like_a_missing_one`.
+4. In `next_state`, `(_, "acked" | "cancelled") => Err(RequestRefusal::Closed),` becomes `(_, "acked") => Err(RequestRefusal::Closed),`, so a cancelled reminder can be cancelled again → `147 passed; 1 failed`: `cancel_works_from_dormant_and_fired`.
+5. In `next_state`, the same line becomes `(_, "cancelled") => Err(RequestRefusal::Closed),`, so an acknowledged reminder is not closed → `147 passed; 1 failed`: `trusted_ack_takes_effect_once`.
+6. In `next_state`, `if due <= time` becomes `if due < time` → `146 passed; 2 failed`: `ack_of_a_dormant_reminder_waits_until_it_is_due`, `repeat_of_a_request_returns_its_first_answer`.
+7. In `request_intention`, the line `let request_time = normal.filter(|time| time.as_str() == event.occurred_at);` becomes `let request_time = normal.map(|_| event.occurred_at.to_string());`, so a request time in another form is compared as text → `147 passed; 1 failed`: `ack_of_a_dormant_reminder_waits_until_it_is_due`.
+8. In `next_state`, `(RequestKind::Rearm, "fired") => Ok("dormant"),` becomes `(RequestKind::Rearm, "fired" | "dormant") => Ok("dormant"),` → `147 passed; 1 failed`: `rearm_returns_only_a_fired_reminder_to_dormant`.
+9. In `next_state`, `(RequestKind::Cancel, _) => Ok("cancelled"),` becomes `(RequestKind::Cancel, "fired") => Ok("cancelled"),` followed by a new line `(RequestKind::Cancel, _) => Err(RequestRefusal::NotFired),`, so a dormant reminder cannot be cancelled → `145 passed; 3 failed`: `cancel_works_from_dormant_and_fired`, `commission_cancel_and_cue_in_either_order_give_one_outcome`, `commission_same_create_after_completion_is_a_duplicate`.
+10. In `request_intention`, the `for word in &words {` line above `"DELETE FROM intention_word` becomes `for word in words.iter().take(0) {`, so an ack or cancel leaves the index rows → `146 passed; 2 failed`: `ack_of_a_dormant_reminder_waits_until_it_is_due`, `cancel_works_from_dormant_and_fired`.
+11. In `request_intention`, the `for word in &words {` line above `"INSERT INTO intention_word` becomes `for word in words.iter().take(0) {`, so a re-arm writes no index rows → `144 passed; 4 failed`: `duplicate_window_starts_at_the_ack_not_a_rearm`, `rearm_returns_only_a_fired_reminder_to_dormant`, `rearmed_reminder_fires_only_on_events_after_the_rearm`, `second_rearm_moves_the_point_again`.
+12. In that `INSERT INTO intention_word`, `(event.principal_id, event.audience, word, intention_id)` becomes `("prn_other", event.audience, word, intention_id)`, so a re-arm indexes the words under another principal → `144 passed; 4 failed`: `duplicate_window_starts_at_the_ack_not_a_rearm`, `rearm_returns_only_a_fired_reminder_to_dormant`, `rearmed_reminder_fires_only_on_events_after_the_rearm`, `second_rearm_moves_the_point_again`.
+13. In `request_intention`, `"UPDATE intention SET state = 'dormant', fired_by_event_id = NULL` becomes `"UPDATE intention SET state = 'dormant'`, so a re-arm keeps the old trigger → `145 passed; 3 failed`: `rearm_returns_only_a_fired_reminder_to_dormant`, `rearmed_reminder_fires_only_on_events_after_the_rearm`, `second_rearm_moves_the_point_again`.
+14. In `fire_word_cues`, the whole `COALESCE((SELECT MAX(a.seq) ... ), s.seq)` expression (eight lines) becomes `s.seq`, so condition 4 compares with the create again → `146 passed; 2 failed`: `rearmed_reminder_fires_only_on_events_after_the_rearm`, `second_rearm_moves_the_point_again`.
+15. In that `COALESCE`, the line `AND o.outcome = 'accepted'), s.seq)` becomes `), s.seq)`, so a refused re-arm moves the point after which events count → `147 passed; 1 failed`: `rearmed_reminder_fires_only_on_events_after_the_rearm`.
+16. In `request_intention`'s repeat check, `meta.kind == kind_text` becomes `meta.kind.starts_with("intention.")` → `147 passed; 1 failed`: `repeat_of_a_request_returns_its_first_answer`.
+17. In that check, the line `&& meta.principal_id == event.principal_id` is deleted → `146 passed; 2 failed`: `malformed_requests_store_nothing`, `repeat_of_a_request_returns_its_first_answer`.
+18. In that check, the line `&& meta.audience == event.audience` is deleted → `147 passed; 1 failed`: `repeat_of_a_request_returns_its_first_answer`.
+19. In `request_intention`, `Some(refusal) => RequestReport::Refused(refusal),` becomes `Some(_) => RequestReport::AlreadyStored,`, so a repeat of a refused request reports `AlreadyStored` → `147 passed; 1 failed`: `repeat_of_a_request_returns_its_first_answer`.
+20. In `request_intention`, `if event.kind != kind_text {` becomes `if event.kind != kind_text && false {` → `147 passed; 1 failed`: `malformed_requests_store_nothing`.
+21. In `request_intention`, `if event.body.len() > INTENTION_BODY_MAX_BYTES {` becomes `if event.body.len() >= INTENTION_BODY_MAX_BYTES {` → `147 passed; 1 failed`: `malformed_requests_store_nothing`.
+22. In `request_intention`'s refused outcome insert, `(event.event_id, refusal.as_text()),` becomes `(event.event_id, "untrusted"),`, so every refusal is stored as `untrusted` → `143 passed; 5 failed`: `ack_of_a_dormant_reminder_waits_until_it_is_due`, `rearm_returns_only_a_fired_reminder_to_dormant`, `repeat_of_a_request_returns_its_first_answer`, `requests_about_another_pairs_intention_look_like_a_missing_one`, `trusted_ack_takes_effect_once`.
+23. In `request_intention`, the `INSERT INTO intention_ref` statement (four lines, `tx.execute(` to `)?;`) is deleted → `141 passed; 7 failed`: `commission_same_create_after_completion_is_a_duplicate`, `duplicate_window_needs_both_times_in_the_utc_form`, `malformed_requests_store_nothing`, `rearmed_reminder_fires_only_on_events_after_the_rearm`, `repeat_of_a_request_returns_its_first_answer`, `second_rearm_moves_the_point_again`, `untrusted_ack_cancel_and_rearm_are_stored_and_refused`.
+24. In `policy_refusal`'s query, the line `AND c.kind IN ('intention.ack', 'intention.cancel')` is deleted, so a re-arm can start the window → `147 passed; 1 failed`: `duplicate_window_starts_at_the_ack_not_a_rearm`.
+25. In that query, the line `AND strftime('%Y-%m-%dT%H:%M:%SZ', c.occurred_at) = c.occurred_at` is deleted → `147 passed; 1 failed`: `duplicate_window_needs_both_times_in_the_utc_form`.
+26. In that query, `AND c.occurred_at <= ?3))` becomes `AND c.occurred_at < ?3))` → `147 passed; 1 failed`: `commission_same_create_after_completion_is_a_duplicate`.
+27. In `policy_refusal`, `'-7 days'` becomes `'-6 days'` → `147 passed; 1 failed`: `commission_same_create_after_completion_is_a_duplicate`.
+28. In that query, `OR NOT EXISTS (SELECT 1 FROM intention_ref r` becomes `OR 1 OR NOT EXISTS (SELECT 1 FROM intention_ref r`, so a closed reminder blocks for ever → `146 passed; 2 failed`: `commission_same_create_after_completion_is_a_duplicate`, `duplicate_window_needs_both_times_in_the_utc_form`.
+29. In that query, the same line becomes `OR 0 AND NOT EXISTS (SELECT 1 FROM intention_ref r`, so closed reminders never block (F-55's scan) → `144 passed; 4 failed`: `commission_same_create_after_completion_is_a_duplicate`, `duplicate_window_needs_both_times_in_the_utc_form`, `duplicate_window_starts_at_the_ack_not_a_rearm`, `foreign_ack_row_never_opens_the_duplicate_window`.
+30. In `policy_refusal`, `match &request_time {` becomes `match &Some(event.occurred_at.to_string()) {`, so a request time in another form still opens the window → `147 passed; 1 failed`: `duplicate_window_needs_both_times_in_the_utc_form`.
+31. In that query, the line `AND o.outcome = 'accepted'` (inside `NOT EXISTS`) is deleted, so a refused ack starts the window → `147 passed; 1 failed`: `duplicate_window_starts_at_the_ack_not_a_rearm`.
+32. In `next_state`, the line `(RequestKind::Ack, "fired") => Ok("acked"),` is deleted, so a fired reminder cannot be acknowledged → `142 passed; 6 failed`: `commission_trigger_replayed_after_ack_fires_nothing`, `duplicate_window_needs_both_times_in_the_utc_form`, `duplicate_window_starts_at_the_ack_not_a_rearm`, `malformed_requests_store_nothing`, `replayed_trigger_fires_again_when_only_a_later_ack_follows_it`, `trusted_ack_takes_effect_once`.
+33. In `RequestReport`, add the variant `Leased(u32),` before `Accepted,` → the build stops with `error[E0004]: non-exhaustive patterns: `RequestReport::Leased(_)` not covered` in `request_report_carries_no_action`, which is how a lease, approval, action, or command is kept out of the reply (FR-30, case 9).
+34. In `fire_word_cues`, the line `AND a.principal_id = i.principal_id` is deleted → `147 passed; 1 failed`: `foreign_rearm_row_never_moves_the_matchers_point`.
+35. In `fire_word_cues`, the line `AND a.audience = i.audience` is deleted → `147 passed; 1 failed`: `foreign_rearm_row_never_moves_the_matchers_point`.
+36. In `policy_refusal`'s query, the line `AND c.principal_id = i.principal_id` is deleted → `147 passed; 1 failed`: `foreign_ack_row_never_opens_the_duplicate_window`.
+37. In that query, the line `AND c.audience = i.audience` is deleted → `147 passed; 1 failed`: `foreign_ack_row_never_opens_the_duplicate_window`.
+38. In `request_intention`, the trust check is made only when this pair holds the id: `let decision = if event.source_trust == SourceTrust::Untrusted {` becomes `let decision = if event.source_trust == SourceTrust::Untrusted && tx.query_row("SELECT EXISTS (SELECT 1 FROM intention WHERE intention_id = ?1 AND principal_id = ?2 AND audience = ?3)", (intention_id, event.principal_id, event.audience), |row| row.get::<_, bool>(0))? {`, so an untrusted request at a missing id hears `NotFound` → `147 passed; 1 failed`: `untrusted_ack_cancel_and_rearm_are_stored_and_refused`.
+39. The same, but the query is `SELECT EXISTS (SELECT 1 FROM intention WHERE intention_id = ?1)` with `(intention_id,)`, so an untrusted request learns whether any pair holds the id → `147 passed; 1 failed`: `untrusted_ack_cancel_and_rearm_are_stored_and_refused`.
+40. In `request_intention`'s `DELETE FROM intention_word`, `AND intention_id = ?4` becomes `AND ?4 IS NOT NULL`, so closing one reminder deletes the pair's rows for its words whoever waits on them → `147 passed; 1 failed`: `cancel_works_from_dormant_and_fired`.
+41. In `fire_word_cues`, `SELECT MAX(a.seq)` becomes `SELECT MIN(a.seq)`, so the first re-arm, not the latest, sets the point → `147 passed; 1 failed`: `second_rearm_moves_the_point_again`.
+42. In `fire_word_cues`, the lines `WHERE r.intention_id = i.intention_id` and `AND a.kind = 'intention.rearm'` become the one line `WHERE a.kind = 'intention.rearm'`, so any re-arm of the pair moves every reminder's point → `147 passed; 1 failed`: `another_reminders_rearm_does_not_move_this_ones_point`.
+43. In `request_intention`, `if event.body.len() > INTENTION_BODY_MAX_BYTES {` becomes `if event.body.chars().count() > INTENTION_BODY_MAX_BYTES {`, so the limit counts characters → `147 passed; 1 failed`: `malformed_requests_store_nothing`.
+44. In `request_intention`'s repeat check, the line `&& meta.source_trust == event.source_trust.as_text()` is deleted, so a repeat with another trust hears the first answer → `147 passed; 1 failed`: `repeat_of_a_request_returns_its_first_answer`.
+45. In `request_intention`, right after the `if !ours { ... }` block of the repeat path, add a check that the repeat names the same reminder: `let named: String = tx.query_row("SELECT intention_id FROM intention_ref WHERE event_id = ?1", (event.event_id,), |row| row.get(0))?; if named != intention_id { return Err(IntentionError::Invalid("event_id: already used")); }` (choice 4 says no such check exists) → `147 passed; 1 failed`: `repeat_of_a_request_returns_its_first_answer`.
+46. In `fire_word_cues`, the line `AND a.kind = 'intention.rearm'` is deleted, so a later accepted ack or cancel moves the point in a replay → `147 passed; 1 failed`: `replayed_trigger_fires_again_when_only_a_later_ack_follows_it`.
+47. In `next_state`, add the arm `(RequestKind::Rearm, "cancelled") => Ok("dormant"),` before `(_, "acked" | "cancelled") => Err(RequestRefusal::Closed),`, so a cancelled reminder can be re-armed (review H01) → `147 passed; 1 failed`: `cancel_works_from_dormant_and_fired`.
+48. In `next_state`, add the arm `(RequestKind::Ack, "cancelled") => Ok("acked"),` at the same place, so a cancelled reminder can be acknowledged (review H02) → `147 passed; 1 failed`: `cancel_works_from_dormant_and_fired`.
+49. In `request_intention`'s repeat check, `&& meta.source_trust == event.source_trust.as_text()` becomes `&& (meta.source_trust == "untrusted") == (event.source_trust == SourceTrust::Untrusted)`, so only trusted against untrusted is compared (review H04) → `147 passed; 1 failed`: `repeat_of_a_request_returns_its_first_answer`.
+50. In `next_state`, add the arm `(RequestKind::Rearm, "dormant") if due.is_some() => Ok("dormant"),` before `(RequestKind::Rearm, "fired") => Ok("dormant"),`, so a dormant reminder with a `due_at` or `expires_at` can be re-armed (review H17) → `147 passed; 1 failed`: `rearm_returns_only_a_fired_reminder_to_dormant`.
+
+Restore and rerun to 148 passed.
+
+One mutant is equivalent and is not in the list: deleting `i.state IN ('dormant','fired')` and the `OR` after it from the window query changes no answer, because an active reminder has no accepted ack or cancel, so its `NOT EXISTS` is true anyway (second review, H07). The clause stays so a reader sees that active reminders always block.
+**Must not:** edit, skip, or delete an existing test, or replace F-48's `set_state` calls; change any existing production line not named in Change 1 (its items h and i are the two comments outside the new code it updates); add a column to an existing table, or a dependency; read a clock (every time is the request's own `occurred_at`); let an `untrusted` request change any intention or `intention_word` row, or learn from any answer, first time or repeat, whether an id exists; answer a request about another pair's intention differently from one about a missing id; join a request event without its principal and audience check; let ack, cancel, or re-arm write any event but its own, fire a reminder, or return a lease, approval, action, executor, or command; change how `fire_word_cues` judges expiry (choice 1: D-057 Q3 stands); add a rebuild (F-50); decide P01 §10 D5 (issue #76); fix memo O-020, O-029, or O-031; edit `../mvp/` or `../contract/`. If a value differs from this ticket, stop and report it as a finding, and do not edit it to pass.
+**Patch or fix:** Fix — adds spec §8's trust rule and §12's commission suite and 7-day window: a trusted consumer can now close or re-arm a reminder, an untrusted one cannot, and a closed reminder never fires again.

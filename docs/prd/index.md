@@ -14,7 +14,7 @@ How an agent should use this folder (the LLM Wiki pattern: read the index first,
 | Id | PRD | Engine stage | Depends on | Serves | First build tickets | Gates |
 |---|---|---|---|---|---|---|
 | P00 | [Foundation: event log, scope, trust, byte budgets](P00-foundation.md) | — | — | FR-1, FR-21, FR-24, FR-63, FR-64, NFR-5, NFR-6 | F-44, F-45, F-53 | — |
-| P01 | [Intentions (reminders)](P01-intentions.md) | G | P00 | Success 1, FR-27..30 | F-46, F-54, F-52, F-55, F-56, F-57, F-58, F-47, F-59, F-48..F-50 | R-8 answered |
+| P01 | [Intentions (reminders)](P01-intentions.md) | G | P00 | Success 1, FR-27..30 | F-46, F-54, F-52, F-55, F-56, F-57, F-58, F-47, F-59, F-48, F-62, F-49, F-50 | R-8 answered |
 | P02 | Write gate and risk records | A | P00 | FR-2, FR-9, FR-31, FR-32, FR-60 | to be planned | write-gate dossier |
 | P03 | Episodes and verified transitions | — | P00, P02 | FR-4, contract cases 4 and 5 | to be planned | — |
 | P04 | Facts and revision | B | P00, P03 | Success 2, FR-7, FR-14, FR-53..55 | to be planned | write-gate dossier |
@@ -79,7 +79,7 @@ Each PRD's slice table names the model and the review for every step. Until a PR
 | PRD | Build | Senior review (Opus 5.5) | Second opinion (Grok 4.7) |
 |---|---|---|---|
 | P00 Foundation | Sonnet 5.5 | F-53 only: it moves the log's primary key | F-53 |
-| P01 Intentions | Sonnet 5.5; F-49 by Opus 5.5 | F-46, F-52, F-55, F-58, F-47, F-59 (its sets, in the ticket), F-48, F-49 | F-59 (the miss and lure sets); F-49 |
+| P01 Intentions | Sonnet 5.5; F-49 by Opus 5.5 | F-46, F-52, F-55, F-58, F-47, F-59 (its sets, in the ticket), F-48, F-62, F-49 | F-59 (the miss and lure sets); F-49 |
 | P10 Transport and adapters | Opus 5.5 for F-51 (secrets in tool output, trust labels); Sonnet 5.5 for the rest | every PR | F-51 |
 | P11 Evaluation harness | Sonnet 5.5 | every PR: it is the yardstick for every later proof test | the scoring rules |
 | P02 Write gate and risk records | Sonnet 5.5 | every PR: trust never rises, and a verified bad outcome must write a risk record | the trust rule |
