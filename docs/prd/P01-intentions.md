@@ -62,7 +62,7 @@ Rust library calls. The adapters in P10 wrap them for Light Harness ([`../light-
 - `intend(conn, event, cue) -> Created | AlreadyStored | Refused(Duplicate { existing } | OverCap)`, or `Invalid` or `CommonWord` with nothing stored. A repeat of a refused create returns the same `Refused` (F-55).
 - `get_intention(conn, principal_id, audience, intention_id) -> Option<IntentionRecord>`: the full text. Another pair's id gives `None`.
 - `list_due_intentions(conn, principal_id, audience, now, max_items, preview_bytes) -> DuePage { items, left_out }`. Defaults: 5 items, 200 bytes each. Order: oldest due first, then `intention_id`.
-- `next_due_at(conn, principal_id, audience, after)`: the earliest pending `due_at` or `expires_at` strictly after `after`, so a host can set one timer instead of polling. The host passes its clock; a time at or before it is already on the due list. A bad `after` returns `Invalid`. *(owner, 2026-11-11, D3)*
+- `next_due_at(conn, principal_id, audience, after) -> Option<time>`: the earliest pending `due_at` or `expires_at` strictly after `after`, so a host can set one timer instead of polling. The host passes as `after` the same time it passed as `now` to the due-list read this follows, reading its clock once; a time at or before it is on that page. A later `after` would skip a reminder due in between; an earlier one is safe. A bad `after` returns `Invalid`. *(owner, 2026-11-11, D3)*
 - `ack_intention`, `cancel_intention`, `rearm_intention(conn, event, intention_id) -> Accepted | AlreadyStored | Refused { reason }`.
 - `rebuild_intentions(conn)`.
 - Word matching runs inside `append_source_event` (F-47).
