@@ -399,16 +399,32 @@ pub fn append_source_event(
     Ok(report)
 }
 
+/// Fold one word, or one piece of event text, for matching (spec section 5):
+/// lowercase it with `str::to_lowercase`, then drop every U+0307 COMBINING
+/// DOT ABOVE. `intend` folds each cue word with it and `event_words` folds
+/// each piece of an event's text with it, so the two sides cannot drift.
+///
+/// Why the dot: `İ` (U+0130) lowercases to `i` followed by U+0307, which is
+/// not a letter or digit, so `İSTANBUL` would never equal `istanbul` (memo
+/// O-031). In the standard library's Unicode tables (17.0.0 in rustc 1.98.0)
+/// `İ` is the only letter or digit whose lowercase is not one letter or
+/// digit. A piece of event text never holds U+0307 of its own, because the
+/// split removes it first, so only the dot that lowercasing `İ` makes is
+/// dropped.
+fn fold_word(piece: &str) -> String {
+    piece.to_lowercase().replace('\u{307}', "")
+}
+
 /// The pieces of `body` that a word cue is matched against (spec section 5):
 /// `body` is split at every character that is not a letter or digit
 /// (`char::is_alphanumeric`, the test `check_words` uses), empty pieces are
-/// dropped, each piece is lowercased, and a repeated piece is kept once. An
-/// apostrophe, straight or curly, splits like any other symbol, so `it's`
-/// gives `it` and `s`.
+/// dropped, each piece is folded (`fold_word`), and a repeated piece is kept
+/// once. An apostrophe, straight or curly, splits like any other symbol, so
+/// `it's` gives `it` and `s`.
 fn event_words(body: &str) -> BTreeSet<String> {
     body.split(|c: char| !c.is_alphanumeric())
         .filter(|piece| !piece.is_empty())
-        .map(str::to_lowercase)
+        .map(fold_word)
         .collect()
 }
 
@@ -940,20 +956,21 @@ struct CheckedCue<'a> {
     task_scope: Option<&'a str>,
 }
 
-/// Lowercase each word, keep first-seen order, drop repeats, and join with
-/// single spaces. Every word is 1 to 64 letters or digits and is on neither
-/// `COMMON_WORDS` nor `CONTRACTION_PIECES`; 1 to 5 remain.
+/// Fold each word (`fold_word`), keep first-seen order, drop repeats, and join
+/// with single spaces. Every word, as given, is letters or digits only, folds
+/// to 1 to 64 characters, and is on neither `COMMON_WORDS` nor
+/// `CONTRACTION_PIECES`; 1 to 5 remain.
 ///
 /// One pass, in the order given. The first word that fails ends the check, so
 /// a word after a sixth distinct word is never read.
 fn check_words(words: &[&str]) -> Result<String, IntentionError> {
     let mut kept: Vec<String> = Vec::new();
     for word in words {
-        let lower = word.to_lowercase();
+        let lower = fold_word(word);
         let length = lower.chars().count();
         if length == 0
             || length > INTENTION_WORD_MAX_CHARS
-            || !lower.chars().all(char::is_alphanumeric)
+            || !word.chars().all(char::is_alphanumeric)
         {
             return Err(IntentionError::Invalid(
                 "words: each word must be 1 to 64 letters or digits",
@@ -6734,5 +6751,53 @@ mod tests {
         let pieces: Vec<String> = event_words("deploy i\u{307}stanbul").into_iter().collect();
         assert_eq!(pieces, ["deploy", "i", "stanbul"]);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn cue_words_and_event_words_fold_the_same_way() {
+        use super::{check_words, event_words, fold_word};
+        let mut checked = 0;
+        for code in 0..=0x10FFFF_u32 {
+            let Some(letter) = char::from_u32(code) else { continue };
+            if !letter.is_alphanumeric() {
+                continue;
+            }
+            let word = format!("{letter}zz");
+            let pieces: Vec<String> = event_words(&word).into_iter().collect();
+            match check_words(&[word.as_str()]) {
+                Ok(stored) => {
+                    assert!(stored.chars().all(char::is_alphanumeric), "U+{code:04X}: {stored:?}");
+                    assert_eq!(fold_word(&stored), stored, "U+{code:04X}: fold twice");
+                    assert_eq!(pieces, std::slice::from_ref(&stored), "U+{code:04X}: event side");
+                }
+                Err(IntentionError::Invalid(
+                    "words: each word must be 1 to 64 letters or digits",
+                )) => {
+                    assert!(pieces.len() > 1, "U+{code:04X}: refused, yet one piece {pieces:?}");
+                }
+                Err(error) => panic!("U+{code:04X}: {error:?}"),
+            }
+            checked += 1;
+        }
+        assert!(checked > 100_000, "only {checked} letters and digits checked");
+    }
+
+    #[test]
+    fn fold_leaves_every_word_stored_before_unchanged() {
+        use super::fold_word;
+        let mut refused_before = Vec::new();
+        for code in 0..=0x10FFFF_u32 {
+            let Some(letter) = char::from_u32(code) else { continue };
+            if !letter.is_alphanumeric() {
+                continue;
+            }
+            let lower = letter.to_lowercase().to_string();
+            if lower.chars().all(char::is_alphanumeric) {
+                assert_eq!(fold_word(&lower), lower, "U+{code:04X}");
+            } else {
+                refused_before.push(code);
+            }
+        }
+        assert_eq!(refused_before, [0x130]);
     }
 }
