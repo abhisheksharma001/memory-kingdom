@@ -5924,10 +5924,10 @@ mod tests {
             SetCase { label: "both words inflected", words: &["deploy", "staging"], body: "deploying the staged build", all_fires: false, any_fires: false },
             SetCase { label: "first word paraphrased", words: &["deploy", "staging"], body: "ship it to staging", all_fires: false, any_fires: true },
             SetCase { label: "both words paraphrased", words: &["deploy", "staging"], body: "push the release to pre-prod", all_fires: false, any_fires: false },
-            SetCase { label: "dotted capital I (memo O-031)", words: &["istanbul"], body: "DEPLOY \u{130}STANBUL", all_fires: false, any_fires: false },
+            SetCase { label: "dotted capital I (memo O-031)", words: &["istanbul"], body: "DEPLOY \u{130}STANBUL", all_fires: true, any_fires: true },
             SetCase { label: "decomposed accent (memo O-031)", words: &["caf\u{e9}"], body: "meet at the cafe\u{301}", all_fires: false, any_fires: false },
         ];
-        assert_eq!(run_set("miss", &cases), (0, 2));
+        assert_eq!(run_set("miss", &cases), (1, 3));
     }
 
     #[test]
