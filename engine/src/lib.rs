@@ -242,6 +242,11 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             CHECK ((outcome = 'accepted') = (reason IS NULL)),
             CHECK ((reason IS 'duplicate') = (existing_intention_id IS NOT NULL))
         );
+        CREATE TABLE IF NOT EXISTS intention_ref (
+            event_id TEXT PRIMARY KEY,
+            intention_id TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS intention_ref_by_intention ON intention_ref (intention_id);
         CREATE TABLE IF NOT EXISTS intention_word (
             principal_id TEXT NOT NULL,
             audience TEXT NOT NULL,
@@ -444,7 +449,11 @@ const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
 /// 2. the event has the intention's principal and audience: the word index is
 ///    read only for that pair;
 /// 3. if the intention has a `task_scope`, the event's `task_id` equals it;
-/// 4. the intention's create request has a smaller `seq` than the event;
+/// 4. the intention's create request, or its latest accepted re-arm request
+///    of the same principal and audience when it has one, has a smaller `seq`
+///    than the event. Only re-arm requests count: in a replay (F-50) a
+///    dormant intention can already have a later accepted ack or cancel in
+///    the log, and that must not move the point;
 /// 5. the intention is `dormant`;
 /// 6. if the intention has `expires_at`, the event's `occurred_at` is before
 ///    it. The event time is used only when it is a real UTC date and time in
@@ -492,14 +501,22 @@ fn fire_word_cues(
     for intention_id in candidates {
         let row: Option<(String, Option<String>, Option<String>, i64)> = conn
             .query_row(
-                "SELECT i.words, i.task_scope, i.expires_at, s.seq
+                "SELECT i.words, i.task_scope, i.expires_at,
+                        COALESCE((SELECT MAX(a.seq) FROM intention_ref r
+                                  JOIN intention_outcome o ON o.event_id = r.event_id
+                                  JOIN source_event a ON a.event_id = r.event_id
+                                       AND a.principal_id = i.principal_id
+                                       AND a.audience = i.audience
+                                  WHERE r.intention_id = i.intention_id
+                                    AND a.kind = 'intention.rearm'
+                                    AND o.outcome = 'accepted'), s.seq)
                  FROM intention i JOIN source_event s ON s.event_id = i.intention_id
                  WHERE i.intention_id = ?1 AND i.state = 'dormant'",
                 (&intention_id,),
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()?;
-        let Some((words, task_scope, expires_at, created_seq)) = row else {
+        let Some((words, task_scope, expires_at, armed_seq)) = row else {
             continue;
         };
         if !words.split(' ').all(|word| pieces.contains(word)) {
@@ -508,7 +525,7 @@ fn fire_word_cues(
         if task_scope.is_some_and(|scope| scope != event.task_id) {
             continue;
         }
-        if created_seq >= event_seq {
+        if armed_seq >= event_seq {
             continue;
         }
         if let Some(expires) = expires_at {
@@ -533,8 +550,8 @@ fn fire_word_cues(
 }
 
 /// The insert behind `append_source_event`, with no check on `kind`. `intend`
-/// calls it directly, because only an intention call may write an
-/// `intention.` kind.
+/// and `request_intention` call it directly, because only an intention call
+/// may write an `intention.` kind.
 fn insert_source_event(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -815,10 +832,13 @@ pub enum IntendReport {
 
 /// Why policy refused a well-formed create.
 ///
-/// `Duplicate` names the lowest `intention_id` of the pair's active intentions
-/// that has the same text (trimmed, lowercased), the same word set in any
-/// order, the same `task_scope`, and the same `due_at`. A dormant intention
-/// whose `expires_at` is at or before the request's `occurred_at` is not
+/// `Duplicate` names the lowest `intention_id` of the pair's intentions that
+/// are active, or were acknowledged or cancelled less than 7 days before the
+/// request's `occurred_at`, and that have the same text (trimmed,
+/// lowercased), the same word set in any order, the same `task_scope`, and
+/// the same `due_at`. An intention with no `fired_by_event_id` (dormant, or
+/// acknowledged or cancelled while it had none; a re-arm clears it) whose
+/// `expires_at` is at or before the request's `occurred_at` is not
 /// matched, when that `occurred_at` is a real UTC date and time in the form
 /// `YYYY-MM-DDTHH:MM:SSZ` (`2026-11-31T10:00:00Z` is not one); in any other
 /// form nothing is skipped. `OverCap` means the pair already has 200 active
@@ -1022,17 +1042,25 @@ fn check_time(
 /// already written in the open transaction. Two checks, in this order, so a
 /// request that is both names the existing intention:
 ///
-/// 1. Duplicate: among the pair's `dormant` and `fired` intentions, in
+/// 1. Duplicate: among the pair's intentions, in
 ///    `intention_id` order, the first with the same text (both sides trimmed
 ///    and lowercased), the same checked words as a sorted list, the same
 ///    `task_scope`, and the same `due_at`. The request's `expires_at` is not
-///    part of the match. A `dormant` intention whose `expires_at` is at or
-///    before the request's `occurred_at` has expired without its cue and is
-///    skipped (memo D-056).
+///    part of the match. An intention with no `fired_by_event_id` (dormant,
+///    or acknowledged or cancelled while it had none; a re-arm clears it)
+///    whose `expires_at` is at or before the request's
+///    `occurred_at` has expired without its cue and is skipped (memo D-056;
+///    for acknowledged and cancelled ones, the owner's choice of 2026-11-12,
+///    F-49).
 ///    The request's time is used only when it is a real UTC date and time in
 ///    the form `YYYY-MM-DDTHH:MM:SSZ`, which is when SQLite's `strftime`
 ///    gives back the same text (`2026-11-31T10:00:00Z` does not); in any other
 ///    form nothing is skipped.
+///    An `acked` or `cancelled` intention is left out of the query when its
+///    accepted ack or cancel request, of the same principal and audience, has
+///    an `occurred_at` in that form at or before the request's time minus 7
+///    days (spec section 12 B, F-49). When either time is in another form, or
+///    no such ack or cancel is in the log, it is not left out.
 /// 2. Cap: the pair already holds `INTENTION_ACTIVE_CAP` active intentions.
 ///    An expired intention still counts.
 ///
@@ -1055,13 +1083,33 @@ fn policy_refusal(
         |row| row.get(0),
     )?;
     let request_time = normal.filter(|time| time.as_str() == event.occurred_at);
+    let window_start: Option<String> = match &request_time {
+        Some(time) => conn.query_row(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1, '-7 days')",
+            (time,),
+            |row| row.get(0),
+        )?,
+        None => None,
+    };
     let mut statement = conn.prepare(
-        "SELECT intention_id, text, words, task_scope, due_at, expires_at, state
-         FROM intention
-         WHERE principal_id = ?1 AND audience = ?2 AND state IN ('dormant','fired')
-         ORDER BY intention_id",
+        "SELECT i.intention_id, i.text, i.words, i.task_scope, i.due_at, i.expires_at,
+                i.fired_by_event_id
+         FROM intention i
+         WHERE i.principal_id = ?1 AND i.audience = ?2
+           AND (i.state IN ('dormant','fired')
+                OR NOT EXISTS (SELECT 1 FROM intention_ref r
+                               JOIN intention_outcome o ON o.event_id = r.event_id
+                               JOIN source_event c ON c.event_id = r.event_id
+                                    AND c.principal_id = i.principal_id
+                                    AND c.audience = i.audience
+                               WHERE r.intention_id = i.intention_id
+                                 AND o.outcome = 'accepted'
+                                 AND c.kind IN ('intention.ack', 'intention.cancel')
+                                 AND strftime('%Y-%m-%dT%H:%M:%SZ', c.occurred_at) = c.occurred_at
+                                 AND c.occurred_at <= ?3))
+         ORDER BY i.intention_id",
     )?;
-    let mut rows = statement.query((event.principal_id, event.audience))?;
+    let mut rows = statement.query((event.principal_id, event.audience, &window_start))?;
     while let Some(row) = rows.next()? {
         let intention_id: String = row.get(0)?;
         let text: String = row.get(1)?;
@@ -1069,8 +1117,8 @@ fn policy_refusal(
         let task_scope: Option<String> = row.get(3)?;
         let due_at: Option<String> = row.get(4)?;
         let expires_at: Option<String> = row.get(5)?;
-        let state: String = row.get(6)?;
-        let expired = state == "dormant"
+        let fired_by_event_id: Option<String> = row.get(6)?;
+        let expired = fired_by_event_id.is_none()
             && matches!(
                 (expires_at.as_deref(), request_time.as_deref()),
                 (Some(expires), Some(now)) if expires <= now
@@ -1408,8 +1456,8 @@ const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at
 /// The page holds at most `max_items` items, each with its text cut to
 /// `preview_bytes`, and `left_out` counts the due items that did not fit. It
 /// reads no clock and writes nothing: no event, no state. An item stays
-/// on the list on every call until it leaves `fired` or `dormant` (F-49 adds
-/// the ack that moves it).
+/// on the list on every call until it leaves `fired` or `dormant`: an
+/// accepted ack or cancel moves it (F-49).
 pub fn list_due_intentions(
     conn: &Connection,
     principal_id: &str,
@@ -1486,6 +1534,275 @@ pub fn next_due_at(
         |row| row.get(0),
     )?;
     Ok(next)
+}
+
+/// What an ack, cancel, or re-arm request did (spec sections 6 and 8).
+///
+/// `Accepted` means this call stored the request and changed the intention.
+/// `AlreadyStored` means the `event_id` was already this principal and
+/// audience's accepted request of the same kind and the same `source_trust`,
+/// so nothing changed.
+/// `Refused` means policy refused a well-formed request: the source event,
+/// its `intention_ref` row, and a `refused` outcome row are stored, and the
+/// intention is unchanged. A repeat of a refused request returns the same
+/// `Refused` and writes nothing. No variant carries a lease, approval, action,
+/// executor, or command (FR-30, contract case 9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestReport {
+    Accepted,
+    AlreadyStored,
+    Refused(RequestRefusal),
+}
+
+/// Why policy refused a well-formed ack, cancel, or re-arm, in the order the
+/// checks run. `Untrusted`: the request's `source_trust` is `untrusted`.
+/// `NotFound`: the principal and audience hold no intention with that id; an
+/// id of another pair gives the same answer. `Closed`: the intention is
+/// already acknowledged or cancelled. `NotDue`: an ack of a dormant intention
+/// whose `due_at`, or `expires_at`, is not at or before the request's
+/// `occurred_at`. `NotFired`: a re-arm of a dormant intention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestRefusal {
+    Untrusted,
+    NotFound,
+    Closed,
+    NotDue,
+    NotFired,
+}
+
+impl RequestRefusal {
+    const ALL: [Self; 5] = [
+        Self::Untrusted,
+        Self::NotFound,
+        Self::Closed,
+        Self::NotDue,
+        Self::NotFired,
+    ];
+
+    /// The `reason` text stored in `intention_outcome`.
+    fn as_text(self) -> &'static str {
+        match self {
+            Self::Untrusted => "untrusted",
+            Self::NotFound => "not_found",
+            Self::Closed => "closed",
+            Self::NotDue => "not_due",
+            Self::NotFired => "not_fired",
+        }
+    }
+}
+
+/// The three request kinds that name an existing intention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RequestKind {
+    Ack,
+    Cancel,
+    Rearm,
+}
+
+/// The state a request moves an intention to, or why it is refused
+/// (spec section 8). `state` is the intention's stored state, `due` its
+/// `due_at` or `expires_at`, and `request_time` the request's `occurred_at`
+/// when it is a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`.
+fn next_state(
+    kind: RequestKind,
+    state: &str,
+    due: Option<&str>,
+    request_time: Option<&str>,
+) -> Result<&'static str, RequestRefusal> {
+    match (kind, state) {
+        (_, "acked" | "cancelled") => Err(RequestRefusal::Closed),
+        (RequestKind::Ack, "fired") => Ok("acked"),
+        (RequestKind::Ack, _) => match (due, request_time) {
+            (Some(due), Some(time)) if due <= time => Ok("acked"),
+            _ => Err(RequestRefusal::NotDue),
+        },
+        (RequestKind::Cancel, _) => Ok("cancelled"),
+        (RequestKind::Rearm, "fired") => Ok("dormant"),
+        (RequestKind::Rearm, _) => Err(RequestRefusal::NotFired),
+    }
+}
+
+/// Store one ack, cancel, or re-arm request and, unless policy refuses it,
+/// apply it, in one transaction (spec sections 6 and 8).
+///
+/// Malformed, nothing stored: a `kind` that is not the call's own, or a body
+/// over 4096 bytes (the body is a free note and may be empty), or an
+/// `event_id` already held by anything but this pair's request of the same
+/// kind and the same `source_trust` (`Invalid("event_id: already used")`).
+/// A repeat of this pair's request of the same kind and trust returns its
+/// first answer: `AlreadyStored` when it was accepted, the same `Refused` when
+/// it was refused. Comparing the trust means an `untrusted` replay of a
+/// trusted request's id learns nothing about the intention it named.
+///
+/// Otherwise the source event and an `intention_ref` row naming
+/// `intention_id` are stored, and the checks run in this order: an
+/// `untrusted` request is refused before the intention is looked up; the
+/// intention is looked up by `intention_id`, principal, and audience, so
+/// another pair's id is `NotFound` like a missing one; then `next_state`.
+/// An accepted ack or cancel sets the state and removes the intention's
+/// `intention_word` rows; an accepted re-arm sets `dormant`, clears
+/// `fired_by_event_id`, and writes one `intention_word` row per word under
+/// the intention's own principal and audience. Every request gets an
+/// `intention_outcome` row. Nothing here reads a clock or fires a reminder.
+fn request_intention(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    intention_id: &str,
+    kind: RequestKind,
+) -> Result<RequestReport, IntentionError> {
+    let (kind_text, kind_message) = match kind {
+        RequestKind::Ack => ("intention.ack", "kind: must be intention.ack"),
+        RequestKind::Cancel => ("intention.cancel", "kind: must be intention.cancel"),
+        RequestKind::Rearm => ("intention.rearm", "kind: must be intention.rearm"),
+    };
+    if event.kind != kind_text {
+        return Err(IntentionError::Invalid(kind_message));
+    }
+    if event.body.len() > INTENTION_BODY_MAX_BYTES {
+        return Err(IntentionError::Invalid("body: must be at most 4096 bytes"));
+    }
+    let tx = conn.unchecked_transaction()?;
+    if insert_source_event(&tx, event)? == AppendReport::AlreadyStored {
+        let ours = read_event_meta(&tx, event.event_id)?.is_some_and(|meta| {
+            meta.kind == kind_text
+                && meta.principal_id == event.principal_id
+                && meta.audience == event.audience
+                && meta.source_trust == event.source_trust.as_text()
+        });
+        if !ours {
+            return Err(IntentionError::Invalid("event_id: already used"));
+        }
+        let reason: Option<String> = tx
+            .query_row(
+                "SELECT reason FROM intention_outcome
+                 WHERE event_id = ?1 AND outcome = 'refused'",
+                (event.event_id,),
+                |row| row.get(0),
+            )
+            .optional()?;
+        let refusal = reason.and_then(|text| {
+            RequestRefusal::ALL
+                .into_iter()
+                .find(|refusal| refusal.as_text() == text)
+        });
+        return Ok(match refusal {
+            Some(refusal) => RequestReport::Refused(refusal),
+            None => RequestReport::AlreadyStored,
+        });
+    }
+    tx.execute(
+        "INSERT INTO intention_ref (event_id, intention_id) VALUES (?1, ?2)",
+        (event.event_id, intention_id),
+    )?;
+    let decision = if event.source_trust == SourceTrust::Untrusted {
+        Err(RequestRefusal::Untrusted)
+    } else {
+        let row: Option<(String, Option<String>, Option<String>)> = tx
+            .query_row(
+                "SELECT state, words, COALESCE(due_at, expires_at) FROM intention
+                 WHERE intention_id = ?1 AND principal_id = ?2 AND audience = ?3",
+                (intention_id, event.principal_id, event.audience),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        match row {
+            None => Err(RequestRefusal::NotFound),
+            Some((state, words, due)) => {
+                let normal: Option<String> = tx.query_row(
+                    "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)",
+                    (event.occurred_at,),
+                    |row| row.get(0),
+                )?;
+                let request_time = normal.filter(|time| time.as_str() == event.occurred_at);
+                next_state(kind, &state, due.as_deref(), request_time.as_deref())
+                    .map(|next| (next, words))
+            }
+        }
+    };
+    let (next, words) = match decision {
+        Err(refusal) => {
+            tx.execute(
+                "INSERT INTO intention_outcome (event_id, outcome, reason)
+                 VALUES (?1, 'refused', ?2)",
+                (event.event_id, refusal.as_text()),
+            )?;
+            tx.commit()?;
+            return Ok(RequestReport::Refused(refusal));
+        }
+        Ok(accepted) => accepted,
+    };
+    let words: Vec<&str> = words.as_deref().map_or(Vec::new(), |words| words.split(' ').collect());
+    if next == "dormant" {
+        tx.execute(
+            "UPDATE intention SET state = 'dormant', fired_by_event_id = NULL
+             WHERE intention_id = ?1",
+            (intention_id,),
+        )?;
+        for word in &words {
+            tx.execute(
+                "INSERT INTO intention_word (principal_id, audience, word, intention_id)
+                 VALUES (?1, ?2, ?3, ?4)",
+                (event.principal_id, event.audience, word, intention_id),
+            )?;
+        }
+    } else {
+        tx.execute(
+            "UPDATE intention SET state = ?2 WHERE intention_id = ?1",
+            (intention_id, next),
+        )?;
+        for word in &words {
+            tx.execute(
+                "DELETE FROM intention_word
+                 WHERE principal_id = ?1 AND audience = ?2 AND word = ?3 AND intention_id = ?4",
+                (event.principal_id, event.audience, word, intention_id),
+            )?;
+        }
+    }
+    tx.execute(
+        "INSERT INTO intention_outcome (event_id, outcome) VALUES (?1, 'accepted')",
+        (event.event_id,),
+    )?;
+    tx.commit()?;
+    Ok(RequestReport::Accepted)
+}
+
+/// Acknowledge intention `intention_id` with an `intention.ack` request
+/// (spec section 8). Accepted from `fired`, or from `dormant` once the
+/// request's `occurred_at` is at or after the `due_at`, or the `expires_at`
+/// of a word reminder; the intention becomes `acked` and leaves the due list
+/// for good. Needs a `verified` or `observed` request. See
+/// `request_intention` for what is stored and refused.
+pub fn ack_intention(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    intention_id: &str,
+) -> Result<RequestReport, IntentionError> {
+    request_intention(conn, event, intention_id, RequestKind::Ack)
+}
+
+/// Cancel intention `intention_id` with an `intention.cancel` request
+/// (spec section 8). Accepted from `dormant` or `fired`; the intention becomes
+/// `cancelled` and never fires or appears on the due list again. Needs a
+/// `verified` or `observed` request. See `request_intention`.
+pub fn cancel_intention(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    intention_id: &str,
+) -> Result<RequestReport, IntentionError> {
+    request_intention(conn, event, intention_id, RequestKind::Cancel)
+}
+
+/// Re-arm intention `intention_id` with an `intention.rearm` request
+/// (spec section 8, decision A). Accepted from `fired` only; the intention
+/// becomes `dormant` again, with no `fired_by_event_id`, and only an event
+/// appended after this request can fire it (`fire_word_cues`, condition 4).
+/// Needs a `verified` or `observed` request. See `request_intention`.
+pub fn rearm_intention(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    intention_id: &str,
+) -> Result<RequestReport, IntentionError> {
+    request_intention(conn, event, intention_id, RequestKind::Rearm)
 }
 
 #[cfg(test)]
