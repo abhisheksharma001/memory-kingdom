@@ -9135,4 +9135,256 @@ mod tests {
         expected.extend([0x9DC, 0x9DD, 0x9DF, 0xA33, 0xA36, 0xA59, 0xA5A, 0xA5B, 0xA5E, 0xB5C, 0xB5D]);
         assert_eq!(refused, expected);
     }
+
+    #[test]
+    fn refused_due_reads_on_a_writable_file_change_nothing() {
+        let path = intention_path("due-refused-writable");
+        let conn = open(&path).expect("open");
+        create_time(&conn, "evt_dw_1", "call the vendor back", "2026-11-11T09:00:00Z");
+        create_words(&conn, "evt_dw_2", "check the migration", &word_cue(&["deploy", "staging"]));
+        let page = due_page(&conn, "2026-11-12T00:00:00Z");
+        let changes = conn.total_changes();
+        assert!(matches!(
+            list_due_intentions(&conn, "prn_abhishek", "claude-code", "not a time", 5, 200),
+            Err(IntentionError::Invalid("now: must be a UTC time like 2026-11-10T09:00:00Z"))
+        ));
+        assert!(matches!(
+            next_due_at(&conn, "prn_abhishek", "claude-code", "not a time"),
+            Err(IntentionError::Invalid("after: must be a UTC time like 2026-11-10T09:00:00Z"))
+        ));
+        assert_eq!(conn.total_changes(), changes);
+        assert_eq!(due_page(&conn, "2026-11-12T00:00:00Z"), page);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn dotted_capital_i_word_length_is_counted_after_folding() {
+        let path = intention_path("fold-length");
+        let conn = open(&path).expect("open");
+        let longest = "\u{130}".repeat(64);
+        create_words(&conn, "evt_fl_64", "check the long word", &word_cue(&[longest.as_str()]));
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_fl_64")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.words, Some("i".repeat(64)));
+        let too_long = "\u{130}".repeat(65);
+        let result = intend(
+            &conn,
+            &create_event("evt_fl_65", "check the long word", SourceTrust::Observed),
+            &word_cue(&[too_long.as_str()]),
+        );
+        assert!(matches!(
+            result,
+            Err(IntentionError::Invalid(
+                "words: each word must be 1 to 64 letters or digits"
+            ))
+        ));
+        assert_nothing_stored(&conn, "evt_fl_65");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_of_each_refusal_kind_returns_that_refusal() {
+        use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+        let path = intention_path("req-repeat-kinds");
+        let conn = open(&path).expect("open");
+        create_time(&conn, "evt_rk_1", "call the vendor back", "2026-11-20T09:00:00Z");
+        create_words(&conn, "evt_rk_2", "check the migration", &word_cue(&["deploy", "staging"]));
+        create_time(&conn, "evt_rk_3", "renew the domain", "2026-11-10T09:00:00Z");
+        let close = request_event("evt_rk_x", "intention.cancel", SourceTrust::Verified);
+        assert_eq!(
+            cancel_intention(&conn, &close, "evt_rk_3").expect("cancel"),
+            RequestReport::Accepted
+        );
+        let calls: [(RequestCall, &str, &str, SourceTrust, &str, RequestRefusal); 5] = [
+            (ack_intention, "intention.ack", "evt_rk_u", SourceTrust::Untrusted, "evt_rk_1", RequestRefusal::Untrusted),
+            (cancel_intention, "intention.cancel", "evt_rk_n", SourceTrust::Verified, "evt_rk_missing", RequestRefusal::NotFound),
+            (ack_intention, "intention.ack", "evt_rk_c", SourceTrust::Observed, "evt_rk_3", RequestRefusal::Closed),
+            (ack_intention, "intention.ack", "evt_rk_d", SourceTrust::Observed, "evt_rk_1", RequestRefusal::NotDue),
+            (rearm_intention, "intention.rearm", "evt_rk_f", SourceTrust::Observed, "evt_rk_2", RequestRefusal::NotFired),
+        ];
+        for (call, kind, event_id, source_trust, target, refusal) in calls {
+            let request = request_event(event_id, kind, source_trust);
+            let first = call(&conn, &request, target).expect("request");
+            assert_eq!(first, RequestReport::Refused(refusal), "{event_id}");
+            let events = event_count(&conn);
+            let again = call(&conn, &request, target).expect("repeat");
+            assert_eq!(again, RequestReport::Refused(refusal), "{event_id} repeated");
+            assert_eq!(event_count(&conn), events, "{event_id} repeated");
+        }
+        assert_eq!(fire_state(&conn, "evt_rk_1"), dormant());
+        assert_eq!(fire_state(&conn, "evt_rk_2"), dormant());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn old_refused_ack_does_not_end_the_duplicate_window() {
+        use super::{ack_intention, RequestRefusal, RequestReport};
+        use super::IntentionRefusal;
+        let path = intention_path("com-window-refused-trusted");
+        let conn = open(&path).expect("open");
+        create_time(&conn, "evt_wt_1", "call the vendor back", "2026-11-10T09:00:00Z");
+        let early = NewSourceEvent {
+            occurred_at: "2026-10-01T09:00:00Z",
+            ..request_event("evt_wt_a1", "intention.ack", SourceTrust::Verified)
+        };
+        assert_eq!(
+            ack_intention(&conn, &early, "evt_wt_1").expect("ack"),
+            RequestReport::Refused(RequestRefusal::NotDue)
+        );
+        let close = NewSourceEvent {
+            occurred_at: "2026-11-12T10:00:00Z",
+            ..request_event("evt_wt_a2", "intention.ack", SourceTrust::Verified)
+        };
+        assert_eq!(ack_intention(&conn, &close, "evt_wt_1").expect("ack"), RequestReport::Accepted);
+        let report = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-15T10:00:00Z",
+                ..create_event("evt_wt_2", "call the vendor back", SourceTrust::Observed)
+            },
+            &IntentionCue::DueAt { due_at: "2026-11-10T09:00:00Z" },
+        )
+        .expect("intend");
+        assert_eq!(
+            report,
+            IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_wt_1".to_string() })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn untrusted_requests_leave_a_dormant_word_reminder_armed() {
+        use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+        let path = intention_path("req-untrusted-word");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_uw_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        let calls: [(RequestCall, &str, &str); 3] = [
+            (ack_intention, "intention.ack", "evt_uw_a"),
+            (cancel_intention, "intention.cancel", "evt_uw_c"),
+            (rearm_intention, "intention.rearm", "evt_uw_r"),
+        ];
+        for (call, kind, event_id) in calls {
+            let report = call(&conn, &request_event(event_id, kind, SourceTrust::Untrusted), "evt_uw_1")
+                .expect("request");
+            assert_eq!(report, RequestReport::Refused(RequestRefusal::Untrusted), "{event_id}");
+            assert_eq!(fire_state(&conn, "evt_uw_1"), dormant(), "{event_id}");
+            assert_eq!(index_words(&conn, "evt_uw_1"), indexed(&["deploy", "staging"]), "{event_id}");
+        }
+        append_new(&conn, &cue_event("evt_uw_e1", "deploy to staging"));
+        assert_eq!(fire_state(&conn, "evt_uw_1"), fired_by("evt_uw_e1"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rearm_and_cancel_with_a_request_time_not_in_utc_form() {
+        use super::{cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+        let path = intention_path("req-odd-time");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_ot_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        let rearm = NewSourceEvent {
+            occurred_at: "2026-11-11 09:00:00",
+            ..request_event("evt_ot_r", "intention.rearm", SourceTrust::Verified)
+        };
+        assert_eq!(
+            rearm_intention(&conn, &rearm, "evt_ot_1").expect("rearm"),
+            RequestReport::Refused(RequestRefusal::NotFired)
+        );
+        assert_eq!(fire_state(&conn, "evt_ot_1"), dormant());
+        let cancel = NewSourceEvent {
+            occurred_at: "2026-11-11 09:00:00",
+            ..request_event("evt_ot_c", "intention.cancel", SourceTrust::Verified)
+        };
+        assert_eq!(
+            cancel_intention(&conn, &cancel, "evt_ot_1").expect("cancel"),
+            RequestReport::Accepted
+        );
+        assert_eq!(fire_state(&conn, "evt_ot_1"), ("cancelled".to_string(), None));
+        assert_eq!(index_words(&conn, "evt_ot_1"), vec![]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_of_an_empty_log_empties_both_projections() {
+        use super::rebuild_intentions;
+        let path = intention_path("rebuild-empty-log");
+        let conn = open(&path).expect("open");
+        conn.execute_batch(
+            "INSERT INTO intention (intention_id, principal_id, audience, text, words,
+                                    created_trust, created_occurred_at, state)
+             VALUES ('evt_hand_1', 'prn_abhishek', 'claude-code', 'check the migration',
+                     'deploy staging', 'observed', '2026-11-09T10:00:00Z', 'dormant');
+             INSERT INTO intention_word (principal_id, audience, word, intention_id) VALUES
+             ('prn_abhishek', 'claude-code', 'deploy', 'evt_hand_1'),
+             ('prn_abhishek', 'claude-code', 'staging', 'evt_hand_1');",
+        )
+        .expect("hand-made rows");
+        assert_eq!(event_count(&conn), 0);
+        assert!(projection(&conn).iter().all(|rows| !rows.is_empty()));
+        rebuild_intentions(&conn).expect("rebuild an empty log");
+        assert!(projection(&conn).iter().all(Vec::is_empty));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_keeps_the_old_rows_when_the_database_fails_mid_replay() {
+        use super::{rebuild_intentions, RebuildError};
+        let path = intention_path("rebuild-sql-error");
+        let conn = open(&path).expect("open");
+        create_fired(&conn, "evt_rs_1", "check the migration", "evt_rs_e1");
+        create_words(&conn, "evt_rs_2", "check the invoice", &word_cue(&["invoice", "audit"]));
+        create_time(&conn, "evt_rs_3", "call the vendor back", "2026-11-10T09:00:00Z");
+        spoil_projection(&conn);
+        let before = projection(&conn);
+        let record = log_record(&conn);
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER fail_second_intention BEFORE INSERT ON intention
+             WHEN (SELECT COUNT(*) FROM intention) >= 1
+             BEGIN SELECT RAISE(ABORT, 'test: the second intention insert fails'); END;",
+        )
+        .expect("temp trigger");
+        let result = rebuild_intentions(&conn);
+        assert!(matches!(result, Err(RebuildError::Sql(_))), "{result:?}");
+        assert!(conn.is_autocommit());
+        conn.execute_batch("DROP TRIGGER fail_second_intention").expect("drop trigger");
+        assert_eq!(projection(&conn), before);
+        assert_eq!(log_record(&conn), record);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_inside_an_open_transaction_fails_and_changes_nothing() {
+        use super::{rebuild_intentions, RebuildError};
+        let path = intention_path("rebuild-open-tx");
+        let conn = open(&path).expect("open");
+        create_fired(&conn, "evt_ro_1", "check the migration", "evt_ro_e1");
+        spoil_projection(&conn);
+        let before = projection(&conn);
+        conn.execute_batch("BEGIN").expect("begin");
+        let result = rebuild_intentions(&conn);
+        assert!(matches!(result, Err(RebuildError::Sql(_))), "{result:?}");
+        assert!(!conn.is_autocommit());
+        assert_eq!(projection(&conn), before);
+        conn.execute_batch("ROLLBACK").expect("rollback");
+        assert_eq!(projection(&conn), before);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_equals_live_for_text_with_a_separate_accent() {
+        use super::rebuild_intentions;
+        let path = intention_path("rebuild-accent");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_ra_1", "book a table", &word_cue(&["caf\u{e9}"]));
+        create_words(&conn, "evt_ra_2", "check the menu", &word_cue(&["cafe\u{301}", "menu"]));
+        append_new(&conn, &cue_event("evt_ra_e1", "meet at the cafe\u{301}"));
+        assert_eq!(fire_state(&conn, "evt_ra_1"), fired_by("evt_ra_e1"));
+        assert_eq!(fire_state(&conn, "evt_ra_2"), dormant());
+        assert_eq!(index_words(&conn, "evt_ra_2"), indexed(&["caf\u{e9}", "menu"]));
+        let live = projection(&conn);
+        spoil_projection(&conn);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(projection(&conn), live);
+        let _ = std::fs::remove_file(&path);
+    }
 }
