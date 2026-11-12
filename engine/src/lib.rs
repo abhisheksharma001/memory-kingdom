@@ -9073,4 +9073,52 @@ mod tests {
             let _ = std::fs::remove_file(&path);
         }
     }
+
+    #[test]
+    fn decomposed_accent_composes_at_create_and_at_fire() {
+        let path = intention_path("compose-accent");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_nfc_1", "book a table", &word_cue(&["cafe\u{301}"]));
+        create_words(&conn, "evt_nfc_2", "check the menu", &word_cue(&["caf\u{e9}"]));
+        create_words(&conn, "evt_nfc_3", "book the flight", &word_cue(&["istanbul"]));
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_nfc_1")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.words.as_deref(), Some("caf\u{e9}"));
+        append_new(&conn, &cue_event("evt_nfc_e1", "meet at the CAFE\u{301}"));
+        assert_eq!(fire_state(&conn, "evt_nfc_1"), fired_by("evt_nfc_e1"));
+        assert_eq!(fire_state(&conn, "evt_nfc_2"), fired_by("evt_nfc_e1"));
+        assert_eq!(fire_state(&conn, "evt_nfc_3"), dormant());
+        append_new(&conn, &cue_event("evt_nfc_e2", "DEPLOY I\u{307}STANBUL"));
+        assert_eq!(fire_state(&conn, "evt_nfc_3"), fired_by("evt_nfc_e2"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn cue_words_are_stored_in_composed_form() {
+        use super::check_words;
+        assert_eq!(check_words(&["\u{f900}"]).expect("compatibility ideograph"), "\u{8c48}");
+        assert_eq!(check_words(&["\u{1f71}"]).expect("alpha with oxia"), "\u{3ac}");
+        assert_eq!(
+            check_words(&["\u{ff24}\u{ff25}\u{ff30}"]).expect("full-width letters"),
+            "\u{ff44}\u{ff45}\u{ff50}"
+        );
+        let mut refused = Vec::new();
+        for code in 0..=0x10FFFF_u32 {
+            let Some(letter) = char::from_u32(code) else { continue };
+            if !letter.is_alphanumeric() {
+                continue;
+            }
+            match check_words(&[format!("{letter}zz").as_str()]) {
+                Ok(_) => {}
+                Err(IntentionError::Invalid(
+                    "words: each word must be 1 to 64 letters or digits",
+                )) => refused.push(code),
+                Err(error) => panic!("U+{code:04X}: {error:?}"),
+            }
+        }
+        let mut expected: Vec<u32> = (0x958..=0x95F).collect();
+        expected.extend([0x9DC, 0x9DD, 0x9DF, 0xA33, 0xA36, 0xA59, 0xA5A, 0xA5B, 0xA5E, 0xB5C, 0xB5D]);
+        assert_eq!(refused, expected);
+    }
 }
