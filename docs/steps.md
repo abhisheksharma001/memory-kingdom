@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. Build order now: nothing is queued; the owner picks the next step.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is ready. Build order now: F-63.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -7307,3 +7307,472 @@ Restore and rerun to 159 passed.
 Three breaks are equivalent and fail nothing, by design, and are listed so a reviewer does not count them as gaps: 24 and 30 (a re-arm in a replay always meets a reminder that is already dormant, untriggered, and indexed; choice 4), and 36 (`fire_word_cues` does not read the trust; choice 10).
 **Must not:** edit, skip, or delete an existing test; change any existing production line not named in Change 1 (its item a is the only one, a doc comment); add a table, a column, an index, or a dependency; write a source event, an `intention_spec`, `intention_ref`, or `intention_outcome` row; call `policy_refusal`, `check_words`, `check_time`, or `next_state` from the rebuild; pass an `intention.` event to `fire_word_cues`; order the replay by anything but `seq`; bound F-49's re-arm point by the replayed event's `seq`; skip a row it cannot replay, or commit a partial rebuild; read a clock; decide owner decision 1 differently from the owner's answer; fix issues #93, #94, #98, #101, or #109; edit `../mvp/` or `../contract/`. If a value differs from this ticket, stop and report it as a finding, and do not edit it to pass.
 **Patch or fix:** Fix — adds the rebuild that P00 rule 10, spec §9, and NFR-6 require and that P01 §5 named without building: the intention projections can now be emptied and replayed from the log, and a test proves the rebuilt rows equal the live ones.
+
+### F-63 — Pin nine test gaps the reviews left open (tests only)
+
+**Status:** ready. Registered and filled 2026-11-12 by an Opus 5.5 planner from `main` at `52f7387` (F-61 merged; 161 tests), from the open test-gap issues of the F-49, F-50, F-60, F-61, and F-62 reviews. The owner chose this step. The planner applied exactly the ten tests in **Change** to a scratch copy of `52f7387`, which was not committed: all 161 old tests passed unedited and the ten new ones passed (171 in all), `cargo clippy --all-targets` printed nothing, `python3 -m pytest contract/ -q` printed `7 passed`, the section 19 block check printed `locked-ok`, and the diff to `engine/src/lib.rs` adds 252 lines and removes none. Each break in **Verify** was applied alone to production code in that copy and failed exactly the tests it names, with the counts given. Twelve issues were looked at; nine are in, three are out (**Out of this step**).
+**PR:** one.
+**Depends on:** F-61 done (PR #122, `52f7387`). The counts below are for `main` at `52f7387`, 161 tests. If any other step merges first, the builder refreshes the counts and the "after `<test name>`" anchor before building, and stops if a break no longer fails exactly the tests named.
+**Blocks:** nothing.
+**Research:** none. Every gap, mutant, and count was re-derived against `main` at `52f7387` in the planner's scratch copy (Part C).
+**Model:** Sonnet 5.5, high effort — the brief gives every line of test code and every break.
+**Senior review:** not required — tests only: no production line changes, no existing test is edited, and each new test is proved by its own break, as for F-54 and F-57. None of the section 14a triggers applies (no access rule, stored shape, secret, deletion, or yardstick changes; adding tests to a suite does not change how the old tests judge), and the confidence is above 0.85. The usual `/code-review` of shipping step 5 still runs.
+**Confidence:** 0.93 — the scratch run above. Not higher because the breaks are hand-made (one per guard), not a full mutation run, and because three issues (#99, the re-arm-point half of #100, the cancel and re-arm cases of #101) are closed on the evidence that an F-50 test already kills their mutant, not by a test of their own.
+**Serves:** `prd/P01-intentions.md` §3 rules 1 (a repeat returns its first answer), 2 (word length), 5 (reading writes nothing), 6 (trust), 7 (the duplicate window), and 8 (rebuild replays recorded outcomes), and §5 (`list_due_intentions`, `next_due_at`, the request calls, `rebuild_intentions`); `intentions-v1.md` §5, §6, §7, §8, §9, §12 B; issues #81, #86, #97, #100, #101, #107, #118, #119, #128.
+**Files:** `../engine/src/lib.rs` (tests only, at the end of `mod tests`); `steps.md` (the Status paragraph at the top, and this ticket's **Status**); `prd/P01-intentions.md` (§9 lead sentence and the F-63 row's state cell); `intentions-v1.md` (status line, §10 lead sentence); `../.claude/CLAUDE.md` (one bullet).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 161 tests on `main` at `52f7387` and their helpers. The ten new tests go at the end of the block, after F-61's last test (`cue_words_are_stored_in_composed_form`), just before the block's closing `}`. Each imports what it needs with a `use` line inside its own function. They use only helpers that already exist (`intention_path`, `create_event`, `create_time`, `create_words`, `word_cue`, `due_page`, `assert_nothing_stored`, `get_intention`, `request_event`, `RequestCall`, `event_count`, `fire_state`, `dormant`, `fired_by`, `index_words`, `indexed`, `cue_event`, `append_new`, `create_fired`, `projection`, `log_record`, `spoil_projection`); do not redefine any, and add no helper.
+**Today:** 161 Rust tests. The code is right at each point below; no test notices when it breaks (each checked by the break named, on `52f7387`):
+1. **#81.** `list_due_intentions` and `next_due_at` (`../engine/src/lib.rs` lines 1484 and 1543) return `Invalid` for a bad `now` or `after` before they read anything. The only test of a refused read (`refused_and_empty_reads_on_a_read_only_file_write_nothing`) runs on a read-only file, so a write made on the refused call whose error is thrown away (`let _ = conn.execute("DELETE FROM intention", [])`) passes all 161 tests and, on a normal file, wipes every reminder.
+2. **#86.** `check_words` (line 1005) counts a word's length after folding, so 64 × `İ` is stored as 64 × `i`. Counting before the dot is dropped (`composed.to_lowercase()`, 128 characters) would refuse that valid word; all 161 pass.
+3. **#97.** A repeat of a refused request reads its stored reason back through `RequestRefusal::ALL` (line 1701). Only the `NotDue` repeat is pinned (`repeat_of_a_request_returns_its_first_answer`); dropping `Untrusted`, `NotFound`, `Closed`, or `NotFired` from that lookup (reviewer mutants M01 to M04) makes that repeat answer `AlreadyStored`, and all 161 pass.
+4. **#100, the 7-day window half.** The duplicate scan (`policy_refusal`, line 1121) counts only an *accepted* ack or cancel when it decides whether a closed reminder's window has passed. The tests use only `untrusted` refused acks, so counting every refused row except an untrusted one (reviewer mutant M24) passes all 161: an old trusted `NotDue` ack would then end the window early, and a duplicate of a reminder acknowledged three days ago would be accepted.
+5. **#101.** `untrusted_ack_cancel_and_rearm_are_stored_and_refused` never targets a *dormant word* reminder, the only kind with `intention_word` rows. Deleting the target's index rows on an untrusted *ack* (a variant of reviewer mutant M07, in `request_intention`'s refusal branch, line 1738) passes all 161, and that reminder would never fire again. The untrusted *cancel* (M07 itself) is now killed by F-50's `rebuild_equals_live_after_a_scripted_sequence`, step 4, and the untrusted *re-arm* by `rearmed_reminder_fires_only_on_events_after_the_rearm`; the new test covers all three in one place.
+6. **#107.** `next_state` (lines 1634–1636) ignores the request time for a cancel and a re-arm. No test sends either with an `occurred_at` that is not in the form `YYYY-MM-DDTHH:MM:SSZ`, so letting a re-arm of a dormant word reminder through when that time is unknown (reviewer mutant M22) passes all 161, and so does refusing a cancel whose time is unknown.
+7. **#118.** `rebuild_twice_equals_rebuild_once_and_the_rebuilt_index_fires` rebuilds an empty log on a fresh file, whose projections are already empty, so its first assertion cannot fail. A rebuild that returns early on an empty log, or that deletes only the intentions whose create is in the log, passes all 161 and leaves stale rows.
+8. **#119.** `rebuild_intentions` (line 1990) promises in its doc comment and in `RebuildError`'s that a database error mid-replay keeps the old rows, and that a caller's open transaction gives `Sql`. Only `Unreplayable` is tested. Skipping a create whose replay fails with `Sql`, or committing the caller's transaction and going on, passes all 161.
+9. **#128.** Rebuild equals live for accent-separated text holds by construction (replay calls `fire_word_cues`, which calls `event_words`, which composes), but no rebuild test has an event with a separate combining mark, so a replay that reads the text in another form (marks dropped) passes all 161.
+
+**Change:** tests only. No production line changes. Two commits: the tests, then the docs.
+1. **Tests, first commit.** At the end of `mod tests` (after `cue_words_are_stored_in_composed_form`, before the block's closing `}`), add these ten tests. Copy them exactly, including the blank line before each `#[test]`. They pass as soon as they are written, because the code is already right; the breaks are the proof. Run the suite: 171 passed (161 old, 10 new). Commit: `F-63: pin nine test gaps the reviews left open (tests only)`.
+
+```rust
+    #[test]
+    fn refused_due_reads_on_a_writable_file_change_nothing() {
+        let path = intention_path("due-refused-writable");
+        let conn = open(&path).expect("open");
+        create_time(&conn, "evt_dw_1", "call the vendor back", "2026-11-11T09:00:00Z");
+        create_words(&conn, "evt_dw_2", "check the migration", &word_cue(&["deploy", "staging"]));
+        let page = due_page(&conn, "2026-11-12T00:00:00Z");
+        let changes = conn.total_changes();
+        assert!(matches!(
+            list_due_intentions(&conn, "prn_abhishek", "claude-code", "not a time", 5, 200),
+            Err(IntentionError::Invalid("now: must be a UTC time like 2026-11-10T09:00:00Z"))
+        ));
+        assert!(matches!(
+            next_due_at(&conn, "prn_abhishek", "claude-code", "not a time"),
+            Err(IntentionError::Invalid("after: must be a UTC time like 2026-11-10T09:00:00Z"))
+        ));
+        assert_eq!(conn.total_changes(), changes);
+        assert_eq!(due_page(&conn, "2026-11-12T00:00:00Z"), page);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn dotted_capital_i_word_length_is_counted_after_folding() {
+        let path = intention_path("fold-length");
+        let conn = open(&path).expect("open");
+        let longest = "\u{130}".repeat(64);
+        create_words(&conn, "evt_fl_64", "check the long word", &word_cue(&[longest.as_str()]));
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_fl_64")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.words, Some("i".repeat(64)));
+        let too_long = "\u{130}".repeat(65);
+        let result = intend(
+            &conn,
+            &create_event("evt_fl_65", "check the long word", SourceTrust::Observed),
+            &word_cue(&[too_long.as_str()]),
+        );
+        assert!(matches!(
+            result,
+            Err(IntentionError::Invalid(
+                "words: each word must be 1 to 64 letters or digits"
+            ))
+        ));
+        assert_nothing_stored(&conn, "evt_fl_65");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn repeat_of_each_refusal_kind_returns_that_refusal() {
+        use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+        let path = intention_path("req-repeat-kinds");
+        let conn = open(&path).expect("open");
+        create_time(&conn, "evt_rk_1", "call the vendor back", "2026-11-20T09:00:00Z");
+        create_words(&conn, "evt_rk_2", "check the migration", &word_cue(&["deploy", "staging"]));
+        create_time(&conn, "evt_rk_3", "renew the domain", "2026-11-10T09:00:00Z");
+        let close = request_event("evt_rk_x", "intention.cancel", SourceTrust::Verified);
+        assert_eq!(
+            cancel_intention(&conn, &close, "evt_rk_3").expect("cancel"),
+            RequestReport::Accepted
+        );
+        let calls: [(RequestCall, &str, &str, SourceTrust, &str, RequestRefusal); 5] = [
+            (ack_intention, "intention.ack", "evt_rk_u", SourceTrust::Untrusted, "evt_rk_1", RequestRefusal::Untrusted),
+            (cancel_intention, "intention.cancel", "evt_rk_n", SourceTrust::Verified, "evt_rk_missing", RequestRefusal::NotFound),
+            (ack_intention, "intention.ack", "evt_rk_c", SourceTrust::Observed, "evt_rk_3", RequestRefusal::Closed),
+            (ack_intention, "intention.ack", "evt_rk_d", SourceTrust::Observed, "evt_rk_1", RequestRefusal::NotDue),
+            (rearm_intention, "intention.rearm", "evt_rk_f", SourceTrust::Observed, "evt_rk_2", RequestRefusal::NotFired),
+        ];
+        for (call, kind, event_id, source_trust, target, refusal) in calls {
+            let request = request_event(event_id, kind, source_trust);
+            let first = call(&conn, &request, target).expect("request");
+            assert_eq!(first, RequestReport::Refused(refusal), "{event_id}");
+            let events = event_count(&conn);
+            let again = call(&conn, &request, target).expect("repeat");
+            assert_eq!(again, RequestReport::Refused(refusal), "{event_id} repeated");
+            assert_eq!(event_count(&conn), events, "{event_id} repeated");
+        }
+        assert_eq!(fire_state(&conn, "evt_rk_1"), dormant());
+        assert_eq!(fire_state(&conn, "evt_rk_2"), dormant());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn old_refused_ack_does_not_end_the_duplicate_window() {
+        use super::{ack_intention, RequestRefusal, RequestReport};
+        use super::IntentionRefusal;
+        let path = intention_path("com-window-refused-trusted");
+        let conn = open(&path).expect("open");
+        create_time(&conn, "evt_wt_1", "call the vendor back", "2026-11-10T09:00:00Z");
+        let early = NewSourceEvent {
+            occurred_at: "2026-10-01T09:00:00Z",
+            ..request_event("evt_wt_a1", "intention.ack", SourceTrust::Verified)
+        };
+        assert_eq!(
+            ack_intention(&conn, &early, "evt_wt_1").expect("ack"),
+            RequestReport::Refused(RequestRefusal::NotDue)
+        );
+        let close = NewSourceEvent {
+            occurred_at: "2026-11-12T10:00:00Z",
+            ..request_event("evt_wt_a2", "intention.ack", SourceTrust::Verified)
+        };
+        assert_eq!(ack_intention(&conn, &close, "evt_wt_1").expect("ack"), RequestReport::Accepted);
+        let report = intend(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-15T10:00:00Z",
+                ..create_event("evt_wt_2", "call the vendor back", SourceTrust::Observed)
+            },
+            &IntentionCue::DueAt { due_at: "2026-11-10T09:00:00Z" },
+        )
+        .expect("intend");
+        assert_eq!(
+            report,
+            IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_wt_1".to_string() })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn untrusted_requests_leave_a_dormant_word_reminder_armed() {
+        use super::{ack_intention, cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+        let path = intention_path("req-untrusted-word");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_uw_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        let calls: [(RequestCall, &str, &str); 3] = [
+            (ack_intention, "intention.ack", "evt_uw_a"),
+            (cancel_intention, "intention.cancel", "evt_uw_c"),
+            (rearm_intention, "intention.rearm", "evt_uw_r"),
+        ];
+        for (call, kind, event_id) in calls {
+            let report = call(&conn, &request_event(event_id, kind, SourceTrust::Untrusted), "evt_uw_1")
+                .expect("request");
+            assert_eq!(report, RequestReport::Refused(RequestRefusal::Untrusted), "{event_id}");
+            assert_eq!(fire_state(&conn, "evt_uw_1"), dormant(), "{event_id}");
+            assert_eq!(index_words(&conn, "evt_uw_1"), indexed(&["deploy", "staging"]), "{event_id}");
+        }
+        append_new(&conn, &cue_event("evt_uw_e1", "deploy to staging"));
+        assert_eq!(fire_state(&conn, "evt_uw_1"), fired_by("evt_uw_e1"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rearm_and_cancel_with_a_request_time_not_in_utc_form() {
+        use super::{cancel_intention, rearm_intention, RequestRefusal, RequestReport};
+        let path = intention_path("req-odd-time");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_ot_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        let rearm = NewSourceEvent {
+            occurred_at: "2026-11-11 09:00:00",
+            ..request_event("evt_ot_r", "intention.rearm", SourceTrust::Verified)
+        };
+        assert_eq!(
+            rearm_intention(&conn, &rearm, "evt_ot_1").expect("rearm"),
+            RequestReport::Refused(RequestRefusal::NotFired)
+        );
+        assert_eq!(fire_state(&conn, "evt_ot_1"), dormant());
+        let cancel = NewSourceEvent {
+            occurred_at: "2026-11-11 09:00:00",
+            ..request_event("evt_ot_c", "intention.cancel", SourceTrust::Verified)
+        };
+        assert_eq!(
+            cancel_intention(&conn, &cancel, "evt_ot_1").expect("cancel"),
+            RequestReport::Accepted
+        );
+        assert_eq!(fire_state(&conn, "evt_ot_1"), ("cancelled".to_string(), None));
+        assert_eq!(index_words(&conn, "evt_ot_1"), vec![]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_of_an_empty_log_empties_both_projections() {
+        use super::rebuild_intentions;
+        let path = intention_path("rebuild-empty-log");
+        let conn = open(&path).expect("open");
+        conn.execute_batch(
+            "INSERT INTO intention (intention_id, principal_id, audience, text, words,
+                                    created_trust, created_occurred_at, state)
+             VALUES ('evt_hand_1', 'prn_abhishek', 'claude-code', 'check the migration',
+                     'deploy staging', 'observed', '2026-11-09T10:00:00Z', 'dormant');
+             INSERT INTO intention_word (principal_id, audience, word, intention_id) VALUES
+             ('prn_abhishek', 'claude-code', 'deploy', 'evt_hand_1'),
+             ('prn_abhishek', 'claude-code', 'staging', 'evt_hand_1');",
+        )
+        .expect("hand-made rows");
+        assert_eq!(event_count(&conn), 0);
+        assert!(projection(&conn).iter().all(|rows| !rows.is_empty()));
+        rebuild_intentions(&conn).expect("rebuild an empty log");
+        assert!(projection(&conn).iter().all(Vec::is_empty));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_keeps_the_old_rows_when_the_database_fails_mid_replay() {
+        use super::{rebuild_intentions, RebuildError};
+        let path = intention_path("rebuild-sql-error");
+        let conn = open(&path).expect("open");
+        create_fired(&conn, "evt_rs_1", "check the migration", "evt_rs_e1");
+        create_words(&conn, "evt_rs_2", "check the invoice", &word_cue(&["invoice", "audit"]));
+        create_time(&conn, "evt_rs_3", "call the vendor back", "2026-11-10T09:00:00Z");
+        spoil_projection(&conn);
+        let before = projection(&conn);
+        let record = log_record(&conn);
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER fail_second_intention BEFORE INSERT ON intention
+             WHEN (SELECT COUNT(*) FROM intention) >= 1
+             BEGIN SELECT RAISE(ABORT, 'test: the second intention insert fails'); END;",
+        )
+        .expect("temp trigger");
+        let result = rebuild_intentions(&conn);
+        assert!(matches!(result, Err(RebuildError::Sql(_))), "{result:?}");
+        assert!(conn.is_autocommit());
+        conn.execute_batch("DROP TRIGGER fail_second_intention").expect("drop trigger");
+        assert_eq!(projection(&conn), before);
+        assert_eq!(log_record(&conn), record);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_inside_an_open_transaction_fails_and_changes_nothing() {
+        use super::{rebuild_intentions, RebuildError};
+        let path = intention_path("rebuild-open-tx");
+        let conn = open(&path).expect("open");
+        create_fired(&conn, "evt_ro_1", "check the migration", "evt_ro_e1");
+        spoil_projection(&conn);
+        let before = projection(&conn);
+        conn.execute_batch("BEGIN").expect("begin");
+        let result = rebuild_intentions(&conn);
+        assert!(matches!(result, Err(RebuildError::Sql(_))), "{result:?}");
+        assert!(!conn.is_autocommit());
+        assert_eq!(projection(&conn), before);
+        conn.execute_batch("ROLLBACK").expect("rollback");
+        assert_eq!(projection(&conn), before);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_equals_live_for_text_with_a_separate_accent() {
+        use super::rebuild_intentions;
+        let path = intention_path("rebuild-accent");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_ra_1", "book a table", &word_cue(&["caf\u{e9}"]));
+        create_words(&conn, "evt_ra_2", "check the menu", &word_cue(&["cafe\u{301}", "menu"]));
+        append_new(&conn, &cue_event("evt_ra_e1", "meet at the cafe\u{301}"));
+        assert_eq!(fire_state(&conn, "evt_ra_1"), fired_by("evt_ra_e1"));
+        assert_eq!(fire_state(&conn, "evt_ra_2"), dormant());
+        assert_eq!(index_words(&conn, "evt_ra_2"), indexed(&["caf\u{e9}", "menu"]));
+        let live = projection(&conn);
+        spoil_projection(&conn);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(projection(&conn), live);
+        let _ = std::fs::remove_file(&path);
+    }
+```
+
+   What each pins, and the issue it closes:
+   1. `refused_due_reads_on_a_writable_file_change_nothing` (#81): on a writable file, a refused `list_due_intentions` and a refused `next_due_at` return their exact `Invalid` and change nothing: `Connection::total_changes` (rusqlite 0.41.1, the count of rows this connection has changed since it opened) is the same, and so is the due page.
+   2. `dotted_capital_i_word_length_is_counted_after_folding` (#86): 64 × `İ` is stored as 64 × `i`; 65 × `İ` is refused with the usual `Invalid` and stores nothing. The length is the folded length.
+   3. `repeat_of_each_refusal_kind_returns_that_refusal` (#97): each of the five refusal kinds, sent again with the same `event_id`, kind, and trust, returns the same `Refused` and stores nothing more. `NotDue` is in the list too, so the test covers every `RequestRefusal`.
+   4. `old_refused_ack_does_not_end_the_duplicate_window` (#100, window half): a *trusted* ack refused as `NotDue` and dated six weeks earlier does not start the 7-day window; only the accepted ack three days before the new create does, so the create is still a duplicate.
+   5. `untrusted_requests_leave_a_dormant_word_reminder_armed` (#101): an untrusted ack, cancel, and re-arm of a dormant word reminder are each refused, leave it `dormant` with both index rows, and it still fires on a later matching event.
+   6. `rearm_and_cancel_with_a_request_time_not_in_utc_form` (#107): with `occurred_at` `2026-11-11 09:00:00` (a space, no `Z`), a re-arm of a dormant word reminder with no expiry is still `NotFired`, and a cancel is still `Accepted` (it leaves the index and keeps no trigger). Neither needs the request time (F-49 ticket, the table of §8: re-arm of `dormant` is `not_fired`; cancel works from `dormant` or `fired`).
+   7. `rebuild_of_an_empty_log_empties_both_projections` (#118): a hand-made intention and two index rows on a file with no source event are gone after `rebuild_intentions`.
+   8. `rebuild_keeps_the_old_rows_when_the_database_fails_mid_replay` (#119, first case): a TEMP trigger makes the second `intention` insert fail with `RAISE(ABORT)`; the rebuild returns `Sql`, no transaction is left open, and both projections (spoiled on purpose first, so a finished rebuild could not look the same) and the log are as they were.
+   9. `rebuild_inside_an_open_transaction_fails_and_changes_nothing` (#119, second case): with the caller's `BEGIN` open, the rebuild returns `Sql`, leaves the caller's transaction open, and changes nothing.
+   10. `rebuild_equals_live_for_text_with_a_separate_accent` (#128): `cafe` + U+0301 in a cue word and in an event's text fires live and fires the same way in the rebuild; a second reminder stays dormant with its index rows.
+2. **Breaks, after the commit.** Run the breaks in **Verify**, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Commit first: the restore brings back the committed file.
+3. **Docs, second commit, after the breaks.** The PR's number goes in exactly two places: this ticket's **Status** and the F-63 row of `prd/P01-intentions.md`, each written below as `PR #<F-63>`. Replace those two by hand. **Never do a global replace** of `PR #<n>` or of `PR #<F-63>`: older tickets in `steps.md` hold the first of those as literal text, and a global replace damaged ten of them once (issue #114). Checks: `grep -c 'PR #<n>' docs/steps.md` prints the same number before and after this commit (12 once the ticket PR has merged: 9 older ones and 3 in this ticket's own text); afterwards `grep -c 'PR #<F-63>' docs/prd/P01-intentions.md` prints `0`, and `grep -n 'PR #<F-63>' docs/steps.md` lists only lines of this step 3 (the instructions themselves), not the **Status** line.
+   - `steps.md`: in the Status paragraph at the top, ` F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is ready. Build order now: F-63.` becomes ` F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. Build order now: nothing is queued; the owner picks the next step.` Then set this ticket's **Status** to `done, PR #<F-63>` with what was learned (the counts seen, each break's result, anything that differed from this ticket).
+   - `prd/P01-intentions.md` §9: in the lead sentence, `F-50, and F-61 are done;` becomes `F-50, F-61, and F-63 are done;`. In the F-63 row, the state cell `ready, ticket in [...]` becomes `done, PR #<F-63>, ticket in [...]` (keep the link as it is).
+   - `intentions-v1.md`: in the status line (line 3), after ` F-50 (rebuild equals live) is done.`, add ` F-63 (tests only: nine test gaps the reviews left open) is done.` In §10, `F-49, F-50, and F-61 are done.` becomes `F-49, F-50, F-61, and F-63 are done.`
+   - `../.claude/CLAUDE.md`: after the F-50 bullet, add `- F-63: tests only. Ten tests pin nine gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open: refused due reads on a writable file change nothing (#81); a 64-letter İ word is measured after folding (#86); every refusal kind repeats as itself (#97); an old refused trusted ack does not end the 7-day window (#100); untrusted requests leave a dormant word reminder indexed (#101); re-arm and cancel ignore a request time not in UTC form (#107); a rebuild of an empty log empties hand-made rows (#118), keeps the old rows on a database error, and fails inside a caller's transaction (#119); accent-separated text rebuilds as it fired live (#128). No production line changed.`
+
+**Acceptance:**
+- WHEN `list_due_intentions` or `next_due_at` refuses a time on a writable file THEN it SHALL return its exact `Invalid` AND the connection's `total_changes` and the due page SHALL be unchanged.
+- WHEN a cue word is 64 × `İ` THEN `intend` SHALL store it as 64 × `i`; WHEN it is 65 × `İ` THEN `intend` SHALL refuse it with `Invalid("words: each word must be 1 to 64 letters or digits")` and store nothing.
+- WHEN a request refused as `Untrusted`, `NotFound`, `Closed`, `NotDue`, or `NotFired` is sent again with the same `event_id`, kind, and trust THEN the call SHALL return that same `Refused` AND store no event.
+- WHEN a closed reminder's only ack older than the 7-day window is a refused one (trusted, `NotDue`) THEN a create with the same text and cue SHALL still be refused as its duplicate.
+- WHEN an untrusted ack, cancel, or re-arm names a dormant word reminder THEN each SHALL be refused as `Untrusted` AND the reminder SHALL stay `dormant` with its `intention_word` rows AND a later matching event SHALL fire it.
+- WHEN a re-arm or cancel carries an `occurred_at` not in the form `YYYY-MM-DDTHH:MM:SSZ` THEN the re-arm of a dormant reminder SHALL be refused as `NotFired` AND the cancel SHALL be accepted.
+- WHEN `rebuild_intentions` runs on a log with no source event THEN both projections SHALL be empty, whatever rows they held.
+- WHEN a database error stops `rebuild_intentions` mid-replay THEN it SHALL return `Sql`, leave no transaction open, and leave both projections and the log as they were; WHEN the caller already holds an open transaction THEN it SHALL return `Sql` and change nothing.
+- WHEN an event's text holds a letter and a separate combining accent THEN the rebuilt projections SHALL equal the live ones.
+
+**Verify:** from the repo root:
+- `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `171 passed; 0 failed` (161 old, 10 new);
+- `python3 -m pytest contract/ -q` → `7 passed`;
+- `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` → prints nothing;
+- the section 19 block check against `origin/main` prints `locked-ok`:
+  ```
+  f=engine/src/lib.rs; o=$(git show origin/main:$f | sed -n '/^mod tests {/,$p' | sed '$d')
+  n=$(sed -n '/^mod tests {/,$p' $f); [[ "$n" == "$o"$'\n'* ]] && echo locked-ok || echo LOCK-BROKEN
+  ```
+- `git diff origin/main --stat -- engine/src/lib.rs` → `252 insertions(+)` and no deletion; `git diff origin/main -- engine/src/lib.rs | grep -c '^-[^-]'` → `0`.
+
+**Breaks.** After the test commit, apply each break alone to production code (above `#[cfg(test)]`), run `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, check the result, and restore with `git checkout -- engine/src/lib.rs`. Line numbers are for `52f7387`. Each must give exactly the count and the failing tests named. Breaks 1 to 18 prove this step's tests (breaks 10 and 16 also fail one older test, as named). Breaks 19 to 21 are checks, not proof of a new test: they show that the gaps this ticket leaves out as already covered really are (**Out of this step**); each fails F-50's scripted test.
+
+| # | Proves | Where (`engine/src/lib.rs` at `52f7387`) | Expected result |
+|---|---|---|---|
+| 1 | #81 | `list_due_intentions`, line 1484 | `170 passed; 1 failed`: `refused_due_reads_on_a_writable_file_change_nothing` |
+| 2 | #81 | `next_due_at`, line 1543 | `170 passed; 1 failed`: `refused_due_reads_on_a_writable_file_change_nothing` |
+| 3 | #86 | `check_words`, line 1005 | `170 passed; 1 failed`: `dotted_capital_i_word_length_is_counted_after_folding` |
+| 4 | #97 (M01) | `request_intention`, line 1701 | `170 passed; 1 failed`: `repeat_of_each_refusal_kind_returns_that_refusal` |
+| 5 | #97 (M02) | line 1701 | `170 passed; 1 failed`: `repeat_of_each_refusal_kind_returns_that_refusal` |
+| 6 | #97 (M03) | line 1701 | `170 passed; 1 failed`: `repeat_of_each_refusal_kind_returns_that_refusal` |
+| 7 | #97 (M04) | line 1701 | `170 passed; 1 failed`: `repeat_of_each_refusal_kind_returns_that_refusal` |
+| 8 | #100 (M24) | `policy_refusal`, line 1121 | `170 passed; 1 failed`: `old_refused_ack_does_not_end_the_duplicate_window` |
+| 9 | #101 (M07, ack) | `request_intention`, line 1738 | `170 passed; 1 failed`: `untrusted_requests_leave_a_dormant_word_reminder_armed` |
+| 10 | #101 (M07, re-arm) | line 1738 | `169 passed; 2 failed`: `rearmed_reminder_fires_only_on_events_after_the_rearm`, `untrusted_requests_leave_a_dormant_word_reminder_armed` |
+| 11 | #107 (M22) | `next_state`, line 1635 | `170 passed; 1 failed`: `rearm_and_cancel_with_a_request_time_not_in_utc_form` |
+| 12 | #107 | `next_state`, line 1634 | `170 passed; 1 failed`: `rearm_and_cancel_with_a_request_time_not_in_utc_form` |
+| 13 | #118 | `rebuild_intentions`, lines 1990–1991 | `170 passed; 1 failed`: `rebuild_of_an_empty_log_empties_both_projections` |
+| 14 | #118 | `rebuild_intentions`, line 1992 | `170 passed; 1 failed`: `rebuild_of_an_empty_log_empties_both_projections` |
+| 15 | #119 | `rebuild_intentions`, line 2031 | `170 passed; 1 failed`: `rebuild_keeps_the_old_rows_when_the_database_fails_mid_replay` |
+| 16 | #119 | `rebuild_intentions`, lines 1990–1991 | `169 passed; 2 failed`: `rebuild_keeps_the_old_rows_when_the_database_fails_mid_replay`, `rebuild_names_a_row_it_cannot_replay_and_keeps_the_old_rows` |
+| 17 | #119 | `rebuild_intentions`, lines 1990–1991 | `170 passed; 1 failed`: `rebuild_inside_an_open_transaction_fails_and_changes_nothing` |
+| 18 | #128 | `rebuild_intentions`, line 2002 | `170 passed; 1 failed`: `rebuild_equals_live_for_text_with_a_separate_accent` |
+| 19 | check: #99 (M06) | `fire_word_cues`, line 525 | `170 passed; 1 failed`: `rebuild_equals_live_after_a_scripted_sequence` |
+| 20 | check: #100 re-arm half (M23) | `fire_word_cues`, line 526 | `170 passed; 1 failed`: `rebuild_equals_live_after_a_scripted_sequence` |
+| 21 | check: #101 cancel (M07) | `request_intention`, line 1738 | `169 passed; 2 failed`: `rebuild_equals_live_after_a_scripted_sequence`, `untrusted_requests_leave_a_dormant_word_reminder_armed` |
+
+The exact edits. Each "old" text occurs exactly once in production code; replace it with the "new" text, keeping the file's own indent.
+
+Break 1. In `list_due_intentions`, replace the line
+`    check_time(conn, now, "now: must be a UTC time like 2026-11-10T09:00:00Z")?;`
+with:
+
+```rust
+    if let Err(error) = check_time(conn, now, "now: must be a UTC time like 2026-11-10T09:00:00Z") {
+        let _ = conn.execute("DELETE FROM intention", []);
+        return Err(error);
+    }
+```
+
+Break 2. In `next_due_at`, replace the line
+`    check_time(conn, after, "after: must be a UTC time like 2026-11-10T09:00:00Z")?;`
+with:
+
+```rust
+    if let Err(error) = check_time(conn, after, "after: must be a UTC time like 2026-11-10T09:00:00Z") {
+        let _ = conn.execute("DELETE FROM intention", []);
+        return Err(error);
+    }
+```
+
+(F-62's read-only test still passes under breaks 1 and 2: on a read-only file the `DELETE` fails and its error is thrown away. That is the gap #81 names.)
+
+Break 3. In `check_words`, `let length = lower.chars().count();` becomes `let length = composed.to_lowercase().chars().count();` (the length is counted before the dot `İ` leaves is dropped).
+
+Breaks 4 to 7. In `request_intention`'s repeat branch, `.find(|refusal| refusal.as_text() == text)` becomes, in turn:
+- break 4: `.find(|refusal| refusal.as_text() == text && *refusal != RequestRefusal::Untrusted)`
+- break 5: `.find(|refusal| refusal.as_text() == text && *refusal != RequestRefusal::NotFound)`
+- break 6: `.find(|refusal| refusal.as_text() == text && *refusal != RequestRefusal::Closed)`
+- break 7: `.find(|refusal| refusal.as_text() == text && *refusal != RequestRefusal::NotFired)`
+
+Break 8. In `policy_refusal`'s query, inside `OR NOT EXISTS (...)`, the line `AND o.outcome = 'accepted'` becomes `AND (o.reason IS NULL OR o.reason <> 'untrusted')` (every refused ack or cancel counts except an untrusted one). The only other `o.outcome = 'accepted'` in production code is in `fire_word_cues` and ends with `), s.seq)`; do not touch it here.
+
+Breaks 9 and 10. In `request_intention`, right after `        Err(refusal) => {` (the refusal branch, before its `tx.execute(`), add:
+
+```rust
+            if refusal == RequestRefusal::Untrusted && kind == RequestKind::Ack {
+                tx.execute("DELETE FROM intention_word WHERE intention_id = ?1", (intention_id,))?;
+            }
+```
+
+That is break 9. Break 10 is the same with `RequestKind::Rearm`, and break 21 the same with `RequestKind::Cancel`.
+
+Break 11. In `next_state`, after the line `        (RequestKind::Rearm, "fired") => Ok("dormant"),` add the line
+`        (RequestKind::Rearm, "dormant") if due.is_none() && request_time.is_none() => Ok("dormant"),`
+(reviewer mutant M22: a re-arm of a dormant word reminder with no expiry goes through when the request time is not in UTC form).
+
+Break 12. In `next_state`, `        (RequestKind::Cancel, _) => Ok("cancelled"),` becomes `        (RequestKind::Cancel, _) => request_time.map(|_| "cancelled").ok_or(RequestRefusal::NotDue),` (a cancel needs a known request time).
+
+Break 13. In `rebuild_intentions`, before `    let tx = conn.unchecked_transaction()?;`, add:
+
+```rust
+    let events: i64 = conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0))?;
+    if events == 0 {
+        return Ok(());
+    }
+```
+
+Break 14. In `rebuild_intentions`, `tx.execute_batch("DELETE FROM intention_word; DELETE FROM intention;")?;` becomes `tx.execute_batch("DELETE FROM intention_word; DELETE FROM intention WHERE intention_id IN (SELECT event_id FROM source_event);")?;` (only the intentions whose create is in the log are emptied).
+
+Break 15. In `rebuild_intentions`, the match arm `                "intention.create" => replay_create(&tx, &event_id)?,` becomes:
+
+```rust
+                "intention.create" => match replay_create(&tx, &event_id) {
+                    Err(RebuildError::Sql(_)) => {}
+                    other => other?,
+                },
+```
+
+(a create whose replay fails with a database error is skipped and the rebuild goes on; `RAISE(ABORT)` undoes only the failing statement, so the rebuild then commits and returns `Ok`).
+
+Break 16. In `rebuild_intentions`, `    let tx = conn.unchecked_transaction()?;` becomes the two lines:
+
+```rust
+    let mut tx = conn.unchecked_transaction()?;
+    tx.set_drop_behavior(rusqlite::DropBehavior::Commit);
+```
+
+(a transaction dropped on an error commits what it wrote instead of rolling it back).
+
+Break 17. In `rebuild_intentions`, before `    let tx = conn.unchecked_transaction()?;`, add:
+
+```rust
+    if !conn.is_autocommit() {
+        conn.execute_batch("COMMIT")?;
+    }
+```
+
+(the caller's open transaction is committed for it, and the rebuild runs).
+
+Break 18. In `rebuild_intentions`, the line `            let body: String = row.get(1)?;` becomes:
+
+```rust
+            let body: String = row
+                .get::<_, String>(1)?
+                .chars()
+                .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+                .collect();
+```
+
+(the replay reads each event's text with its combining marks U+0300 to U+036F dropped, so it no longer matches as the live append did).
+
+Break 19 (check, reviewer mutant M06). In `fire_word_cues`, `AND a.kind = 'intention.rearm'` becomes `AND a.kind <> 'intention.ack'` (an accepted cancel moves the re-arm point).
+
+Break 20 (check, reviewer mutant M23). In `fire_word_cues`, `AND o.outcome = 'accepted'), s.seq)` becomes `AND (o.reason IS NULL OR o.reason <> 'untrusted')), s.seq)` (every refused re-arm except an untrusted one moves the point).
+
+Break 21 (check, reviewer mutant M07): break 9's lines with `RequestKind::Cancel`.
+
+Restore and rerun to 171 passed. `cargo-mutants` 27.1.0 is installed on the planner's machine (issue #129), but this diff changes no production line, so `--in-diff` has nothing to mutate; the hand breaks stand in for it.
+
+**Must not:** change any production line; edit, skip, reorder, or delete an existing test or helper (the block check must print `locked-ok`); add a helper, a `use` line outside a test function, or a dependency; fix #98 (it changes production code), #87 (it edits a locked test), or anything else found on the way: file it as an issue; do a global replace of `PR #<n>` (issue #114); edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
+**Patch or fix:** Fix — closes issues #81, #86, #97, #100, #101, #107, #118, #119, and #128: each gap gets a test that fails when its guard is broken. #99 is closed as already covered (break 19). #98 and #87 stay open.
+**Out of this step:**
+- **#98** (an unknown stored refusal reason makes a repeat answer `AlreadyStored`): its fix changes production code (an unknown reason must fail, or `ALL` must come from an exhaustive match), so it is not tests only. It stays open for a later patch step, with its own failing test first (section 18).
+- **#87** (`fold_leaves_every_word_stored_before_unchanged` has no count of the characters it visited): the only honest fix adds a counter to that locked test, which is a `test-change` and is its own step under section 19; and the gap is in the test's own loop, so no production break can prove it (the surviving combination needs the test's loop narrowed first). The section 19 block check already makes such a narrowing visible in review. A copy of the whole test with a counter, as a new test, was considered and not done: it kills no production mutant the old test does not, and adds a second loop over every character. It stays open for a one-line `test-change` step, or for the next step that changes `fold_word`.
+- **#99** (a later cancel must not move the re-arm point): reviewer mutant M06 no longer survives. Since F-50 (PR #112), `rebuild_equals_live_after_a_scripted_sequence` step 2 ("Fired, then cancelled; a cancel never moves the point either") fails under it (break 19). Close #99 citing that run; no new test.
+- **#100, the re-arm-point half:** reviewer mutant M23 no longer survives: F-50's scripted test, step 1 (a trusted re-arm refused as `Closed` after an ack), fails under it (break 20). The `NotFired` case the issue proposes cannot tell M23 from the code in any log the calls can write: a re-arm is `NotFired` only while the reminder is dormant, and an event that fired it before that re-arm must have been followed by an accepted re-arm, which already moves the point past that event. So no test is added for this half.
+- **#101, the cancel and re-arm cases:** M07 itself (untrusted cancel) is killed by the same scripted test, step 4 (break 21), and the re-arm variant by `rearmed_reminder_fires_only_on_events_after_the_rearm` (break 10). Only the ack variant survived; the new test 5 pins all three in one place.

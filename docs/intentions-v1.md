@@ -170,6 +170,7 @@ One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, F-58
 | F-51 | Coding-agent adapter | Session-start hook prints due reminders; a local tool can create, list, ack, and cancel | strongest | below 0.7 — blocked by R-7 |
 | F-60 | Fold the dotted capital I (memo O-031 part A; added 2026-11-11) | `İSTANBUL` is stored and matched as `istanbul` and `İT` is refused as `it`; one function folds cue words and event pieces, checked over every letter and digit; no stored word changes | sonnet | 0.90 |
 | F-61 | Compose to NFC before the split (memo O-031 part B; added 2026-11-11) | `cafe` + U+0301 matches `café` at create and at fire; NFC, not NFKC; 19 precomposed nukta letters are refused as cue words | sonnet | 0.85 |
+| F-63 | Pin nine review test gaps (tests only; added 2026-11-12) | Refused due reads on a writable file, a 64-letter İ word, the repeat of every refusal kind, an old refused trusted ack and the 7-day window, untrusted requests on a dormant word reminder, re-arm and cancel with a request time not in UTC form, an empty-log rebuild, a rebuild that fails mid-replay or inside a caller's transaction, and accent-separated text through the rebuild each have a test that fails when its guard breaks | sonnet | 0.93 |
 
 F-47 and F-50 also need F-53 (append sequence, P00). F-51 belongs to P10 in the PRD set.
 
