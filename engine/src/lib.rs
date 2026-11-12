@@ -128,6 +128,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::BTreeSet;
+use unicode_normalization::UnicodeNormalization;
 use std::path::Path;
 
 /// Open a SQLite file and create the source-event table if it is absent.
@@ -404,6 +405,16 @@ pub fn append_source_event(
     Ok(report)
 }
 
+/// Compose `text` to Unicode NFC (canonical composition, Unicode Standard
+/// Annex #15) with the `unicode-normalization` crate, so an accent typed as a
+/// separate mark (`e` then U+0301, as macOS file names hold it) becomes one
+/// letter (`é`) before the split (memo O-031). `intend` composes each cue
+/// word and `event_words` composes each event's text with it. NFC, not NFKC:
+/// full-width letters, ligatures, and superscripts are left as they are.
+fn compose(text: &str) -> String {
+    text.nfc().collect()
+}
+
 /// Fold one word, or one piece of event text, for matching (spec section 5):
 /// lowercase it with `str::to_lowercase`, then drop every U+0307 COMBINING
 /// DOT ABOVE. `intend` folds each cue word with it and `event_words` folds
@@ -421,13 +432,15 @@ fn fold_word(piece: &str) -> String {
 }
 
 /// The pieces of `body` that a word cue is matched against (spec section 5):
-/// `body` is split at every character that is not a letter or digit
-/// (`char::is_alphanumeric`, the test `check_words` uses), empty pieces are
-/// dropped, each piece is folded (`fold_word`), and a repeated piece is kept
-/// once. An apostrophe, straight or curly, splits like any other symbol, so
-/// `it's` gives `it` and `s`.
+/// `body` is composed (`compose`), then split at every character that is not
+/// a letter or digit (`char::is_alphanumeric`, the test `check_words` uses),
+/// empty pieces are dropped, each piece is folded (`fold_word`), and a
+/// repeated piece is kept once. An apostrophe, straight or curly, splits like
+/// any other symbol, so `it's` gives `it` and `s`.
 fn event_words(body: &str) -> BTreeSet<String> {
-    body.split(|c: char| !c.is_alphanumeric())
+    let composed = compose(body);
+    composed
+        .split(|c: char| !c.is_alphanumeric())
         .filter(|piece| !piece.is_empty())
         .map(fold_word)
         .collect()
@@ -977,21 +990,22 @@ struct CheckedCue<'a> {
     task_scope: Option<&'a str>,
 }
 
-/// Fold each word (`fold_word`), keep first-seen order, drop repeats, and join
-/// with single spaces. Every word, as given, is letters or digits only, folds
-/// to 1 to 64 characters, and is on neither `COMMON_WORDS` nor
-/// `CONTRACTION_PIECES`; 1 to 5 remain.
+/// Compose (`compose`) and fold (`fold_word`) each word, keep first-seen order,
+/// drop repeats, and join with single spaces. Every word, once composed, is
+/// letters or digits only, folds to 1 to 64 characters, and is on neither
+/// `COMMON_WORDS` nor `CONTRACTION_PIECES`; 1 to 5 remain.
 ///
 /// One pass, in the order given. The first word that fails ends the check, so
 /// a word after a sixth distinct word is never read.
 fn check_words(words: &[&str]) -> Result<String, IntentionError> {
     let mut kept: Vec<String> = Vec::new();
     for word in words {
-        let lower = fold_word(word);
+        let composed = compose(word);
+        let lower = fold_word(&composed);
         let length = lower.chars().count();
         if length == 0
             || length > INTENTION_WORD_MAX_CHARS
-            || !word.chars().all(char::is_alphanumeric)
+            || !composed.chars().all(char::is_alphanumeric)
         {
             return Err(IntentionError::Invalid(
                 "words: each word must be 1 to 64 letters or digits",
