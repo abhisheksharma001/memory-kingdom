@@ -128,6 +128,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::BTreeSet;
+use unicode_normalization::UnicodeNormalization;
 use std::path::Path;
 
 /// Open a SQLite file and create the source-event table if it is absent.
@@ -404,6 +405,16 @@ pub fn append_source_event(
     Ok(report)
 }
 
+/// Compose `text` to Unicode NFC (canonical composition, Unicode Standard
+/// Annex #15) with the `unicode-normalization` crate, so an accent typed as a
+/// separate mark (`e` then U+0301, as macOS file names hold it) becomes one
+/// letter (`é`) before the split (memo O-031). `intend` composes each cue
+/// word and `event_words` composes each event's text with it. NFC, not NFKC:
+/// full-width letters, ligatures, and superscripts are left as they are.
+fn compose(text: &str) -> String {
+    text.nfc().collect()
+}
+
 /// Fold one word, or one piece of event text, for matching (spec section 5):
 /// lowercase it with `str::to_lowercase`, then drop every U+0307 COMBINING
 /// DOT ABOVE. `intend` folds each cue word with it and `event_words` folds
@@ -421,13 +432,15 @@ fn fold_word(piece: &str) -> String {
 }
 
 /// The pieces of `body` that a word cue is matched against (spec section 5):
-/// `body` is split at every character that is not a letter or digit
-/// (`char::is_alphanumeric`, the test `check_words` uses), empty pieces are
-/// dropped, each piece is folded (`fold_word`), and a repeated piece is kept
-/// once. An apostrophe, straight or curly, splits like any other symbol, so
-/// `it's` gives `it` and `s`.
+/// `body` is composed (`compose`), then split at every character that is not
+/// a letter or digit (`char::is_alphanumeric`, the test `check_words` uses),
+/// empty pieces are dropped, each piece is folded (`fold_word`), and a
+/// repeated piece is kept once. An apostrophe, straight or curly, splits like
+/// any other symbol, so `it's` gives `it` and `s`.
 fn event_words(body: &str) -> BTreeSet<String> {
-    body.split(|c: char| !c.is_alphanumeric())
+    let composed = compose(body);
+    composed
+        .split(|c: char| !c.is_alphanumeric())
         .filter(|piece| !piece.is_empty())
         .map(fold_word)
         .collect()
@@ -977,21 +990,22 @@ struct CheckedCue<'a> {
     task_scope: Option<&'a str>,
 }
 
-/// Fold each word (`fold_word`), keep first-seen order, drop repeats, and join
-/// with single spaces. Every word, as given, is letters or digits only, folds
-/// to 1 to 64 characters, and is on neither `COMMON_WORDS` nor
-/// `CONTRACTION_PIECES`; 1 to 5 remain.
+/// Compose (`compose`) and fold (`fold_word`) each word, keep first-seen order,
+/// drop repeats, and join with single spaces. Every word, once composed, is
+/// letters or digits only, folds to 1 to 64 characters, and is on neither
+/// `COMMON_WORDS` nor `CONTRACTION_PIECES`; 1 to 5 remain.
 ///
 /// One pass, in the order given. The first word that fails ends the check, so
 /// a word after a sixth distinct word is never read.
 fn check_words(words: &[&str]) -> Result<String, IntentionError> {
     let mut kept: Vec<String> = Vec::new();
     for word in words {
-        let lower = fold_word(word);
+        let composed = compose(word);
+        let lower = fold_word(&composed);
         let length = lower.chars().count();
         if length == 0
             || length > INTENTION_WORD_MAX_CHARS
-            || !word.chars().all(char::is_alphanumeric)
+            || !composed.chars().all(char::is_alphanumeric)
         {
             return Err(IntentionError::Invalid(
                 "words: each word must be 1 to 64 letters or digits",
@@ -6488,9 +6502,9 @@ mod tests {
             SetCase { label: "first word paraphrased", words: &["deploy", "staging"], body: "ship it to staging", all_fires: false, any_fires: true },
             SetCase { label: "both words paraphrased", words: &["deploy", "staging"], body: "push the release to pre-prod", all_fires: false, any_fires: false },
             SetCase { label: "dotted capital I (memo O-031)", words: &["istanbul"], body: "DEPLOY \u{130}STANBUL", all_fires: true, any_fires: true },
-            SetCase { label: "decomposed accent (memo O-031)", words: &["caf\u{e9}"], body: "meet at the cafe\u{301}", all_fires: false, any_fires: false },
+            SetCase { label: "decomposed accent (memo O-031)", words: &["caf\u{e9}"], body: "meet at the cafe\u{301}", all_fires: true, any_fires: true },
         ];
-        assert_eq!(run_set("miss", &cases), (1, 3));
+        assert_eq!(run_set("miss", &cases), (2, 4));
     }
 
     #[test]
@@ -9072,5 +9086,53 @@ mod tests {
             assert_eq!(log_record(&conn), record, "{name}");
             let _ = std::fs::remove_file(&path);
         }
+    }
+
+    #[test]
+    fn decomposed_accent_composes_at_create_and_at_fire() {
+        let path = intention_path("compose-accent");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_nfc_1", "book a table", &word_cue(&["cafe\u{301}"]));
+        create_words(&conn, "evt_nfc_2", "check the menu", &word_cue(&["caf\u{e9}"]));
+        create_words(&conn, "evt_nfc_3", "book the flight", &word_cue(&["istanbul"]));
+        let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_nfc_1")
+            .expect("get")
+            .expect("record");
+        assert_eq!(record.words.as_deref(), Some("caf\u{e9}"));
+        append_new(&conn, &cue_event("evt_nfc_e1", "meet at the CAFE\u{301}"));
+        assert_eq!(fire_state(&conn, "evt_nfc_1"), fired_by("evt_nfc_e1"));
+        assert_eq!(fire_state(&conn, "evt_nfc_2"), fired_by("evt_nfc_e1"));
+        assert_eq!(fire_state(&conn, "evt_nfc_3"), dormant());
+        append_new(&conn, &cue_event("evt_nfc_e2", "DEPLOY I\u{307}STANBUL"));
+        assert_eq!(fire_state(&conn, "evt_nfc_3"), fired_by("evt_nfc_e2"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn cue_words_are_stored_in_composed_form() {
+        use super::check_words;
+        assert_eq!(check_words(&["\u{f900}"]).expect("compatibility ideograph"), "\u{8c48}");
+        assert_eq!(check_words(&["\u{1f71}"]).expect("alpha with oxia"), "\u{3ac}");
+        assert_eq!(
+            check_words(&["\u{ff24}\u{ff25}\u{ff30}"]).expect("full-width letters"),
+            "\u{ff44}\u{ff45}\u{ff50}"
+        );
+        let mut refused = Vec::new();
+        for code in 0..=0x10FFFF_u32 {
+            let Some(letter) = char::from_u32(code) else { continue };
+            if !letter.is_alphanumeric() {
+                continue;
+            }
+            match check_words(&[format!("{letter}zz").as_str()]) {
+                Ok(_) => {}
+                Err(IntentionError::Invalid(
+                    "words: each word must be 1 to 64 letters or digits",
+                )) => refused.push(code),
+                Err(error) => panic!("U+{code:04X}: {error:?}"),
+            }
+        }
+        let mut expected: Vec<u32> = (0x958..=0x95F).collect();
+        expected.extend([0x9DC, 0x9DD, 0x9DF, 0xA33, 0xA36, 0xA59, 0xA5A, 0xA5B, 0xA5E, 0xB5C, 0xB5D]);
+        assert_eq!(refused, expected);
     }
 }

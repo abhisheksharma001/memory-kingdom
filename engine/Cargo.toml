@@ -8,3 +8,4 @@ description = "First FAUNA storage slice: one append-only source event in SQLite
 
 [dependencies]
 rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
+unicode-normalization = "0.1.26"
