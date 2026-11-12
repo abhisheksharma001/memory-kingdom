@@ -444,8 +444,9 @@ const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
 /// caller's open transaction (spec section 5). An intention is cued when all
 /// of these hold:
 ///
-/// 1. the event is not an `intention.` kind: only `append_source_event` calls
-///    this, and it refuses those kinds;
+/// 1. the event is not an `intention.` kind: this function does not check it.
+///    `append_source_event` refuses those kinds, and `rebuild_intentions`
+///    never passes one here;
 /// 2. the event has the intention's principal and audience: the word index is
 ///    read only for that pair;
 /// 3. if the intention has a `task_scope`, the event's `task_id` equals it;
@@ -1803,6 +1804,234 @@ pub fn rearm_intention(
     intention_id: &str,
 ) -> Result<RequestReport, IntentionError> {
     request_intention(conn, event, intention_id, RequestKind::Rearm)
+}
+
+/// Why `rebuild_intentions` stopped. `Unreplayable` names the first event, in
+/// `seq` order, that the rebuild cannot replay, and why. `Sql` is a database
+/// error. Either way nothing was written: the `intention` and `intention_word`
+/// rows are the ones the file held before the call.
+#[derive(Debug)]
+pub enum RebuildError {
+    Unreplayable {
+        event_id: String,
+        reason: &'static str,
+    },
+    Sql(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for RebuildError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sql(error)
+    }
+}
+
+/// The `outcome` text recorded for `event_id` (`accepted` or `refused`), or
+/// `None` when no outcome row exists.
+fn recorded_outcome(conn: &Connection, event_id: &str) -> Result<Option<String>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT outcome FROM intention_outcome WHERE event_id = ?1",
+        (event_id,),
+        |row| row.get(0),
+    )
+    .optional()
+}
+
+/// Write one `intention_word` row per word of intention `intention_id`, under
+/// the intention's own principal and audience. A row that is already there is
+/// kept (`OR IGNORE`): in a replay, a re-armed intention still holds its rows,
+/// because no event before its latest accepted re-arm fires it
+/// (`fire_word_cues`, condition 4).
+fn index_intention_words(conn: &Connection, intention_id: &str) -> Result<(), rusqlite::Error> {
+    let (principal_id, audience, words): (String, String, Option<String>) = conn.query_row(
+        "SELECT principal_id, audience, words FROM intention WHERE intention_id = ?1",
+        (intention_id,),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    for word in words.iter().flat_map(|words| words.split(' ')) {
+        conn.execute(
+            "INSERT OR IGNORE INTO intention_word (principal_id, audience, word, intention_id)
+             VALUES (?1, ?2, ?3, ?4)",
+            (&principal_id, &audience, word, intention_id),
+        )?;
+    }
+    Ok(())
+}
+
+/// Replay one stored `intention.create`. Its recorded outcome decides: a
+/// `refused` create writes nothing; an `accepted` one writes its dormant
+/// intention from the source event and its `intention_spec` row, as `intend`
+/// did, and its `intention_word` rows. No policy check runs (ADR-016).
+fn replay_create(conn: &Connection, event_id: &str) -> Result<(), RebuildError> {
+    match recorded_outcome(conn, event_id)?.as_deref() {
+        Some("accepted") => {}
+        Some(_) => return Ok(()),
+        None => {
+            return Err(RebuildError::Unreplayable {
+                event_id: event_id.to_string(),
+                reason: "create: no outcome row",
+            })
+        }
+    }
+    let changed = conn.execute(
+        "INSERT INTO intention (
+            intention_id, principal_id, audience, task_scope, text, words, due_at, expires_at,
+            created_trust, created_occurred_at, state
+         )
+         SELECT e.event_id, e.principal_id, e.audience, s.task_scope, e.body, s.words, s.due_at,
+                s.expires_at, e.source_trust, e.occurred_at, 'dormant'
+         FROM source_event e JOIN intention_spec s ON s.event_id = e.event_id
+         WHERE e.event_id = ?1",
+        (event_id,),
+    )?;
+    if changed == 0 {
+        return Err(RebuildError::Unreplayable {
+            event_id: event_id.to_string(),
+            reason: "create: no intention_spec row",
+        });
+    }
+    index_intention_words(conn, event_id)?;
+    Ok(())
+}
+
+/// Replay one stored ack, cancel, or re-arm. Its recorded outcome decides,
+/// and `next_state` is not asked again (ADR-016): a `refused` request writes
+/// nothing; an `accepted` one moves the intention its `intention_ref` row
+/// names, which must be an open (`dormant` or `fired`) intention of the
+/// request's principal and audience. An ack or cancel sets `acked` or
+/// `cancelled`, keeps `fired_by_event_id`, and removes the intention's
+/// `intention_word` rows; a re-arm sets `dormant`, clears
+/// `fired_by_event_id`, and writes the rows back. In a replay a re-armed
+/// intention is already dormant, untriggered, and indexed, so the re-arm
+/// changes nothing there; it is applied anyway, so the rebuild does not lean
+/// on that.
+fn replay_request(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    kind: RequestKind,
+) -> Result<(), RebuildError> {
+    let unreplayable = |reason| RebuildError::Unreplayable {
+        event_id: event.event_id.to_string(),
+        reason,
+    };
+    match recorded_outcome(conn, event.event_id)?.as_deref() {
+        Some("accepted") => {}
+        Some(_) => return Ok(()),
+        None => return Err(unreplayable("request: no outcome row")),
+    }
+    let target: Option<String> = conn
+        .query_row(
+            "SELECT intention_id FROM intention_ref WHERE event_id = ?1",
+            (event.event_id,),
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(target) = target else {
+        return Err(unreplayable("request: no intention_ref row"));
+    };
+    let next = match kind {
+        RequestKind::Ack => "acked",
+        RequestKind::Cancel => "cancelled",
+        RequestKind::Rearm => "dormant",
+    };
+    let changed = conn.execute(
+        "UPDATE intention SET state = ?4,
+                fired_by_event_id = CASE WHEN ?4 = 'dormant' THEN NULL ELSE fired_by_event_id END
+         WHERE intention_id = ?1 AND principal_id = ?2 AND audience = ?3
+           AND state IN ('dormant','fired')",
+        (&target, event.principal_id, event.audience, next),
+    )?;
+    if changed == 0 {
+        return Err(unreplayable("request: no open intention of its pair has that id"));
+    }
+    if kind == RequestKind::Rearm {
+        index_intention_words(conn, &target)?;
+    } else {
+        conn.execute("DELETE FROM intention_word WHERE intention_id = ?1", (&target,))?;
+    }
+    Ok(())
+}
+
+/// Rebuild the two intention projections, `intention` and `intention_word`,
+/// from the log (spec section 9, P00 rules 8 and 10, NFR-6). One transaction
+/// empties both tables and replays every source event in `seq` order:
+///
+/// - `intention.create`, `.ack`, `.cancel`, `.rearm`: the recorded outcome is
+///   applied (`replay_create`, `replay_request`). The duplicate rule, the
+///   7-day window, the cap, the common-word list, and `next_state` are not
+///   run again, so a later change to any of them cannot rewrite history.
+/// - any other `intention.` kind: not a request kind, so the rebuild stops.
+/// - every other event: `fire_word_cues`, as `append_source_event` ran it
+///   when the event was stored. An `intention.` event is never matched, so a
+///   request's body never cues a reminder.
+///
+/// A time cue has no event and an expiry writes nothing; both are read at
+/// list time, so there is nothing to replay. The log tables (`source_event`,
+/// `intention_spec`, `intention_ref`, `intention_outcome`) are only read: the
+/// rebuild writes no event and no outcome. On a log row it cannot replay it
+/// returns `Unreplayable` naming that row, and the transaction is rolled back,
+/// so the rows from before the call stay. It reads no clock. The transaction
+/// comes from `Connection::unchecked_transaction`, as in `intend`, so this
+/// fails with `Sql` when the caller already has a transaction open. The match
+/// uses this build's `fold_word` and `event_words` (spec section 9, F-60).
+pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch("DELETE FROM intention_word; DELETE FROM intention;")?;
+    {
+        let mut log = tx.prepare(
+            "SELECT event_id, body, occurred_at, session_id, task_id, trace_ids,
+                    contract_version, kind, principal_id, audience, source_trust
+             FROM source_event ORDER BY seq",
+        )?;
+        let mut rows = log.query([])?;
+        while let Some(row) = rows.next()? {
+            let event_id: String = row.get(0)?;
+            let body: String = row.get(1)?;
+            let occurred_at: String = row.get(2)?;
+            let session_id: String = row.get(3)?;
+            let task_id: String = row.get(4)?;
+            let trace_ids: String = row.get(5)?;
+            let contract_version: String = row.get(6)?;
+            let kind: String = row.get(7)?;
+            let principal_id: String = row.get(8)?;
+            let audience: String = row.get(9)?;
+            let source_trust: String = row.get(10)?;
+            let event = NewSourceEvent {
+                event_id: &event_id,
+                body: &body,
+                occurred_at: &occurred_at,
+                session_id: &session_id,
+                task_id: &task_id,
+                trace_ids: &trace_ids,
+                contract_version: &contract_version,
+                kind: &kind,
+                principal_id: &principal_id,
+                audience: &audience,
+                // The column's CHECK allows only these three texts.
+                source_trust: match source_trust.as_str() {
+                    "verified" => SourceTrust::Verified,
+                    "observed" => SourceTrust::Observed,
+                    _ => SourceTrust::Untrusted,
+                },
+            };
+            match kind.as_str() {
+                "intention.create" => replay_create(&tx, &event_id)?,
+                "intention.ack" => replay_request(&tx, &event, RequestKind::Ack)?,
+                "intention.cancel" => replay_request(&tx, &event, RequestKind::Cancel)?,
+                "intention.rearm" => replay_request(&tx, &event, RequestKind::Rearm)?,
+                _ if kind.starts_with("intention.") => {
+                    return Err(RebuildError::Unreplayable {
+                        event_id,
+                        reason: "kind: not an intention request kind",
+                    });
+                }
+                _ => {
+                    fire_word_cues(&tx, &event)?;
+                }
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -8432,5 +8661,416 @@ mod tests {
             IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_fc_1".to_string() })
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Not a test. Every column of every row a query returns.
+    type TableRows = Vec<Vec<rusqlite::types::Value>>;
+
+    /// Not a test. Every row `sql` returns, each column as SQLite stored it.
+    fn table_rows(conn: &rusqlite::Connection, sql: &str) -> TableRows {
+        let mut statement = conn.prepare(sql).expect("prepare");
+        let columns = statement.column_count();
+        let rows = statement
+            .query_map([], |row| {
+                (0..columns)
+                    .map(|column| row.get::<_, rusqlite::types::Value>(column))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .expect("query");
+        rows.map(|row| row.expect("row")).collect()
+    }
+
+    /// Not a test. The two projections, every column of every row:
+    /// `intention` by `intention_id`, then `intention_word` by its key.
+    fn projection(conn: &rusqlite::Connection) -> Vec<TableRows> {
+        vec![
+            table_rows(conn, "SELECT * FROM intention ORDER BY intention_id"),
+            table_rows(
+                conn,
+                "SELECT * FROM intention_word ORDER BY principal_id, audience, word, intention_id",
+            ),
+        ]
+    }
+
+    /// Not a test. The log tables and `sqlite_sequence` (the next `seq`),
+    /// every column of every row; a rebuild must leave all of them as they are.
+    fn log_record(conn: &rusqlite::Connection) -> Vec<TableRows> {
+        vec![
+            table_rows(conn, "SELECT * FROM source_event ORDER BY seq"),
+            table_rows(conn, "SELECT * FROM intention_spec ORDER BY event_id"),
+            table_rows(conn, "SELECT * FROM intention_ref ORDER BY event_id"),
+            table_rows(conn, "SELECT * FROM intention_outcome ORDER BY event_id"),
+            table_rows(conn, "SELECT * FROM sqlite_sequence ORDER BY name"),
+        ]
+    }
+
+    /// Not a test. `intention_id state fired_by_event_id` (`-` for none) of
+    /// every intention outside the pair `prn_cap`, by `intention_id`.
+    fn state_lines(conn: &rusqlite::Connection) -> Vec<String> {
+        let mut statement = conn
+            .prepare(
+                "SELECT intention_id || ' ' || state || ' ' || IFNULL(fired_by_event_id, '-')
+                 FROM intention WHERE principal_id <> 'prn_cap' ORDER BY intention_id",
+            )
+            .expect("prepare");
+        let rows = statement.query_map([], |row| row.get(0)).expect("query");
+        rows.map(|row| row.expect("row")).collect()
+    }
+
+    /// Not a test. Spoils both projections, so only a real rebuild brings them
+    /// back: every intention becomes `cancelled` with a made-up trigger, and
+    /// the word index holds one made-up row.
+    fn spoil_projection(conn: &rusqlite::Connection) {
+        conn.execute_batch(
+            "UPDATE intention SET state = 'cancelled', fired_by_event_id = 'evt_spoiled';
+             DELETE FROM intention_word;
+             INSERT INTO intention_word (principal_id, audience, word, intention_id)
+             VALUES ('prn_abhishek', 'claude-code', 'spoiled', 'evt_spoiled');",
+        )
+        .expect("spoil");
+    }
+
+    #[test]
+    fn rebuild_equals_live_after_a_scripted_sequence() {
+        use super::{
+            ack_intention, cancel_intention, rearm_intention, rebuild_intentions, IntentionRefusal,
+            RequestRefusal, RequestReport,
+        };
+        let path = intention_path("rebuild-live");
+        let conn = open(&path).expect("open");
+        // 1. Fired, then acknowledged; a trusted re-arm after the ack is
+        //    refused, and a refused re-arm never moves the matcher's point.
+        create_fired(&conn, "evt_rb_c1", "check the migration", "evt_rb_e1");
+        let ack = request_event("evt_rb_a1", "intention.ack", SourceTrust::Verified);
+        assert_eq!(ack_intention(&conn, &ack, "evt_rb_c1").expect("ack"), RequestReport::Accepted);
+        let rearm = request_event("evt_rb_r1", "intention.rearm", SourceTrust::Verified);
+        assert_eq!(
+            rearm_intention(&conn, &rearm, "evt_rb_c1").expect("rearm"),
+            RequestReport::Refused(RequestRefusal::Closed)
+        );
+        // 2. Fired, then cancelled; a cancel never moves the point either.
+        create_words(&conn, "evt_rb_c2", "check the invoice", &word_cue(&["invoice", "audit"]));
+        append_new(&conn, &cue_event("evt_rb_e2", "invoice audit done"));
+        let cancel = request_event("evt_rb_x2", "intention.cancel", SourceTrust::Observed);
+        assert_eq!(cancel_intention(&conn, &cancel, "evt_rb_c2").expect("cancel"), RequestReport::Accepted);
+        // 3. Fired, re-armed, then fired again by a later cue.
+        create_words(&conn, "evt_rb_c3", "write the rollback plan", &word_cue(&["rollback", "plan"]));
+        append_new(&conn, &cue_event("evt_rb_e3", "rollback plan ready"));
+        let rearm = request_event("evt_rb_r3", "intention.rearm", SourceTrust::Verified);
+        assert_eq!(rearm_intention(&conn, &rearm, "evt_rb_c3").expect("rearm"), RequestReport::Accepted);
+        append_new(&conn, &cue_event("evt_rb_e4", "rollback plan again"));
+        // 4. Never fires. An untrusted cancel of it, whose body holds its
+        //    words, and a duplicate of it are refused.
+        create_words(&conn, "evt_rb_c4", "verify the backup", &word_cue(&["backup", "restore"]));
+        let cancel = NewSourceEvent {
+            body: "backup restore",
+            ..request_event("evt_rb_u4", "intention.cancel", SourceTrust::Untrusted)
+        };
+        assert_eq!(
+            cancel_intention(&conn, &cancel, "evt_rb_c4").expect("cancel"),
+            RequestReport::Refused(RequestRefusal::Untrusted)
+        );
+        let report = intend(
+            &conn,
+            &create_event("evt_rb_d4", " Verify the backup", SourceTrust::Observed),
+            &word_cue(&["restore", "backup"]),
+        )
+        .expect("duplicate");
+        assert_eq!(
+            report,
+            IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_rb_c4".to_string() })
+        );
+        // 5. A create's text, a refused re-arm's body, and an ack's body hold
+        //    evt_rb_c4's words; none cues it. The scoped reminder sees only an
+        //    event of another task.
+        let report = intend(
+            &conn,
+            &create_event("evt_rb_c5", "backup restore drill", SourceTrust::Untrusted),
+            &IntentionCue::Words {
+                words: &["drill", "schedule"],
+                task_scope: Some("tsk_drill"),
+                expires_at: None,
+            },
+        )
+        .expect("scoped");
+        assert_eq!(report, IntendReport::Created);
+        append_new(&conn, &cue_event("evt_rb_e5", "drill schedule set"));
+        create_time(&conn, "evt_rb_c6", "call the vendor back", "2026-11-10T09:00:00Z");
+        let rearm = NewSourceEvent {
+            body: "backup restore",
+            ..request_event("evt_rb_n6", "intention.rearm", SourceTrust::Verified)
+        };
+        assert_eq!(
+            rearm_intention(&conn, &rearm, "evt_rb_c6").expect("rearm"),
+            RequestReport::Refused(RequestRefusal::NotFired)
+        );
+        let ack = NewSourceEvent {
+            body: "backup restore done",
+            ..request_event("evt_rb_a6", "intention.ack", SourceTrust::Verified)
+        };
+        assert_eq!(ack_intention(&conn, &ack, "evt_rb_c6").expect("ack"), RequestReport::Accepted);
+        // 6. Expired before its cue: the cue is dated after the expiry.
+        create_words(
+            &conn,
+            "evt_rb_c7",
+            "send the quarterly report",
+            &IntentionCue::Words {
+                words: &["quarterly", "report"],
+                task_scope: None,
+                expires_at: Some("2026-11-10T00:00:00Z"),
+            },
+        );
+        append_new(&conn, &cue_event("evt_rb_e7", "quarterly report sent"));
+        // 7. Cancelled while dormant: its words leave the index, and a later
+        //    cue fires nothing.
+        create_words(&conn, "evt_rb_c9", "archive the logs", &word_cue(&["archive", "logs"]));
+        let cancel = request_event("evt_rb_x9", "intention.cancel", SourceTrust::Verified);
+        assert_eq!(cancel_intention(&conn, &cancel, "evt_rb_c9").expect("cancel"), RequestReport::Accepted);
+        append_new(&conn, &cue_event("evt_rb_e10", "archive logs now"));
+        // 8. A cue appended after the create but dated before it, whose
+        //    event_id sorts before the create's: log order is `seq`.
+        create_words(&conn, "evt_rb_c8", "renew the cert", &word_cue(&["cert", "renewal"]));
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                occurred_at: "2026-11-01T00:00:00Z",
+                ..cue_event("evt_rb_b8", "cert renewal due")
+            },
+        );
+        // 9. Two other pairs wait on evt_rb_c1's words; each fires only from
+        //    its own pair's event.
+        for (event_id, principal_id, audience) in [
+            ("evt_rb_h1", "prn_abhishek", "light-harness"),
+            ("evt_rb_p1", "prn_other", "claude-code"),
+        ] {
+            let report = intend(
+                &conn,
+                &NewSourceEvent {
+                    principal_id,
+                    audience,
+                    ..create_event(event_id, "check the migration", SourceTrust::Observed)
+                },
+                &word_cue(&["deploy", "staging"]),
+            )
+            .expect("other pair");
+            assert_eq!(report, IntendReport::Created);
+        }
+        append_new(&conn, &cue_event("evt_rb_e9", "deploy to staging"));
+        append_new(
+            &conn,
+            &NewSourceEvent {
+                audience: "light-harness",
+                ..cue_event("evt_rb_h2", "deploy to staging")
+            },
+        );
+        // 10. A pair at the cap of 200: the next create is refused.
+        for n in 0..=200 {
+            let event_id = format!("evt_rb_cap_{n}");
+            let word = format!("w{n}");
+            let words = [word.as_str()];
+            let report = intend(
+                &conn,
+                &NewSourceEvent {
+                    principal_id: "prn_cap",
+                    ..create_event(&event_id, "check the queue", SourceTrust::Observed)
+                },
+                &word_cue(&words),
+            )
+            .expect("cap");
+            let expected = if n < 200 {
+                IntendReport::Created
+            } else {
+                IntendReport::Refused(IntentionRefusal::OverCap)
+            };
+            assert_eq!(report, expected, "{event_id}");
+        }
+        let expected = [
+            "evt_rb_c1 acked evt_rb_e1",
+            "evt_rb_c2 cancelled evt_rb_e2",
+            "evt_rb_c3 fired evt_rb_e4",
+            "evt_rb_c4 dormant -",
+            "evt_rb_c5 dormant -",
+            "evt_rb_c6 acked -",
+            "evt_rb_c7 dormant -",
+            "evt_rb_c8 fired evt_rb_b8",
+            "evt_rb_c9 cancelled -",
+            "evt_rb_h1 fired evt_rb_h2",
+            "evt_rb_p1 dormant -",
+        ];
+        assert_eq!(state_lines(&conn), expected);
+        let live = projection(&conn);
+        let record = log_record(&conn);
+        let page = due_page(&conn, "2026-11-12T09:00:00Z");
+        spoil_projection(&conn);
+        assert_ne!(projection(&conn), live);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(state_lines(&conn), expected);
+        assert_eq!(projection(&conn), live);
+        assert_eq!(log_record(&conn), record);
+        assert_eq!(due_page(&conn, "2026-11-12T09:00:00Z"), page);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_twice_equals_rebuild_once_and_the_rebuilt_index_fires() {
+        use super::{rearm_intention, rebuild_intentions, RequestReport};
+        let path = intention_path("rebuild-twice");
+        let conn = open(&path).expect("open");
+        rebuild_intentions(&conn).expect("rebuild an empty log");
+        assert!(projection(&conn).iter().all(Vec::is_empty));
+        // The re-arm of a reminder the replay leaves dormant: no event before
+        // the re-arm fires it again, and its words are indexed only once.
+        create_fired(&conn, "evt_rt_1", "check the migration", "evt_rt_e1");
+        let rearm = request_event("evt_rt_r", "intention.rearm", SourceTrust::Verified);
+        assert_eq!(rearm_intention(&conn, &rearm, "evt_rt_1").expect("rearm"), RequestReport::Accepted);
+        let live = projection(&conn);
+        let record = log_record(&conn);
+        rebuild_intentions(&conn).expect("rebuild once");
+        assert_eq!(projection(&conn), live);
+        rebuild_intentions(&conn).expect("rebuild twice");
+        assert_eq!(projection(&conn), live);
+        assert_eq!(log_record(&conn), record);
+        drop(conn);
+        let conn = open(&path).expect("reopen");
+        conn.execute_batch("DELETE FROM intention_word; DELETE FROM intention;")
+            .expect("empty both projections");
+        rebuild_intentions(&conn).expect("rebuild after reopen");
+        assert_eq!(projection(&conn), live);
+        assert_eq!(fire_state(&conn, "evt_rt_1"), dormant());
+        assert_eq!(index_words(&conn, "evt_rt_1"), indexed(&["deploy", "staging"]));
+        append_new(&conn, &cue_event("evt_rt_e2", "deploy to staging"));
+        assert_eq!(fire_state(&conn, "evt_rt_1"), fired_by("evt_rt_e2"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_follows_the_recorded_outcome_and_decides_nothing() {
+        use super::{ack_intention, rebuild_intentions, IntentionRefusal, RequestRefusal, RequestReport};
+        // Each outcome below is changed by hand to the one the policy would not
+        // give now. The rebuild follows the record, not the policy (ADR-016).
+        let path = intention_path("rebuild-recorded");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_rr_x", "check the invoice", &word_cue(&["invoice", "audit"]));
+        let report = intend(
+            &conn,
+            &create_event("evt_rr_y", "check the invoice", SourceTrust::Observed),
+            &word_cue(&["audit", "invoice"]),
+        )
+        .expect("duplicate");
+        assert_eq!(
+            report,
+            IntendReport::Refused(IntentionRefusal::Duplicate { existing: "evt_rr_x".to_string() })
+        );
+        create_time(&conn, "evt_rr_t", "call the vendor back", "2026-11-20T09:00:00Z");
+        let ack = request_event("evt_rr_a", "intention.ack", SourceTrust::Verified);
+        assert_eq!(
+            ack_intention(&conn, &ack, "evt_rr_t").expect("ack"),
+            RequestReport::Refused(RequestRefusal::NotDue)
+        );
+        conn.execute_batch(
+            "UPDATE intention_outcome SET outcome = 'refused', reason = 'over_cap'
+             WHERE event_id = 'evt_rr_x';
+             UPDATE intention_outcome
+             SET outcome = 'accepted', reason = NULL, existing_intention_id = NULL
+             WHERE event_id IN ('evt_rr_y', 'evt_rr_a');",
+        )
+        .expect("change the record");
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(state_lines(&conn), ["evt_rr_t acked -", "evt_rr_y dormant -"]);
+        assert_eq!(index_words(&conn, "evt_rr_x"), vec![]);
+        assert_eq!(index_words(&conn, "evt_rr_y"), indexed(&["audit", "invoice"]));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_names_a_row_it_cannot_replay_and_keeps_the_old_rows() {
+        use super::{
+            ack_intention, cancel_intention, insert_source_event, rebuild_intentions, RebuildError,
+            RequestRefusal, RequestReport,
+        };
+        let cases = [
+            ("create-outcome", "evt_rf_2", "create: no outcome row"),
+            ("create-spec", "evt_rf_2", "create: no intention_spec row"),
+            ("request-outcome", "evt_rf_a", "request: no outcome row"),
+            ("request-ref", "evt_rf_a", "request: no intention_ref row"),
+            ("missing", "evt_rf_c", "request: no open intention of its pair has that id"),
+            ("other-principal", "evt_rf_f", "request: no open intention of its pair has that id"),
+            ("other-audience", "evt_rf_f", "request: no open intention of its pair has that id"),
+            ("closed", "evt_rf_a2", "request: no open intention of its pair has that id"),
+            ("kind", "evt_rf_s", "kind: not an intention request kind"),
+        ];
+        for (name, bad_event, reason) in cases {
+            let path = intention_path(&format!("rebuild-fail-{name}"));
+            let conn = open(&path).expect("open");
+            create_fired(&conn, "evt_rf_1", "check the migration", "evt_rf_e1");
+            let ack = request_event("evt_rf_a", "intention.ack", SourceTrust::Verified);
+            assert_eq!(ack_intention(&conn, &ack, "evt_rf_1").expect("ack"), RequestReport::Accepted);
+            create_time(&conn, "evt_rf_2", "call the vendor back", "2026-11-10T09:00:00Z");
+            let cancel = request_event("evt_rf_c", "intention.cancel", SourceTrust::Untrusted);
+            assert_eq!(
+                cancel_intention(&conn, &cancel, "evt_rf_2").expect("cancel"),
+                RequestReport::Refused(RequestRefusal::Untrusted)
+            );
+            append_new(&conn, &cue_event("evt_rf_e2", "worker started"));
+            match name {
+                "create-outcome" => {
+                    conn.execute("DELETE FROM intention_outcome WHERE event_id = 'evt_rf_2'", [])
+                        .expect("tamper");
+                }
+                "create-spec" => {
+                    conn.execute("DELETE FROM intention_spec WHERE event_id = 'evt_rf_2'", [])
+                        .expect("tamper");
+                }
+                "request-outcome" => {
+                    conn.execute("DELETE FROM intention_outcome WHERE event_id = 'evt_rf_a'", [])
+                        .expect("tamper");
+                }
+                "request-ref" => {
+                    conn.execute("DELETE FROM intention_ref WHERE event_id = 'evt_rf_a'", [])
+                        .expect("tamper");
+                }
+                "missing" => accept_as_ref(&conn, "evt_rf_c", "evt_rf_missing"),
+                "other-principal" | "other-audience" => {
+                    let (principal_id, audience) = if name == "other-principal" {
+                        ("prn_other", "claude-code")
+                    } else {
+                        ("prn_abhishek", "light-harness")
+                    };
+                    let foreign = NewSourceEvent {
+                        principal_id,
+                        audience,
+                        ..request_event("evt_rf_f", "intention.cancel", SourceTrust::Verified)
+                    };
+                    assert_eq!(
+                        cancel_intention(&conn, &foreign, "evt_rf_2").expect("foreign cancel"),
+                        RequestReport::Refused(RequestRefusal::NotFound)
+                    );
+                    accept_as_ref(&conn, "evt_rf_f", "evt_rf_2");
+                }
+                "closed" => {
+                    let again = request_event("evt_rf_a2", "intention.ack", SourceTrust::Verified);
+                    assert_eq!(
+                        ack_intention(&conn, &again, "evt_rf_1").expect("second ack"),
+                        RequestReport::Refused(RequestRefusal::Closed)
+                    );
+                    accept_as_ref(&conn, "evt_rf_a2", "evt_rf_1");
+                }
+                _ => {
+                    let snooze = request_event("evt_rf_s", "intention.snooze", SourceTrust::Verified);
+                    assert_eq!(insert_source_event(&conn, &snooze).expect("insert"), AppendReport::Stored);
+                }
+            }
+            let before = projection(&conn);
+            let record = log_record(&conn);
+            match rebuild_intentions(&conn) {
+                Err(RebuildError::Unreplayable { event_id, reason: why }) => {
+                    assert_eq!((event_id.as_str(), why), (bad_event, reason), "{name}");
+                }
+                other => panic!("{name}: {other:?}"),
+            }
+            assert_eq!(projection(&conn), before, "{name}");
+            assert_eq!(log_record(&conn), record, "{name}");
+            let _ = std::fs::remove_file(&path);
+        }
     }
 }
