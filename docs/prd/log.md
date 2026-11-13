@@ -98,6 +98,13 @@ A fresh Opus 5.5 review of the two tickets approved with changes, with no securi
 - **Build order:** F-62 and F-49 (on `docs/plan-f49`) also append tests from 121; whichever merges first, the others refresh their counts. This plan PR and F-49's edit the same lines (`index.md` line 82, the P01 §9 rows, the ends of `steps.md` and `log.md`), so they merge one after the other, rebased.
 - **Also:** F-61 cites weekly downloads (about 15.4 million, 2026-11-04 to 2026-11-10); the doc comments are given line for line; P01 §9's lead sentence and `index.md` line 16 now name F-60 and F-61; F-60's acceptance no longer says "in any case".
 
+## [2026-11-13] plan | P10 after R-7 (proposed step F-51.0, documents only)
+R-7 is answered in `../research.md`, with the owner's decisions of the same day (memo decision D-060). Nothing is built.
+- **Index:** the P10 row now names the proposed split F-51.0 to F-51.9 and the open lookup R-7a, and the build-order note records the P10 plan: one SQLite file per audience, the Light Harness sidecar as the only writer of its file, the coding adapter opening its own file directly.
+- **P01 §10:** D2 is answered (redaction before storage, tool output as a word set, 8192 bytes per event, typed prompts `untrusted` until R-7a). D5 is decided (trusted first, no separate cap) but not built, and no step for it is planned yet.
+- **Elsewhere in the same change:** spec §1, §7, §8, §10, §11, and §12 E; `../light-harness-integration.md` §6 and §8; `../../PRD.md` FR-23 and §4.2; an ADR-015 addendum.
+- **Still the owner's:** the Grok second opinion on F-51, the `regex` dependency, any hook in the owner's settings, an MCP dependency, turning the sandbox on, and the typed-prompt label.
+
 ## [2026-11-14] research | prior-art notes for egglog, PageIndex, and DNA storage; R-11 and R-12
 The owner asked whether egg and egglog would help FAUNA's hard problems, and whether FAUNA could store knowledge "the way DNA stores it". No PRD, ticket, or engine line changed.
 - **egglog:** not needed now. Every FAUNA problem checked (routes, lineage, revision context, same-event keys, trust rules) has a SQLite baseline; automatic identity merging is ruled out by FR-3, FR-56, and NFR-13. The most promising use is a dev-only test oracle. Open as R-11, after the P11 harness. egg fits no FAUNA job.

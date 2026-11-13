@@ -16,7 +16,7 @@ n8n analogy: an intention is a Wait node. FAUNA only *resumes the conversation* 
 | Event cue | Focal words in the event text | §5 |
 | Delivery | Keep a fired reminder until the consumer acknowledges it | §7 |
 | Who may create or cancel | Anyone may create; cancel needs a trusted origin | §8 |
-| Coding-agent surface | Session-start hook shows due reminders, plus a local tool | §11, blocked by R-7 |
+| Coding-agent surface | Session-start hook shows due reminders, plus a local tool. **Changed 2026-11-13 (R-7 answered, memo decision D-060):** the model's tool can create and list only; the owner acknowledges, cancels, re-arms, and adopts from a terminal | §11 |
 
 Choices made by the planner from existing PRD rules, open to objection: the source log stays the truth and the intention table is rebuilt from it (PRD §6); the caller supplies "now" (no hidden clock); an intention has exactly one cue; acknowledgement follows the same trust rule as cancel (§8), because both make a reminder leave the due list.
 
@@ -121,7 +121,7 @@ It carries no lease, approval, action, executor, or command field (FR-30, case 9
 - `list_due_intentions` takes `max_items` (default 5) and `preview_bytes` (default 200).
 - Each item carries the reminder text cut to `preview_bytes`, at a character boundary, plus a `truncated` flag. The list also reports how many due items were left out.
 - The full text comes from `get_intention(principal_id, audience, intention_id)` only when the agent asks. Another pair's id returns nothing.
-- Order is oldest due first, then `intention_id`, so the same state always gives the same page.
+- Order is oldest due first, then `intention_id`, so the same state always gives the same page. *(Owner, 2026-11-13, memo decision D-060, issue #76; decided, not built)* Trusted items will come first on the page, with no separate cap for `untrusted`-created reminders. The engine still orders oldest first until a step changes it; that step is not planned yet.
 - The due time is `due_at` for a time reminder, `expires_at` for an expired word reminder, and the `occurred_at` of the event that fired a fired one; a fired reminder whose trigger is not in the log, or is stored under another pair, has no trigger time *(F-62)* and comes first, with no trigger trust *(F-48, planner)*.
 - A `now` that is not a real UTC time in the form `YYYY-MM-DDTHH:MM:SSZ` returns `Invalid` (`now: must be a UTC time like 2026-11-10T09:00:00Z`) *(F-48, planner)*.
 - The defaults are the public constants `DUE_DEFAULT_MAX_ITEMS` (5) and `DUE_DEFAULT_PREVIEW_BYTES` (200); the call takes both numbers as arguments *(F-48, planner)*.
@@ -139,7 +139,7 @@ It carries no lease, approval, action, executor, or command field (FR-30, case 9
 - A request naming an intention of another principal or audience returns `Refused`. It does not reveal whether that intention exists.
 - *(F-49)* The trust check comes first, so an `untrusted` request is refused as `untrusted` whatever it names, a missing id included. A refused request stores its reason: `untrusted`, `not_found` (no such intention for this pair, including another pair's), `closed` (already acknowledged or cancelled), `not_due`, or `not_fired`. A repeat of this pair's request of the same kind and the same `source_trust` returns its first answer; an `event_id` held by anything else, the same request sent with another trust included, is malformed, so an `untrusted` replay of a trusted request's id learns nothing about what it named. A body over 4096 bytes is malformed; the body may be empty. An ack of a dormant intention uses the request's `occurred_at` only when it is in the form `YYYY-MM-DDTHH:MM:SSZ`. A re-arm clears `fired_by_event_id` and puts the words back in the index; the matcher then counts only events after the latest accepted re-arm of that intention, by its own principal and audience.
 
-FAUNA trusts the label the adapter supplies. Light Harness derives it from its envelopes. How the coding-agent adapter labels model-initiated calls is open (R-7).
+FAUNA trusts the label the adapter supplies. Light Harness derives it from its envelopes. *(R-7 answered 2026-11-13)* The coding-agent adapter labels every call the model makes `untrusted`, so under the rule above the model can create a reminder and can never acknowledge, cancel, or re-arm one. Only the owner's terminal command is labelled `verified`. The label table is in §11.
 
 ## 9. Provenance and rebuild
 
@@ -167,7 +167,7 @@ One PR each, in this order. F-44, F-45, F-46, F-54, F-52, F-55, F-56, F-57, F-58
 | F-57 | Pin five duplicate and cap test gaps F-55 left (tests only; added 2026-11-10, memo O-016) | One half of the pair, a replay of a refused id by another pair, the states the scan and the count read, `expires_at`, and the stored side's normalisation each have a test that fails when its guard breaks | sonnet | 0.95 |
 | F-58 | An expired reminder no longer blocks its renewal (added 2026-11-10, decision D-056) | A dormant reminder past its `expires_at` at the new request's `occurred_at` is not a duplicate but still counts toward the cap; an unexpired or fired one still blocks | sonnet | 0.88 |
 | F-50 | Rebuild equals the live table | After a scripted sequence, `rebuild_intentions` reproduces the same rows | sonnet | 0.85 |
-| F-51 | Coding-agent adapter | Session-start hook prints due reminders; a local tool can create, list, ack, and cancel | strongest | below 0.7 — blocked by R-7 |
+| F-51 | Coding-agent adapter (acceptance changed 2026-11-13, R-7 answered; split into the proposed steps F-51.0 to F-51.9 in §11) | Session-start hook prints due reminders; the model's tool can create and list, always labelled `untrusted`, and has no ack, cancel, or re-arm; ack, cancel, re-arm, and adopt are accepted only from the owner's terminal command | per step, §11 | 0.75 after R-7; each step's ticket sets its own |
 | F-60 | Fold the dotted capital I (memo O-031 part A; added 2026-11-11) | `İSTANBUL` is stored and matched as `istanbul` and `İT` is refused as `it`; one function folds cue words and event pieces, checked over every letter and digit; no stored word changes | sonnet | 0.90 |
 | F-61 | Compose to NFC before the split (memo O-031 part B; added 2026-11-11) | `cafe` + U+0301 matches `café` at create and at fire; NFC, not NFKC; 19 precomposed nukta letters are refused as cue words | sonnet | 0.85 |
 | F-63 | Pin nine review test gaps (tests only; added 2026-11-12) | Refused due reads on a writable file, a 64-letter İ word, the repeat of every refusal kind, an old refused trusted ack and the 7-day window, untrusted requests on a dormant word reminder, re-arm and cancel with a request time not in UTC form, an empty-log rebuild, a rebuild that fails mid-replay or inside a caller's transaction, and accent-separated text through the rebuild each have a test that fails when its guard breaks | sonnet | 0.93 |
@@ -176,11 +176,76 @@ F-47 and F-50 also need F-53 (append sequence, P00). F-51 belongs to P10 in the 
 
 The Light Harness sidecar (D3) stays blocked by R-4. Intentions do not require it: F-44..F-50 are library code with offline tests.
 
-## 11. Coding-agent surface (proposed, blocked by R-7)
+## 11. Coding-agent surface (proposed; R-7 answered 2026-11-13)
 
-- A session-start hook runs the adapter and prints that audience's due reminders into the session. No model is involved in showing them.
-- The agent gets a local tool to create, list, acknowledge, and cancel reminders.
-- Open under R-7: the transport (command-line tool or local MCP server), where the SQLite file lives and how two consumers share it, and how the adapter labels `source_trust` for calls the model makes.
+Nothing here is built. This section replaces the three-line plan of 2026-11-07, which gave the agent a local tool to "create, list, acknowledge, and cancel". The answer to R-7 ([`research.md`](research.md)) and the owner's decisions of 2026-11-13 (memo decision D-060) changed it. Names of programs, commands, and files below are proposed.
+
+**Surface.**
+
+- A session-start command hook runs a FAUNA command-line program once. The program reads the coding audience's due reminders and prints them into the session. No model is involved in showing them. On any error it prints nothing into the session, writes one line for the user, and the session goes on (fail open).
+- Due items are printed at session start only. They are not printed again on every prompt.
+- The model's tool can **create** and **list** reminders, and read one in full. It has no acknowledge, cancel, or re-arm. Every call the model makes is stored as `untrusted`, so §8 refuses a close from it even if one were sent.
+- The owner closes reminders from a terminal command: acknowledge, cancel, re-arm, and adopt. The command is labelled `verified`. It is refused unless it runs on a real terminal (input and output are both a TTY) and the owner retypes the reminder's short id. No flag sets a trust label.
+- The hook never prints a close command next to a due item. It prints the id and "close it from your own terminal", so the command is not placed in the model's context.
+
+n8n analogy: the model can add a Wait node and look at the list of waiting ones. Only you, at your own keyboard, can delete one or mark it done.
+
+**What this costs the owner.** "Ack the dentist reminder" in chat no longer works; every close means switching to a terminal. The agent cannot clean up its own notes. A due item is shown at every session start until the owner closes it.
+
+**Labels.** The binary or the hook that writes an event fixes its label. No argument, environment variable, or text can choose one.
+
+| Origin | Label | Why |
+|---|---|---|
+| A call the model makes, through any tool | `untrusted` | The adapter cannot tell a real request from one written by injected text. |
+| Tool output event | `untrusted` | Decided 2026-11-09 (§12 E). |
+| Typed prompt | `untrusted`, **not final** | Claude Code's prompt hook also fires for scheduled tasks, `/loop`, a background subagent's report, and a message from another session, and its documented input has no field that says which (vendor hooks page, read live 2026-11-13). Lookup R-7a looks for such a field. If it finds one, typed prompts alone may become `observed`; that is the owner's decision then. |
+| Scheduled task, `/loop`, subagent report, message from another session, a hook-written first message | `untrusted` | None is typed by the owner. |
+| The owner's terminal command (ack, cancel, re-arm, adopt) | `verified` | The only channel the model does not drive in normal use. See the honest limit below. |
+
+Reading the due list writes nothing, so it has no label. Each item shows its own `created_trust` and its trigger's trust (§7).
+
+**Honest limit.** Without Claude Code's sandbox, a hijacked or over-eager model can run the owner's terminal command through its own shell. The terminal check and the retyped id are then a speed bump, not a boundary. The sandbox is the real control: with it on, the model's shell cannot write the FAUNA file. The owner trials the sandbox in a throwaway project first; no setting is changed yet (D-060). With the sandbox on, the model's shell also cannot create a reminder, so create would move to a local MCP server (F-51.9, not decided).
+
+**Agent-made reminder text (FR-24).** A reminder the model made is text an agent wrote for a later agent, and it may have been written under injected text. FR-24 says a displayed trust flag is not enough. So the hook shows an agent-made (`untrusted`-created) reminder as its id, its cue words, and the words "agent-made, not adopted", and nothing else. The full text is shown only after the owner runs `adopt` for that id from a terminal. How an adoption is recorded in the log is not designed yet; the F-51.6 ticket must settle it.
+
+**Files.** One SQLite file per audience, in a FAUNA folder in the owner's home directory, outside iCloud. The Light Harness sidecar ([`light-harness-integration.md`](light-harness-integration.md) §8, still blocked by R-4) is the only writer of the Light Harness file. The coding adapter opens the coding file directly, with no sidecar and no socket. Both run the same Rust engine, so ADR-013's one runtime holds. A new engine call opens a shared file with write-ahead logging and an explicit busy timeout; the existing `open` stays as it is. Cost: subject erasure and backups must reach every audience file, so P08 must list them.
+
+**What is stored from a session (decided 2026-11-13, D-060).**
+
+- Redaction runs before anything is stored (PRD FR-23). Formats on the redaction rule list are not stored. When redaction cannot run, no body text is stored: the event keeps only a marker and its reason. Secrets in other forms may be stored, and personal data in a typed prompt (names, email addresses) is not redacted at all. FAUNA does not promise otherwise.
+- An event body is at most 8192 bytes, counted after redaction. The engine refuses a longer one.
+- **Tool output** is stored as a word set: the words of the redacted text, case-folded as in §5, de-duplicated, and sorted. FAUNA does not store raw tool output. **A typed prompt** is stored as redacted text.
+- The recorder skips FAUNA's own tools and any shell command that runs the FAUNA program. Otherwise a reminder's text, echoed back in a tool result, would be an ordinary event and could fire that same reminder (§5 condition 1 covers only `intention.` events).
+- Commands are never read out of prompt text.
+
+**Flag on the word-set rule.** The review gave this rule a confidence of 0.55. The owner decided it, so it is written as decided, with two conditions:
+
+1. Before F-51.8 builds on it, a property test must show that the stored word set cues exactly the reminders the redacted text would cue: the split-and-fold of the stored form equals the split-and-fold of the redacted text.
+2. To revisit:
+   - The rule exists because PRD §0 says "no session-transcript store". Typed prompts are still stored as text, which is close to one.
+   - A word set cannot show a person why a reminder fired, beyond the words.
+   - Sorting hides order, not content: a secret that is one unbroken run of letters and digits survives as one word. Redaction must run first, and the word set is not a secret control.
+   - A word set over 8192 bytes has to drop words, so a cue can be missed. The ticket must say which words are dropped and how the event records it.
+
+**Proposed steps.** F-51 is split as below. The ids are proposed sub-numbers; the planner allocates the final ids, and each step still needs a full ticket in [`steps.md`](steps.md). P10 requires a senior review of every PR ([`prd/index.md`](prd/index.md)). "Owner's go" means a go beyond D-060.
+
+| Step (proposed id) | What it does | Waits for | Model | Senior review | Owner's go |
+|---|---|---|---|---|---|
+| F-51.0 | Write the R-7 answer into the documents (this change) | D-060 (given) | Opus 5.5 | required; Grok second opinion not yet approved | given by D-060 for the content |
+| F-51.1 | A second open call for a shared file: write-ahead logging set when the file is created, explicit busy timeout; `open` untouched | nothing | Sonnet 5.5 | required | no |
+| F-51.2 | The engine refuses an event body over 8192 bytes and stores nothing | nothing (the number is decided) | Sonnet 5.5 | required: it changes the shape of the log for every consumer | no |
+| F-51.3 | The redactor: one pure function in the engine crate, called by the adapter | the owner's go on the `regex` dependency; a live lookup of each token format | Opus 5.5 | required; Grok second opinion if approved | **yes** (new dependency) |
+| F-51.4 | The command-line program's `due` command: prints due items under the rules above, never a close command, fails open | F-51.0, F-51.1 | Sonnet 5.5 | required | no |
+| F-51.5 | The owner installs the session-start hook and checks it live in every client the owner uses | F-51.4 | Sonnet 5.5 assists; the owner applies | not required: no code, the live check is the test | **yes** (a change to the owner's settings) |
+| F-51.6 | The owner's close commands: ack, cancel, re-arm, adopt; `verified`; terminal and retyped id required | F-51.0, F-51.4 | Opus 5.5 | required; Grok second opinion if approved | no |
+| F-51.7 | Sandbox recipe and a check script that expects a sandboxed write to the FAUNA file to fail; tested in a real session | F-51.4 | Opus 5.5 designs, Sonnet 5.5 writes the script | required: it is the boundary | **yes** (the owner turns the sandbox on after the trial) |
+| R-7a | Lookup, no PR: find a hook field that tells a typed prompt apart | nothing | Sonnet 5.5 | not required: facts only | **yes** (a temporary logging hook in the owner's settings) |
+| F-51.8 | The event recorder for prompts and tool output: skip FAUNA's own calls, redact, word set, cap, label, hooks | F-51.0, F-51.2, F-51.3, R-7a, the word-set property test | Opus 5.5 | required; Grok second opinion if approved | **yes** (hooks in the owner's settings) |
+| F-51.9 | The model's create path: a shell command if the sandbox is off; a local MCP server with create, list, and get only if it is on | the outcome of F-51.7 | Sonnet 5.5 | required | **yes** for MCP (new dependencies and a client setting) |
+
+F-51.1, F-51.2, F-51.3, and R-7a do not depend on each other. Then F-51.4, then F-51.5, F-51.6, and F-51.7, then F-51.8, then F-51.9. No step here changes the due page's order (§7); that needs its own step. A closer the owner answers inside the agent's own window is not part of F-51.
+
+**Still the owner's to decide:** the Grok second opinion on F-51 if it is billed; the `regex` dependency; every hook in the owner's settings; an MCP dependency; turning the sandbox on; and the typed-prompt label after R-7a.
 
 ## 12. Mechanism check (R-8, 2026-11-09)
 
@@ -207,4 +272,4 @@ Evidence: [`mechanisms/prospective-memory.md`](mechanisms/prospective-memory.md)
 - **B. Duplicates and a cap → refuse duplicates and cap.** A create is a duplicate when another intention of the same principal and audience has the same cue (the same normalised word set with the same `task_scope`, or the same `due_at`) and the same text after trimming and lowercasing, and that intention is still active (`dormant` or `fired`) or was acknowledged or cancelled within the last 7 days of the new request's `occurred_at`. A duplicate is refused and names the existing `intention_id`. A create that would take the principal and audience above 200 active intentions is refused. Both numbers are adjustable configuration; the defaults are policy, not biology. *(F-55, planner 2026-11-10:)* the word set matches in any order; the text matches after Rust's `str::trim` and `to_lowercase`; `expires_at` is not part of the match; when several intentions match, the lowest `intention_id` is named. In v1 both numbers are constants in the engine. A setting comes when a consumer needs another number, and because outcomes are recorded (ADR-016), changing it later cannot rewrite history. *(F-49:)* the 7 days run from the `occurred_at` of the accepted ack or cancel of the same principal and audience; a reminder closed at or before the new request's `occurred_at` minus 7 days no longer blocks. When either time is not in the form `YYYY-MM-DDTHH:MM:SSZ`, or no such ack or cancel is in the log, it still blocks. A re-arm, or a refused ack or cancel, never starts the window. *(Owner, 2026-11-12, option (i), F-49 choice 14 (narrowed to reminders with no `fired_by_event_id`; one that has a `fired_by_event_id` still blocks):)* an acknowledged or cancelled intention with no `fired_by_event_id` whose `expires_at` has passed does not block its renewal, as a dormant one does not (D-056). *(Decision D-056, owner 2026-11-10; built in F-58:)* a `dormant` intention whose `expires_at` is at or before the new request's `occurred_at` has expired without its cue (§5). It is left out of the duplicate match, so it no longer blocks its renewal, and it still counts toward the cap until acknowledged. *(F-58, planner:)* the request's `occurred_at` is used only when it is in the form `YYYY-MM-DDTHH:MM:SSZ`, and in any other form nothing is left out; a `fired` intention past its `expires_at` fired before it expired, so it still blocks.
 - **C. Very common words → refuse.** A focal word on the fixed common-word list makes the request malformed (§5). The list source must be cited in F-52 and must carry a licence compatible with Apache-2.0.
 - **D. Expired without its cue → surface once until acknowledged** (asked after P01 was drafted). The owner asked for the brain's own handling. People keep an unfinished commitment surfacing until they close it, and never-performed intentions are the hardest to switch off; evidence in the dossier's D6 addendum. So an expired, unfired word intention is shown once in the due list, flagged `expired_unfired`, until a trusted ack; a cue dated at or after its expiry never revives it, and after the ack no cue does (§5; decision D-057 Q3; F-49); it is never deleted. This satisfies the "expired" state in FR-27 without a write on read.
-- **E. Coding-agent events → typed prompts and tool output** (direction for P10 and R-7). Both may cue word reminders. Tool output is text the agent merely read, so it is labelled `untrusted`; it may fire a reminder early, which a trusted re-arm undoes (A). Open under R-7: tool output can contain secrets, and PRD §0 rules out storing credentials, so the adapter must not log raw tool output unguarded; and a size limit per event.
+- **E. Coding-agent events → typed prompts and tool output** (direction for P10 and R-7). Both may cue word reminders. Tool output is text the agent merely read, so it is labelled `untrusted`; it may fire a reminder early, which a trusted re-arm undoes (A). Open under R-7: tool output can contain secrets, and PRD §0 rules out storing credentials, so the adapter must not log raw tool output unguarded; and a size limit per event. *(R-7 answered 2026-11-13, memo decision D-060)* Tool output is redacted and then stored as a word set, never raw; a typed prompt is stored as redacted text and is labelled `untrusted` until lookup R-7a; the limit is 8192 bytes per event. The model cannot make the trusted re-arm in A: in the coding audience the owner makes it from a terminal (§11).

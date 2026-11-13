@@ -168,7 +168,7 @@ Untrusted or model-derived content cannot become `verified` merely through conso
 
 Use FAUNA's embedded SQLite profile first. Start with logical E, PR, IN, AR, and simple S/ID records; these are tables/projections, not separate services. Light Harness's navigation requirement now justifies the bounded SP profile in section 9, but only after the core contract works and a no-memory baseline exists. Keep SH off.
 
-Large or sensitive content stays in the artifact store. FAUNA and Pi hold references, digests, provenance, and retention metadata. Redaction occurs before embedding or external model processing. Erasure covers memory projections, indexes, derived artifacts, and artifact references according to the retention policy; receipts state backup limitations honestly.
+Large or sensitive content stays in the artifact store. FAUNA and Pi hold references, digests, provenance, and retention metadata. Redaction occurs before embedding or external model processing. Erasure covers memory projections, indexes, derived artifacts, and artifact references according to the retention policy; receipts state backup limitations honestly. With one SQLite file per audience (section 8), an erasure and its backups must reach every audience's file; P08 must list them (added 2026-11-13).
 
 No vector database, graph database, Redis, separate queue, or hosted memory service is required by this contract. Add retrieval channels only after labelled recovery and recall evaluations show a failure.
 
@@ -189,6 +189,7 @@ Prediction models, Jev, learned anomaly detectors, and world models may later ra
 - Pi owns a transactional pending-memory outbox. FAUNA accepts `event_id` as an idempotency key so retrying an outbox delivery cannot duplicate an episode, intention, or route reinforcement.
 - Memory unavailability never changes an authorization, lease, verification result, or cancellation. Policy may require a pause for a specific risk class; otherwise Pi may continue without memory hints and deliver the outbox after recovery. Unknown warnings are not reported as “no risk.”
 - First consumer transport: a local **Rust** FAUNA sidecar (ADR-013), reached by Pi's TypeScript `MemoryPort` client over a user-only Unix-domain socket. No TCP listener, hosted memory service, or production Python memory process. The sidecar implements the contract independently of the frozen Python MVP until compatibility is proved.
+- One file per audience (added 2026-11-13, R-7 answered; proposed). The sidecar is the only writer of the Light Harness SQLite file. Abhishek's coding agent is a separate audience with its own file, which its adapter opens directly: it does not use this sidecar or its socket, and it never opens the Light Harness file. Both run the same Rust engine, so ADR-013's one production runtime holds. Details: [`intentions-v1.md`](intentions-v1.md) §11.
 - Rust does not call FAUNA to decide whether an active lease remains valid. Cancellation and takeover stay local and immediate.
 
 ## 9. Place and route memory (SP consumer profile)
