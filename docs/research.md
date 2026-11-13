@@ -187,7 +187,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Confidence:** 0.40 (low) — only the elephant-seal and paper-wasp claims were checked (wave 7); the rest are wave claims. The rule shape below is at 0.75 after the 2026-11-14 evidence; the item stays at 0.40, and P12 stays unwritten, until the dossier exists and the proof test runs.
 **Review:** higher model on the proposed rules.
 **Serves:** a confirmed identity and preference store that keeps one stable key per entity without merging different entities (NFR-13).
-**Status:** open, raised 2026-11-09. The rule shape was found on 2026-11-14; the dossier in `mechanisms/` and the proof test remain.
+**Status:** open, raised 2026-11-09. The rule shape was found on 2026-11-14. The dossier, [`mechanisms/identity.md`](mechanisms/identity.md), was written the same day from checked sources only (proposed; senior review required); the proof test remains, so confidence stays 0.40.
 **Answer:** unknown until the proof test runs; the likely shape is below.
 **Evidence (2026-11-14):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day).
 - *Checked:* Graphiti's node de-duplication prompt (`graphiti_core/prompts/dedupe_nodes.py` at commit `ebef986a`) tells the model to answer "-1 when no match or you are unsure" and never to merge on similar names alone; Zep's documentation says its graph "prefers under-merge over over-merge". Mem0's paper ([arXiv 2504.19413](https://arxiv.org/abs/2504.19413) v1) merges memories with "semantic similarity above a defined threshold t".

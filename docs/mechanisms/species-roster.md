@@ -1,6 +1,6 @@
 # Species roster
 
-Status: 2026-11-09. Every species or brain system named in the research (waves 1–7 and the four dossiers in this folder) with one verdict each. The owner's principle, the same day: for each job the engine does, use the species whose brain does that job best, wherever the engine needs that job. The rule from [`README.md`](README.md) still decides: FAUNA copies what the mechanism computes, never neurons, and a mechanism stays only if it beats a simpler baseline in a test.
+Status: 2026-11-09; identity rows (P12) moved out of "Planned" on 2026-11-14 by the R-10 dossier [`identity.md`](identity.md), whose claims were checked live that day. Every species or brain system named in the research (waves 1–7 and the four dossiers in this folder) with one verdict each. The owner's principle, the same day: for each job the engine does, use the species whose brain does that job best, wherever the engine needs that job. The rule from [`README.md`](README.md) still decides: FAUNA copies what the mechanism computes, never neurons, and a mechanism stays only if it beats a simpler baseline in a test.
 
 Verdicts:
 
@@ -29,24 +29,20 @@ Verdicts:
 | Rat; desert ant | Trusts a landmark as much as it has proved stable; a practised route becomes a habit, with the map kept as fallback | Landmark trust by stability; a route verified N times is proposed in one step | F, P09 | Second rule (F-b, F-c) |
 | Human | The cue in front of you brings the plan back to mind; finished plans need an explicit "done" | Word index; explicit states; zero repeat fires | G, P01 | Main rule (M1–M6) |
 | Human | Unfinished commitments keep surfacing until closed | An expired reminder is shown once until acknowledged | G, P01 | D6 addendum, medium confidence |
+| Bottlenose dolphin | Recognises a learned signature whistle, apart from the caller's voice, after up to 20.5 years (43 dolphins, one study); whistles can change over time | A random stable key; names and other cues are aliases, never the key | P12 | Main rule ([identity](identity.md) ID-1), checked |
+| Domestic chick; sheep | Learns a second object or lamb and keeps the first (chicks: one study, about 10 animals; ewes: 23 of 24) | Add aliases, never replace them; the first is not privileged | P12 | Main rule (ID-2), checked |
+| Paper wasp | A known nestmate with changed markings draws aggression, which fades as the new look becomes familiar (one study) | A new or mismatched cue goes to review; never a silent overwrite, never a permanent reject | P12 | Second rule (ID-3), analogy only, checked |
+| Sheep; Antarctic fur seal; African elephant | Recognise by several cues: ewes by smell or by sight and sound, each alone; fur seal pups by several voice features (29 pups); elephants by urine (up to 17 relatives) | Several cue channels per entity; a match only proposes, never discloses | P12 | Second rule (ID-5), checked |
+| Chimpanzee and bonobo; dolphin; sheep; northern fur seal | Tell former companions from strangers after long gaps: apes with no decay up to 9.5 years (26 or 27 captive apes, one site drives it), one bonobo after 26 years; sheep faces over 2 years (20 sheep, 801 days); fur seal mothers and offspring at least 4 years | Silence never retires a key or an alias | P12 | Second rule (ID-6), checked |
 
 ## Planned
 
 | Species | Best ability (as recorded) | FAUNA job | PRD |
 |---|---|---|---|
-| African elephant | Matriarchs keep decades of social memory; older matriarchs tell threats apart better; rare droughts are remembered | Long-lived entity records; the rare-event archive (FR-9) | P12; P02 |
-| Dolphin | Recognises former tank mates' whistles after 20 years | A stable identity key, kept apart from features that change (NFR-13) | P12 |
-| Sheep | Remembers about 50 faces for over two years; a ewe binds her lamb by smell in hours, by voice in a day, by face in weeks | Staged binding: coarse and fast first, fine later (FR-57) | P12 |
-| Chimpanzee | Attends to photos of former groupmates 26 years later | Identity after long gaps | P12 |
-| Northern elephant seal | Recognises rivals' calls and uses past contest outcomes (checked, wave 7) | Link an identity record to its own history, never to a global score | P12 |
-| Paper wasp | Learns faces and stays flexible, with no early window (checked, wave 7) | Recognition features keep updating; durable preferences need confirmation (FR-62) | P12 |
-| Mexican free-tailed bat; fur seal | A mother finds her own pup by voice among millions | Identity recognition at scale (NFR-13) | P12 |
-| Cat | Recognises by scent, then voice, then sight; place is a common recall cue (thin sources) | Context cues for preferences | P12 |
-| Pacific salmon; rat pups; domestic chicks | Early, gated "first impression" learning (imprinting) | Onboarding gates before identity or preferences become durable (FR-56) | P12 |
 | Zebra finch | Memorises a tutor's song, then practises against that fixed template | A procedure is promoted only after repeated verified success against a reference (FR-13) | P05 |
 | Honeybee | Remembers when and where food is available (checked, wave 7) | Availability windows on places (FR-61, candidate) | P09 |
 
-P12 waits for its dossier, [R-10](../research.md#r-10--how-do-animals-keep-identities-and-relationships-for-years-and-what-should-faunas-identity-store-copy).
+P12's dossier is [`identity.md`](identity.md) ([R-10](../research.md#r-10--how-do-animals-keep-identities-and-relationships-for-years-and-what-should-faunas-identity-store-copy)); its identity species now sit in the other tables. P12 itself is not written yet.
 
 ## Shapes a rule
 
@@ -57,6 +53,9 @@ P12 waits for its dossier, [R-10](../research.md#r-10--how-do-animals-keep-ident
 | Cuttlefish | Remembers what, where, and when while foraging (checked, wave 7) | Supports the episode shape in P03; no module of its own |
 | Clark's nutcracker; mountain chickadee | Recover thousands of caches; the memory region grows with demand | Scale evidence only |
 | Fruit fly (odour learning) | Links an odour to an outcome | Covered by the association rules above |
+| Mexican free-tailed bat | Mothers nurse selectively along kinship lines; 17% of sampled females nursed pups that could not be theirs (genetic exclusion, not a measured error rate) | Animals tolerate recognition errors; FAUNA cannot for disclosure, so a match only proposes (ID-5) |
+| Northern elephant seal | Males identify familiar rivals by call rhythm and timbre together (checked, abstract only; individual or category not verified) | Supports several cue channels (ID-5); "uses past contest outcomes" was not checked, so no rule links identity to contest history |
+| House cat | Matches its own name and a companion's name to that companion (house cats, small samples); café cats do not single out their own name; surprised when the owner's voice comes from a new place (one study) | Shared cues are a merge risk: no automatic merge, and a shared cue returns `ambiguous` (ID-4). A cue in an unexpected place is candidate C2, not built |
 
 ## Kept off or later
 
@@ -73,6 +72,7 @@ P12 waits for its dossier, [R-10](../research.md#r-10--how-do-animals-keep-ident
 | Baboon | Infers rank between pairs never seen fighting | Inferring relations nobody observed | FAUNA never invents facts; P09 chains only verified edges |
 | Horse | Remembers a person's anger for hours | Emotional history per entity | No consumer need; affect weighting has no source |
 | Chimpanzee, bonobo, orangutan, scrub jay (planning) | Save a tool or food for a future need | Prefetching for future needs (FR-18) | Later; whether this is planning is disputed |
+| Pacific salmon | Returns to the stream whose odour it learned young (coho; pink salmon in a Y-maze, 10 fish, one of two tests significant); the magnetic link is a correlation over years of data | Identity of a place, not of an individual | Weak relevance to identity; checked in [`identity.md`](identity.md) §1.2 |
 
 ## Weakened or rejected
 
@@ -83,6 +83,10 @@ P12 waits for its dossier, [R-10](../research.md#r-10--how-do-animals-keep-ident
 | Amygdala (human, rodent) | A "recency × relevance × surprise × affect" score | The formula has no source | Raising priority after encoding is a candidate (A4), not chosen |
 | Human, rat (reconsolidation) | Recalling a memory lets it be rewritten in place | The famous 2010 human result failed a pre-registered replication | Rejected; it would also break FR-7 |
 | Human (context recall) | Divers recall better where they learned | Numbers right, effect overstated: failed replication, meta-analytic d ≈ 0.28 | Not a rule |
+| Domestic chick, rat pup, Pacific salmon (imprinting) | A first impression locks and gates when identity becomes durable (was the FAUNA job for FR-56) | Chicks keep the first object and learn a second; rat pup early fear learning was not permanent; windows reopen or shift under hormones | Rejected as a lock (0.85). FR-56 stands on engineering ([`identity.md`](identity.md) §1.2) |
+| Sheep | Binds her lamb by smell in hours, by voice in a day, by face in weeks, so binding goes coarse first, fine later (was the support for FR-57) | Smell-based selectivity within 30 minutes in 33 of 51 ewes; voice within 48 hours; no face-only timing; channels run in parallel | Not a sequence. FR-57's text stands on engineering; its title is an owner decision ([`identity.md`](identity.md) §5) |
+| African elephant | Rare droughts are remembered (was the support for FR-9) | Calf survival differed by clan and mother's age, but the authors could not say why; drought memory is their hypothesis | FR-9 stands on engineering, not elephants |
+| Chimpanzee | Attends to former groupmates 26 years later | 26 years is one bonobo with kin; the group result holds to 9.5 years | Kept, corrected, in "Used" (ID-6) |
 
 ## No species
 
