@@ -144,3 +144,31 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Serves:** a confirmed identity and preference store that keeps one stable key per entity without merging different entities (NFR-13).
 **Status:** open, raised 2026-11-09.
 **Answer:** unknown.
+
+## R-11 — Does a Datalog rule layer, such as egglog, beat plain SQLite for FAUNA's recursive problems?
+
+**Where:** [`prior-art/egglog.md`](prior-art/egglog.md) · [`prd/index.md`](prd/index.md) rows P08, P09, P11 · `../PRD.md` FR-25, FR-33, NFR-13.
+**Find out:** On fixtures from the P11 harness, compare egglog 3.x (or its successor) with SQLite `WITH RECURSIVE` on three jobs: chaining verified place edges into routes (P09), finding every derived record of an erased source (P08), and serving as a dev-only test oracle that restates FAUNA's written rules and must agree with the Rust engine on random inputs. Report correctness, run time, memory, lines of rule code, and how each handles erasure and rebuild. Re-check live, at that time: whether egglog can save and restore a whole database (issue #833), the state of its proofs (issue #645), its release cadence, and its dependency count. Automatic identity merging (P12) is out of scope: FR-3, FR-56, and NFR-13 already rule it out.
+**Depends on:** P11 evaluation harness; P09 or P08 reaching its PRD.
+**Blocks:** nothing. No PRD needs a rule engine today.
+**Research:** deep · one comparison, run on fixtures.
+**Model:** strongest available for the design of the comparison; Sonnet may run it.
+**Confidence:** 0.35 (low) — no FAUNA problem has been run through egglog; the fit table in the prior-art note is reasoning from its features, not a measurement.
+**Review:** higher model on the comparison method before it runs.
+**Serves:** the rule that an extra engine enters only after a measured need (`../.claude/CLAUDE.md` invariants; TECH-PRD "no graph DB before benchmarks").
+**Status:** open, raised 2026-11-14.
+**Answer:** unknown.
+
+## R-12 — Should FAUNA's records carry content fingerprints and checksums, like DNA storage error correction?
+
+**Where:** [`prior-art/dna-storage.md`](prior-art/dna-storage.md) rows 3 and 4 · [`prd/P00-foundation.md`](prd/P00-foundation.md) · [`prd/index.md`](prd/index.md) row P08 · `../PRD.md` FR-25 · memo D-058 (principals and audiences kept apart).
+**Find out:** Whether FAUNA should store a fingerprint (a hash of the content) and a checksum per source event and per derived record. Settle: what corruption SQLite already detects and what it does not (for example its optional checksum VFS), which hash and how it is versioned, whether a fingerprint of a short erased text can be guessed back and so counts as erasure residue that FR-25 must reach, and whether content addressing would merge records across principals or audiences, which D-058 forbids. Propose a rule, a proof test (a flipped byte is detected; an erased text leaves no guessable fingerprint), and a falsifier.
+**Depends on:** nothing.
+**Blocks:** nothing yet; it would add a P00 slice and a P08 rule if answered yes.
+**Research:** lookup for SQLite's integrity features; deep for the erasure question.
+**Model:** strongest available for the erasure and scope reasoning.
+**Confidence:** 0.40 (low) — the DNA idea is sound for archives, but no FAUNA failure has yet been traced to undetected corruption.
+**Review:** higher model on the erasure reasoning.
+**Serves:** integrity of the source-of-truth log and honest erasure receipts.
+**Status:** open, raised 2026-11-14.
+**Answer:** unknown.

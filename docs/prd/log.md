@@ -97,3 +97,9 @@ A fresh Opus 5.5 review of the two tickets approved with changes, with no securi
 - **Stored reminders:** F-61 gains decision 4: reminders stored before it whose words hold one of the 1,090 changed letters silently stop matching; accept, or require a migration. The P00 §4 citation now says it covers only files written before F-45 and F-53.
 - **Build order:** F-62 and F-49 (on `docs/plan-f49`) also append tests from 121; whichever merges first, the others refresh their counts. This plan PR and F-49's edit the same lines (`index.md` line 82, the P01 §9 rows, the ends of `steps.md` and `log.md`), so they merge one after the other, rebased.
 - **Also:** F-61 cites weekly downloads (about 15.4 million, 2026-11-04 to 2026-11-10); the doc comments are given line for line; P01 §9's lead sentence and `index.md` line 16 now name F-60 and F-61; F-60's acceptance no longer says "in any case".
+
+## [2026-11-14] research | prior-art notes for egglog, PageIndex, and DNA storage; R-11 and R-12
+The owner asked whether egg and egglog would help FAUNA's hard problems, and whether FAUNA could store knowledge "the way DNA stores it". No PRD, ticket, or engine line changed.
+- **egglog:** not needed now. Every FAUNA problem checked (routes, lineage, revision context, same-event keys, trust rules) has a SQLite baseline; automatic identity merging is ruled out by FR-3, FR-56, and NFR-13. The most promising use is a dev-only test oracle. Open as R-11, after the P11 harness. egg fits no FAUNA job.
+- **PageIndex:** its tree index matches stage E's index-first reads; its LLM call per lookup is rejected (NFR-2, $0 ceiling).
+- **DNA storage:** addresses and selective fetch FAUNA already has; the missing idea is error detection (fingerprints and checksums), open as R-12 with two traps named: erasure residue and merging across scopes.
