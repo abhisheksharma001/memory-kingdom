@@ -12,11 +12,20 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Blocks:** D6 standalone server investment, go-to-market spend, standalone GO claim.
 **Research:** deep · primary interviews plus current official platform documentation.
 **Model:** strongest available model for synthesis only; human interviews supply the missing evidence.
-**Confidence:** 0.35 (low) — no buyer interviews have been completed; historical platform documentation cannot answer demand.
+**Confidence:** 0.35 (low) — no buyer interviews have been completed; historical platform documentation cannot answer demand. Raised to 0.40 by the 2026-11-14 desk evidence below; only the interviews can take it past 0.7.
 **Review:** higher model after evidence collection; model review cannot substitute for interviews.
 **Serves:** frozen-goal business viability and money ceiling.
 **Status:** open.
 **Answer:** unknown. TRIAGE remains CONDITIONAL GO for the standalone business; internal Light Harness reuse is a separate value hypothesis.
+**Evidence (2026-11-14, not a change of conclusion):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day). Desk evidence only; it does not replace the interviews.
+- *Checked:* platform memory already covers part of the governance wedge. Google's Memory Bank keeps "an isolated collection of memories" per scope, deletes by a time to live, and keeps data at rest in an `eu` or `us` location ([docs](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank)). Anthropic's memory tool runs client-side ("your application runs them") and is marked ZDR eligible, with the note "Excludes Covered Models", and HIPAA eligible ([docs](https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool)).
+- *Checked:* Zep's pricing page lists SOC 2 Type II and says "HIPAA BAAs are available with the Enterprise plan" ([pricing](https://www.getzep.com/pricing/)). The report had said only Mem0 showed compliance claims; that was wrong.
+- *Checked (GitHub API, 2026-11-14):* mem0 68,922 stars (Apache-2.0); cognee 33,295 (Apache-2.0, release 2026-11-12); graphiti 32,794 (Apache-2.0); supermemory 31,611 (MIT, now ships a self-hosted "Supermemory Local"); letta 25,432 (Apache-2.0, no release since 2026-05-14); langmem 1,766 (MIT).
+- *Checked:* DORA, Regulation (EU) 2022/2554 ([EUR-Lex](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32022R2554)), Art. 3(21): ICT services are "digital and data services provided through ICT systems to one or more internal or external users on an ongoing basis", including "technical support via software or firmware updates". A library the buyer runs alone looks outside that; a paid support plan with ongoing updates may make the seller an ICT third-party service provider. Its contract must then meet Art. 30(2), including (b) the locations where data is processed, with advance notice of a change, and (d) return of data "in an easily accessible format" on termination. A lawyer decides the classification.
+- *Reported, not checked:* Mem0 claims SOC 2 Type I, a Type II audit under way, and "HIPAA-compliant"; Supermemory's Scale plan lists SOC 2 and a HIPAA BAA; OpenAI says its improved ChatGPT memory "is not covered under your BAA"; the one survey found (LangChain, 1,340 self-selected responses, Nov–Dec 2025) puts quality first at 32% and does not rank memory.
+- *Not found:* no platform or vendor page read offers erasure receipts, per-audience separation, or reminders. That is an absence of evidence, not proof.
+- **Interview kit:** the reports drafted a screener, a 12-question script about past behaviour, the four Van Westendorp price questions, numeric kill criteria, and a scoring sheet. It is not adopted: the owner sets the kill thresholds and approves the panel before the first interview, so results cannot move them.
+- **Effect:** confidence 0.35 to 0.40. Option 2 (open-source library with paid support) looks the safest of the four, but no buyer has said so.
 
 ## R-2 — What pricing and packaging would buyers accept?
 
@@ -26,11 +35,15 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Blocks:** pricing page, managed-cloud business case, revenue forecasts.
 **Research:** deep · buyer evidence and current primary-source competitor pricing at decision time.
 **Model:** strongest available model for trade-off synthesis after evidence exists.
-**Confidence:** 0.20 (low) — no FAUNA-specific willingness-to-pay evidence exists.
+**Confidence:** 0.20 (low) — no FAUNA-specific willingness-to-pay evidence exists. Raised to 0.25 by the 2026-11-14 price anchors below.
 **Review:** higher model and Abhishek business decision.
 **Serves:** standalone product viability; not required for F-01 or local internal evaluation.
 **Status:** open.
 **Answer:** unknown; no price is adopted in PRD v3.
+**Evidence (2026-11-14, not a change of conclusion):** price units competitors use, from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day). Anchors only; they say nothing about what FAUNA's buyers would pay.
+- *Checked:* AWS AgentCore Memory: "$0.75 per 1,000 records/month" for built-in long-term storage, $0.25 when self-managed, "$0.50 per 1,000 retrievals", and $0.20 per GB of short-term retrieval ([pricing](https://aws.amazon.com/bedrock/agentcore/pricing/), page dated 2026-11-13). Zep: free with 10,000 credits a month; Flex "$125/ month" with 50,000 credits; storage and users unmetered ([pricing](https://www.getzep.com/pricing/)).
+- *Reported, not checked:* Letta $20 a month, or $20 per seat a month for teams; Supermemory $19, $100, and $399 a month plus metered tokens and queries; Cognee $1.00 per million tokens plus $5 per extra workspace; Google Memory Bank $0.30 per GiB-month of storage; Temporal Cloud from $50 per million actions; Grafana Enterprise priced by sales.
+- **Effect:** hosted services price per record, call, credit, or token; a self-hosted library fits a support contract or a per-seat fee better. Per-principal pricing has no public example. Confidence 0.20 to 0.25.
 
 ## R-3 — Do FAUNA lifecycle and recovery policies improve results against simpler baselines?
 
@@ -56,11 +69,19 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Blocks:** D3 exit and any clean-machine distribution claim.
 **Research:** lookup plus local spike · primary dependency documentation and hands-on clean-Mac test.
 **Model:** strongest available model for socket/authority threat review; Sonnet for a fully specified implementation step.
-**Confidence:** 0.65 (low) — transport is documented but not implemented or tested on a clean machine.
+**Confidence:** 0.65 (low) — transport is documented but not implemented or tested on a clean machine. The design is at 0.75 after the 2026-11-14 evidence below; the item stays at 0.65 until the clean-Mac spike runs.
 **Review:** higher model required for the containment boundary and test results.
 **Serves:** Success 5 and NFR-14..15 without changing Light Harness Rust authority.
 **Status:** open.
 **Answer:** unknown; current sidecar is a proposed Rust transport only (ADR-013).
+**Evidence (2026-11-14, not a change of conclusion):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day).
+- *Checked (macOS SDK on the owner's Mac):* `sys/un.h` declares `char sun_path[104];`, so a socket path is at most 103 bytes plus the terminating NUL. The same header defines `LOCAL_PEERCRED`, `LOCAL_PEERPID`, `LOCAL_PEEREPID`, `LOCAL_PEERUUID`, `LOCAL_PEEREUUID`, and `LOCAL_PEERTOKEN`; their exact guarantees are not checked. The report had left the path limit unverified.
+- *Checked (local man pages):* `getpeereid` "returns the effective user and group IDs of the peer", as they were when it called `connect`. In `launchd.plist`, `KeepAlive` true means "unconditionally keep the job alive", and by default "jobs will not be spawned more than once every 10 seconds" (`ThrottleInterval`). launchd slows restarts but never stops them, so a restart budget must live in the parent app.
+- *Checked:* tokio's `UnixStream::peer_cred` is stable (feature `net`); the standard library's is "nightly-only experimental" (issue #42839). tokio's `Command` keeps a child running after its handle is dropped (`kill_on_drop` defaults to false). tokio-util's length-delimited codec defaults to an 8 MB frame, so the cap must be set. Rust's standard library sets SIGPIPE to ignore at startup (`std/sys/pal/unix/mod.rs`).
+- *Checked:* Apple's notarization page (dated 2026-11-10) requires code-signing "all of the executables you distribute", a Developer ID certificate, the Hardened Runtime "for your app and command line targets", and a secure timestamp. Stripe's idempotency page: retries with the same key "return the saved response, including `500` errors", keys may be pruned after 24 hours, and changed parameters are an error.
+- *Reported, not checked:* the helper belongs in `Contents/Helpers` (TN2206), not `Contents/Resources`; a universal binary is two cargo builds joined with `lipo`, then signed; XPC is better documented than a socket for checking the peer's code signature.
+- **Design that follows:** the app spawns the sidecar directly and keeps a restart budget outside the database (for example three restarts in ten minutes, with backoff); the socket sits in a private `0700` directory with a `0600` socket and a path checked to fit 103 bytes; every connection's effective user id must equal the sidecar's, or it is closed before any read; a `flock` lock file guards stale-socket cleanup; frames are length-prefixed with an explicit cap; an owned semaphore bounds connections; SIGTERM drains; the client keeps an outbox, and each request id is stored with its result in the same transaction as the write, kept for at least the longest replay window. Same-user is the boundary: another program running as the owner can still connect, unless code identity is checked (XPC).
+- **Still to run (the clean-Mac spike):** a quarantined first launch, a universal build, a different local user refused, `kill -9` during a write, a duplicate retry, a store outage, no TCP socket at any point, and a clean uninstall.
 
 ## R-5 — Does SP place/route memory improve navigation without wrong-place actions?
 
@@ -70,11 +91,20 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Blocks:** SP production enablement, FR-61 implementation, any navigation-memory advantage claim.
 **Research:** deep · bounded local experiment; no external writes or credentials.
 **Model:** strongest available model for experiment design and negative-result review.
-**Confidence:** 0.35 (low) — biological analogies and adapter documentation do not prove software value.
+**Confidence:** 0.35 (low) — biological analogies and adapter documentation do not prove software value. Raised to 0.40 by the 2026-11-14 evidence below, which sharpens the experiment but cannot replace it.
 **Review:** higher model before enabling SP beyond fixtures.
 **Serves:** Success 6 and bounded SP consumer scope.
 **Status:** open.
 **Answer:** unknown; no no-memory versus SP-memory comparison has run.
+**Evidence (2026-11-14, not a change of conclusion):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day).
+- *Checked:* Agent Workflow Memory ([arXiv 2409.07429](https://arxiv.org/pdf/2409.07429)), gpt-4-0613. WebArena (812 tasks, Table 1): 14.9 without memory, 35.5 with. Mind2Web (Table 4), step success and task success for MindAct, AWM offline, AWM online: cross-task 36.2/2.0, 45.1/4.8, 43.6/4.0; cross-website 30.1/2.0, 33.7/2.3, 33.9/1.6; cross-domain 18.6/1.0, 32.6/0.7, 35.5/1.7. Memory helps single steps on unseen sites, but whole-task success there barely moves and once goes down. The paper's online memory is built from runs an LLM judged correct, so it can store wrong workflows.
+- *Checked:* Hierarchical Memory Tree ([arXiv 2603.07024](https://arxiv.org/html/2603.07024v1), 2026-03-07) improves cross-website step success by 6.0 over AWM (Table I) and reaches 38.7% on WebArena (Table II).
+- *Checked:* StressWeb ([arXiv 2604.16385](https://arxiv.org/html/2604.16385)) changes layouts, DOM noise, pop-ups, and action results: "Under the clean setting, agents achieve success rates between 46.7% and 61.4%. However, across perturbation settings, performance drops to 34.6%–50.1%". No agent in it has memory.
+- *Checked:* WebArena-Verified (`ServiceNow/webarena-verified`, Apache-2.0) is at v1.2.3 (2026-02-07), with deterministic checkers; a small project, last pushed 2026-03-08.
+- *Reported, not checked:* Hi-Agent ([arXiv 2510.14388](https://arxiv.org/abs/2510.14388)) says a moved start screen dropped DigiRL from 71.9% to 27.6% through "memorized coordinates" (not in the abstract). Test-automation studies of locators (Similo and VON Similo, 2023, and a 2026 replication) report that matching an element on several attributes at once survives UI releases about 89–98% of the time, against much less for single attributes and absolute paths. The report linked these to the wrong papers, so every figure needs re-reading at its own URL. ST-WebAgentBench gives reusable definitions (Completion under Policy; `is_url_match` for leaving allowed places), but its task count is 222 in the paper and 375 on the dataset card.
+- *Not found:* no published study measures memory under deliberate layout change. FAUNA's drift arms would be new work. No study compares role plus name with selectors or coordinates.
+- **Design that follows:** a landmark is a record of several attributes (role, name, text, neighbours, URL template) matched by a similarity score, never one selector or screen coordinates; it is re-checked before every action, with exploration as the fallback. Fixtures: WebArena-Verified at v1.2.3, learn then freeze then test on held-out tasks, with drift arms (rename a label, move a menu, change a URL with and without a redirect, remove a page, an A/B variant) beside an unchanged control. About 194 paired tasks per arm detect a 10-point difference at 80% power (McNemar, 25% discordant pairs; 385 per arm if unpaired; recomputed here). Wrong-place actions are counted by the proxy, scope leaks at retrieval time, and canary tokens catch stored secrets. URLs are stored as origin plus path template, with no query string or fragment.
+- **Kill criteria (proposed, the owner sets them before the run):** under +5 points on the drift arms, any rise in wrong-place actions or scope leaks, or any canary leak.
 
 ## R-6 — What retention, residency, export, and erasure policy applies to each deployment?
 
@@ -84,11 +114,24 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Blocks:** production retention defaults, residency claims, external-audit claims, D6 production rollout.
 **Research:** latest for changing official regulatory/platform sources; deep for deployment-specific legal interpretation.
 **Model:** strongest available model for evidence organization; qualified human review for legal conclusions.
-**Confidence:** 0.30 (low) — no concrete production deployment policy or jurisdiction set has been approved.
+**Confidence:** 0.30 (low) — no concrete production deployment policy or jurisdiction set has been approved. The sources in the 2026-11-14 evidence below are read (about 0.85 for what they say), but the item stays at 0.30 until the owner picks the deployments and roles and a qualified reviewer reads the result.
 **Review:** higher model plus qualified human review where legal interpretation matters.
 **Serves:** honest erasure, data minimization, and the governance wedge.
 **Status:** open.
 **Answer:** unknown; local evaluation must use synthetic or explicitly approved data only.
+**Evidence (2026-11-14, not a change of conclusion):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day). Not legal advice; every point below needs a lawyer before it becomes a policy. Deployments as asked: (A) a library on one user's machine, (B) a self-hosted server a company runs, (C) A or B with calls to outside LLM APIs.
+- *Checked:* India's DPDP Act commencement notification, G.S.R. 843(E) of 13 November 2025 ([MeitY](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf)): sections 3 to 5, 7 to 17, and most others come into force "eighteen months from the date of publication", so about May 2027. The duties on retention, erasure, breach, and transfer are notified but not yet in force.
+- *Checked:* DPDP Rules 2025 ([MeitY](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf)), rule 8: (1) the Third Schedule classes must erase after a period of inactivity; (2) at least 48 hours' notice before that erasure; (3) a fiduciary "shall retain ... such personal data, associated traffic data and other logs of the processing for a minimum period of one year". The Third Schedule has three rows, each three years from the person's last contact: e-commerce entities with at least two crore registered users in India, online gaming intermediaries with at least fifty lakh, and social media intermediaries with at least two crore. The report had left the last two unverified.
+- *Checked:* EDPB Guidelines 02/2025 on blockchain, version 2.0, adopted 7 July 2026 ([PDF](https://www.edpb.europa.eu/system/files/2026-07/edpb_guidelines_202502_blockchain_v2_en.pdf)): with a salted or keyed hash, "the hash will also be considered personal data"; after the key or salt is deleted, the hash "should not be linkable to the original data, provided that the algorithm has not been broken, the keys have not been compromised or leaked, and the salt was not leaked or poorly chosen".
+- *Reported, not checked:* roles follow who decides purposes and means (GDPR Art. 4(7)–(8); EDPB Guidelines 07/2020; DPDP s.2), so writing an open-source library does not by itself make its author a controller or processor; the household exemption (GDPR Art. 2(2)(c); DPDP s.3(c)(i)) may cover deployment A only for purely personal use. Storage limitation (GDPR Art. 5(1)(e); DPDP s.8(7)) requires erasure when the purpose ends or consent is withdrawn, not only on request. The ICO accepts backups put "beyond use" until they rotate out, with a schedule and restore suppression. GDPR Art. 20 portability covers data the person provided, including observed activity, not inferences; the DPDP Act has no portability right. EU-US transfers rely on the Data Privacy Framework decision (EU) 2023/1795, in force, for certified recipients only. CERT-In's directions of 28 April 2022 require incident reports within 6 hours and ICT logs kept for 180 days in India.
+- **Design that follows (proposals for the owner, nothing changed):**
+  1. The PRD's rule that legal erasure is the one allowed deletion from the log would have to widen to cover retention-window expiry, consent withdrawal, and the end of a purpose, not only erasure requests. That is a PRD decision for the owner.
+  2. Security and processing logs stay separate from memory text, with retention set per jurisdiction (CERT-In 180 days; DPDP rule 8(3) at least one year from 2027). Logs never carry memory content.
+  3. Fingerprints stay keyed per principal and audience (R-12); deleting the key makes them unlinkable only under the EDPB's conditions.
+  4. An erasure receipt carries a random id, scope, counts, timestamps, the backup "beyond use" status, and the last rotation date, never content or a fingerprint. A restore-suppression list is applied before a restored backup goes live.
+  5. Export is JSON Lines with a JSON Schema and a manifest, each record labelled provided, observed, or inferred, keeping access, portability, and full export distinct.
+  6. Deployment C makes each LLM provider a processor or sub-processor and needs a transfer basis; FAUNA's default of no outside model call keeps A and B first.
+  7. FAUNA can ship a per-deployment policy template whose fields are marked for the deployer, for their lawyer, or as library facts.
 
 ## R-7 — How should a coding agent connect to FAUNA, and how are its calls labelled for trust?
 
@@ -140,11 +183,18 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Blocks:** writing P12 only.
 **Research:** deep · one dossier.
 **Model:** strongest available for synthesis.
-**Confidence:** 0.40 (low) — only the elephant-seal and paper-wasp claims were checked (wave 7); the rest are wave claims.
+**Confidence:** 0.40 (low) — only the elephant-seal and paper-wasp claims were checked (wave 7); the rest are wave claims. Raised to 0.75 by the 2026-11-14 evidence below, for the rule shape only; no rule is yet shown to beat the baseline.
 **Review:** higher model on the proposed rules.
 **Serves:** a confirmed identity and preference store that keeps one stable key per entity without merging different entities (NFR-13).
-**Status:** open, raised 2026-11-09.
-**Answer:** unknown.
+**Status:** open, raised 2026-11-09. The rule shape was found on 2026-11-14; the dossier in `mechanisms/` and the proof test remain.
+**Answer:** unknown until the proof test runs; the likely shape is below.
+**Evidence (2026-11-14):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day).
+- *Checked:* Graphiti's node de-duplication prompt (`graphiti_core/prompts/dedupe_nodes.py` at commit `ebef986a`) tells the model to answer "-1 when no match or you are unsure" and never to merge on similar names alone; Zep's documentation says its graph "prefers under-merge over over-merge". Mem0's paper ([arXiv 2504.19413](https://arxiv.org/abs/2504.19413) v1) merges memories with "semantic similarity above a defined threshold t".
+- *Checked:* Saito et al. 2019 (Scientific Reports): cats living in cafés "did not discriminate their own names from other cohabiting cats". Recognition can merge two identities when the cues are shared, which is the error NFR-13 forbids. The DOIs for Bruck 2013 (dolphins, [10.1098/rspb.2013.1726](https://doi.org/10.1098/rspb.2013.1726)) and Kendrick 2001 (sheep, [10.1038/35102669](https://doi.org/10.1038/35102669)) resolve.
+- *Reported, not checked:* Graphiti has no unmerge; dolphin signature whistles carry identity apart from the caller's voice; paper wasps and elephants recognise through several redundant cue channels; elephant seals tolerate small changes in a known rival's call; Bruck found that how long animals had lived together did not affect recognition; imprinting windows are gated and close (in rat pups by about day 10, through noradrenaline). Data-quality practice (Fellegi–Sunter record linkage) uses two thresholds, with the middle zone sent to human review; master-data tools offer an unmerge with lineage (vendor blog only).
+- **Correction to the report:** it proposed adding a corroborated alias automatically. That is an identity write without confirmation and breaks FR-3 and FR-56. Corroboration may only move an alias into a review queue; the confirmed write path still decides.
+- **Rule shape:** a random stable key per entity, with recognition cues (names, handles, voice or text features) in a separate alias table. A new alias starts tentative and becomes confirmed only through the confirmed write path. A cue that drifts adds or retires an alias and never re-keys the entity. Two entities are never merged automatically.
+- **Proof test and falsifier:** against baseline B0, one key per observed name string, on fixtures with renamed, shared, and drifting names, count wrong merges and missed links. If a plain random key plus a confirmed alias table does as well as the full rule, ship the simpler one.
 
 ## R-11 — Does a Datalog rule layer, such as egglog, beat plain SQLite for FAUNA's recursive problems?
 
@@ -174,7 +224,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Blocks:** nothing yet; it would add a P00 slice and a P08 rule if answered yes.
 **Research:** lookup for SQLite's integrity features; deep for the erasure question.
 **Model:** strongest available for the erasure and scope reasoning.
-**Confidence:** 0.40 (low) — the DNA idea is sound for archives, but no FAUNA failure has yet been traced to undetected corruption. Raised to 0.55 by the 2026-11-14 evidence below.
+**Confidence:** 0.40 (low) — the DNA idea is sound for archives, but no FAUNA failure has yet been traced to undetected corruption. Raised to 0.55 by the 2026-11-14 evidence below, then to 0.75 by the second round the same day.
 **Review:** higher model on the erasure reasoning.
 **Serves:** integrity of the source-of-truth log and honest erasure receipts.
 **Status:** open, raised 2026-11-14. Partly answered the same day; a design and the owner's decisions remain.
@@ -184,3 +234,11 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 - *Checked:* the EDPB's adopted [Guidelines 02/2025](https://www.edpb.europa.eu/documents/guideline/guidelines-022025-on-processing-of-personal-data-through-blockchain_en) (page dated 2026-07-07) say "the hash will also be considered personal data" and "technical impossibility cannot be invoked to justify non-compliance with GDPR requirements". A fingerprint of erased text is therefore personal data that erasure must reach, which is the trap this item named. FAUNA already treats legal erasure as the one allowed deletion from the log (`../.claude/CLAUDE.md` invariants), which matches.
 - *Reported, not checked:* cross-user deduplication leaks whether content exists (Harnik, Pinkas and Shulman-Peleg 2010; Pulls 2011), and the advice is to keep deduplication inside each user's domain. This supports the D-058 trap: no fingerprint lookup across principals or audiences.
 - **Effect:** the likely shape is page checksums from cksumvfs for accidental corruption, plus, if fingerprints are wanted, keyed fingerprints scoped to one principal and audience and deleted by erasure. Confidence 0.55 (medium-low), up from 0.40.
+
+**Evidence, second round (2026-11-14):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day).
+- *Checked:* `cksumvfs.c` has two entry points, `sqlite3_register_cksumvfs` for a static build and `sqlite3_cksumvfs_init` for a loadable extension; the report's "conflict" was these two. cksumvfs used to break WAL recovery by writing into WAL frames; check-in [e3bd1feccaee8ff2](https://sqlite.org/src/info/e3bd1feccaee8ff2) (2025-08-13) makes it "write checksums to the database file only". Diffing `cksumvfs.c` between the 3.50.4 and 3.51.0 tags shows the fix ships in SQLite 3.51.0, so FAUNA's build needs 3.51.0 or later.
+- *Checked:* Mem0 at commit `ccbe586` fingerprints memories with unkeyed MD5 (`mem0/memory/main.py`), stored as `metadata["hash"]` and used for de-duplication; FAUNA should not copy that.
+- *Checked:* SQLite's [pragma page](https://sqlite.org/pragma.html): `secure_delete=FAST` leaves "forensic traces on freelist pages", and FTS3/FTS5 leave traces even with `secure_delete` on. The ICO's erasure guidance accepts backups put "beyond use" until they rotate out.
+- **Erasure protocol (input to P08):** `secure_delete=ON` (not FAST), FTS5's own `secure-delete` option, `VACUUM` when old residue must go, then `wal_checkpoint(TRUNCATE)` checked for success after the `VACUUM`. Device snapshots (APFS), Time Machine, and other backups need their own policy, since the engine cannot reach them.
+- **Fingerprints:** keyed HMAC-SHA256 with one key per principal and audience; erasure deletes the record's own fingerprint. Deleting a key shared by many records is not record-level erasure.
+- **Still to run (build-time acceptance):** a benchmark of three builds (no reserved bytes, 8 reserved bytes, cksumvfs on) and a fault test that flips a byte on disk and expects `SQLITE_IOERR_DATA`.
