@@ -8469,6 +8469,7 @@ What follows from it: the vendor rules are precise on real code, so their minimu
 - **R3-1 (required), rule order.** `redact_with` now finds every rule's spans in the same text, merges overlapping or touching spans, and replaces each once (**Planner choices** 10). New test 10 plants every fitting vendor fake inside a JWT and a Bearer credential; with the old sequential loop put back it fails at its first JWT. The review's statistic is now 0 of 200,000 for both shapes. Breaks 13 and 16 pin the merge.
 - **R3-2 (required), quoted header name.** `authorization-header` accepts an optional quote after the name and before the scheme; the fakes and an exact output use the JSON and Python forms. Break 14 removes it.
 - **R3-3 (required), Stripe `sk_org_`.** Read live on 2026-11-13 at docs.stripe.com/keys and docs.stripe.com/keys/organization-api-keys; added with a fake; break 15 removes it.
+- **Round 2 (reviewer D, 2026-11-13): approved, 0.85; no required item.** Taken: the idempotence Acceptance line now holds only for an output of at most 1,048,576 bytes (O-3-2), and the glued-layout leaks are named under **Research flags** (O-3-1). No code changed.
 - **Optional items taken:** Discord `/api/v10/` and `discordapp.com`; `:=`, `?=`, `+=` in `secret-assignment`; the forms `secret-assignment` and `url-password` miss are written in their doc comments and the module doc; `_gitlab_session=`, `xoxe.xoxp-`, and `sk-None-` noted under **Left out**; Acceptance now says "in the eight contexts tested or nested inside a JWT or a Bearer credential".
 
 **Planner choices** (open to the senior reviewer's objection):
@@ -9248,7 +9249,7 @@ mod tests {
 - WHEN the rules cannot be compiled THEN `redact` SHALL return `Withheld(ScanError)` and no text.
 - WHEN the text holds `<private>` … `</private>` THEN the block SHALL be replaced by one space; WHEN `<private>` has no closing tag THEN everything after it SHALL be removed.
 - WHEN two rules' matches overlap or touch THEN the merged span SHALL be replaced once, AND text between two separate matches SHALL stay.
-- WHEN `redact` is given its own output THEN it SHALL return that text unchanged.
+- WHEN `redact` is given its own output AND that output is at most 1,048,576 bytes THEN it SHALL return that text unchanged (an output can grow past the limit when many secrets are shorter than `[REDACTED]`; then the second call is `Withheld(TooLarge)`).
 - WHEN `append_source_event` or any existing call is used THEN it SHALL behave as before: all 171 earlier tests pass unedited.
 
 **Verify:** from the repo root. Run on `main` at `cfa1eb3` on 2026-11-13 before this ticket was written: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` gave `171 passed; 0 failed`; `python3 -m pytest contract/ -q` gave `7 passed`; clippy printed nothing. After the first commit:
@@ -9294,6 +9295,7 @@ Restore and rerun to 181 passed.
 - **Formats change.** GitHub changed `ghs_` in 2026 (a ~520-character JWT). The list needs a re-check on a schedule; the owner decides how often (suggested: with each F-51 review).
 - **Vendor lengths.** 24 rules use a minimum length the vendor does not state. The false-hit measurement says they are not too short; nothing says they are not too long for a format the planner could not see an example of.
 - **Two rows read indirectly.** Stripe's prefixes and Anthropic's "starts with `sk-ant-`" sentence came through Keenable's extractor or a cached copy; the builder may re-read both raw.
+- **Glued layouts (round-2 review, O-3-1).** When a secret-word name is glued to or inside another secret and followed by `=` or `:` (`sb_secret_…api_key="(credentials: "VALUE"`, `…Bearer _Authorization: Bearer X`), a spurious leftmost `secret-assignment` or `authorization-header` match can swallow the next real assignment's opening quote, and that value survives. The reviewer measured 161 such new-only leaks in 60,000 glued mixtures (and 824 fixed by the merge); 0 in realistic layouts. The fix the reviewer suggests (search again from each secret group's start, `captures_at`) is a later step.
 - **What the model saw.** `redact` runs before FAUNA stores text, after the model has read it; Claude Code's own transcript still holds the raw text (research C, §8). FR-25's receipt must name that copy (P08).
 **Out of this step:** calling `redact` (F-51.8b); cutting text to 8192 bytes and the word set (F-51.8a); personal data (names, email addresses), which FR-23's wording leaves out; redaction for Light Harness bodies (P02); `proptest`; a secret-scanning gate for the repo.
 
@@ -11936,7 +11938,7 @@ Restore and rerun to 176 passed.
 
 ### F-51.8b — The recorder: `fauna-coding event prompt|tool`
 
-**Status:** ready once (1) the owner gives the go on `serde_json` (**Owner decision** 1) and (2) F-51.6b has merged (the decided merge order for the shared program file is F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.9). Ticket filled 2026-11-13 by an Opus 5.5 planner; revised the same day after the senior review of PR #140 (reviewer A; **Review fixes** below). The library file, its seven tests, and its eleven breaks were run on a scratch copy that holds `cfa1eb3` with F-51.1, F-51.2, F-51.10, F-51.4, F-51.6a, and F-51.6b as their tickets write them (the program file there is byte-identical to F-51.6b's ticket), then F-51.3 and F-51.8a as above; every build ran in a clean environment (`env -i`, a scratch `HOME` and `CARGO_HOME`, `--offline`); the program with the `event` arm was run by hand on hand-made hook inputs (**What the planner measured**).
+**Status:** ready once (1) the owner gives the go on `serde_json` (**Owner decision** 1) and (2) F-51.6b has merged (the decided merge order for the shared program file is F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.9). Ticket filled 2026-11-13 by an Opus 5.5 planner; revised the same day after the senior review of PR #140 (reviewer A; **Review fixes** below). Revised again after the round-2 review (reviewer D; **Review fixes**, R2-8b-1). The library file, its nine tests, and its fourteen breaks were run on a scratch copy that holds `cfa1eb3` with F-51.1, F-51.2, F-51.10, F-51.4, F-51.6a, and F-51.6b as their tickets write them (the program file there is byte-identical to F-51.6b's ticket), then F-51.3 and F-51.8a as above; every build ran in a clean environment (`env -i`, a scratch `HOME` and `CARGO_HOME`, `--offline`); the program with the `event` arm was run by hand on hand-made hook inputs (**What the planner measured**).
 **PR:** one.
 **Depends on:** F-51.1 (the program opens the coding file with `open_shared`), F-51.2 (`EVENT_BODY_MAX_BYTES`, and the engine's refusal of a longer body), F-51.3 (`redact`), F-51.8a (`word_set`, `cut_text`), F-51.6b (the version of `engine/src/bin/fauna-coding.rs` this step edits: F-51.4's program with the close commands; its `open_coding_file()`, `PRINCIPAL`, and `AUDIENCE` are F-51.4's), F-51.0 merged (the label table this step implements), and **Owner decision** 1. **Not R-7a:** §11's table lists R-7a, but the recorder labels a typed prompt `untrusted` whatever R-7a finds; R-7a can only lead to a later step that changes the label, with the owner's decision. The counts below are for that scratch base: 197 library tests, the program's 2 unit tests, `fauna_coding_close`'s 2, and `fauna_coding_due`'s 5; refresh them on `main` when the steps before it have merged.
 **Blocks:** F-51.8c (the hooks run this command).
@@ -11954,17 +11956,18 @@ Restore and rerun to 176 passed.
 
 **Model:** Opus 5.5 — it is the step that applies the secrets rule and the trust label to real input (P10's row in `prd/index.md`).
 **Senior review:** required — it handles secrets and fixes a trust label (section 14a). Opus 5.5 in a session that did not build it; a Grok 4.7 second opinion only with the owner's go (not given).
-**Confidence:** 0.80 — the code and tests were run here on F-51.6b's program (204 library tests and the program's 2 + 2 + 5 tests pass), each of the eleven breaks fails the tests named, and `cargo-mutants` left no mutant alive; the program with this arm stored, skipped, and refused exactly as below on hand-made inputs, a 30,000-character tool output took about 9 ms, and the review's three findings are fixed and pinned. Not higher because F-51.4 and F-51.6b are tickets, not merged code, so the file may still change in review; `serde_json` is not approved yet; and the hook inputs were written from the vendor's page, not captured from a live session (F-51.8c does that).
+**Confidence:** 0.80 — the code and tests were run here on F-51.6b's program (206 library tests and the program's 2 + 2 + 5 tests pass), each of the fourteen breaks fails the tests named, and `cargo-mutants` left no mutant alive; the program with this arm stored, skipped, and refused exactly as below on hand-made inputs, a 30,000-character tool output took about 9 ms, and the review's three findings are fixed and pinned. Not higher because F-51.4 and F-51.6b are tickets, not merged code, so the file may still change in review; `serde_json` is not approved yet; and the hook inputs were written from the vendor's page, not captured from a live session (F-51.8c does that).
 **Serves:** `intentions-v1.md` §11 "What is stored from a session" and the label table ("Tool output event: `untrusted`"; "Typed prompt: `untrusted`, not final"); PRD FR-23 (redact before persistence; no body text when redaction cannot run), FR-24 (the label is fixed by the program, never by input), PRD §0 (no session-transcript store: a tool output is a word set, a prompt at most 8192 bytes); the self-cue loop the R-7 senior review found (gap 4); memo D-060 items 3, 6, 7.
-**Files:** `../engine/Cargo.toml` (one line), `../engine/Cargo.lock` (written by `cargo`), `../engine/src/lib.rs` (one line, `pub mod recorder;`), `../engine/src/recorder.rs` (new: 202 lines of code and doc comments, then 280 lines of tests), `../engine/src/bin/fauna-coding.rs` (F-51.6b's version of the file: one `use` line, one function, three dispatch arms; 52 insertions, no deletion), `steps.md`, `intentions-v1.md` (§10, one sentence), `../.claude/CLAUDE.md` (one bullet).
+**Files:** `../engine/Cargo.toml` (one line), `../engine/Cargo.lock` (written by `cargo`), `../engine/src/lib.rs` (one line, `pub mod recorder;`), `../engine/src/recorder.rs` (new: 239 lines of code and doc comments, then 334 lines of tests), `../engine/src/bin/fauna-coding.rs` (F-51.6b's version of the file: one `use` line, one function, three dispatch arms; 52 insertions, no deletion), `steps.md`, `intentions-v1.md` (§10, one sentence), `../.claude/CLAUDE.md` (one bullet).
 **Locked tests:** `../engine/src/lib.rs` from `mod tests {`, `../engine/src/redact.rs`, `../engine/src/stored_form.rs`, `../engine/tests/fauna_coding_due.rs` (F-51.4's), `../engine/tests/fauna_coding_close.rs` (F-51.6b's), and the unit tests inside `fauna-coding.rs` (F-51.6b's `mod tests`, which this step does not touch); none is edited. The `lib.rs` block check must print `locked-ok`, and `git diff --name-only origin/main -- engine/src/redact.rs engine/src/stored_form.rs engine/tests/` must print nothing.
 **Today:** after F-51.1, F-51.2, F-51.3, F-51.8a, F-51.4, F-51.6a, and F-51.6b: the engine can open a shared file, refuses a body over 8192 bytes, can redact, and can build the two stored forms; `fauna-coding` prints due items (F-51.4) and takes the owner's close commands (F-51.6b). In F-51.6b's file, `main` matches `["due"]`, `["ack", id]`, `["cancel", id]`, `["rearm", id]`, `["adopt", id]`, and any other argument list is a usage error that exits 2; `std::io::Read` is already imported. Nothing records an event from a session.
 
 **Review fixes** (senior review of PR #140, reviewer A, 2026-11-13; all re-run on the scratch copy):
-- **R8b-1 (required), the register phrase.** The Status-paragraph phrase this ticket flips is now the one `steps.md` line 3 holds: `F-51.8b (the recorder) is ready once F-51.4 and F-51.6b merge and the owner gives the go on `serde_json``. The orchestrator writes the register text; the exact phrases are in the planner's notes.
-- **R8b-2 (required), keys dropped before redaction.** Every string of a structured `tool_response` is now redacted with its nearest key in front (`key: value`), and the key is taken off again unless redaction changed it, so `{"db": {"password": "…"}}` is caught by `secret-assignment` and `{"headers": {"Authorization": "Bearer …"}}` by `authorization-header` (new test 7; break 10). The size limit counts all strings together, so two 600 KiB strings are withheld (break 11).
+- **R8b-1 (required), the register phrase.** The phrases this ticket flips are now the ones the registers hold (PR #140 head `86098bc`): `steps.md` line 3, `F-51.8b (the recorder) is ready once F-51.4 and F-51.6b merge and the owner gives the go on `serde_json``; `intentions-v1.md` §10, `… once F-51.4 and F-51.6b have merged and the owner has given the go on `serde_json``. The orchestrator writes the register text; the exact phrases are in the planner's notes.
+- **R8b-2 (required), keys dropped before redaction.** Every string of a structured `tool_response` is now redacted with its nearest key in front (`key: value`), and the key is taken off again unless redaction changed it, so `{"db": {"password": "…"}}` is caught by `secret-assignment` and `{"headers": {"Authorization": "Bearer …"}}` by `authorization-header` (new test 7; break 10). The size limit counts all strings together, so two 600 KiB strings are withheld (test 5; since round 2 pass B enforces it).
 - **R8b-3 (required), the cooldown order.** `Cargo.lock` is resolved with `cargo tree` and `itoa` pinned before the first compile; the clean build compiled only `itoa v1.0.18`.
 - **Optional items taken:** an argument list that starts with `event` but is not one of the two arms exits 1 with a usage line, not F-51.6b's exit 2; `collect_strings`' doc says key order, not document order; the research flags gain the under-skip paths, the `env`→`HOME` question, and what not hooking `PostToolUseFailure` costs.
+- **R2-8b-1 (round-2 review, reviewer D, required), a secret split across strings.** Redacting each string alone (the R8b-2 fix) no longer saw a PEM key returned as an array of lines, or split over two fields: its body lines were stored as words (the reviewer measured 8 of 8 lines). The response is now redacted twice, (A) each string with its key in front and (B) all strings joined by line breaks, and only the words both passes keep are stored, plus the marker word `redacted` (planner choice 4). New test 8 covers a PEM key as an array of lines (inside an object and at the top level) and split over two fields, and a `<private>` block that opens in one string and closes in the next; the R8b-2 case still stores exactly `db local redacted`. Breaks 11 to 14 pin it: B ignored, A ignored, the marker dropped, counts summed instead of the larger. Two simplifications came out of the rerun: the separate total-size check is gone, because pass B already withholds a response whose joined strings are over 1 MiB (the old break 11, which doubled that check, no longer failed anything, so it is dropped); and `cargo-mutants` showed the merge of the two passes' counts could not be told apart by any response, so it is now a small function, `keep_larger`, with its own unit test (test 9). `cargo mutants -f src/recorder.rs -- recorder::` on the final file: 23 mutants, 20 caught, 3 unviable, 0 missed.
 - **Merge order (orchestrator, 2026-11-13).** Rebuilt on F-51.6b's file; the edit is a diff against it (**Change** step 1).
 
 **Owner decision** (needed before the build; the ticket is written for the recommendation):
@@ -11981,14 +11984,16 @@ Restore and rerun to 176 passed.
 | A Read result of 2 MiB | one row with an empty body and `"withheld":"too_large"` |
 | Not JSON; empty input; a tool input sent to `event prompt` | nothing stored; exit 1 and one line on stderr (`input: not a JSON object`, `hook_event_name: not the hook this command records`) |
 | `event` alone; `event prompt extra`; `evnt prompt` | exit 1, exit 1 (the new `["event", ..]` arm), and exit 2 (F-51.6b's usage error, which is why F-51.8c wraps the hook); nothing on stdout in every case |
-| 20 runs of a 30,000-character Bash result; 20 short prompts | median 9.3 ms, slowest 16.5 ms per run (release build), body 8,191 bytes, `"words":2559,"dropped":1741`; prompts median 6.5 ms |
+| 20 runs of a 30,000-character Bash result; 20 short prompts | one pass (before round 2): median 9.3 ms, slowest 16.5 ms per run (release build), body 8,191 bytes, `"words":2559,"dropped":1741`; prompts median 6.5 ms. Two passes (round 2): median 26.8 ms, slowest 38.4 ms, measured while a test run was using the same machine, so an upper figure; still far under the 5 s hook timeout |
+| A PEM private key as an array of lines (`{"lines": […], "path": "deploy staging"}`), and split over two fields (round 2) | body `deploy redacted staging`, `"pem-private-key":1`; none of the key's body pieces in any row |
+| `{"a": "deploy <private>hidden1", "b": "hidden2</private> staging"}` (round 2) | body `deploy staging` |
 | The file after these runs | principal `prn_abhishek`, audience `claude-code` (F-51.4's constants, kept by F-51.6b); folder 0700, file 0600; `journal_mode` `wal`; no row's body or trace holds the fake token or the `<private>` text |
 
 **Planner choices** (open to the senior reviewer's objection):
 1. **The logic is a library module (`recorder.rs`), the program only reads stdin and writes the row.** `prepare` is pure and testable; `record` only appends. The program reads the clock (the engine does not, P00 rule 6), as `SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` on the connection it already holds.
 2. **Event ids come from Claude Code: `cc-prompt-<prompt_id>` and `cc-tool-<tool_use_id>`.** A repeated delivery stores once (FR-1). A prompt without `prompt_id` is refused, not given a made-up id: no hash of the text (a hash of a short secret can be guessed), no random number (no dependency). F-51.8c shows whether `prompt_id` is always there.
 3. **Skip rules: a tool name that starts with `mcp__fauna__`, or a `command` field that holds `fauna-coding`.** Over-skipping only loses a cue; under-skipping lets a reminder fire on its own echoed text. F-51.9's ticket fixes its tool names as `mcp__fauna__create`, `mcp__fauna__list`, and `mcp__fauna__get` (server name `fauna`), and its server is `fauna-coding mcp`; if F-51.9 changes the name, this constant changes with it. A skipped call stores nothing at all.
-4. **Only `tool_response` is read, every string in it, each redacted with its nearest key in front, and the key taken off again** (review R8b-2). Not `tool_input`: D-060 stores "tool output". `PostToolUseFailure` is not hooked, so the output of a tool call that fails (a Bash command with a non-zero exit: failing tests, failing builds) is never recorded and cannot cue a reminder; a later step can add it.
+4. **Only `tool_response` is read, every string in it, redacted twice, and only the words both passes keep are stored** (reviews R8b-2 and R2-8b-1). Pass A redacts each string with its nearest key in front and takes the key off again, so `"password": "…"` is caught; pass B redacts all strings joined by line breaks, so a secret split across strings is caught. A word survives only if it survives both, except the marker word `redacted`, which survives from A. Each rule's count is the larger of the two passes'. The cost is only words: a word one pass removed by mistake is lost from the word set. Not `tool_input`: D-060 stores "tool output". `PostToolUseFailure` is not hooked, so the output of a tool call that fails (a Bash command with a non-zero exit: failing tests, failing builds) is never recorded and cannot cue a reminder; a later step can add it.
 5. **When redaction cannot run, the event is stored with an empty body** and the reason in its trace. The R-7 review proposed the body `[withheld: <reason>]`; its words (`withheld`, `large`, `scan`, `error`) would be event words that can cue a reminder, and FR-23 says "no body text". The row still records that something happened.
 6. **The trace text goes in `trace_ids`**, a small JSON object: hook, tool, input bytes, redaction counts, words and drops, or the withheld reason. The engine stores `trace_ids` without parsing it (F-17). It never holds any input text.
 7. **`task_id` is the hook's `cwd`.** F-51.9's create sets no `task_scope`, so its reminders fire in any project; a later step that scopes reminders to a project must scope with the same text.
@@ -12011,7 +12016,7 @@ Restore and rerun to 176 passed.
 //! `untrusted` and appended. `prepare` reads no clock and no file; `record`
 //! only appends.
 
-use crate::redact::{redact, Redacted, Withheld, REDACT_SCAN_MAX_BYTES};
+use crate::redact::{redact, Redacted};
 use crate::stored_form::{cut_text, word_set};
 use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
@@ -12096,11 +12101,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
             collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), None, &mut leaves);
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
-            let redacted = if text_bytes > REDACT_SCAN_MAX_BYTES {
-                Redacted::Withheld(Withheld::TooLarge)
-            } else {
-                redact_response(&leaves)
-            };
+            let redacted = redact_response(&leaves);
             (format!("cc-tool-{id}"), text_bytes, redacted, json!({ "hook": expected, "tool": tool }))
         }
     };
@@ -12144,10 +12145,22 @@ fn collect_strings<'a>(value: &'a Value, key: Option<&'a str>, out: &mut Vec<(Op
     }
 }
 
-/// Redact each string of a tool's response with its key in front
-/// (`key: value`), so `"password": "..."` in a structured response is seen as
-/// it is in text; the key is taken off again unless redaction changed it.
-/// The strings come back joined by line breaks, with the counts summed.
+/// Redact a tool's response twice and keep only the words both passes keep
+/// (review rounds 1 and 2 of PR #140):
+/// - pass A redacts each string with its nearest key in front (`key: value`)
+///   and takes the key off again unless redaction changed it, so
+///   `"password": "..."` in a structured response is seen as it is in text;
+/// - pass B redacts all the strings joined by line breaks, so a secret split
+///   across strings (a PEM key returned as an array of lines, or a `<private>`
+///   block that opens in one string and closes in the next) is seen whole.
+///
+/// The text returned holds pass A's words that pass B also holds, plus the
+/// word `redacted` of the marker; a word that either pass removed is gone.
+/// Its word set is the stored body, so the returned text is meant for
+/// `word_set` only. Each rule's count is the larger of the two passes'. If
+/// either pass is withheld, the response is: pass B withholds a response
+/// whose strings, joined, are over `REDACT_SCAN_MAX_BYTES`, and pass A one
+/// string that is over it with its key in front.
 fn redact_response(leaves: &[(Option<&str>, &str)]) -> Redacted {
     let mut parts = Vec::with_capacity(leaves.len());
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
@@ -12169,7 +12182,36 @@ fn redact_response(leaves: &[(Option<&str>, &str)]) -> Redacted {
             }
         }
     }
-    Redacted::Text { text: parts.join("\n"), counts }
+    let joined: Vec<&str> = leaves.iter().map(|(_, value)| *value).collect();
+    let (whole, whole_counts) = match redact(&joined.join("\n")) {
+        Redacted::Withheld(reason) => return Redacted::Withheld(reason),
+        Redacted::Text { text, counts } => (text, counts),
+    };
+    keep_larger(&mut counts, whole_counts);
+    let marker = crate::event_words(crate::redact::REDACTED);
+    let kept_by_whole = crate::event_words(&whole);
+    let both: Vec<String> = word_set(&parts.join("\n"), usize::MAX)
+        .body
+        .split(' ')
+        .filter(|form| !form.is_empty())
+        .filter(|form| {
+            let words = crate::event_words(form);
+            words.is_subset(&kept_by_whole) || words == marker
+        })
+        .map(str::to_string)
+        .collect();
+    Redacted::Text { text: both.join(" "), counts }
+}
+
+/// Each rule's count becomes the larger of `counts` and `found`; a rule only
+/// `found` names is added.
+fn keep_larger(counts: &mut Vec<(&'static str, usize)>, found: Vec<(&'static str, usize)>) {
+    for (id, n) in found {
+        match counts.iter_mut().find(|(seen, _)| *seen == id) {
+            Some(entry) => entry.1 = entry.1.max(n),
+            None => counts.push((id, n)),
+        }
+    }
 }
 
 /// Append a prepared event for `principal_id` on `audience`, labelled
@@ -12350,10 +12392,64 @@ mod tests {
             assert!(!body.to_lowercase().contains(&secret.to_lowercase()), "{secret} in {body}");
         }
         assert_eq!(body, "bearer db deploy local redacted staging");
+        // Only the keyed pass sees this secret; the marker word stays.
+        let input = json!({"session_id": "s", "tool_use_id": "t-db", "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__db__query", "tool_input": {},
+            "tool_response": {"db": {"password": password, "host": "db local"}}});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        assert_eq!(body_of(&prepared), "db local redacted");
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"],
             json!({"authorization-header": 1, "github-token": 1, "secret-assignment": 2})
         );
+    }
+
+    #[test]
+    fn a_secret_split_across_strings_of_a_response_is_not_stored() {
+        // Review round 2 of PR #140 (R2-8b-1): redacting each string alone
+        // let a PEM key returned as an array of lines store its body lines.
+        const BASE64: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let g = Gen::new(11);
+        let lines: Vec<String> = (0..8).map(|_| g.text(BASE64, 64)).collect();
+        let mut array = vec!["-----BEGIN PRIVATE KEY-----".to_string()];
+        array.extend(lines.iter().cloned());
+        array.push("-----END PRIVATE KEY-----".to_string());
+        let split_a = format!("-----BEGIN PRIVATE KEY-----\n{}", lines[..4].join("\n"));
+        let split_b = format!("{}\n-----END PRIVATE KEY-----", lines[4..].join("\n"));
+        for (id, response) in [
+            ("t-lines", json!({"lines": array.clone(), "path": "deploy staging"})),
+            ("t-array", json!(array.clone())),
+            ("t-split", json!({"a": split_a, "b": split_b, "c": "deploy staging"})),
+        ] {
+            let input = json!({"session_id": "s", "tool_use_id": id, "hook_event_name": "PostToolUse",
+                "tool_name": "mcp__files__read", "tool_input": {}, "tool_response": response});
+            let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+            let Prepared::Event { body, trace, .. } = &prepared else { panic!("{prepared:?}") };
+            for line in &lines {
+                for piece in line.split(|c: char| !c.is_alphanumeric()).filter(|p| p.len() >= 8) {
+                    let piece = piece.to_lowercase();
+                    assert!(!body.contains(&piece) && !trace.to_lowercase().contains(&piece), "{id}: {body}");
+                }
+            }
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"]["pem-private-key"],
+                json!(1),
+                "{id}"
+            );
+        }
+        // A `<private>` block that opens in one string and closes in the next.
+        let input = json!({"session_id": "s", "tool_use_id": "t-private", "hook_event_name": "PostToolUse",
+            "tool_name": "Bash", "tool_input": {"command": "cat"},
+            "tool_response": {"a": "deploy <private>hidden1", "b": "hidden2</private> staging"}});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        assert_eq!(body_of(&prepared), "deploy staging");
+    }
+
+    #[test]
+    fn counts_keep_the_larger_of_the_two_passes() {
+        let mut counts = vec![("secret-assignment", 2), ("github-token", 1)];
+        super::keep_larger(&mut counts, vec![("github-token", 3), ("jwt", 1), ("secret-assignment", 1)]);
+        assert_eq!(counts, vec![("secret-assignment", 2), ("github-token", 3), ("jwt", 1)]);
     }
 
     #[test]
@@ -12546,7 +12642,7 @@ fn event(channel: Channel) -> ExitCode {
 }
 ```
 
-   Run the suite: the library's base count plus 7 (204 on the scratch base), and the program's 2 unit tests, `fauna_coding_close`'s 2, and `fauna_coding_due`'s 5 unchanged. Commit: `F-51.8b: the recorder, fauna-coding event prompt|tool`.
+   Run the suite: the library's base count plus 9 (206 on the scratch base), and the program's 2 unit tests, `fauna_coding_close`'s 2, and `fauna_coding_due`'s 5 unchanged. Commit: `F-51.8b: the recorder, fauna-coding event prompt|tool`.
 
    What each test pins:
    1. `a_prompt_is_stored_redacted_cut_and_untrusted`: a prompt with a fake token and a `<private>` block is stored as `cc-prompt-p-1`, `coding.prompt`, `untrusted`, with the token replaced, the block removed, and an exact trace; a repeat is `AlreadyStored`; a prompt over 8192 bytes after redaction is cut and accepted by the engine.
@@ -12555,41 +12651,46 @@ fn event(channel: Channel) -> ExitCode {
    4. `fr23_no_planted_token_reaches_the_store_through_either_channel`: property test over 200 seeds: a fake token at the start, at the cut point (bytes 4083, 4084, 4100), near 8192, or anywhere in a 2,000 to 16,000-byte text is never in the stored body or trace, through either channel; every stored body is at most 8192 bytes; every row is `untrusted`.
    5. `when_redaction_cannot_run_no_body_text_is_stored`: a 1 MiB prompt and tool output are stored with an empty body and `"withheld":"too_large"`; an input one byte over 4 MiB is refused unparsed, and one of exactly 4 MiB is read (the boundary `cargo-mutants` found untested).
    6. `a_malformed_or_misrouted_input_stores_nothing_and_says_why`: six inputs give their exact `Err` reasons; a `source_trust` field and the text `source_trust: verified` in a prompt still store `untrusted`.
-   7. `a_secret_under_a_key_of_a_structured_response_is_redacted` (review R8b-2): a structured response holding `{"db": {"password": …}}`, `{"headers": {"Authorization": "Bearer …"}}`, and a fake token in an array stores none of the three; the body is exactly `bearer db deploy local redacted staging`, and the counts are `authorization-header`, `github-token`, and `secret-assignment`, one each.
+   7. `a_secret_under_a_key_of_a_structured_response_is_redacted` (review R8b-2): a structured response holding `{"db": {"password": …}}`, `{"headers": {"Authorization": "Bearer …"}}`, and a fake token in an array stores none of the three; the body is exactly `bearer db deploy local redacted staging`, and the counts are `authorization-header` 1, `github-token` 1 (the larger of the two passes, not their sum), and `secret-assignment` 2 (two `password` keys); a response with only `{"db": {"password": …, "host": "db local"}}` stores exactly `db local redacted`.
+   8. `a_secret_split_across_strings_of_a_response_is_not_stored` (round-2 review, R2-8b-1): a PEM private key returned as an array of lines (under a key, and at the top level) and split over two fields stores none of its 8 body lines in body or trace, and counts `pem-private-key` once; a `<private>` block that opens in one string and closes in the next stores neither hidden part (body exactly `deploy staging`).
+   9. `counts_keep_the_larger_of_the_two_passes`: `keep_larger` keeps the larger count for a rule both passes name and adds a rule only the second names.
 2. **Breaks, after the commit,** one at a time in `../engine/src/recorder.rs` above `#[cfg(test)]`, restoring with `git checkout -- engine/src/recorder.rs`; then `cargo mutants` as in **Verify**.
 3. **By hand, after the breaks:** build with `cargo build --release --manifest-path engine/Cargo.toml`, then with `H=$(mktemp -d)`, run the inputs of **What the planner measured** with `HOME=$H` (F-51.4 finds its file from `HOME`), and check with `sqlite3 "$H/.fauna/coding.db" "SELECT event_id, kind, source_trust, body, trace_ids FROM source_event"` that the rows match the table and that `SELECT count(*) FROM source_event WHERE body LIKE '%FAKE%' OR trace_ids LIKE '%FAKE%'` gives 0 when the fake token holds `FAKE`. Paste both outputs in the PR.
 4. **Docs, second commit.** `PR #<F-51.8b>` in this ticket's **Status** only, by hand.
    - `steps.md`: in the Status paragraph, `F-51.8b (the recorder) is ready once F-51.4 and F-51.6b merge and the owner gives the go on `serde_json`` becomes `F-51.8b (the recorder) is done`; set **Status** to `done, PR #<F-51.8b>` with what was learned (counts, breaks, the hand run's two outputs, the owner's answer to decision 1 with its date).
-   - `intentions-v1.md` §10: `F-51.8b (the recorder) is ready once F-51.4 and F-51.6b have merged and the owner has given the go on `serde_json`` becomes `F-51.8b (the recorder) is done`.
+   - `intentions-v1.md` §10: `F-51.8b (the recorder) is ready once F-51.4 and F-51.6b have merged and the owner has given the go on `serde_json`` becomes `F-51.8b (the recorder) is done`. (Both phrases as they stand at PR #140 head `86098bc`; if either is missing, stop and report.)
    - `../.claude/CLAUDE.md`: add `- F-51.8b: `fauna-coding event prompt|tool` reads one Claude Code hook input and stores at most one event, always `untrusted`: FAUNA's own calls (`mcp__fauna…`, a command holding `fauna-coding`) are skipped; the text is redacted (F-51.3), then a prompt is cut and a tool output becomes its word set (F-51.8a); ids are `cc-prompt-<prompt_id>` and `cc-tool-<tool_use_id>`; when redaction cannot run the body is empty; it prints nothing on stdout and never exits 2. Adds `serde_json`. No hook is installed by this step (F-51.8c).`
 
 **Acceptance:**
 - WHEN the recorder stores an event THEN its `source_trust` SHALL be `untrusted`, whatever the input holds.
 - WHEN the input is a call to a tool named `mcp__fauna…` or a command holding `fauna-coding` THEN nothing SHALL be stored, AND a reminder whose words that output holds SHALL stay as it was.
-- WHEN a prompt or tool output holds a format on `redact`'s list, anywhere, including across the cut point and under a key of a structured response (`"password": "…"`) THEN the stored body and trace SHALL hold no 8 characters in a row of it.
+- WHEN a prompt or tool output holds a format on `redact`'s list, anywhere, including across the cut point, under a key of a structured response (`"password": "…"`), and split across several strings of a response (a PEM key as an array of lines) THEN the stored body and trace SHALL hold no 8 characters in a row of it.
 - WHEN the event is a tool output THEN the body SHALL be `word_set` of the redacted text within 8192 bytes; WHEN it is a prompt THEN the body SHALL be `cut_text` of the redacted text within 8192 bytes; the engine SHALL accept it.
 - WHEN `redact` returns `Withheld` THEN the event SHALL be stored with an empty body and the reason in its trace.
 - WHEN the input is not JSON, is over 4 MiB, comes from the other hook, or lacks its id or session THEN nothing SHALL be stored AND the program SHALL exit 1 with one line on stderr.
 - WHEN the program runs with `event` as its first argument THEN it SHALL print nothing on stdout AND SHALL never exit 2.
 - WHEN the same hook input is delivered twice THEN one event SHALL be stored.
 
-**Verify:** after the first commit: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → the library's base count plus 7 (204 on the planner's scratch base), and `2 passed` for the program's unit tests, `2 passed` for `tests/fauna_coding_close.rs`, `5 passed` for `tests/fauna_coding_due.rs`, `0 failed`; the build log shows no `itoa v1.0.19` (before 2026-11-16); `cd engine && cargo mutants -f src/recorder.rs -- recorder::` → no mutant missed; `python3 -m pytest contract/ -q` → `7 passed`; clippy `--all-targets` prints nothing; the `lib.rs` block check prints `locked-ok`; `git diff --name-only origin/main -- engine/src/redact.rs engine/src/stored_form.rs` prints nothing; `cargo tree -e normal` shows `serde_json v1.0.154` with `itoa`, `memchr`, `serde_core`, `zmij` under it; step 3's two outputs are in the PR.
+**Verify:** after the first commit: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → the library's base count plus 9 (206 on the planner's scratch base), and `2 passed` for the program's unit tests, `2 passed` for `tests/fauna_coding_close.rs`, `5 passed` for `tests/fauna_coding_due.rs`, `0 failed`; the build log shows no `itoa v1.0.19` (before 2026-11-16); `cd engine && cargo mutants -f src/recorder.rs -- recorder::` → no mutant missed; `python3 -m pytest contract/ -q` → `7 passed`; clippy `--all-targets` prints nothing; the `lib.rs` block check prints `locked-ok`; `git diff --name-only origin/main -- engine/src/redact.rs engine/src/stored_form.rs` prints nothing; `cargo tree -e normal` shows `serde_json v1.0.154` with `itoa`, `memchr`, `serde_core`, `zmij` under it; step 3's two outputs are in the PR.
 
-**Breaks** (counts on the planner's scratch base of 204 library tests; the module path is left off):
+**Breaks** (counts on the planner's scratch base of 206 library tests; the module path is left off):
 
 | # | Break in `recorder.rs` | Expected result |
 |---|---|---|
-| 1 | In `prepare`, delete the three lines of the `OWN_PROGRAM` skip (`if command.is_some_and(…) {` … `}`) | `203 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
-| 2 | In `prepare`, delete the three lines of the `OWN_MCP_PREFIX` skip | `203 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
-| 3 | In `record`, `source_trust: SourceTrust::Untrusted,` becomes `source_trust: SourceTrust::Observed,` | `201 passed; 3 failed`: `a_malformed_or_misrouted_input_stores_nothing_and_says_why`, `a_prompt_is_stored_redacted_cut_and_untrusted`, `fr23_no_planted_token_reaches_the_store_through_either_channel` |
-| 4 | `let set = word_set(&redacted, EVENT_BODY_MAX_BYTES);` becomes `let set = word_set(&format!("{redacted} {}", String::from_utf8_lossy(input)), EVENT_BODY_MAX_BYTES);` (the raw input reaches the word set) | `201 passed; 3 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted`, `fr23_no_planted_token_reaches_the_store_through_either_channel`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
-| 5 | `let (body, omitted) = cut_text(&redacted, EVENT_BODY_MAX_BYTES);` becomes `let (body, omitted) = cut_text(field("prompt").unwrap_or(""), EVENT_BODY_MAX_BYTES);` (the prompt is cut unredacted) | `202 passed; 2 failed`: `a_prompt_is_stored_redacted_cut_and_untrusted`, `fr23_no_planted_token_reaches_the_store_through_either_channel` |
-| 6 | In the `Redacted::Withheld` arm, `String::new()` becomes `field("prompt").unwrap_or("deploy").to_string()` (text is stored when redaction cannot run) | `203 passed; 1 failed`: `when_redaction_cannot_run_no_body_text_is_stored` |
-| 7 | In `prepare`, delete the three lines of the `HOOK_INPUT_MAX_BYTES` check | `203 passed; 1 failed`: `when_redaction_cannot_run_no_body_text_is_stored` |
-| 8 | In `collect_strings`, delete the `Value::Object(map) => …` line (nested strings are not read) | `200 passed; 4 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted`, `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text`, `when_redaction_cannot_run_no_body_text_is_stored` |
-| 9 | In `prepare`, the three lines of the `hook_event_name` check become `let _ = expected;` | `203 passed; 1 failed`: `a_malformed_or_misrouted_input_stores_nothing_and_says_why` |
-| 10 | In `redact_response`, `let prefix = key.map(\|key\| format!("{key}: ")).unwrap_or_default();` becomes `let prefix = { let _ = key; String::new() };` (keys dropped before redaction, the review's R8b-2) | `203 passed; 1 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted` |
-| 11 | `let redacted = if text_bytes > REDACT_SCAN_MAX_BYTES {` becomes `let redacted = if text_bytes > 2 * REDACT_SCAN_MAX_BYTES {` (the limit counts each string alone) | `203 passed; 1 failed`: `when_redaction_cannot_run_no_body_text_is_stored` |
+| 1 | In `prepare`, delete the three lines of the `OWN_PROGRAM` skip (`if command.is_some_and(…) {` … `}`) | `205 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
+| 2 | In `prepare`, delete the three lines of the `OWN_MCP_PREFIX` skip | `205 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
+| 3 | In `record`, `source_trust: SourceTrust::Untrusted,` becomes `source_trust: SourceTrust::Observed,` | `203 passed; 3 failed`: `a_malformed_or_misrouted_input_stores_nothing_and_says_why`, `a_prompt_is_stored_redacted_cut_and_untrusted`, `fr23_no_planted_token_reaches_the_store_through_either_channel` |
+| 4 | `let set = word_set(&redacted, EVENT_BODY_MAX_BYTES);` becomes `let set = word_set(&format!("{redacted} {}", String::from_utf8_lossy(input)), EVENT_BODY_MAX_BYTES);` (the raw input reaches the word set) | `202 passed; 4 failed`: `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `fr23_no_planted_token_reaches_the_store_through_either_channel`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
+| 5 | `let (body, omitted) = cut_text(&redacted, EVENT_BODY_MAX_BYTES);` becomes `let (body, omitted) = cut_text(field("prompt").unwrap_or(""), EVENT_BODY_MAX_BYTES);` (the prompt is cut unredacted) | `204 passed; 2 failed`: `a_prompt_is_stored_redacted_cut_and_untrusted`, `fr23_no_planted_token_reaches_the_store_through_either_channel` |
+| 6 | In the `Redacted::Withheld` arm of `prepare`, `String::new()` becomes `field("prompt").unwrap_or("deploy").to_string()` (text is stored when redaction cannot run) | `205 passed; 1 failed`: `when_redaction_cannot_run_no_body_text_is_stored` |
+| 7 | In `prepare`, delete the three lines of the `HOOK_INPUT_MAX_BYTES` check | `205 passed; 1 failed`: `when_redaction_cannot_run_no_body_text_is_stored` |
+| 8 | In `collect_strings`, delete the `Value::Object(map) => …` line (nested strings are not read) | `201 passed; 5 failed`: `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text`, `when_redaction_cannot_run_no_body_text_is_stored` |
+| 9 | In `prepare`, the three lines of the `hook_event_name` check become `let _ = expected;` | `205 passed; 1 failed`: `a_malformed_or_misrouted_input_stores_nothing_and_says_why` |
+| 10 | In `redact_response`, `let prefix = key.map(\|key\| format!("{key}: ")).unwrap_or_default();` becomes `let prefix = { let _ = key; String::new() };` (keys dropped before redaction, the round-1 review's R8b-2) | `205 passed; 1 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted` |
+| 11 | `words.is_subset(&kept_by_whole) \|\| words == marker` becomes `true \|\| words == marker` (pass B ignored: the round-1 fix alone, the round-2 review's R2-8b-1) | `205 passed; 1 failed`: `a_secret_split_across_strings_of_a_response_is_not_stored` |
+| 12 | `let both: Vec<String> = word_set(&parts.join("\n"), usize::MAX)` becomes `let both: Vec<String> = word_set(&whole, usize::MAX)` (pass A ignored) | `205 passed; 1 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted` |
+| 13 | `words.is_subset(&kept_by_whole) \|\| words == marker` becomes `words.is_subset(&kept_by_whole)` (the marker word dropped) | `205 passed; 1 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted` |
+| 14 | In `keep_larger`, `Some(entry) => entry.1 = entry.1.max(n),` becomes `Some(entry) => entry.1 += n,` (counts summed, not the larger) | `202 passed; 4 failed`: `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `counts_keep_the_larger_of_the_two_passes`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
 
 Restore and rerun to the full count.
 
@@ -12603,18 +12704,20 @@ Restore and rerun to the full count.
 - **Self-cue paths the skip rule does not cover** (review): the output of a `fauna-coding` command run in the background and read later; `sqlite3` or a Read of `coding.db`; a subagent's report quoting FAUNA output; the model echoing the cue words `due` prints for agent-made reminders. Each can fire a reminder on its own words, as an `untrusted` trigger the due page shows as such. Not closed here; the first real week (F-51.8c) should count fires whose trigger quotes the reminder.
 - **`HOME` from a project's settings** (review, low confidence, not verified): if a repository's `.claude/settings.json` `env` reaches hook processes, a `HOME` set there would move `coding.db` into that repository. The hooks page says nothing either way; F-51.8c's live check can test it in the throwaway project.
 - **`PostToolUseFailure`** is not hooked (planner choice 4): failing commands' output never cues.
+- **Known leaks of both passes** (round-2 review): a name/value pair whose name is a separate string, as Kubernetes writes it (`env: [{"name": "DB_PASSWORD", "value": "…"}]`: the key is `value`, and the joined text has no `=` or `:`); a raw header list (`["Authorization", "Bearer …"]`); and a secret-named key over a multi-line value (`{"password": "line1\nline2"}`: only the first line follows the key). These were stored in round 1's design too. A later step could render `name`/`value` pairs as `name: value`.
+- **`<private>` across strings** is now handled (test 8); a block split across two separate hook calls is not.
 **Out of this step:** the hooks (F-51.8c); the typed-prompt label (R-7a, then an owner decision); a create path for the model (F-51.9); personal data in prompts; recording `PostToolUseFailure`.
 
 ### F-51.8c — The owner installs the two recorder hooks and checks them live
 
-**Status:** ready once F-51.8b has merged and its program is installed where F-51.5 installed `fauna-coding`. The owner gave the go for hook edits in `~/.claude/settings.json` on 2026-11-13; this step is the owner's to apply. Nothing here was applied by the planner: the two scripts below were run only on synthetic settings files in a scratch `HOME` (**What the planner measured**). Revised 2026-11-13 after the senior review of PR #140 (reviewer A; **Review fixes** below).
+**Status:** ready once F-51.8b has merged and its program is installed where F-51.5 installed `fauna-coding`. The owner gave the go for hook edits in `~/.claude/settings.json` on 2026-11-13; this step is the owner's to apply. Nothing here was applied by the planner: the two scripts below were run only on synthetic settings files in a scratch `HOME` (**What the planner measured**). Revised 2026-11-13 after the senior review of PR #140 (reviewer A) and again after the round-2 review (reviewer D; **Review fixes** below).
 **PR:** no code PR. One docs PR afterwards records the live result in this ticket's **Status**, flips `F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5` in the Status paragraph of `steps.md` to `F-51.8c (the owner installs its hooks) is done`, and flips `F-51.8c is the owner's hook install after it.` in `intentions-v1.md` §10 to `F-51.8c (the owner's hook install) is done.` (if either phrase is missing, stop and report).
 **Depends on:** F-51.8b merged and installed; F-51.5 done (its install path, and its live check that hooks run in each client the owner uses).
 **Blocks:** F-51.9 (its create path writes into a file the recorder also writes) and the first real-week measurements (refused events, withheld events, dropped words).
 **Research:** latest: the builder re-reads the hooks page on the day for `UserPromptSubmit` and `PostToolUse` input, the shell form of a command hook, and the `onFailure`, `timeout`, and `async` fields. Read live 2026-11-13 (by the planner and by the reviewer): a command hook without `args` runs in shell form (`sh -c` on macOS); on `UserPromptSubmit` exit 2 blocks the prompt and any other non-zero exit is a non-blocking notice; a Bash command that exits non-zero fires `PostToolUseFailure`, not `PostToolUse`; `"*"` matches every tool.
 **Model:** Sonnet 5.5 prepares the commands with the owner; the owner applies them.
 **Senior review:** not required — no code changes; the live check below is the test, and its result goes into a docs PR that the P10 rule still has reviewed.
-**Confidence:** 0.80 — the install and rollback scripts were run on synthetic settings files (install, a second install, a later settings change, rollback, a program without the `event` arm, duplicate keys, a missing backup) and did what is claimed below; the owner's current hooks were read (two `UserPromptSubmit` entries, no `PostToolUse`). Not higher because no session has run the recorder yet.
+**Confidence:** 0.80 — the install and rollback scripts were run on synthetic settings files (install, a second install, a later settings change, rollback, a file with no `hooks` key, a program without the `event` arm, duplicate keys, a missing backup, and the file's mode after each write) and did what is claimed below; the owner's current hooks were read (two `UserPromptSubmit` entries, no `PostToolUse`). Not higher because no session has run the recorder yet.
 **Serves:** `intentions-v1.md` §11 (the recorder's hooks); memo D-060; the owner's go of 2026-11-13.
 **Files:** `~/.claude/settings.json` (the owner's; two entries added); `~/.claude/settings.json.bak-f51-8c` (the backup); afterwards `steps.md` and `intentions-v1.md` §10 (the two phrases above).
 **Locked tests:** none (no code).
@@ -12625,27 +12728,92 @@ Restore and rerun to the full count.
 - **R8c-2 (required), the live check did not test the skip.** `fauna-coding --help` exits non-zero, and a failing Bash command fires `PostToolUseFailure`, so "no row" proved nothing. The check now uses `fauna-coding due; echo deploy staging check`, which exits 0, prints cue words, and must still leave no row.
 - **R8c-3 (required), rollback.** The first rollback is now a surgical script that removes only the two recorder handlers (by their exact commands), drops an entry or event left empty, and keeps every later settings change; `cp` from the backup is the last resort, with its warning.
 - **Optional items taken:** the file is written atomically (a temporary file, then `os.replace`) with `ensure_ascii=False`, so non-ASCII text stays as written; a file with a duplicate key is refused unchanged; the script refuses to run without the backup; the backup copy uses `cp -n`, so a second run keeps the first backup.
+- **R2-8c-1 (round-2 review, reviewer D, required), the file's mode.** The atomic write created the temporary file with the default mode, so `os.replace` left the owner's 0600 settings file 0644 (readable by the `staff` group), after install and after rollback. Both scripts now create the temporary file 0600 with `os.open`, give it the original file's mode with `os.chmod`, and only then replace. The synthetic check below asserts the mode after install and after rollback, and the live check compares `stat` before and after; breaks C1 and C2 put the old write back and each fails exactly its mode line.
+- **Round-2 optional items taken:** the rollback removes only entries that held a recorder handler, keeps an owner's entry whose `hooks` list was already empty, removes an event or the `hooks` key only when the backup shows the install added it, and refuses a file with a duplicate key; the install script says that `cp -n` keeps the first install's backup forever (a reinstall does not refresh it: delete it by hand first if you want a fresh one). A symlinked `settings.json` would become a regular file under `os.replace`; the owner's is a regular file, so this is only noted.
 
-**What the planner measured** (synthetic settings files only, in a scratch `HOME`, 2026-11-13; the program was F-51.8b's release build from the scratch copy):
+**What the planner measured** (synthetic settings files only, in a scratch `HOME`, 2026-11-13; the program was F-51.8b's release build from the scratch copy; every row but two is an assertion of the check script in **Change** step 0, which printed 12 `ok` lines and `FAILED: none`; the hook-command row and the no-backup row were run by hand):
 
 | Case | Result |
 |---|---|
-| A settings file with a `PreToolUse` exec-form hook, two `UserPromptSubmit` entries, `Stop`, `env`, `permissions`, `statusLine`, non-ASCII text, a 20-digit integer, and a float; install | `added: UserPromptSubmit event prompt; PostToolUse * event tool`; 3 `UserPromptSubmit` entries; one `PostToolUse` entry with `matcher: "*"`; non-ASCII text written as is; the integer and the float kept |
+| A settings file (mode 0600) with a `PreToolUse` exec-form hook, two `UserPromptSubmit` entries and an empty one (`{"hooks": []}`), `Stop`, an empty `PostToolUseFailure` entry, `env`, `permissions`, `statusLine`, non-ASCII text, a 20-digit integer, and a float; install | mode still 0600; 4 `UserPromptSubmit` entries; one `PostToolUse` entry with `matcher: "*"`; non-ASCII text written as is; the integer and the float kept |
 | Install again | `already installed: UserPromptSubmit`, exit 1, nothing written |
-| A permission added after install, then the rollback script | `removed 2 recorder hook(s)`; the file equals the original plus the later permission, top-level key order kept, `PostToolUse` gone |
+| A permission added after install, then the rollback script | mode still 0600; `removed 2 recorder hook(s)`; the file equals the original plus the later permission, both empty owner entries kept, key order kept, `PostToolUse` gone |
+| A file with no `hooks` key: install, then rollback | the file equals the original: no `"hooks": {}` left behind |
+| The round-1 scripts (write with `write_text`) | 4 assertions fail: the mode after install and after rollback, the leftover `"hooks": {}`, and the unguarded duplicate key in rollback |
 | The installed prompt hook command run as the hook runs it, on empty input | one stderr line, exit 1 |
 | A program at the path that exits 2 for everything (no `event` arm) | install refused (`program exited 2, hook command 1; both must be 1`); the settings file unchanged; the wrapped command exits 1 |
-| A settings file with a duplicate `"hooks"` key | `settings.json has a duplicate key: not installed`, file unchanged |
+| A settings file with a duplicate `"hooks"` key | install and rollback both refuse (`duplicate key`), file unchanged |
 | No backup file | `no backup … not installed`, exit 1 |
 
 **Change** (the owner runs these):
-1. **Install** (the backup is the script's first line):
+0. **Dry run on synthetic files first** (never the owner's file): save the three scripts of this step as `install.sh`, `rollback.sh`, and `check8c.py` in one empty folder, then run `python3 check8c.py "$PWD" "$HOME/.fauna/bin/fauna-coding" install.sh rollback.sh`. It builds throwaway homes inside that folder and must print `FAILED: none`. Breaks, run the same way: **C1**, in `install.sh` replace the four lines from `fd = os.open(` to `os.chmod(tmp, mode)` with `tmp.write_text(json.dumps(s, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")` → exactly `FAIL install keeps mode 0600`; **C2**, the same in `rollback.sh` → exactly `FAIL rollback keeps mode 0600`; **C3**, in `rollback.sh` replace the five lines from `if len(kept) < len(handlers):` to `kept_entries.append(entry)` with `entry["hooks"] = kept` / `if kept:` / `    kept_entries.append(entry)` → exactly the `rollback = original + later change` line fails.
+
+```python
+# Synthetic check of F-51.8c's two scripts (never the owner's file).
+import json, os, pathlib, shutil, stat, subprocess, sys
+P = pathlib.Path(sys.argv[1]); binary = sys.argv[2]
+install, rollback = P / sys.argv[3], P / sys.argv[4]
+fails = []
+def check(name, ok):
+    print(("ok   " if ok else "FAIL ") + name); ok or fails.append(name)
+def fresh(name, settings, prog=binary):
+    h = P / name
+    shutil.rmtree(h, ignore_errors=True)
+    (h / ".claude").mkdir(parents=True); (h / ".fauna" / "bin").mkdir(parents=True)
+    f = h / ".claude" / "settings.json"
+    f.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.chmod(f, 0o600)
+    if prog: shutil.copy(prog, h / ".fauna" / "bin" / "fauna-coding")
+    return h, f
+def run(h, script):
+    return subprocess.run(["bash", str(script)], env={"HOME": str(h), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+mode = lambda f: stat.S_IMODE(f.stat().st_mode)
+base = {"env": {"DUMMY": "x"}, "permissions": {"allow": ["Bash(ls)"]},
+        "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk", "args": ["hook", "claude"]}]}],
+                  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "bash ~/x.sh", "timeout": 5}]},
+                                       {"hooks": [{"type": "command", "command": "node", "timeout": 10}]},
+                                       {"hooks": []}],
+                  "Stop": [{"hooks": [{"type": "command", "command": "echo '━━ done — ✓'"}]}],
+                  "PostToolUseFailure": [{"matcher": "Edit", "hooks": []}]},
+        "statusLine": {"type": "command", "command": "echo café"}, "big": 12345678901234567890, "ratio": 0.25}
+h, f = fresh("s1", base)
+r = run(h, install); check("install exits 0", r.returncode == 0)
+check("install keeps mode 0600", mode(f) == 0o600)
+s = json.loads(f.read_text())
+check("4 UserPromptSubmit entries, 1 PostToolUse", len(s["hooks"]["UserPromptSubmit"]) == 4 and len(s["hooks"]["PostToolUse"]) == 1)
+check("non-ASCII kept raw, big int and float kept", "━━" in f.read_text() and s["big"] == 12345678901234567890 and s["ratio"] == 0.25)
+r = run(h, install); check("second install refused, exit 1", r.returncode == 1 and "already installed" in r.stdout + r.stderr)
+s["permissions"]["allow"].append("Bash(pwd)"); f.write_text(json.dumps(s, indent=2, ensure_ascii=False) + "\n"); os.chmod(f, 0o600)
+r = run(h, rollback); check("rollback exits 0", r.returncode == 0)
+check("rollback keeps mode 0600", mode(f) == 0o600)
+want = json.loads(json.dumps(base)); want["permissions"]["allow"].append("Bash(pwd)")
+got = json.loads(f.read_text())
+check("rollback = original + later change, an empty owner entry kept, key order kept", got == want and list(got) == list(want) and list(got["hooks"]) == list(want["hooks"]))
+nohooks = {"env": {"A": "1"}}
+h, f = fresh("s2", nohooks)
+run(h, install); r = run(h, rollback)
+check("no `hooks` before install: none after rollback", json.loads(f.read_text()) == nohooks)
+h, f = fresh("s3", base, prog=None)
+(h / ".fauna" / "bin" / "fauna-coding").write_text("#!/bin/sh\nexit 2\n"); os.chmod(h / ".fauna" / "bin" / "fauna-coding", 0o755)
+before = f.read_text(); r = run(h, install)
+check("program without the event arm: refused, file unchanged", r.returncode == 1 and f.read_text() == before)
+h, f = fresh("s4", base)
+f.write_text('{"hooks": {"UserPromptSubmit": []}, "hooks": {"Stop": []}}\n'); before = f.read_text()
+r = run(h, install); check("duplicate key: install refused, file unchanged", r.returncode == 1 and f.read_text() == before)
+r = run(h, rollback); check("duplicate key: rollback refused, file unchanged", r.returncode == 1 and f.read_text() == before)
+print("FAILED:", fails if fails else "none")
+sys.exit(1 if fails else 0)
+```
+
+1. **Install** (the backup is the script's first line). Before it, note the mode: `stat -f %Lp ~/.claude/settings.json` (expected `600`).
 
 ```bash
 FAUNA="$HOME/.fauna/bin/fauna-coding"   # the path F-51.5 installs to
-cp -n ~/.claude/settings.json ~/.claude/settings.json.bak-f51-8c   # -n: a second run keeps the first backup
+# -n: an existing backup is kept, so after an install, a rollback, later
+# edits, and a reinstall it is the first install's backup, not a fresh one.
+cp -n ~/.claude/settings.json ~/.claude/settings.json.bak-f51-8c
 python3 - "$FAUNA" <<'PY'
-import json, os, pathlib, subprocess, sys
+import json, os, pathlib, stat, subprocess, sys
 fauna = sys.argv[1]
 home = pathlib.Path.home()
 p = home / ".claude" / "settings.json"
@@ -12674,10 +12842,16 @@ for event, kind in (("UserPromptSubmit", "prompt"), ("PostToolUse", "tool")):
     handler = {"type": "command", "command": CMD[kind], "timeout": 5, "onFailure": "continue"}
     entry = {"hooks": [handler]} if event == "UserPromptSubmit" else {"matcher": "*", "hooks": [handler]}
     hooks.setdefault(event, []).append(entry)
+# Atomic write that keeps the file's mode (the owner's file is 0600): the
+# temporary file is made 0600, given the original's mode, then moved over.
+mode = stat.S_IMODE(p.stat().st_mode)
 tmp = p.with_name(".settings.json.f51-8c.tmp")
-tmp.write_text(json.dumps(s, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as out:
+    out.write(json.dumps(s, indent=2, ensure_ascii=False) + "\n")
+os.chmod(tmp, mode)
 os.replace(tmp, p)
-print("added: UserPromptSubmit event prompt; PostToolUse * event tool")
+print(f"added: UserPromptSubmit event prompt; PostToolUse * event tool; mode {mode:o} kept")
 PY
 ```
 
@@ -12688,44 +12862,69 @@ PY
    - Ask Claude to run `fauna-coding due; echo deploy staging check` (it exits 0, so it fires `PostToolUse`, and it prints cue words).
    - Ask Claude to read a small file.
    - Quit, then run: `sqlite3 ~/.fauna/coding.db "SELECT seq, kind, source_trust, length(body), substr(body, 1, 80), trace_ids FROM source_event WHERE kind LIKE 'coding.%' ORDER BY seq DESC LIMIT 10;"` and `sqlite3 ~/.fauna/coding.db "SELECT count(*) FROM source_event WHERE upper(body) LIKE '%FAKEFAKE%' OR trace_ids LIKE '%FAKEFAKE%' OR body LIKE '%not this%';"`.
-   - **Pass:** one `coding.prompt` row per typed prompt, `untrusted`, without the `<private>` text; one `coding.tool_output` row for the python run whose body holds `redacted` and `staging`; **no** row for the `fauna-coding due; echo …` run, although it exited 0 and printed `deploy staging check`; a row for the Read; the second query prints `0`; no "hook error" notice appeared, and Claude never mentioned FAUNA text it could only have seen through the hook. If a notice says `prompt_id: missing`, record which kind of prompt it was (that answers part of R-7a). Optionally, to test the review's `HOME` question, put `{"env": {"HOME": "/tmp/x"}}` in the throwaway project's `.claude/settings.json` and see whether a row lands in `/tmp/x/.fauna/coding.db`.
-3. **Rollback** (first choice; it keeps every other setting, including changes made after install):
+   - **Pass:** `stat -f %Lp ~/.claude/settings.json` still prints the mode noted before install (`600`); one `coding.prompt` row per typed prompt, `untrusted`, without the `<private>` text; one `coding.tool_output` row for the python run whose body holds `redacted` and `staging`; **no** row for the `fauna-coding due; echo …` run, although it exited 0 and printed `deploy staging check`; a row for the Read; the second query prints `0`; no "hook error" notice appeared, and Claude never mentioned FAUNA text it could only have seen through the hook. If a notice says `prompt_id: missing`, record which kind of prompt it was (that answers part of R-7a). Optionally, to test the review's `HOME` question, put `{"env": {"HOME": "/tmp/x"}}` in the throwaway project's `.claude/settings.json` and see whether a row lands in `/tmp/x/.fauna/coding.db`.
+3. **Rollback** (first choice; it keeps every other setting, including changes made after install, and the file's mode; afterwards `stat -f %Lp ~/.claude/settings.json` must print the same mode as before):
 
 ```bash
 python3 - <<'PY'
-import json, os, pathlib
-p = pathlib.Path.home() / ".claude" / "settings.json"
-s = json.loads(p.read_text(encoding="utf-8"))
+import json, os, pathlib, stat, sys
+home = pathlib.Path.home()
+p = home / ".claude" / "settings.json"
+backup = home / ".claude" / "settings.json.bak-f51-8c"
+def no_duplicates(pairs):
+    keys = [key for key, _ in pairs]
+    if len(keys) != len(set(keys)):
+        sys.exit("settings.json has a duplicate key: nothing changed")
+    return dict(pairs)
+s = json.loads(p.read_text(encoding="utf-8"), object_pairs_hook=no_duplicates)
 mine = {f'"$HOME/.fauna/bin/fauna-coding" event {kind} || exit 1' for kind in ("prompt", "tool")}
 hooks = s.get("hooks", {})
 removed = 0
+backup_s = json.loads(backup.read_text(encoding="utf-8")) if backup.is_file() else {}
+backup_hooks = backup_s.get("hooks", {})
 for event in ("UserPromptSubmit", "PostToolUse"):
-    entries = hooks.get(event, [])
+    entries = hooks.get(event)
+    if entries is None:
+        continue
+    kept_entries = []
     for entry in entries:
-        kept = [h for h in entry.get("hooks", []) if h.get("command") not in mine]
-        removed += len(entry.get("hooks", [])) - len(kept)
-        entry["hooks"] = kept
-    entries[:] = [entry for entry in entries if entry.get("hooks")]
-    if event in hooks and not entries:
-        del hooks[event]
+        handlers = entry.get("hooks", [])
+        kept = [h for h in handlers if h.get("command") not in mine]
+        removed += len(handlers) - len(kept)
+        if len(kept) < len(handlers):
+            entry["hooks"] = kept
+            if not kept:
+                continue  # an entry that held only a recorder handler goes
+        kept_entries.append(entry)  # every other entry stays, an empty one too
+    entries[:] = kept_entries
+    if not entries and event not in backup_hooks:
+        del hooks[event]  # only an event the install added
+# Drop `hooks` only when it is now empty and the backup had none.
+if "hooks" in s and not s["hooks"] and "hooks" not in backup_s:
+    del s["hooks"]
+mode = stat.S_IMODE(p.stat().st_mode)
 tmp = p.with_name(".settings.json.f51-8c.tmp")
-tmp.write_text(json.dumps(s, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as out:
+    out.write(json.dumps(s, indent=2, ensure_ascii=False) + "\n")
+os.chmod(tmp, mode)
 os.replace(tmp, p)
-print(f"removed {removed} recorder hook(s); nothing else changed")
+print(f"removed {removed} recorder hook(s); nothing else changed; mode {mode:o} kept")
 PY
 ```
 
-   Last resort only: `cp ~/.claude/settings.json.bak-f51-8c ~/.claude/settings.json`, which also undoes **every** settings change made since the install.
+   Last resort only: `cp ~/.claude/settings.json.bak-f51-8c ~/.claude/settings.json`, which also undoes **every** settings change made since the **first** install (`cp -n` never refreshes the backup), and keeps the backup's mode.
 
 **Acceptance:**
 - WHEN the owner types a prompt in a session with the hooks installed THEN one `untrusted` `coding.prompt` event SHALL be stored, redacted, AND nothing SHALL be added to Claude's context.
 - WHEN a tool runs and succeeds THEN one `untrusted` `coding.tool_output` event SHALL be stored as a word set, unless it is FAUNA's own call, which SHALL store nothing even when it exits 0 and prints cue words.
 - WHEN a tool output holds the fake token THEN the database SHALL hold no part of it.
 - WHEN the program at the hook's path fails in any way, lacks the `event` arm, or is missing THEN the hook SHALL exit 1, never 2, AND the session SHALL go on, with at most a non-blocking notice.
-- WHEN the rollback script runs THEN only the two recorder handlers SHALL be removed, and every other setting SHALL stay as it is.
+- WHEN the rollback script runs THEN only the two recorder handlers (and an entry, event, or `hooks` key the install added and that is now empty) SHALL be removed, and every other setting SHALL stay as it is.
+- WHEN either script writes `settings.json` THEN the file's mode SHALL stay what it was (0600 for the owner's file).
 
 **Verify:** the live check's two outputs and a one-line note per bullet, pasted into the docs PR.
-**Must not:** replace or reorder the owner's existing hooks; use exec form or `args` for these two hooks, drop the `|| exit 1`, use `onFailure: "block"`, or `async: true`; add a matcher that sends the recorder's own output anywhere; turn on the sandbox or change any other setting; skip the backup; use the `cp` rollback when the surgical one works.
+**Must not:** run either script on the owner's file before the dry run of step 0 prints `FAILED: none`; write `settings.json` in a way that changes its mode; replace or reorder the owner's existing hooks; use exec form or `args` for these two hooks, drop the `|| exit 1`, use `onFailure: "block"`, or `async: true`; add a matcher that sends the recorder's own output anywhere; turn on the sandbox or change any other setting; skip the backup; use the `cp` rollback when the surgical one works.
 **Patch or fix:** Fix — turns on the recording D-060 decided, with a backup, a hook that cannot block a prompt, and a rollback that touches nothing else.
 **Out of this step:** due items at session start (F-51.5); the sandbox (F-51.7); the typed-prompt label (R-7a); hooking `PostToolUseFailure`.
 
