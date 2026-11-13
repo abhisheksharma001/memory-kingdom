@@ -160,6 +160,8 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 
 **Confidence after:** 0.75 overall. By part, from the review: model-made calls `untrusted` 0.90; no model closers 0.85; the hook and command-line shape 0.85; one file per audience 0.80; the owner's terminal as `verified` 0.70; the typed-prompt label 0.70; the 8192-byte cap 0.65; showing agent-made text only after adoption 0.60; no sub-cap with trusted first 0.60; the word set for tool output 0.55. The last four are below the 0.7 line. The owner decided them (D-060), so they are written as decided; the word-set rule must pass a property test before F-51.8 builds on it (intentions §11).
 
+**Tickets from this answer:** two parts were measured for tickets in [`steps.md`](steps.md) and stand on what was run there, on SQLite 3.54.1 and macOS: the busy-timeout and write-lock behaviour of a file that more than one process uses (F-51.1), and where a size limit per event sits in the engine (F-51.2; 8192 bytes, applied to every consumer's events, decided 2026-11-13).
+
 **Still open:**
 
 - **R-7a (lookup, proposed id, no PR).** Log the full hook input for a typed prompt, a `/loop` iteration, a scheduled task, a background subagent's report, a message from another session, a `!` shell command, and `initialUserMessage`, and record any field that tells a typed prompt from the rest. Until it finds one, a typed prompt stays `untrusted`. It needs a temporary logging hook in the owner's settings, so it needs the owner's go. One lead, not checked: the hooks page lists a separate `UserPromptExpansion` event for a command the user typed (low confidence, 0.4, that it helps).

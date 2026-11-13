@@ -102,6 +102,8 @@ The `MemoryPort` trait and any transport or socket (P10, R-4); retrieval (P07); 
 
 Who builds and who reviews, and why: [`index.md`](index.md#who-builds-and-who-reviews).
 
+Proposed, not built (2026-11-13): two P10 steps add to this PRD's calls, and each edits §4, §5, or §8 here in its own build PR. F-51.1 adds `open_shared(path, busy_ms)` beside `open` for a file that more than one process uses, which §8 leaves out today and ADR-016's revisit line names. F-51.2 makes `append_source_event` refuse a `body` over 8192 bytes. Tickets: [`../steps.md`](../steps.md#f-511--open_shared-open-a-sqlite-file-that-more-than-one-process-uses).
+
 F-53 in short: move the primary key to `seq INTEGER PRIMARY KEY AUTOINCREMENT`, keep `event_id` unique so `ON CONFLICT(event_id) DO NOTHING` still applies, add `read_event_seq`, and add the two acceptance tests above. Break: drop `AUTOINCREMENT`; only the delete-last test fails. It comes after F-46 so the filled tickets F-45 and F-46 keep their test counts.
 
 The PRD check, [`../../scripts/check_prd.py`](../../scripts/check_prd.py), ships with this PRD. It fails when a PRD file is missing from the index table, front matter disagrees with the table, the dependency drawing disagrees with the table, the graph has a cycle, or a required field or section is missing.
