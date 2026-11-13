@@ -1,6 +1,6 @@
 # Species roster
 
-Status: 2026-11-09; identity rows (P12) moved out of "Planned" on 2026-11-14 by the R-10 dossier [`identity.md`](identity.md), whose claims were checked live that day. Every species or brain system named in the research (waves 1–7 and the four dossiers in this folder) with one verdict each. The owner's principle, the same day: for each job the engine does, use the species whose brain does that job best, wherever the engine needs that job. The rule from [`README.md`](README.md) still decides: FAUNA copies what the mechanism computes, never neurons, and a mechanism stays only if it beats a simpler baseline in a test.
+Status: 2026-11-09; identity rows (P12) moved out of "Planned" on 2026-11-14 by the R-10 dossier [`identity.md`](identity.md), whose claims were checked live that day. Since then a species can sit in more than one table when one claim about it holds and another failed a check. Every species or brain system named in the research (waves 1–7 and the dossiers in this folder) with a verdict for each claim. The owner's principle, the same day: for each job the engine does, use the species whose brain does that job best, wherever the engine needs that job. The rule from [`README.md`](README.md) still decides: FAUNA copies what the mechanism computes, never neurons, and a mechanism stays only if it beats a simpler baseline in a test.
 
 Verdicts:
 
@@ -29,11 +29,11 @@ Verdicts:
 | Rat; desert ant | Trusts a landmark as much as it has proved stable; a practised route becomes a habit, with the map kept as fallback | Landmark trust by stability; a route verified N times is proposed in one step | F, P09 | Second rule (F-b, F-c) |
 | Human | The cue in front of you brings the plan back to mind; finished plans need an explicit "done" | Word index; explicit states; zero repeat fires | G, P01 | Main rule (M1–M6) |
 | Human | Unfinished commitments keep surfacing until closed | An expired reminder is shown once until acknowledged | G, P01 | D6 addendum, medium confidence |
-| Bottlenose dolphin | Recognises a learned signature whistle, apart from the caller's voice, after up to 20.5 years (43 dolphins, one study); whistles can change over time | A random stable key; names and other cues are aliases, never the key | P12 | Main rule ([identity](identity.md) ID-1), checked |
-| Domestic chick; sheep | Learns a second object or lamb and keeps the first (chicks: one study, about 10 animals; ewes: 23 of 24) | Add aliases, never replace them; the first is not privileged | P12 | Main rule (ID-2), checked |
-| Paper wasp | A known nestmate with changed markings draws aggression, which fades as the new look becomes familiar (one study) | A new or mismatched cue goes to review; never a silent overwrite, never a permanent reject | P12 | Second rule (ID-3), analogy only, checked |
-| Sheep; Antarctic fur seal; African elephant | Recognise by several cues: ewes by smell or by sight and sound, each alone; fur seal pups by several voice features (29 pups); elephants by urine (up to 17 relatives) | Several cue channels per entity; a match only proposes, never discloses | P12 | Second rule (ID-5), checked |
-| Chimpanzee and bonobo; dolphin; sheep; northern fur seal | Tell former companions from strangers after long gaps: apes with no decay up to 9.5 years (26 or 27 captive apes, one site drives it), one bonobo after 26 years; sheep faces over 2 years (20 sheep, 801 days); fur seal mothers and offspring at least 4 years | Silence never retires a key or an alias | P12 | Second rule (ID-6), checked |
+| Bottlenose dolphin | Recognises a learned signature whistle, apart from the caller's voice, after up to 20.5 years (43 dolphins, one study); whistles can change over time | A random stable key; names and other cues are aliases, never the key | I, P12 | Main rule ([identity](identity.md) ID-1), checked |
+| Domestic chick; sheep | Learns a second object or lamb and keeps the first (chicks: one study, about 10 animals; ewes: 23 of 24) | Add aliases, never replace them; the first is not privileged | I, P12 | Main rule (ID-2), checked |
+| Paper wasp | A wasp with altered markings draws more aggression than painted controls, and it fades as the new markings become familiar (one study) | A new or mismatched cue goes to review; never a silent overwrite, never a permanent reject | I, P12 | Second rule (ID-3), analogy only, checked |
+| Sheep; Antarctic fur seal; African elephant | Recognise by several cues: ewes still recognise their lamb without smell; fur seal pups by several voice features (29 pups); elephants by urine (up to 17 relatives) | Several cue channels per entity; a match only proposes, never discloses | I, P12 | Second rule (ID-5), checked |
+| Chimpanzee and bonobo; dolphin; sheep; northern fur seal | Tell former companions from strangers after long gaps: apes with no significant effect of time apart up to 9.5 years (26 or 27 captive apes, one site drives it), one bonobo after 26 years; sheep faces over 2 years (20 sheep, 801 days); fur seal mothers and offspring at least 4 years | Silence never retires a key or an alias | I, P12 | Second rule (ID-6), checked |
 
 ## Planned
 
@@ -53,9 +53,8 @@ P12's dossier is [`identity.md`](identity.md) ([R-10](../research.md#r-10--how-d
 | Cuttlefish | Remembers what, where, and when while foraging (checked, wave 7) | Supports the episode shape in P03; no module of its own |
 | Clark's nutcracker; mountain chickadee | Recover thousands of caches; the memory region grows with demand | Scale evidence only |
 | Fruit fly (odour learning) | Links an odour to an outcome | Covered by the association rules above |
-| Mexican free-tailed bat | Mothers nurse selectively along kinship lines; 17% of sampled females nursed pups that could not be theirs (genetic exclusion, not a measured error rate) | Animals tolerate recognition errors; FAUNA cannot for disclosure, so a match only proposes (ID-5) |
 | Northern elephant seal | Males identify familiar rivals by call rhythm and timbre together (checked, abstract only; individual or category not verified) | Supports several cue channels (ID-5); "uses past contest outcomes" was not checked, so no rule links identity to contest history |
-| House cat | Matches its own name and a companion's name to that companion (house cats, small samples); café cats do not single out their own name; surprised when the owner's voice comes from a new place (one study) | Shared cues are a merge risk: no automatic merge, and a shared cue returns `ambiguous` (ID-4). A cue in an unexpected place is candidate C2, not built |
+| House cat | Tells its own name from other words, and looks longer when a companion's name is paired with another cat's face (house cats, small samples); café cats do not single out their own name; surprised when the owner's voice comes from a new place (one study) | Shared cues are a merge risk: no automatic merge, and a shared cue returns `ambiguous` (ID-4). A cue in an unexpected place is candidate C2, not built |
 
 ## Kept off or later
 
@@ -86,6 +85,7 @@ P12's dossier is [`identity.md`](identity.md) ([R-10](../research.md#r-10--how-d
 | Domestic chick, rat pup, Pacific salmon (imprinting) | A first impression locks and gates when identity becomes durable (was the FAUNA job for FR-56) | Chicks keep the first object and learn a second; rat pup early fear learning was not permanent; windows reopen or shift under hormones | Rejected as a lock (0.85). FR-56 stands on engineering ([`identity.md`](identity.md) §1.2) |
 | Sheep | Binds her lamb by smell in hours, by voice in a day, by face in weeks, so binding goes coarse first, fine later (was the support for FR-57) | Smell-based selectivity within 30 minutes in 33 of 51 ewes; voice within 48 hours; no face-only timing; channels run in parallel | Not a sequence. FR-57's text stands on engineering; its title is an owner decision ([`identity.md`](identity.md) §5) |
 | African elephant | Rare droughts are remembered (was the support for FR-9) | Calf survival differed by clan and mother's age, but the authors could not say why; drought memory is their hypothesis | FR-9 stands on engineering, not elephants |
+| Mexican free-tailed bat | A mother finds her own pup by voice among millions (was the support for identity at scale, NFR-13) | Nursing is selective along kinship lines, but 17% of sampled females nursed pups that could not be theirs: genetic exclusion, not a measured error rate; the voice studies were not checked | No identity rule rests on bats |
 | Chimpanzee | Attends to former groupmates 26 years later | 26 years is one bonobo with kin; the group result holds to 9.5 years | Kept, corrected, in "Used" (ID-6) |
 
 ## No species
