@@ -168,7 +168,7 @@ Untrusted or model-derived content cannot become `verified` merely through conso
 
 Use FAUNA's embedded SQLite profile first. Start with logical E, PR, IN, AR, and simple S/ID records; these are tables/projections, not separate services. Light Harness's navigation requirement now justifies the bounded SP profile in section 9, but only after the core contract works and a no-memory baseline exists. Keep SH off.
 
-Large or sensitive content stays in the artifact store. FAUNA and Pi hold references, digests, provenance, and retention metadata. Redaction occurs before embedding or external model processing. Erasure covers memory projections, indexes, derived artifacts, and artifact references according to the retention policy; receipts state backup limitations honestly. With one SQLite file per audience (section 8), an erasure and its backups must reach every audience's file; P08 must list them (added 2026-11-13).
+Large or sensitive content stays in the artifact store. FAUNA and Pi hold references, digests, provenance, and retention metadata. Redaction occurs before persistence, and so before embedding or external model processing (PRD FR-23); a secret in a form not on the redaction rule list may persist, and FAUNA says so. Erasure covers memory projections, indexes, derived artifacts, and artifact references according to the retention policy; receipts state backup limitations honestly. With one SQLite file per audience (section 8), an erasure and its backups must reach every audience's file; P08 must list them (added 2026-11-13).
 
 No vector database, graph database, Redis, separate queue, or hosted memory service is required by this contract. Add retrieval channels only after labelled recovery and recall evaluations show a failure.
 
