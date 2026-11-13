@@ -46,6 +46,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Status:** open.
 **Answer:** unknown; no comparative evaluation has been run for the v3 contract.
 **Method addition (2026-11-09, not a change of conclusion):** run each case twice with the same model, without and with FAUNA; score both with a deterministic checker, not an LLM judge; list per case what FAUNA fixed and what it broke; report input tokens per turn beside correctness. Source: [`prior-art/auto-ontology.md`](prior-art/auto-ontology.md) row 4.
+**Evidence addition (2026-11-14, not a change of conclusion):** published agent-memory results do not pick one winner between keyword (BM25) and vector retrieval. *Checked:* MemoryAgentBench ([arXiv 2507.05257](https://arxiv.org/html/2507.05257) v4) reports overall scores of BM25 41.5 against 38.2 for the best embedding model tested, but 45.3 against 50.3 on its LongMemEval-derived subset; LongMemEval ([arXiv 2410.10813](https://arxiv.org/html/2410.10813) Table 3, session values) reports Recall@5 of 0.634 for BM25 against 0.723 (Contriever) and 0.706 (Stella V5), and its time-aware query method uses an LLM. The report's other LongMemEval figures (0.683, 0.762, 0.732) were not found in that read. So R-3 keeps engine-native keyword search as FAUNA's baseline and adds one local embedding baseline beside it, scoring evidence recall apart from answer accuracy, under the same token budget. Source: a deep-research report the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day).
 
 ## R-4 — Can the local Rust sidecar be packaged and contained safely on a clean target Mac?
 
@@ -156,8 +157,14 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Confidence:** 0.35 (low) — no FAUNA problem has been run through egglog; the fit table in the prior-art note is reasoning from its features, not a measurement.
 **Review:** higher model on the comparison method before it runs.
 **Serves:** the rule that an extra engine enters only after a measured need (`../.claude/CLAUDE.md` invariants; TECH-PRD "no graph DB before benchmarks").
-**Status:** open, raised 2026-11-14.
+**Status:** open, raised 2026-11-14. Evidence added the same day; the question stays open.
 **Answer:** unknown.
+**Evidence (2026-11-14):** from a deep-research report the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day).
+- *Checked:* egglog's JSON export (`--to-json`) silently keeps only 40 functions and 40 rows of each; the fix, [PR #1050](https://github.com/egraphs-good/egglog/pull/1050), was still open. Its JSON export is not a backup. A whole-database save and restore is still unestablished.
+- *Checked:* egg 0.x documents saving and loading an e-graph with its `serde-1` feature, followed by a required `rebuild` ([docs.rs](https://docs.rs/egg/latest/egg/struct.EGraph.html)). egg still fits no FAUNA job.
+- *Checked:* other Rust Datalog engines, for the test-oracle use: Ascent 0.8.1 (2026-08-29), Crepe 0.2.0 (2025-12-14), Datafrog 2.0.1 (2026-10-12), and differential-dataflow 0.26.0 (2026-11-05), on crates.io. DDlog's repository is archived (`vmware-archive/differential-datalog`, last pushed 2023-07-07). CozoDB, which markets itself as AI memory, was last pushed 2024-12-04, and its crate 0.7.6 dates from 2023-12-11, so it looks unmaintained.
+- *Reported, not checked:* the only published Datalog-versus-SQLite closure numbers (the Soufflé paper) used a SQLite semi-naive solver, not `WITH RECURSIVE`, so no benchmark answers this question yet. Deopt (OOPSLA 2024) found 30 bugs, 13 of them logic bugs, by comparing Datalog engines with a reference evaluation: the closest precedent for a test oracle, though not one for checking a hand-written engine.
+- **Effect:** the comparison widens from egglog alone to the lightest maintained engine for each job (Ascent, Crepe, or Datafrog as a dev-only oracle; egglog only if merging by equality is ever needed). Confidence unchanged at 0.35.
 
 ## R-12 — Should FAUNA's records carry content fingerprints and checksums, like DNA storage error correction?
 
@@ -167,8 +174,13 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Blocks:** nothing yet; it would add a P00 slice and a P08 rule if answered yes.
 **Research:** lookup for SQLite's integrity features; deep for the erasure question.
 **Model:** strongest available for the erasure and scope reasoning.
-**Confidence:** 0.40 (low) — the DNA idea is sound for archives, but no FAUNA failure has yet been traced to undetected corruption.
+**Confidence:** 0.40 (low) — the DNA idea is sound for archives, but no FAUNA failure has yet been traced to undetected corruption. Raised to 0.55 by the 2026-11-14 evidence below.
 **Review:** higher model on the erasure reasoning.
 **Serves:** integrity of the source-of-truth log and honest erasure receipts.
-**Status:** open, raised 2026-11-14.
+**Status:** open, raised 2026-11-14. Partly answered the same day; a design and the owner's decisions remain.
 **Answer:** unknown.
+**Evidence (2026-11-14):** from a deep-research report the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day).
+- *Checked:* SQLite's optional checksum extension, [cksumvfs](https://sqlite.org/cksumvfs.html), adds an 8-byte checksum to every page, checks it on each read, and returns `SQLITE_IOERR_DATA` on a mismatch. It is meant for random bit flips in storage. It is not in the amalgamation, and a database must be set to exactly 8 reserved bytes per page (the default is 0). Whether the engine's rusqlite build can link it is a build question for the slice. It does not stop deliberate tampering.
+- *Checked:* the EDPB's adopted [Guidelines 02/2025](https://www.edpb.europa.eu/documents/guideline/guidelines-022025-on-processing-of-personal-data-through-blockchain_en) (page dated 2026-07-07) say "the hash will also be considered personal data" and "technical impossibility cannot be invoked to justify non-compliance with GDPR requirements". A fingerprint of erased text is therefore personal data that erasure must reach, which is the trap this item named. FAUNA already treats legal erasure as the one allowed deletion from the log (`../.claude/CLAUDE.md` invariants), which matches.
+- *Reported, not checked:* cross-user deduplication leaks whether content exists (Harnik, Pinkas and Shulman-Peleg 2010; Pulls 2011), and the advice is to keep deduplication inside each user's domain. This supports the D-058 trap: no fingerprint lookup across principals or audiences.
+- **Effect:** the likely shape is page checksums from cksumvfs for accidental corruption, plus, if fingerprints are wanted, keyed fingerprints scoped to one principal and audience and deleted by erasure. Confidence 0.55 (medium-low), up from 0.40.
