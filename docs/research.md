@@ -162,10 +162,12 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 
 **Tickets from this answer:** two parts were measured for tickets in [`steps.md`](steps.md) and stand on what was run there, on SQLite 3.54.1 and macOS: the busy-timeout and write-lock behaviour of a file that more than one process uses (F-51.1), and where a size limit per event sits in the engine (F-51.2; 8192 bytes, applied to every consumer's events, decided 2026-11-13).
 
+**Later tickets from this answer (2026-11-13):** F-51.3 (the redactor, with the token formats looked up live from each vendor's page; eleven that could not be confirmed there are left out and named in the ticket), F-51.4, F-51.5, F-51.6a, F-51.6b, F-51.7, F-51.8a to F-51.8c, F-51.9, and F-51.10 were ticketed the same day. Two findings change the honest limit: an agent with no terminal stored a `verified` adopt through `script` and a delayed pipe (F-51.6b), so the terminal gate is lower than a speed bump until the sandbox is on; and a lock-only SQLite probe gives a false pass when only writes are denied (F-51.7). The R-7a lookup still stands.
+
 **Still open:**
 
 - **R-7a (lookup, proposed id, no PR).** Log the full hook input for a typed prompt, a `/loop` iteration, a scheduled task, a background subagent's report, a message from another session, a `!` shell command, and `initialUserMessage`, and record any field that tells a typed prompt from the rest. Until it finds one, a typed prompt stays `untrusted`. It needs a temporary logging hook in the owner's settings, so it needs the owner's go. One lead, not checked: the hooks page lists a separate `UserPromptExpansion` event for a command the user typed (low confidence, 0.4, that it helps).
-- **Owner's go still needed** for: the Grok second opinion on F-51 if it is billed; the `regex` dependency (F-51.3); any hook in the owner's settings (R-7a, F-51.5, F-51.8); an MCP dependency (F-51.9); and turning the sandbox on after the trial.
+- **Owner's go still needed** for: the Grok second opinion on F-51 if it is billed; the `serde_json` dependency (F-51.8b); F-51.6a's two decisions; and turning the sandbox on after the trial. Given on 2026-11-13: the `regex` and MCP dependencies, and the hooks of R-7a, F-51.5, and F-51.8c.
 - **To revisit on the word-set rule:** intentions §11 names the points.
 
 ## R-8 — How does the brain remember to do things later, and does FAUNA's reminder design match?

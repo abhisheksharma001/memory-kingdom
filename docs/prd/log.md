@@ -111,6 +111,18 @@ The R-7 senior review split F-51 into steps F-51.0 to F-51.9, and the owner answ
 - **F-51.2, an 8192-byte limit on a consumer event's body:** refused as `Invalid` naming `body`, never cut; the rebuild replays any stored body. 173 tests in the scratch run, seven breaks. Sonnet 5.5; senior review required. Ready; the owner chose every consumer's events (the planner's recommendation) on 2026-11-13.
 - **Registers:** `index.md` (the P10 row and the P10 line of the builder table), `P00-foundation.md` §9, `P01-intentions.md` §9, `../intentions-v1.md` §10, `../research.md` R-7 (a line naming the two tickets), and the Status paragraph of `../steps.md`. The P10 PRD file is still not written; F-51.0 and F-51.3 to F-51.9 are not ticketed.
 
+## [2026-11-13] plan | P10 steps F-51.3 to F-51.10 (tickets only)
+Eleven tickets in `../steps.md`, filled by three Opus 5.5 planners from `main` at `cfa1eb3` with F-51.1 and F-51.2 applied, each run on a scratch copy first. Docs only; no engine line changed. Owner's go (2026-11-13, "do those as well"): the `regex` and MCP dependencies, the hooks of R-7a, F-51.5, and F-51.8c, the sandbox trial, the design of `adopt` and of trusted-first. Not given: Grok, `serde_json`.
+- **F-51.3, `redact`:** a pure function in `engine/src/redact.rs` with the `regex` crate; 35 rules, eleven unconfirmed vendor formats left out and named; no text when it cannot run. 180 tests in the scratch run, twelve breaks, no mutant missed. Opus 5.5; confidence 0.82.
+- **F-51.4, `fauna-coding due`:** a binary in the engine crate, no dependency; `~/.fauna/coding.db`, 0700/0600; agent-made text withheld; exits 2 on error (SessionStart shows stderr to the owner only). 0.85.
+- **F-51.5, the session-start hook:** exact settings JSON, backup, canary and rollback; per-client test where the model quotes a nonce. 0.80.
+- **F-51.6a and F-51.6b:** `adopt` as a fourth request kind read from the log (two owner decisions open), and the owner's close commands behind a terminal gate. Measured: an agent with no terminal stored a `verified` adopt through `script` in one line, so the gate is weaker than the docs said until the sandbox is on. 0.82 and 0.80.
+- **F-51.7, the sandbox recipe and check script:** strict mode, `denyWrite` and `denyRead` on `~/.fauna`, Read/Edit deny rules; the script's self-test passes under `sandbox-exec`; a 12-test trial plan. 0.72.
+- **F-51.8a to F-51.8c, the recorder:** stored forms (the word-set property test found 12 Greek counterexamples and a matcher fold gap, a new P01 bug), the recorder (needs the owner's go on `serde_json`), and the owner's hook install. 0.88, 0.80, 0.80.
+- **F-51.9, the model's create path:** `rmcp` 3.10.0 stdio server, label fixed to `untrusted` by the channel, off-by-default feature (88 lock entries). 0.78.
+- **F-51.10, trusted first on the due page (issue #76):** one `ORDER BY` key; 179 tests, 4 breaks. 0.88.
+- **Registers:** `index.md`, `../intentions-v1.md` §7, §10, §11, `../research.md` R-7, `P00-foundation.md` and `P01-intentions.md` notes, the Status paragraph of `../steps.md`.
+
 ## [2026-11-14] research | prior-art notes for egglog, PageIndex, and DNA storage; R-11 and R-12
 The owner asked whether egg and egglog would help FAUNA's hard problems, and whether FAUNA could store knowledge "the way DNA stores it". No PRD, ticket, or engine line changed.
 - **egglog:** not needed now. Every FAUNA problem checked (routes, lineage, revision context, same-event keys, trust rules) has a SQLite baseline; automatic identity merging is ruled out by FR-3, FR-56, and NFR-13. The most promising use is a dev-only test oracle. Open as R-11, after the P11 harness. egg fits no FAUNA job.
