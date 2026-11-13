@@ -103,3 +103,9 @@ The owner asked whether egg and egglog would help FAUNA's hard problems, and whe
 - **egglog:** not needed now. Every FAUNA problem checked (routes, lineage, revision context, same-event keys, trust rules) has a SQLite baseline; automatic identity merging is ruled out by FR-3, FR-56, and NFR-13. The most promising use is a dev-only test oracle. Open as R-11, after the P11 harness. egg fits no FAUNA job.
 - **PageIndex:** its tree index matches stage E's index-first reads; its LLM call per lookup is rejected (NFR-2, $0 ceiling).
 - **DNA storage:** addresses and selective fetch FAUNA already has; the missing idea is error detection (fingerprints and checksums), open as R-12 with two traps named: erasure residue and merging across scopes.
+
+## [2026-11-14] research | evidence for R-3, R-11, and R-12 from a pasted deep-research report
+The owner pasted another model's deep-research report on the R-11 and R-12 questions. Its load-bearing claims were re-read live; the rest are marked reported, not checked. No PRD, ticket, or engine line changed.
+- **R-11:** stays open at 0.35. egglog's JSON export silently truncates at 40 functions and 40 rows (its fix, PR #1050, is still open). DDlog is archived, and CozoDB looks unmaintained. The test-oracle comparison now includes Ascent, Crepe, and Datafrog.
+- **R-12:** partly answered, 0.40 to 0.55. SQLite's cksumvfs gives per-page checksums for bit flips; the EDPB says a hash of personal data is personal data, so fingerprints must be keyed, scoped, and erased.
+- **R-3:** keyword versus vector results are mixed across MemoryAgentBench and LongMemEval, so the harness adds one local embedding baseline beside keyword search. Three LongMemEval figures in the report did not match the paper as read and were left out.
