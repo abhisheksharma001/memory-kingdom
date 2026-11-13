@@ -7965,6 +7965,10 @@ pub fn open_shared(path: &Path, busy_ms: u32) -> Result<Connection, OpenSharedEr
         let waiter = open_shared(&path, 250).expect("waiter");
         assert_eq!(pragma::<i64>(&waiter, "busy_timeout"), 250);
         assert_eq!(pragma::<i64>(&open_shared(&path, 0).expect("no wait"), "busy_timeout"), 0);
+        assert_eq!(
+            pragma::<i64>(&open_shared(&path, 2_147_483_647).expect("longest wait"), "busy_timeout"),
+            2_147_483_647
+        );
         assert_eq!(pragma::<i64>(&open(&path).expect("open"), "busy_timeout"), 5000);
         holder.execute_batch("BEGIN IMMEDIATE").expect("take the write lock");
         // On a WAL file, opening does not wait for the writer.
@@ -8003,24 +8007,34 @@ pub fn open_shared(path: &Path, busy_ms: u32) -> Result<Connection, OpenSharedEr
                 let barrier = std::sync::Arc::clone(&barrier);
                 std::thread::spawn(move || {
                     let conn = open_shared(&path, 5000).expect("open_shared");
-                    barrier.wait();
+                    let mut failed = 0;
                     for n in 0..150 {
+                        // Both writers start each round together, so their
+                        // transactions really interleave. One barrier at the
+                        // start only lets one writer win the lock round after
+                        // round (a waiting writer sleeps and loses it again).
+                        barrier.wait();
                         let event_id = format!("evt_th_{writer}_{n}");
                         let word = format!("w{n}");
-                        if writer == 0 {
-                            let body = format!("check item {n}");
-                            create_words(&conn, &event_id, &body, &word_cue(&["deploy", &word]));
-                        } else {
-                            let body = format!("deploy {word}");
-                            append_new(&conn, &cue_event(&event_id, &body));
-                        }
+                        // A panic inside a round is counted, not propagated, so
+                        // the other writer is never left waiting at the barrier.
+                        let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            if writer == 0 {
+                                let body = format!("check item {n}");
+                                create_words(&conn, &event_id, &body, &word_cue(&["deploy", &word]));
+                            } else {
+                                let body = format!("deploy {word}");
+                                append_new(&conn, &cue_event(&event_id, &body));
+                            }
+                        }));
+                        failed += usize::from(round.is_err());
                     }
+                    failed
                 })
             })
             .collect();
-        for writer in writers {
-            writer.join().expect("writer");
-        }
+        let failed: Vec<usize> = writers.into_iter().map(|w| w.join().expect("writer")).collect();
+        assert_eq!(failed, [0, 0], "failed calls per writer");
         let conn = open_shared(&path, 5000).expect("reader");
         // No write was lost, and each writer's rows keep their order in `seq`.
         assert_eq!(event_count(&conn), 300);
@@ -8075,13 +8089,14 @@ pub fn open_shared(path: &Path, busy_ms: u32) -> Result<Connection, OpenSharedEr
    What each pins:
    1. `open_shared_puts_the_file_in_wal_mode_and_keeps_foreign_keys`: a file made by plain `open` reads `delete`; after `open_shared` it reads `wal`, with `foreign_keys` 1 and `synchronous` 2; an append works; after every connection is dropped, a plain `open` still reads `wal` and finds the row; the bundled SQLite is 3.51.3 or later.
    2. `open_shared_sets_the_busy_timeout_it_is_given`: `PRAGMA busy_timeout` reads 250 after `open_shared(path, 250)`, 0 after `open_shared(path, 0)`, and 5000 after a plain `open`; while another connection holds the write lock, a third `open_shared` still opens, and an append on the waiting connection fails with `SQLITE_BUSY` after at least 200 ms and less than 2500 ms; once the lock is released the same append is stored.
-   3. `two_shared_connections_in_two_threads_lose_no_write`: one thread creates 150 word reminders while another appends the 150 events that cue them, each on its own `open_shared` connection. All 300 events are stored, each writer's rows are in the order it sent them by `seq`, and `rebuild_intentions` gives back exactly the rows the two writers left.
+   3. `two_shared_connections_in_two_threads_lose_no_write`: one thread creates 150 word reminders while another appends the 150 events that cue them, each on its own `open_shared` connection, both starting every round together at a barrier (one barrier at the start let one writer finish before the other began in 6 of 10 runs, so the replay check checked nothing; the senior review of PR #139 measured about 190 writer changes in `seq` order and about 50 of 150 reminders fired per run with the per-round barrier). A panic in a round is counted, so a failing writer cannot hang the test. All 300 events are stored, each writer's rows are in the order it sent them by `seq`, and `rebuild_intentions` gives back exactly the rows the two writers left.
    4. `open_shared_refuses_what_no_other_process_can_open`: `:memory:` is `NotWal("memory")`, an empty path is `NotWal("delete")`, and a `busy_ms` of 4294967295 is `Invalid` and makes no file.
 3. **Breaks, after the commit.** Run the breaks in **Breaks**, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Commit first: the restore brings back the committed file.
 4. **Docs, second commit, after the breaks.** The PR's number goes in one place, this ticket's **Status**, written below as `PR #<F-51.1>`. Replace it by hand; never do a global replace (issue #114).
    - `steps.md`: in the Status paragraph at the top, `F-51.1 (`open_shared`: a SQLite file that more than one process uses) is ready` becomes `F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done`. Set this ticket's **Status** to `done, PR #<F-51.1>` with what was learned (the counts seen, each break's result, anything that differed).
    - `prd/P00-foundation.md` §5: after the bullet that starts `` - `open(path)` creates the tables. ``, add the bullet `` - `open_shared(path, busy_ms)` (F-51.1) calls `open`, sets that connection's busy timeout, and puts the file in WAL mode, for a file that more than one process uses. `open` sets neither. `` In §8, `more than one writer process (NFR-10)` becomes `more than one writer process beyond `open_shared` (F-51.1: several processes on one machine and a local disk, one write at a time; NFR-10)`.
-   - `../DECISIONS.md`: directly after ADR-016's `**Revisit:**` line, add a blank line and: `**Addendum 2026-11-13 (F-51.1):** `open_shared` lets more than one process write a file. `seq` order still matches commit order: SQLite runs one write transaction at a time, and every writing call (`append_source_event`, `intend`, the three request calls, `rebuild_intentions`) starts its transaction with a write, so a row's `seq` is given while the write lock is held. The test `two_shared_connections_in_two_threads_lose_no_write` replays a log that two connections wrote at once and gets the live rows. A later call that reads before it writes inside one transaction would lose this, and must take the write lock first.`
+   - `../DECISIONS.md`: directly after ADR-016's `**Revisit:**` line, add a blank line and: `**Addendum 2026-11-13 (F-51.1):** `open_shared` lets more than one process write a file. `seq` order still matches commit order: SQLite runs one write transaction at a time, and every writing call (`append_source_event`, `intend`, the three request calls, `rebuild_intentions`) starts its transaction with a write, so a row's `seq` is given while the write lock is held. The test `two_shared_connections_in_two_threads_lose_no_write` replays a log that two connections wrote in turn, with every round started together, and gets the live rows. A later call that reads before it writes inside one transaction would get `SQLITE_BUSY` at once, without waiting for the busy timeout, when another connection wrote in between (SQLite's `SQLITE_BUSY_SNAPSHOT` in WAL mode); it must take the write lock first.`
+   - Registers that say "proposed" or "ticketed": in `prd/P00-foundation.md` §9, the paragraph that starts `Proposed, not built (2026-11-13):`, change the F-51.1 sentence to say it is built (PR #<F-51.1>); in `prd/P01-intentions.md` §9, the note that F-51.1 "has a ticket" gets "(done, PR #<F-51.1>)"; in `prd/index.md`, the P10 row's "F-51.1 and F-51.2 are ticketed" becomes "F-51.1 is done, F-51.2 is ticketed" (or "F-51.1 and F-51.2 are done" if F-51.2 merged first). Replace by hand; never a global replace (issue #114).
    - `intentions-v1.md` §10: `F-51.1 (`open_shared`) is ready` becomes `F-51.1 (`open_shared`) is done`.
    - `../.claude/CLAUDE.md`: after the F-63 bullet (or after the F-51.2 bullet if it is there), add `- F-51.1: `open_shared(path, busy_ms)` calls `open`, sets that connection's busy timeout to `busy_ms` milliseconds, and puts the file in WAL mode, for a file that more than one process uses; it returns `NotWal` for an in-memory or temporary database and `Invalid` for a `busy_ms` above 2147483647. `open` is unchanged. Two connections in two threads lose no write, and a replay of their log equals the live rows (ADR-016's revisit check). Known limits: the first switch of a file to WAL fails at once with `SQLITE_BUSY` when another connection is writing it, so the caller calls again; all processes must be on one machine and a local disk. No command, hook, or file location yet (F-51.4).`
 
@@ -8089,7 +8104,7 @@ pub fn open_shared(path: &Path, busy_ms: u32) -> Result<Connection, OpenSharedEr
 - WHEN `open_shared(path, busy_ms)` returns a connection THEN `PRAGMA journal_mode` SHALL read `wal` AND `PRAGMA busy_timeout` SHALL read `busy_ms` AND `PRAGMA foreign_keys` SHALL read 1 AND `PRAGMA synchronous` SHALL read 2.
 - WHEN every connection to a file opened with `open_shared` is closed AND the file is opened again with `open` THEN `PRAGMA journal_mode` SHALL read `wal` AND the rows stored before SHALL be read back.
 - WHEN one connection holds the write lock on a file in WAL mode AND another connection from `open_shared(path, 250)` appends an event THEN the append SHALL fail with `Sql` carrying `SQLITE_BUSY` after at least 200 ms and less than 2500 ms AND `open_shared` on that file SHALL still return a connection AND the same append SHALL be stored once the lock is released.
-- WHEN two threads, each on its own `open_shared` connection to one file, make 150 writing calls each at the same time THEN all 300 source events SHALL be stored AND each thread's events SHALL be in the order it sent them by `seq` AND `rebuild_intentions` SHALL leave `intention` and `intention_word` exactly as the two threads left them.
+- WHEN two threads, each on its own `open_shared` connection to one file, make 150 writing calls each, starting every call together at a barrier, THEN all 300 source events SHALL be stored AND each thread's events SHALL be in the order it sent them by `seq` AND `rebuild_intentions` SHALL leave `intention` and `intention_word` exactly as the two threads left them.
 - WHEN `path` is `:memory:` or empty THEN `open_shared` SHALL return `NotWal` naming the mode SQLite kept (`memory`, `delete`).
 - WHEN `busy_ms` is above 2147483647 THEN `open_shared` SHALL return `Invalid("busy_ms: must be at most 2147483647")` AND SHALL create no file.
 - WHEN `open(path)` is called THEN it SHALL behave as before this step: all 171 earlier tests pass unedited.
@@ -8103,7 +8118,7 @@ pub fn open_shared(path: &Path, busy_ms: u32) -> Result<Connection, OpenSharedEr
   f=engine/src/lib.rs; o=$(git show origin/main:$f | sed -n '/^mod tests {/,$p' | sed '$d')
   n=$(sed -n '/^mod tests {/,$p' $f); [[ "$n" == "$o"$'\n'* ]] && echo locked-ok || echo LOCK-BROKEN
   ```
-- `git diff origin/main --stat -- engine/src/lib.rs` → `227 insertions(+)` and no deletion; `git diff origin/main -- engine/src/lib.rs | grep -c '^-[^-]'` → `0`.
+- `git diff origin/main --stat -- engine/src/lib.rs` → `240 insertions(+)` and no deletion (227 in the first planner run, 9 more for the per-round barrier and 4 for the `2_147_483_647` assertion; if the real number differs, the builder says so and why); `git diff origin/main -- engine/src/lib.rs | grep -c '^-[^-]'` → `0`.
 
 **Breaks.** After the first commit, apply each break alone to production code (above `#[cfg(test)]`), run `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, check the result, and restore with `git checkout -- engine/src/lib.rs`. Run them one at a time, with nothing else heavy running: test 2 reads a clock. Each must give exactly the count and the failing tests named. Breaks 1 to 4 remove one guard each. Breaks 5 and 6 are checks that the other tests have teeth.
 
@@ -8116,7 +8131,7 @@ pub fn open_shared(path: &Path, busy_ms: u32) -> Result<Connection, OpenSharedEr
 | 5 | check: `u64::from(busy_ms)` becomes `0` (never wait) | `173 passed; 2 failed`: `open_shared_sets_the_busy_timeout_it_is_given`, `two_shared_connections_in_two_threads_lose_no_write` |
 | 6 | check: `conn.pragma_update_and_check(None, "journal_mode", "WAL", \|row\| row.get(0))?;` becomes `conn.pragma_query_value(None, "journal_mode", \|row\| row.get(0))?;` (the mode is read, never set) | `172 passed; 3 failed`: `open_shared_puts_the_file_in_wal_mode_and_keeps_foreign_keys`, `open_shared_sets_the_busy_timeout_it_is_given`, `two_shared_connections_in_two_threads_lose_no_write` |
 
-Restore and rerun to 175 passed. `cargo-mutants` 27.1.0 is on the planner's machine (issue #129); the builder may also run `cargo mutants --in-diff` on the diff and reports any mutant that survives instead of fixing it here.
+Restore and rerun to 175 passed. `cargo-mutants` 27.1.0 is on the planner's machine (issue #129); the builder runs `cargo mutants --in-diff` on the diff and reports any mutant that survives instead of fixing it here. The senior review of PR #139 ran it: F-51.1 had 6 mutants, 3 caught, 2 unviable, and 1 missed (`>` to `>=` at the `i32::MAX` check), which the `2_147_483_647` assertion in test 2 now kills; F-51.2 had 4 mutants, 3 caught, 1 unviable, 0 missed.
 
 **Must not:** change `open` or any existing production line; edit, skip, reorder, or delete an existing test or helper (the block check must print `locked-ok`); add a dependency or a feature flag to `Cargo.toml`; set `synchronous`, `locking_mode`, `wal_autocheckpoint`, `foreign_keys`, or any other pragma; add a retry, a sleep, or a clock read to production code; create a directory, change a file mode, or choose a path; add a binary, a command, a hook, or anything under `~/.claude`; lower the bundled SQLite below 3.51.3; loosen or remove the two time bounds in test 2 to make it pass (a failure there is a finding: stop and report it); write a source event, or touch `append_source_event`, `intend`, the request calls, or `rebuild_intentions`; build F-51.2 or anything else of F-51 in this PR; do a global replace of a PR-number placeholder (issue #114); edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
 **Patch or fix:** Fix — adds the call R-7 needs before more than one process may use a file: an explicit busy timeout and WAL mode, with tests that the timeout is the one passed, that two connections lose no write, and that the log they wrote replays to the live rows.
@@ -8136,7 +8151,7 @@ Restore and rerun to 175 passed. `cargo-mutants` 27.1.0 is on the planner's mach
 **Research:** none. Every caller, every existing body, and the rebuild were read in the code and run (**Today**).
 **Model:** Sonnet 5.5, high effort — the ticket gives every line of code and test and every break. It is a size rule, not a secrets or trust-label rule, so P10's row in `prd/index.md` leaves it with the builder.
 **Senior review:** required — it changes the shape of stored data: what `append_source_event` accepts into the log, for every consumer, where the log is append-only and a wrong limit cannot be taken back from rows already written. P10's rule in `prd/index.md` also asks for a senior review on every PR. Opus 5.5, in a session that did not build it. A Grok 4.7 second opinion is not booked for this step; it would need the owner's go if billed.
-**Confidence:** 0.90, for the recommended scope — the code and tests were run here (173 passed), each of the seven breaks fails exactly the one test named, and no test, fixture, or contract case stores a body over the limit. Not higher because the scope is the owner's call and is not made yet, and because nothing has ever sent a real coding-agent or Light Harness event, so 8192 is a judged number, not a measured one.
+**Confidence:** 0.90, for the recommended scope — the code and tests were run here (173 passed), each of the seven breaks fails exactly the one test named, and no test, fixture, or contract case stores a body over the limit. Not higher because nothing has ever sent a real coding-agent or Light Harness event, so 8192 is a judged number, not a measured one.
 **Serves:** R-7 ("the size limit per event") and the owner's answer (memo D-060 item 6); P01 §10 D2 and spec §12 E ("a size limit per event"); P00 rule 7 (malformed is not stored, and the error names the field); `../PRD.md` §0 (no session-transcript store: one event cannot carry a whole transcript); P00 rule 10 and NFR-6 (the rebuild still replays every stored body).
 **Files:** `../engine/src/lib.rs` (one constant, six doc-comment lines, one three-line check, two tests); `steps.md` (one sentence of the Status paragraph at the top, and this ticket's **Status**); `prd/P00-foundation.md` (§4 one table cell, §5 one sentence); `prd/P01-intentions.md` (§10 D2, one sentence); `intentions-v1.md` (§10 one sentence, §12 E one sentence); `../.claude/CLAUDE.md` (one bullet).
 **Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 171 tests on `main` at `cfa1eb3` and their helpers. The two new tests go at the end of the block, after the last test (`rebuild_equals_live_for_text_with_a_separate_accent`), just before the block's closing `}`. Each imports what it needs with a `use` line inside its own function. They use only helpers that exist (`intention_path`, `create_words`, `word_cue`, `cue_event`, `append_new`, `event_count`, `fire_state`, `dormant`, `fired_by`); do not redefine any, and add no helper.
@@ -8286,8 +8301,9 @@ pub const EVENT_BODY_MAX_BYTES: usize = 8192;
 4. **Docs, second commit, after the breaks.** The PR's number goes in one place, this ticket's **Status**, written below as `PR #<F-51.2>`. Replace it by hand; never do a global replace (issue #114).
    - `steps.md`: in the Status paragraph at the top, `F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is ready` becomes `F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done`. Set this ticket's **Status** to `done, PR #<F-51.2>` with what was learned (the counts seen, each break's result, anything that differed, and the owner's answer to decision 1 with its date).
    - `prd/P00-foundation.md` §4: the table cell `` `body` `` becomes `` `body` (at most 8192 bytes through `append_source_event`, F-51.2) ``. In §5, at the end of the bullet that starts `` - `append_source_event(conn, &NewSourceEvent) ``, add the sentence `` Since F-51.2 it also refuses a `body` over `EVENT_BODY_MAX_BYTES` (8192 bytes) with `AppendError::Invalid`, storing nothing; the rebuild does not check stored bodies. ``
-   - `prd/P01-intentions.md` §10, row D2: at the end of the answer cell, after `and a size limit per event.`, add `` *(F-51.2)* The size limit is 8192 bytes of `body` per event; the engine refuses a longer one and never cuts it (memo D-060 item 6). ``
-   - `intentions-v1.md`: in §10, `F-51.2 (the 8192-byte body limit) is ready` becomes `F-51.2 (the 8192-byte body limit) is done`. In §12 E, after `and a size limit per event.`, add `` *(F-51.2)* The limit is 8192 bytes of `body` per event; the engine refuses a longer one and never cuts it. ``
+   - `prd/P01-intentions.md` §10, row D2: at the end of the answer cell, after `Detail and the flag on the word-set rule: spec §11.`, add `` *(F-51.2)* The size limit is 8192 bytes of `body` per event; the engine refuses a longer one and never cuts it (memo D-060 item 6). ``
+   - Registers that say "proposed" or "ticketed": in `prd/P00-foundation.md` §9, the F-51.2 sentence of the paragraph that starts `Proposed, not built (2026-11-13):` says it is built (PR #<F-51.2>); in `prd/P01-intentions.md` §9, the F-51.2 note gets "(done, PR #<F-51.2>)"; in `prd/index.md`, the P10 row is updated as in F-51.1's docs step. Whichever of F-51.1 and F-51.2 merges second finishes the row. Replace by hand; never a global replace (issue #114).
+   - `intentions-v1.md`: in §10, `F-51.2 (the 8192-byte body limit) is ready` becomes `F-51.2 (the 8192-byte body limit) is done`. In §12 E, after `the owner makes it from a terminal (§11).`, add `` *(F-51.2)* The limit is 8192 bytes of `body` per event; the engine refuses a longer one and never cuts it. ``
    - `../.claude/CLAUDE.md`: after the F-63 bullet (or after the F-51.1 bullet if it is there), add `- F-51.2: `append_source_event` refuses a `body` over `EVENT_BODY_MAX_BYTES` (8192 bytes, not characters) with `Invalid("body: must be at most 8192 bytes")` and stores nothing, a repeat of a stored `event_id` included; it never cuts a body. The limit applies to every consumer kind (owner decision, memo D-060 item 6 and the scope answer). `intend` and the request calls keep 4096, and `rebuild_intentions` replays a stored body of any length. The body is counted as given: no redaction exists yet (F-51.3). No other field has a limit.`
 
 **Acceptance:**
@@ -8349,7 +8365,7 @@ Break 7 puts in place of the check:
     };
 ```
 
-Restore and rerun to 173 passed. `cargo-mutants` 27.1.0 is on the planner's machine (issue #129); the builder may also run `cargo mutants --in-diff` on the diff and reports any mutant that survives instead of fixing it here.
+Restore and rerun to 173 passed. `cargo-mutants` 27.1.0 is on the planner's machine (issue #129); the builder runs `cargo mutants --in-diff` on the diff and reports any mutant that survives instead of fixing it here. The senior review of PR #139 ran it: F-51.1 had 6 mutants, 3 caught, 2 unviable, and 1 missed (`>` to `>=` at the `i32::MAX` check), which the `2_147_483_647` assertion in test 2 now kills; F-51.2 had 4 mutants, 3 caught, 1 unviable, 0 missed.
 
 **Must not:** start before the owner has answered decision 1, or build scope (b) from this ticket; cut, shorten, hash, or rewrite a body; add the check to `insert_source_event`, `intend`, `request_intention`, `rebuild_intentions`, `replay_create`, `replay_request`, or `fire_word_cues`; change `INTENTION_BODY_MAX_BYTES`, either 4096 message, or the kind check; refuse an empty body; add a limit to any other field (memo O-038, O-041); add a table, a column, an index, a setting, or a dependency; add a redactor, a `<private>` rule, or any coding-agent kind name (F-51.3, F-51.8); edit, skip, reorder, or delete an existing test or helper (the block check must print `locked-ok`); add a helper or a `use` line outside a test function; build F-51.1 or anything else of F-51 in this PR; do a global replace of a PR-number placeholder (issue #114); edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
 **Patch or fix:** Fix — adds the per-event size limit R-7 asked for and the owner set: `append_source_event` refuses a body over 8192 bytes and names the field, so an adapter that forgets to cut its text fails loudly instead of storing more, and the rebuild is pinned to replay whatever is already stored.

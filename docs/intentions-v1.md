@@ -234,7 +234,7 @@ Reading the due list writes nothing, so it has no label. Each item shows its own
 | Step (proposed id) | What it does | Waits for | Model | Senior review | Owner's go |
 |---|---|---|---|---|---|
 | F-51.0 | Write the R-7 answer into the documents (this change) | D-060 (given) | Opus 5.5 | required; Grok second opinion not yet approved | given by D-060 for the content |
-| F-51.1 | A second open call for a shared file: write-ahead logging set when the file is created, explicit busy timeout; `open` untouched | nothing | Sonnet 5.5 | required | no |
+| F-51.1 | A second open call for a shared file: write-ahead logging set on every open (a no-op once the file is in WAL mode; see the F-51.1 ticket), explicit busy timeout; `open` untouched | nothing | Sonnet 5.5 | required | no |
 | F-51.2 | The engine refuses an event body over 8192 bytes and stores nothing | nothing (the number is decided) | Sonnet 5.5 | required: it changes the shape of the log for every consumer | no |
 | F-51.3 | The redactor: one pure function in the engine crate, called by the adapter | the owner's go on the `regex` dependency; a live lookup of each token format | Opus 5.5 | required; Grok second opinion if approved | **yes** (new dependency) |
 | F-51.4 | The command-line program's `due` command: prints due items under the rules above (an unadopted agent-made reminder only as id, cue words, "agent-made, not adopted"; an FR-24 test fails when that check is removed), never a close command, fails open | F-51.0, F-51.1 | Sonnet 5.5 | required | no |
