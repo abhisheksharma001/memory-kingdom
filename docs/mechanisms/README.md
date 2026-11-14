@@ -1,8 +1,8 @@
 # Engine mechanism map
 
-Status: proposed, 2026-11-09. Synthesis of the R-8 and R-9 dossiers in this folder. Each future PRD in [`../prd/index.md`](../prd/index.md) turns one row into requirements, and its owner decisions are made there.
+Status: proposed, 2026-11-09. Synthesis of the R-8, R-9, and R-10 dossiers in this folder. Each future PRD in [`../prd/index.md`](../prd/index.md) turns one row into requirements, and its owner decisions are made there.
 
-**Every species has a verdict.** [`species-roster.md`](species-roster.md) lists each species or brain system named in the research, what it does best, and whether FAUNA uses it, plans it, keeps it off, or dropped it after a check. Identity and preferences (P12) has no dossier yet; that is R-10.
+**Every species has a verdict.** [`species-roster.md`](species-roster.md) lists each species or brain system named in the research, what it does best, and whether FAUNA uses it, plans it, keeps it off, or dropped it after a check. Identity and preferences (P12) has its R-10 dossier, [`identity.md`](identity.md) (proposed 2026-11-14; its proof test has not run).
 
 **The rule we follow.** FAUNA copies the *logic* of a biological mechanism: what it computes and how it decides. It never simulates neurons (PRD §0). Biology proposes a rule. A test against a simpler baseline decides whether the rule stays. No timing constant or threshold is copied from an animal study; every number is fitted on FAUNA fixtures.
 
@@ -18,6 +18,7 @@ Status: proposed, 2026-11-09. Synthesis of the R-8 and R-9 dossiers in this fold
 | **F. Places and routes** | Cognitive graph: places linked by verified actions, no coordinates (human VR studies) | A landmark is trusted as much as it has proved stable; a well-practised route becomes a habit (rat studies) | Edges come only from verified transitions; known edges can be chained, unseen ones never invented. A place match is "same", "ambiguous, re-observe", or "new version". A route verified N times is proposed in one step; any failure sends it back to search. Every answer is a proposal. | Local web app with cosmetic and structural changes: at least 30% fewer steps when nothing changed, no more wrong-place actions than no memory after a change | [`retrieval-and-places.md`](retrieval-and-places.md) |
 | **G. Remembering to do things** | Spontaneous retrieval: the cue in front of you pulls the intention up (multiprocess framework) | Explicit "done" markers, because people redo finished tasks when the old cue returns | Word index, so cost grows with firings, not with how many reminders are held. The waiting list never goes into a prompt. A fired reminder stays due until a trusted acknowledgement. Finished or cancelled reminders never fire again. | Commission suite: zero repeat fires; flat cost per event from 10 to 10,000 reminders | [`prospective-memory.md`](prospective-memory.md) |
 | **H. Erasure** | None. Brains do not delete verifiably. | Prior art: llm_wiki shows what goes wrong when only a reference is removed | Engineering and law (FR-25): rebuild shared records from the remaining sources, reach dormant records, and name backups on the receipt. | Contract case 10 plus "no text from the erased source survives in a shared record" | [`../prior-art/llm-wiki.md`](../prior-art/llm-wiki.md) row 7 |
+| **I. Identity** | Recognition of former companions after gaps of up to 20.5 years (dolphins, one study); identity carried by the whistle apart from the caller's voice (dolphins, a separate study), and by several cues (sheep, fur seals, elephants); a second binding added without losing the first (chicks, ewes) | A changed marking on a known individual is flagged, then absorbed (paper wasps; analogy) | A random stable key per entity; names and other cues are aliases. Aliases are added, never replaced; the first is not privileged. A new or mismatched cue goes to a review queue and becomes an alias only through the confirmed write path (FR-3, FR-56). No automatic merge; a shared cue returns `ambiguous`. Silence never retires a key. **Rejected:** a first-label lock. | Synthetic 24-month fixture against one key per cue string: zero wrong merges, zero missed links, zero unconfirmed identity writes, zero cross-scope resolutions; if the same rules without the review queue do as well on recorded traces, ship them instead | [`identity.md`](identity.md) |
 
 ## Rules that cut across every stage
 
@@ -34,7 +35,7 @@ The research waves were broad but not build-grade. The dossiers checked their cl
 
 ## Evidence quality
 
-Most dossier sources are cached index copies, marked as such with their dates. The planner re-checked one high-impact claim per dossier, three of them live: the 2012 commission-error rates (live), the misattributed dog paper (live), the 2010 replication failure (cached copies of both 2020 reports), and the ScrubJay-MEM ablation (live).
+Most dossier sources are cached index copies, marked as such with their dates. The planner re-checked one high-impact claim per dossier, three of them live: the 2012 commission-error rates (live), the misattributed dog paper (live), the 2010 replication failure (cached copies of both 2020 reports), and the ScrubJay-MEM ablation (live). The identity dossier (2026-11-14) is the exception: every source it uses was read live that day, in full text or abstract as its §6.1 marks.
 
 ## Open owner decisions, by PRD
 
@@ -48,5 +49,5 @@ These belong to the PRD for each stage, not to this map.
 | Forgetting | Decay rate and thresholds per class; what counts as a "use" |
 | Retrieval | The pass bars (token saving, accuracy, "not covered" recall) |
 | Places | Landmark-stability thresholds and the habit count N |
-| Identity and preferences | R-10 dossier first; then which preference changes need confirmation |
+| Identity and preferences | The seven choices in [`identity.md`](identity.md) §5 (item 7 blocks P12's erasure decision step); then which preference changes need confirmation |
 | Adapters | R-7: coding-agent transport, file sharing, trust labels; keeping secrets in tool output out of the log; event size limit |
