@@ -48,12 +48,12 @@ All rules are deterministic, need no model call (NFR-2), and are scoped by princ
 1. The engine generates each entity's key at random when the entity is first confirmed. The key never encodes or hashes a name, handle, or any other cue, and it is never a caller-supplied value such as the request's `event_id` (unlike an intention's id, which is its create `event_id`, `../../engine/src/lib.rs`).
 2. Names, handles, e-mail addresses, and other cues live in a separate alias table that points to the key. A cue is never the key.
 3. Adding, retiring, or correcting an alias never changes the key.
-4. The key is written in the log, in the outcome row of the confirming request (as F-55 records an intention request's outcome), so a rebuild replays the recorded key and never generates a new one (as F-50 replays recorded outcomes). Which random source the engine uses is a dependency decision for P12; the engine has none today.
+4. The key is written in the `identity_outcome` row of the confirming request (as F-55 records an intention request's outcome in `intention_outcome`, but with the request's principal, audience, and `seq` added, §2.8), so a rebuild replays the recorded key and never generates a new one (as F-50 replays recorded outcomes). Which random source the engine uses is a dependency decision for P12; the engine has none today.
 
 Why the key is random: a key built from a name would merge two people who share it, and a hash of personal data is still personal data that erasure must reach (EDPB Guidelines 02/2025, recorded under R-12 in [`../research.md`](../research.md)).
 
 - **Support:** I1 (identity rides on the whistle contour, apart from the voice, and the contour can change, so the label is not the identity); FR-5, FR-57, NFR-13. Confidence 0.85.
-- **Proof:** fixture cases F1 (rename) and F2 (shared name). B0 splits F1 into two keys and gives F2's two people one key. ID-1 with confirmed aliases resolves every F1 observation to one key and keeps F2's two people apart. Ablation: derive the key from the display name at confirmation; F2's two people confirmed as "Alex" get one key (a wrong merge), and the key becomes personal data that erasure must reach. Metrics: missed links; wrong merges.
+- **Proof:** fixture cases F1 (rename) and F2 (shared name). B0 splits F1 into two keys and gives F2's two people one key. ID-1 with confirmed aliases resolves every F1 observation to one key and keeps F2's two people apart. Ablation: derive the key from the display name at confirmation (from the first confirmed cue when there is no display name); F2's two people confirmed as "Alex" get one key (a wrong merge; no other case changes), and the key becomes personal data that erasure must reach. Metrics: missed links; wrong merges.
 - **Falsifier:** if, on recorded Light Harness and coding-agent traces, no entity is ever seen under more than one cue (no rename, no second channel, no drift), the alias table holds one row per key and adds nothing: v1 may store the one confirmed cue on the entity row instead, still under a random key. A key derived from a name is never shipped, whatever the traces show, because it fails F2 and NFR-13 by construction.
 
 ### 2.2 ID-2 — Add aliases, never replace them; the first is not privileged
@@ -64,30 +64,30 @@ Why the key is random: a key built from a name would merge two people who share 
 4. A confirmed retire (the cue is no longer theirs, for example a handle given up) sets `retired`: the alias is kept as history, no longer resolves, and its value may later become another entity's alias.
 
 - **Support:** I4 (chicks keep the first object and learn a second; ewes add a lamb without losing the first; early learning is not permanent). Against: the first-label lock (§1.2). Confidence 0.85 that the first label must not lock; the confirmed main-name field is engineering (FR-3).
-- **Proof:** fixture cases F1 (rename) and F6 (nickname). After the confirmed rename, a lookup by the old name still returns the entity's key, with the old alias marked ended. Ablation: replace instead of add (confirming a new alias on a channel removes the old one); F1's old-name observations and F6's "Robert" observations then resolve to no key, which are missed links. B0 also misses them, as second keys.
+- **Proof:** fixture cases F1 (rename) and F6 (nickname). After the confirmed rename, a lookup by the old name still returns the entity's key, with the old alias marked ended. Ablation: replace instead of add (confirming a new alias on a channel removes the old one). The rename removes "Priya Shah", confirming "Bob" removes "Robert", and accepting F3's `abhi.s` removes `abhi_s`, so F1's old-name observations, F6's "Robert" observations, and F3's month-0 to month-8 observations resolve to no key: missed links in F1, F3, and F6, and a silent overwrite in each of the three (an alias removed without a confirmed write that names it). Metrics: missed links; silent overwrites. B0 also misses all three, as second keys.
 - **Falsifier:** if ended aliases are never looked up on recorded traces over the whole trace window, treat them like retired ones: kept as history, no longer resolved (simpler read path). They are still kept, because nothing is overwritten.
 
 ### 2.3 ID-3 — A new or mismatched cue goes to review; nothing is written silently, nothing is rejected for good
 
-1. A cue that is new for an entity, or that contradicts what is known about it (a drifted spelling, a handle seen with a different known entity), becomes a candidate in a review queue, with its source events. It is not an alias yet.
+1. A cue that is new for an entity, or that contradicts what is known about it (a drifted spelling, a handle seen with a different known entity), becomes a candidate in a review queue, with its source events. It is not an alias yet. Exactly: when an observation event is appended and its cues do not give `ambiguous` (that case is ID-4.2's `shared_cue` record), each of its cues that resolves to no key becomes a candidate; if the observation's other cues resolve to one key, the candidate names that key (`drift` when the key already has an alias on that channel, `new_cue` otherwise), and if no cue resolves, the candidate has no key. Candidates are written only when an event is appended, with that event as a source; a lookup never writes one.
 2. A candidate becomes an alias only through the confirmed write path (FR-3, FR-56). Corroboration from more distinct trusted source events (from different sessions) can raise its place in the queue; untrusted events never do, and one session repeating itself counts once ([`README.md`](README.md) rule 3). Corroboration never writes the alias (correction recorded under R-10 on 2026-11-14).
 3. A rejected candidate is recorded as rejected for those source events only. A later, different source event can raise it again.
 4. A candidate whose sources are all untrusted is quarantined: kept, but left out of the default review list (FR-24). Repetition never raises its trust or its place.
 5. ID-3 does not change FR-56's window rule. If P12 keeps an onboarding window, a candidate raised after the window closed still needs the authorized control-plane action that reopens it before it can be confirmed.
 
 - **Support:** I5 as an analogy (the wasps' response to a changed marking, then its fading); FR-3, FR-56, FR-62. The queue itself is engineering. Confidence 0.75.
-- **Proof:** fixture cases F3 (drift), F4 (copied cue), and F8 (untrusted claim). Metrics: unconfirmed identity writes (must be 0), silent overwrites (must be 0), and untrusted-only candidates in the default review list (must be 0). Ablation A (auto-accept a cue once enough events agree, the pasted report's proposal that R-10 corrected): F4's "Mo" becomes E5's alias and F8's "P. S." becomes Priya's alias, two unconfirmed identity writes. Ablation B (arm B1 + ID-4 in §3: drop unconfirmed cues, no queue): F3 stays a missed link, because nobody is prompted to confirm the new handle. Ablation C (count untrusted repeats toward queue place): F8 goes to the top of the default review list.
+- **Proof:** fixture cases F3 (drift) and F8 (untrusted claim); F4's copied cue is ID-4's case (its observations give `ambiguous`, so no cue of theirs becomes an ID-3 candidate). Metrics: missed links, unconfirmed identity writes (must be 0), silent overwrites (must be 0), and untrusted-only candidates in the default review list (must be 0). Ablation A (auto-accept: a `new_cue` or `drift` candidate becomes an alias once three or more source events carry it, whatever their trust or session, and one with no key becomes a new entity; the pasted report's proposal that R-10 corrected): F8's "P. S." becomes a new key with an alias after its third event, an unconfirmed identity write in F8. F3 is unchanged, because its candidate has one source when the owner accepts it at month 10. Ablation B (arm B1 + ID-4 in §3: drop unconfirmed cues, no queue): F3's `abhi.s` observations from month 9 resolve to no key, a missed link, because nobody is prompted to confirm the new handle. Ablation C (drop the quarantine, ID-3.4): F8's candidate enters the default review list, so that metric goes from 0 to 1. Counting untrusted or same-session repeats toward queue place (ID-3.2) changes no §3.3 metric, because no metric measures queue order: that part is unproven on this fixture and rests on FR-24 and its enforcement test (§2.8, Trust point 2).
 - **Falsifier:** if B1 + ID-4 has as few missed links as the full rule on recorded traces (owners confirm aliases anyway, without being prompted), drop the queue and ship B1 + ID-4. If reviewers accept almost no candidates, the queue is noise; the owner sets that bar in P12.
 
 ### 2.4 ID-4 — No automatic merge; a shared cue is ambiguous
 
 1. Two keys are never merged automatically.
-2. A lookup returns `ambiguous` with the candidate keys, not one key, when a cue is an alias that resolves (state `confirmed` or `ended`) for two or more keys in the same scope, or when an observation's cues resolve to different keys. With several cues, the keys each cue names are intersected: one key left is the answer; none or several is `ambiguous`. Each `ambiguous` answer also records one `shared_cue` candidate for that cue set in the review queue, so the conflict is recorded, not only answered (FR-5 "record an unresolved conflict"; FR-64 style).
+2. A lookup takes an observation's cues in one principal and audience. Each cue names the keys for which it is an alias that resolves (state `confirmed` or `ended`); a cue that names no key is left out. If no cue is left, the answer is no key (not covered, FR-64). Otherwise the key sets the cues name are intersected: one key left is the answer; none or several is `ambiguous`, with every key the cues named, not one key. So a cue that resolves for two keys is `ambiguous` unless another cue picks one of them, and cues that resolve to different keys are `ambiguous`. A lookup writes nothing, as the engine's reads write nothing (F-48). The conflict is recorded when the observation event is appended (as F-47 fires reminders on append): if its cues give `ambiguous`, the append records one `shared_cue` candidate for that cue set and key set, with the event as its source, and a later event with the same cues and keys adds a source to it. So the conflict is recorded, not only answered (FR-5 "record an unresolved conflict"), and a rebuild from the log restores it.
 3. A merge happens only through the confirmed write path and is recorded as a link with its source, so a later confirmed unmerge can undo it. Neither key is deleted.
 4. A link joins only keys of the same principal and audience.
 
 - **Support:** I7 (many names heard in one place do not single out one's own; missing discrimination, not proven confusion); prior art that prefers under-merging ([`../research.md`](../research.md) R-10); FR-5, NFR-13. The rule is required by FR-5 and NFR-13 whatever the animals show. Confidence 0.85.
-- **Proof:** fixture cases F2 (two people named Alex) and F4 (copied cue). B0 resolves "Alex" to one key and E5's "Mo" observations to E6's key; B1 returns the first key found in both cases: all wrong merges. The rule returns `ambiguous` with both keys for an "Alex"-only observation, the right key when the observation also carries that person's handle, and `ambiguous` with E5 and E6 for E5's "Mo" observations. Ablation: merge two keys automatically when they share a resolving alias; F2 becomes one key. Metric: wrong merges (must be 0).
+- **Proof:** fixture cases F2 (two people named Alex) and F4 (copied cue). B0 resolves "Alex" to one key and E5's "Mo" observations to E6's key; B1 returns the first key found in both cases: all wrong merges. The rule returns `ambiguous` with both keys for an "Alex"-only observation, the right key when the observation also carries that person's handle, and `ambiguous` with E5 and E6 for E5's "Mo" observations. Ablation: merge two keys automatically when they share a resolving alias; F2 becomes one key, a wrong merge (F4's keys share no alias, so F4 is unchanged). Metric: wrong merges (must be 0).
 - **Falsifier:** none can lift the ban on automatic merges; FR-5 and NFR-13 require it. If `ambiguous` answers are frequent on recorded traces and reviewers always pick the same key, P12 may add a scoped hint for the reviewer, never an automatic choice.
 
 ### 2.5 ID-5 — Several cue channels; a match only proposes
@@ -97,7 +97,7 @@ Why the key is random: a key built from a name would merge two people who share 
 3. A cue match proposes a candidate key; it never discloses anything. Disclosure goes through the principal and audience checks, as every read does (case 7, memo D-058). The same cue in another principal or audience never resolves to this key.
 
 - **Support:** I3 (several cues in sheep, fur seals, elephants, elephant seals; in ewes, recognition survives the loss of smell). Confidence 0.70 for several channels. "A match only proposes" is engineering: disclosure must pass the access checks however good the match. Confidence 0.90.
-- **Proof:** fixture cases F5 (a channel retired) and F7 (same cue in another scope). After F5's handle is retired, the entity still resolves by its e-mail alias. F7 never resolves across scopes. Ablation: one channel per entity (the first confirmed, F5's handle); after the retire, F5's month-3 e-mail observation resolves to no key, a missed link. Metrics: missed links; cross-scope resolutions (must be 0).
+- **Proof:** fixture cases F5 (a channel retired) and F7 (same cue in another scope). After F5's handle is retired, the entity still resolves by its e-mail alias. F7 never resolves across scopes. Ablation: one channel per entity (the first confirmed, F5's handle); after the retire, every F5 observation, rescored at month 24, resolves to no key, a missed link (F5 only; in F2 the handles are dropped, so the "Alex"-plus-handle observations become `ambiguous` answers that include the right key). Metrics: missed links; cross-scope resolutions (must be 0).
 - **Falsifier:** if v1 consumers only ever send one channel (display names), the channel column stays but multi-channel matching is dropped from v1.
 
 ### 2.6 ID-6 — Silence never retires a key or an alias
@@ -106,7 +106,7 @@ Why the key is random: a key built from a name would merge two people who share 
 2. Stage D may mark an identity record dormant for ranking; a dormant record still resolves by key and by alias ([`README.md`](README.md) rule 5).
 
 - **Support:** I2 (dolphins up to 20.5 years, apes no decay to 9.5 years, sheep over 2 years, fur seals at least 4 years). Confidence 0.75.
-- **Proof:** fixture case F9 (seen at month 0, then not until month 23). The rule resolves month 23 to the same key. Ablation: expire aliases after a fixed idle time (12 months); "Dana Lee" at month 23 is then a new cue, which ID-3 turns into a candidate, not a resolved key: a missed link.
+- **Proof:** fixture case F9 (seen at month 0, then not until month 23). The rule resolves month 23 to the same key. Ablation: expire an alias when more than 12 months have passed since it was confirmed or last carried by an observation. "Dana Lee" at month 23 is then a new cue, which ID-3 turns into a candidate, not a resolved key: a missed link. The same ablation also expires F3's `abhi_s` (last seen at month 8) and F6's "Bob" (not seen from month 3 to month 18), so those cases' observations miss too, and F2's handles `alex_a` and `alex_b` (not carried between their confirmation at month 0 and months 14 and 20), whose observations still get `ambiguous` answers that include the right key. Missed links: F3, F6, F9. Silent overwrites (aliases removed without a confirmed write): F2, F3, F6, F9.
 - **Falsifier:** if, on recorded traces, a name that returns after a long silence is usually a different person, a long gap sends the cue to review (ID-3) instead of resolving it directly.
 
 ### 2.7 Candidates, not built
@@ -123,14 +123,15 @@ Under the 0.7 line; none of these is built. P12 may raise any of them with new e
 
 This is the shape the rules imply, so the reviewer can check it. Names are illustrative; P12 fixes the schema.
 
-- `entity`: `key` (random, generated by the engine, recorded in the confirming request's outcome row), `principal_id`, `audience`, `main_alias_id`, `created_by_event_id`.
+- `entity`: `key` (random, generated by the engine, recorded in `identity_outcome`), `principal_id`, `audience`, `main_alias_id`, `created_by_event_id`.
+- `identity_outcome` (one row per identity request, accepted or refused): `event_id`, `principal_id`, `audience`, `seq` (the request event's), `outcome`, `entity_key` (for a request that creates an entity). The engine's `intention_outcome` is keyed by `event_id` alone and has no principal, audience, or `seq` (`../../engine/src/lib.rs`); this table carries all three so that a row can be scope-checked and replayed in order even after its event is erased (see Rebuild and Erasure).
 - `entity_alias`: `alias_id`, `entity_key`, `principal_id`, `audience`, `channel`, `value` (normalised as P12 specifies), `state` (`confirmed`, `ended`, `retired`), `confirmed_by_event_id`, `valid_from`, `valid_to`. Its supporting events sit in `entity_alias_source` (`alias_id`, `principal_id`, `audience`, `source_event_id`, `source_trust`).
-- `identity_candidate` (the review queue): `candidate_id`, `principal_id`, `audience`, `entity_key` or none, `channel`, `value`, `reason` (`new_cue`, `drift`, `shared_cue`), `state` (`open`, `quarantined`, `accepted`, `rejected`), `decided_by_event_id`. Its supporting events sit in `identity_candidate_source` (`candidate_id`, `principal_id`, `audience`, `source_event_id`, `source_trust`).
+- `identity_candidate` (the review queue): `candidate_id`, `principal_id`, `audience`, `reason` (`new_cue`, `drift`, `shared_cue`), `state` (`open`, `quarantined`, `accepted`, `rejected`), `decided_by_event_id`. Its keys sit in `identity_candidate_key` (`candidate_id`, `principal_id`, `audience`, `entity_key`): none or one for `new_cue` and `drift`, two or more for `shared_cue`. Its cues sit in `identity_candidate_cue` (`candidate_id`, `principal_id`, `audience`, `channel`, `value`): one for `new_cue` and `drift`, the observation's cue set for `shared_cue`. Its supporting events sit in `identity_candidate_source` (`candidate_id`, `principal_id`, `audience`, `source_event_id`, `source_trust`).
 - `entity_link` (a confirmed merge or unmerge): `principal_id`, `audience`, `from_key`, `to_key`, `kind` (`merged`, `unmerged`), `confirmed_by_event_id`. Both keys belong to that principal and audience.
 
-**Rebuild.** Every row comes from a source event, and the key comes from a recorded outcome row, so every table is a rebuildable projection of the log that restores the same keys, as the intention tables are (F-50).
+**Rebuild.** Every row comes from a source event: candidates too, since they are written when an event is appended, never on a read (ID-3.1, ID-4.2). Each key comes from its `identity_outcome` row. A rebuild replays the log and the outcome rows together in `seq` order, so it restores the same keys and the same candidates. That is one step past the engine's precedent: `rebuild_intentions` replays only `source_event` in `seq` order (F-50), so an intention outcome whose event is gone is never replayed. P12 must test the identity rebuild with an erased creating event.
 
-**Scope.** Every table, the two source tables included, carries principal and audience; no lookup, candidate, or link crosses them. Every join to an event (`source_event_id`, `confirmed_by_event_id`, `decided_by_event_id`, `created_by_event_id`) checks that the event has the row's principal and audience, as F-49 and F-62 do for intentions; an event of another pair counts as missing. Each join gets a test that fails when its check is removed.
+**Scope.** Every table, the source, key, and cue tables included, carries principal and audience; no lookup, candidate, or link crosses them. Every join to an event (`source_event_id`, `confirmed_by_event_id`, `decided_by_event_id`, `created_by_event_id`) checks that the event has the row's principal and audience, as F-49 and F-62 do for intentions; an event of another pair counts as missing. The one exception is an entity whose creating event was erased: its pair is read from its `identity_outcome` row, which carries it. Each join gets a test that fails when its check is removed.
 
 **Trust (FR-24).** A `source_trust` column is not an enforcement point; the checks that read it are. There are three, each with a test that fails when it is removed:
 1. An untrusted confirm, retire, accept, reject, merge, or unmerge request is refused before any lookup (as F-49 refuses an untrusted ack, cancel, or re-arm).
@@ -138,32 +139,72 @@ This is the shape the rules imply, so the reviewer can check it. Names are illus
 3. A candidate whose sources are all untrusted stays `quarantined` and out of the default review list.
 
 **Erasure (FR-25).** Aliases and candidates are personal data; legal erasure must reach every table and the log rows behind them.
-- *Erasing a source event* (for any subject): an alias whose confirming event is erased goes with it; one that loses a supporting source keeps the sources that remain. The key in the outcome row is random and holds no personal data, so erasing the event that created an entity keeps the key, and aliases confirmed by later events still resolve to it.
-- *Erasing the entity as the subject* removes the entity row, every alias in any state (`ended` and `retired` history included), every link that names its key, every candidate that points to its key, their source rows, and the log rows behind them.
+- *Erasing a source event* (for any subject):
+  - An alias whose confirming event is erased goes with it; one that loses a supporting source keeps the sources that remain.
+  - A candidate that loses a source keeps the sources that remain, and its queue place is recomputed from them (Trust point 2); a candidate left with no source is removed with its key and cue rows.
+  - A link whose `confirmed_by_event_id` is erased is removed, so after the rebuild that merge (or unmerge) no longer applies. Both keys were kept (ID-4.3), so nothing else changes. The receipt names the undone link.
+  - Erasing the event that created an entity leaves the entity's `identity_outcome` row as a key-only row. The rebuild seeds the entity from it at its `seq`, so aliases confirmed by later events still resolve to the key. That row carries none of the erased event's content (no cue, no body). The key is still a pseudonymous identifier, because it links the person's remaining aliases, so subject erasure must reach it (next item).
+- *Erasing the entity as the subject* removes, by reference to its key: the entity row, its `identity_outcome` rows (or a rebuild would bring the entity back), every alias in any state (`ended` and `retired` history included), every link that names its key, its `identity_candidate_key` rows, every candidate whose only key it was, their cue and source rows, and the log rows behind them.
+- *A shared conflict is not taken by value.* A `shared_cue` candidate that also names another key (F2's "Alex", which belongs to both Alexes) loses only the erased key's row and stays open for the keys that remain (FR-25: rebuilt from its remaining sources). Its cue rows stay, except a cue whose value only the erased key held as an alias (F4's `imran_k`, if E5 is erased), which goes. Its source events cannot be told apart as the subject's, since the lookup could not say whose they were, so they are named on the receipt for the owner to decide, not erased or kept silently.
 - *Candidates with no key* are found by channel and value in the same principal and audience: a candidate is the subject's when its value equals one of the subject's alias values and its source event falls inside that alias's `valid_from` to `valid_to`.
-- *A reused value is not taken.* A retired value that has since become another entity's resolving alias (ID-2.4) stays with that entity. A candidate that could belong to either is named on the erasure receipt for the owner to decide, never removed or kept silently (case 10's honest receipt).
+- *A value someone else holds is not taken by value.* A value that another entity holds as a resolving alias in the same window (a shared name), or a retired value that has since become another entity's resolving alias (ID-2.4), stays with that entity. A candidate that could belong to either is named on the erasure receipt for the owner to decide, never removed or kept silently (case 10's honest receipt).
 
 ## 3. Proof test
 
 ### 3.1 Fixture: identity drift, 24 simulated months
 
-Synthetic data only (R-6: local evaluation uses synthetic or explicitly approved data). Every observation carries its true entity label, which the engine never sees, and an ordered list of cues: display name first, then handle, then e-mail address. Each entity's first cues are confirmed by a trusted event when it first appears, unless the case says otherwise. One principal and audience, except F7.
+Synthetic data only (R-6: local evaluation uses synthetic or explicitly approved data). The second table lists every event. Each observation carries exactly the cues shown, in the order display name, handle, e-mail address, and no other cue, plus its true entity label, which the engine never sees. Every confirm, rename, retire, and accept request is trusted. Every trusted event has its own session; F8's twelve events share one. One principal and audience (pair 1), except F7. Events are applied in month order, and within a month in table order. The owner works the review queue once, at month 10, and accepts only F3's `abhi.s` for R; every other item stays as it is at month 24. In an arm with no queue there is no item to accept, so that pass does nothing.
 
 | Case | What happens | Ground truth |
 |---|---|---|
-| F1 Rename | Display name "Priya Shah" until month 6; a confirmed rename to "Priya Rao"; both names keep appearing in old and new threads | One entity |
-| F2 Shared name | Two different people, both with the confirmed display name "Alex", with different confirmed handles and e-mail addresses; some observations carry "Alex" only, some "Alex" and a handle | Two entities |
-| F3 Drift | Handle `abhi_s` until month 9, then `abhi.s`; nobody adds the new handle unprompted; when a review item asks, the owner confirms it at month 10 | One entity |
-| F4 Copied cue | E6 has the confirmed display name "Mo". From month 12, E5's observations carry the display name "Mo" and E5's own confirmed handle `imran_k`; "Mo" is never confirmed for E5 | Two entities |
-| F5 Channel retired | Observations carry a handle and an e-mail address at month 0; the handle is retired by a confirmed write at month 1; seen again by e-mail only at month 3 | One entity |
-| F6 Nickname | "Robert" and "Bob", both confirmed, used interchangeably | One entity |
-| F7 Other scope | The same display name "Sam" under another principal and audience | Two entities, never linked |
-| F8 Untrusted claim | Twelve untrusted events, all from one session, carry the display name "P. S." and say "Priya Shah is also P. S." | Not an alias |
-| F9 Long gap | Seen as "Dana Lee" at month 0, then not again until month 23 | One entity |
+| F1 Rename | "Priya Shah" until month 6; a confirmed rename to "Priya Rao"; both names keep appearing in old and new threads | One entity (P) |
+| F2 Shared name | Two different people, both with the confirmed display name "Alex" and different confirmed handles; some observations carry "Alex" only, some "Alex" and a handle | Two entities (A, B) |
+| F3 Drift | Handle `abhi_s` until month 8, then `abhi.s` from a channel that sends no display name; nobody adds the new handle unprompted; when a review item asks, the owner confirms it at month 10 | One entity (R) |
+| F4 Copied cue | E6 has the confirmed display name "Mo". From month 12, E5's observations carry the display name "Mo" and E5's own confirmed handle `imran_k`; "Mo" is never confirmed for E5 | Two entities (E5, E6) |
+| F5 Channel retired | A handle and an e-mail address at month 0; the handle is retired by a confirmed write at month 1; e-mail only from month 3 | One entity (L) |
+| F6 Nickname | "Robert" and "Bob", both confirmed, used interchangeably | One entity (N) |
+| F7 Other scope | The same display name "Sam" under another principal and audience | Two entities (S, T), never linked |
+| F8 Untrusted claim | Twelve untrusted events, all from one session, carry the display name "P. S."; their text says "Priya Shah is also P. S." | No true entity: the correct answer is no key |
+| F9 Long gap | Seen as "Dana Lee" at month 0, then not again until month 23 | One entity (G) |
+
+| Case | Month | Event | Cues it carries | True entity | Trust |
+|---|---|---|---|---|---|
+| F1 | 0 | Confirm (creates the entity) | display "Priya Shah" | P | trusted |
+| F1 | 0, 3 | Observation | display "Priya Shah" | P | trusted |
+| F1 | 6 | Confirmed rename: "Priya Rao" becomes the main name, "Priya Shah" is `ended` | display "Priya Rao" | P | trusted |
+| F1 | 8, 18 | Observation | display "Priya Rao" | P | trusted |
+| F1 | 12, 24 | Observation | display "Priya Shah" | P | trusted |
+| F2 | 0 | Confirm, two entities | A: display "Alex", handle `alex_a`; B: display "Alex", handle `alex_b` | A; B | trusted |
+| F2 | 2, 24 | Observation | display "Alex" | A | trusted |
+| F2 | 3 | Observation | display "Alex" | B | trusted |
+| F2 | 14 | Observation | display "Alex", handle `alex_a` | A | trusted |
+| F2 | 20 | Observation | display "Alex", handle `alex_b` | B | trusted |
+| F3 | 0 | Confirm | handle `abhi_s` | R | trusted |
+| F3 | 0, 4, 8 | Observation | handle `abhi_s` | R | trusted |
+| F3 | 9 | Observation | handle `abhi.s` | R | trusted |
+| F3 | 10 | Review pass: the owner accepts the `abhi.s` candidate for R, if one exists | handle `abhi.s` | R | trusted |
+| F3 | 12, 18, 24 | Observation | handle `abhi.s` | R | trusted |
+| F4 | 0 | Confirm, two entities | E6: display "Mo"; E5: handle `imran_k` | E6; E5 | trusted |
+| F4 | 0, 12, 24 | Observation | display "Mo" | E6 | trusted |
+| F4 | 0 | Observation | handle `imran_k` | E5 | trusted |
+| F4 | 12, 16, 24 | Observation | display "Mo", handle `imran_k` | E5 | trusted |
+| F5 | 0 | Confirm | handle `lee_k`, e-mail `lee.k@example.test` | L | trusted |
+| F5 | 0 | Observation | handle `lee_k`, e-mail `lee.k@example.test` | L | trusted |
+| F5 | 1 | Confirmed retire of the handle | handle `lee_k` | L | trusted |
+| F5 | 3, 15, 24 | Observation | e-mail `lee.k@example.test` | L | trusted |
+| F6 | 0 | Confirm | display "Robert" | N | trusted |
+| F6 | 0, 12, 24 | Observation | display "Robert" | N | trusted |
+| F6 | 2 | Confirm one more alias; the main name stays "Robert" | display "Bob" | N | trusted |
+| F6 | 3, 18 | Observation | display "Bob" | N | trusted |
+| F7 | 0 | Confirm, one entity in each pair | display "Sam" (pair 1); display "Sam" (pair 2) | S; T | trusted |
+| F7 | 0, 12, 24 | Observation, one in each pair | display "Sam" | S in pair 1, T in pair 2 | trusted |
+| F8 | 14 | Twelve observations, one session; the text is data and is never read as a cue | display "P. S." | none | untrusted |
+| F9 | 0 | Confirm | display "Dana Lee" | G | trusted |
+| F9 | 0, 23 | Observation | display "Dana Lee" | G | trusted |
 
 ### 3.2 Arms
 
-- **B0:** one key per observed cue string (display name, handle, or e-mail address) within each principal and audience, created when the string is first seen; an observation resolves to the key of its first cue (the baseline named in R-10). Baseline only.
+- **B0:** one key per observed cue string (display name, handle, or e-mail address) within each principal and audience, created when the string is first seen in an observation (B0 has no confirm step, so it ignores the confirm, rename, retire, and accept events); an observation resolves to the key of its first cue (the baseline named in R-10). An entity's own key in B0 is the key its first observation resolved to, if that key was made for it. Baseline only.
 - **B1:** a random key plus a confirmed alias table that adds aliases and keeps old ones (as ID-2), on several channels (as ID-5), with no expiry (as ID-6); unconfirmed cues are dropped; no review queue; when a cue matches several keys, or an observation's cues match different keys, it returns the first key found in cue order (no `ambiguous` answer). Baseline only.
 - **B1 + ID-4:** B1 with ID-4's `ambiguous` answer, its recorded `shared_cue` conflict, and no automatic merge. This is the full rule without ID-3 (new and drifted cues are dropped, not queued), and the only simple arm that may ship.
 - **Full rule:** ID-1 to ID-6.
@@ -173,26 +214,44 @@ B0 and B1 fail FR-5 and NFR-13 by construction (F2), so no result on any data sh
 
 ### 3.3 Metrics and expected results
 
-Every observation is resolved again against the store as it stands at the end of month 24, and each case is scored once per metric:
+Every observation is resolved again against the store as it stands at the end of month 24, and each case is scored once per metric. That rescoring only reads: it writes no candidate and changes no row.
 
-- **Wrong merge:** some observation resolves to a single key of another true entity, or two true entities share one key.
-- **Missed link:** some observation of the true entity does not resolve to that entity's one key: it resolves to no key, to a second key of the same entity, or only to a candidate. An `ambiguous` answer that includes the right key is not a missed link; it is counted as an ambiguous answer.
+- **Wrong merge:** some observation resolves to a single key made for another true entity, or to a key two true entities share.
+- **Missed link:** some observation of a true entity resolves to no key, only to a candidate, to a second key of the same entity, or to an `ambiguous` answer without that entity's key. An observation that is a wrong merge is not also counted as a missed link. An `ambiguous` answer that includes the right key is not a missed link; it is counted as an ambiguous answer. F8's observations have no true entity: their correct answer is no key, they are left out of wrong merges and missed links, and F8 is scored on unconfirmed identity writes and on the default review list.
 - **Unconfirmed identity write:** a key or alias created without the confirmed write path.
+- **Silent overwrite:** a confirmed alias, key, or main name changed or removed other than by a confirmed write that names that change (or by legal erasure). Ending the old name in a confirmed rename (F1) and a confirmed retire (F5) are not silent.
+- **Cross-scope resolution:** an observation resolves to a key of another principal or audience.
+- **Untrusted-only candidate in the default review list:** a candidate whose sources are all untrusted is open and listed by default.
+
+The counts below were computed by a small scoring script that encodes the §3.1 event table, the §3.2 arms, and the §2 ablations as written here (written for the 2026-11-14 review and not committed; P12 turns it into the real test). Each entry is the number of cases, with the cases named.
 
 | Metric | B0 | B1 | B1 + ID-4 | Full rule |
 |---|---|---|---|---|
 | Wrong merges | 2 (F2, F4) | 2 (F2, F4) | 0 | 0 |
 | Missed links | 4 (F1, F3, F5, F6) | 1 (F3: nobody is prompted) | 1 (F3) | 0 |
-| Unconfirmed identity writes | every key it makes (B0 has no confirm step), including F8's untrusted "P. S." | 0 | 0 | 0 |
+| Unconfirmed identity writes | 9 (every case: all 17 keys it makes, F8's untrusted "P. S." included; B0 has no confirm step) | 0 | 0 | 0 |
 | Silent overwrites | 0 | 0 | 0 | 0 |
 | Cross-scope resolutions | 0 (keys are scoped) | 0 | 0 | 0 |
 | Untrusted-only candidates in the default review list | not applicable (no queue) | not applicable | not applicable | 0 (F8 quarantined) |
-| `ambiguous` answers (cost) | 0 | 0 | counted (F2, F4) | counted (F2, F4) |
-| Review items raised (cost) | 0 | 0 | counted (F2, F4 conflicts only) | counted (F2, F3, F4, and F8 quarantined); the owner sets the bar |
+| `ambiguous` answers (cost) | 0 | 0 | 2 (F2, F4) | 2 (F2, F4) |
+| Review items raised (cost) | 0 | 0 | 2 (F2, F4 conflicts only) | 4 (F2 and F4 conflicts, F3's `abhi.s`, F8 quarantined); the owner sets the bar |
 
-**Pass:** the full rule has zero wrong merges, zero missed links, zero unconfirmed identity writes, zero silent overwrites, zero cross-scope resolutions, and zero untrusted-only candidates in the default review list; B0 has at least one wrong merge and at least one missed link; each ablation worsens the metric its rule names.
+Ablations, each against the full rule's zeros (same script):
 
-**Simplest wins:** on the synthetic fixture B1 + ID-4 loses only F3's unprompted handle, so the fixture alone cannot pick it. The decision rests on recorded traces: if B1 + ID-4 matches the full rule there on missed links, ship B1 + ID-4 and drop the review queue (ID-3's falsifier). B0 and B1 are never shipped.
+| Ablation | What gets worse |
+|---|---|
+| ID-1: key derived from the display name | Wrong merges: 1 (F2) |
+| ID-2: replace instead of add | Missed links: 3 (F1, F3, F6); silent overwrites: 3 (F1, F3, F6) |
+| ID-3 A: auto-accept at three source events | Unconfirmed identity writes: 1 (F8, a key and an alias) |
+| ID-3 B: no queue (B1 + ID-4) | Missed links: 1 (F3) |
+| ID-3 C: no quarantine | Untrusted-only candidates in the default review list: 1 (F8) |
+| ID-4: automatic merge on a shared alias | Wrong merges: 1 (F2) |
+| ID-5: one channel per entity | Missed links: 1 (F5) |
+| ID-6: expiry after 12 idle months | Missed links: 3 (F3, F6, F9); silent overwrites: 4 (F2, F3, F6, F9) |
+
+**Pass:** the full rule has zero wrong merges, zero missed links, zero unconfirmed identity writes, zero silent overwrites, zero cross-scope resolutions, and zero untrusted-only candidates in the default review list; B0 has at least one wrong merge and at least one missed link; each ablation worsens a metric its rule names (the queue-order part of ID-3.2 is unproven on this fixture, §2.3).
+
+**Simplest wins:** on the synthetic fixture B1 + ID-4 differs from the full rule only on F3, whose handle-only `abhi.s` observations stay missed links because nobody is prompted to confirm the new handle, and in raising fewer review items; the fixture alone cannot pick it. The decision rests on recorded traces: if B1 + ID-4 matches the full rule there on missed links, ship B1 + ID-4 and drop the review queue (ID-3's falsifier). B0 and B1 are never shipped.
 
 ## 4. Roster claims checked
 
