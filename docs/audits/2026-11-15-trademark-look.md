@@ -42,3 +42,29 @@ Other facts read the same day:
 2. **Choose a different public name before the coming-soon page.** The launch plan already says the name changes before launch if this look says no. Earlier package-name checks found these free on npm on 2026-11-15: `fieldmark`, `cuemark`, `nutcache`, `jaycache`. None has had a trademark search yet. The field-notebook design does not depend on the word FAUNA; it depends on the notebook and the species plates.
 3. **Or pay for one hour of a trademark lawyer** if keeping the name matters. That is new spend, so it needs the owner's approval under the $0 ceiling in PRD §0.
 4. Either way, the coming-soon page planned for 2026-11-16 to 2026-11-22 waits for the name.
+
+## Replacement name screen, 2026-11-15 (23:56 IST)
+
+The owner answered the recommendation above with "do what u feel right". The main session took that as: choose the new public name (option 2). Paying a lawyer (option 3) is new spend and was not taken.
+
+**Chosen public name: Fieldjay.** A field notebook plus the western scrub jay, which is the species on the reminders plate in [`../launch/website-prd.md`](../launch/website-prd.md). FAUNA stays the internal name of the repository, the code, and these documents.
+
+How the candidates did (all checks live on 2026-11-15; "free" means no package of that name on npm, PyPI, or crates.io):
+
+| Name | Registries | What was found | Result |
+|---|---|---|---|
+| Fieldmark | free | Fieldmark® is an Australian open-source platform for electronic field notebooks ([fieldmark.au](https://fieldmark.au/about)); a 2026 United States application for FIELDMARK also exists | out |
+| Fieldcue | free | FieldCue is a sales-call scoring product ([fieldcue.app](https://fieldcue.app)) and a show-control product | out |
+| Cuemark | free | Cuemark is a live video mixing tool ([cuemark.com](https://cuemark.com)), an event registration service, and a browser extension | out |
+| Holotype | free | Holotype is a Singapore software company ([holotype.com.sg](https://holotype.com.sg/about)) and two studios | out |
+| Nutcache | free on npm | Dropped without a search: the main session recalled an existing product of this name and did not verify it | out |
+| Jaycache | free | An abandoned 2009 Java geocaching project on SourceForge; hard to say aloud | not chosen |
+| Nuthatch, Chickadee, Fieldfare, Redstart, Whimbrel | taken on at least one registry | not searched further | out |
+| **Fieldjay** | **free on npm, PyPI, crates.io, and Homebrew** | No product or company of this name in web search. No trademark record for FIELDJAY surfaced in a search-engine index of register copies; the nearest was FIELDAY (registration 5022242, class 35, promotional contests, not software). A GitHub organisation named `fieldjay` exists, created 2022-07-24, with no repositories and no activity. The domain `fieldjay.com` is parked with a reseller; `fieldjay.dev`, `.org`, and `.sh` returned no name servers | **chosen** |
+
+Limits of this screen, stated plainly:
+
+- It is not a trademark clearance. The registers were not searched by word (the free copy that allows it blocks automated reads). The owner should type FIELDJAY into the official search at [tmsearch.uspto.gov](https://tmsearch.uspto.gov/) and the Indian public search once, by hand, before the first public post.
+- The GitHub organisation name is taken, so the public repository would sit under the owner's account or another organisation name.
+- A domain costs money. Which one, if any, is the owner's decision under the $0 ceiling.
+- If either hand search finds a live software mark, the name changes again before anything is public.

@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-11-15. Written by the main session for the owner's review. Nothing here changes `../../PRD.md`; the frozen goal in PRD §0 still governs. Every item marked **owner decides** is a default the owner can change.
 
+**Naming, decided 2026-11-15 (23:56 IST):** the public name is **Fieldjay**. FAUNA is a live registered trademark of another company for database software ([`../audits/2026-11-15-trademark-look.md`](../audits/2026-11-15-trademark-look.md)), so it stays only as the internal name of this repository, the code, and these documents. Wherever this folder quotes public copy (site text, post titles, package, program, plugin, and folder names), read Fieldjay for FAUNA; no public name may contain the word "fauna".
+
 ## 1. What launches, and when
 
 - **Target date:** Tuesday 2026-12-15 (owner's assumption: "ready in the middle of next month"). **owner decides.**
@@ -12,7 +14,7 @@ Status: proposed, 2026-11-15. Written by the main session for the owner's review
 
 ## 2. One sentence
 
-> Your agent forgets what it promised. FAUNA doesn't.
+> Your agent forgets what it promised. Fieldjay doesn't.
 
 Longer form: FAUNA is open-source memory for AI agents that starts with remembering to do things later. It fires a reminder when the cue shows up, with no model call, on your own machine, and the agent cannot quietly close its own reminders.
 
