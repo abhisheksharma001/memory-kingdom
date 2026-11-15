@@ -161,3 +161,9 @@ The trademark look of 2026-11-15 (`../audits/2026-11-15-trademark-look.md`) foun
 - **Not changed:** the name FAUNA in prose and code comments, the engine crate `fauna-engine`, the built contract strings, the sandbox trial folder on the owner's disk, and the earlier entries of this log (the entries above keep the names they were written with).
 - **One measured figure moves:** the largest due page, 3,443 to 3,446 characters (three more in its first word). It is marked as expected, not measured, until F-51.4 is built.
 - **Still open:** the engine crate name appears in the source and in `cargo install` output, so it needs its own decision before the repository is made public.
+
+## [2026-11-16] rename | the engine crate is `fieldjay-engine`
+The owner asked for the open item of the entry above. A code change, in its own pull request: `engine/Cargo.toml` (`name`, and one word of `description`) and `engine/Cargo.lock`. No line of `engine/src/lib.rs` changed, and the 171 engine tests pass unchanged.
+- **Tickets:** the unbuilt F-51 tickets in `../steps.md` now write `use fieldjay_engine::…`. Done tickets keep the name they were written with.
+- **Not changed:** temporary file names inside tests (`fauna-engine-…sqlite`), FAUNA in prose and code comments, and the repository name.
+- **Still open before the repository is made public:** the repository is named `fauna-memory` and its documents say FAUNA throughout; what a public repository shows is a separate decision.
