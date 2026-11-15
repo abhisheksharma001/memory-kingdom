@@ -149,7 +149,7 @@ A service blueprint is a table of what the user does, what they see, and what mu
 | **1. Discover** | Lands on the site or the repository from a post, a search, or a friend | One sentence, one 30-second demo, one install command, and a built / in progress / planned tag on every claim | Site is up; repository is public; README matches the site; status table is current | Claim on the site that the program does not do; dead install link; repository still private | Owner's pre-release stopwatch run follows the site word for word. A weekly 5-minute check of the links. A wrong claim is fixed the same day and noted in the changelog |
 | **2. Install** | Pastes one command in a terminal, then one more to connect Claude Code | "FAUNA 0.1.0 installed", where the program and the data file are, and the next command | Release archive for their Mac exists; checksum matches; installer puts the program in the FAUNA folder; plugin registers three hooks and one MCP server | Unsupported machine (Linux, Windows, old macOS); macOS blocks the program; Claude Code missing or too old; plugin install prompt declined; another plugin's hooks collide | Installer prints one plain line saying what is wrong and what to do (section 5.3). `doctor` shows each part as ok or not. Install bug reports use a template that asks for the `doctor` printout |
 | **3. First reminder set** | Asks the agent in plain words to remind them of something, with a cue | A permission prompt for the create tool, then the reminder's id and cue words, and a note that its text is hidden until they adopt it | MCP server starts; create is stored as agent-made (`untrusted`); cue words pass the engine's rules (not a common word, at most five, all must match) | Model does not call the tool; cue word refused as too common; duplicate refused; user confused that the text is hidden | Refusals come back as one plain sentence the model can relay. The docs explain the adopt step before the user meets it. Watched first runs show whether people stall here |
-| **4. First reminder fires** | Mentions the cue words in a later prompt, or waits for the time. Starts a new session or clears the current one | At session start the agent has the due list and mentions it. `fauna-coding due` in a terminal shows the same list | Recorder hooks store the prompt (redacted) and tool output (as a word set); the engine matches words with no model call; the session-start hook prints the list; on any error it prints nothing and the session goes on | Recorder hook not installed, so word cues never fire; the client does not pass hook text to the model (unverified for the VS Code extension until F-51.5's live check); the user expects it mid-session | `doctor` checks that all three hooks are registered. The docs say plainly "shown at the next session start". A per-client results table (proposed `../coding-agent-setup.md`) says which Claude Code clients are confirmed |
+| **4. First reminder fires** | Mentions the cue words in a later prompt, or waits for the time. Starts a new session or clears the current one | At session start the agent has the due list and mentions it. `fieldjay-coding due` in a terminal shows the same list | Recorder hooks store the prompt (redacted) and tool output (as a word set); the engine matches words with no model call; the session-start hook prints the list; on any error it prints nothing and the session goes on | Recorder hook not installed, so word cues never fire; the client does not pass hook text to the model (unverified for the VS Code extension until F-51.5's live check); the user expects it mid-session | `doctor` checks that all three hooks are registered. The docs say plainly "shown at the next session start". A per-client results table (proposed `../coding-agent-setup.md`) says which Claude Code clients are confirmed |
 | **5. Habit** | Sets a few reminders a week; closes them from a terminal with `ack` | Due items at each session start until closed; nothing when nothing is due | The file stays healthy across weeks; closes need a real terminal and the id typed again; upgrades do not lose the file | Reminder spam (too many or too vague cues); the close step feels like a chore; an upgrade cannot read the old file | Issues labelled "noise" and "close friction" are counted monthly. The version stamp refuses a mismatched file without touching it (section 4.6). The habit signal is self-reported: a pinned discussion asks "still using it after two weeks?" |
 | **6. Tells a teammate** | Sends the link, or the teammate sees it in a shared screen | The same site; a short "how it works and what it stores" page they can forward | The README answers the three questions a careful teammate asks: what is stored, where, and how to remove it | Teammate is on Linux or Windows; teammate's security person asks about the hooks | Platform support is stated above the install command. A one-page "what FAUNA stores and what it does not" (proposed) is linked from the README |
 | **7. Team needs** | Asks for shared reminders, a way to see a teammate's open follow-ups, or one place to erase a person's data | An honest answer: "planned, not built", and an invitation to say what they need | A labelled place to collect these asks (a "team" label and one pinned discussion); the interview script | The owner builds a server on the strength of two enthusiastic messages | Asks are counted, not acted on, until the trigger in section 7 is met. Each asker is invited to a 20-minute interview (section 8.6) |
@@ -163,9 +163,9 @@ A service blueprint is a table of what the user does, what they see, and what mu
 
 | Piece | What it is | Name today (proposed in the F-51 tickets, not built) |
 |---|---|---|
-| The program | One Rust program with the engine inside. It prints due reminders, records events, serves the model's three tools, and runs the owner's close commands | `fauna-coding`, kept in a `bin` folder inside the user's FAUNA folder (`~/.fauna` on the user's machine) |
+| The program | One Rust program with the engine inside. It prints due reminders, records events, serves the model's three tools, and runs the owner's close commands | `fieldjay-coding`, kept in a `bin` folder inside the user's FAUNA folder (`~/.fieldjay` on the user's machine) |
 | The data | One SQLite file per audience on the user's own disk. Folder readable only by the user | A file named coding.db inside the same FAUNA folder |
-| The wiring | Three Claude Code hooks (session start, prompt, tool output) and one local MCP server named `fauna` with three tools: create, list, get | Set by hand in the tickets (F-51.5, F-51.8c, F-51.9); proposed here as a plugin |
+| The wiring | Three Claude Code hooks (session start, prompt, tool output) and one local MCP server named `fieldjay` with three tools: create, list, get | Set by hand in the tickets (F-51.5, F-51.8c, F-51.9); proposed here as a plugin |
 
 Supported at v0.1: **macOS only** (Apple Silicon and Intel). The tickets record that tests were run on macOS only, Linux was not run, and the program cannot build on Windows. The site must say this next to the install command. Linux moves to "supported" when the full test suite passes on Linux in CI.
 
@@ -183,7 +183,7 @@ Why first: it is one command, like Supermemory, OpenClaw, and Hindsight's CLI (s
 
 ```
 git clone https://github.com/<owner>/<repo> && cd <repo>
-cargo install --path engine --bin fauna-coding --locked --root ~/.fauna
+cargo install --path engine --bin fieldjay-coding --locked --root ~/.fieldjay
 ```
 
 Why: zero trust in a download, and it is the audit path for a security-minded reader. Cost: $0. Needs the Rust toolchain. The release build must also turn on the MCP switch that F-51.9 leaves off by default; the exact flag name comes from that ticket.
@@ -191,7 +191,7 @@ Why: zero trust in a download, and it is the audit path for a security-minded re
 **Path C (the wiring): a Claude Code plugin from the project's own marketplace.** One command, no hand-editing of settings files.
 
 ```
-claude plugin install fauna --marketplace <owner>/<repo>
+claude plugin install fieldjay --marketplace <owner>/<repo>
 ```
 
 Why: section 2.3 shows this is the official one-command path today, it costs $0, and uninstalling the plugin removes the hooks and the MCP server cleanly. The plugin holds only the wiring. It must **not** contain the program (section 2.3 explains why). **This path is not proven.** It ships only if the spike in section 12 passes. The fallback is the hand-applied setup with backup and rollback that the F-51.5, F-51.8c, and F-51.9 tickets already specify, written up in a proposed `../coding-agent-setup.md`.
@@ -267,7 +267,7 @@ One thing already helps: the log is the source of truth, and `rebuild_intentions
 
 Everything is on the user's machine, so removing it is three steps. They must be on the site, not buried.
 
-1. Remove the wiring: uninstall the plugin (or, for a hand-applied setup, run the rollback the tickets provide and `claude mcp remove fauna`).
+1. Remove the wiring: uninstall the plugin (or, for a hand-applied setup, run the rollback the tickets provide and `claude mcp remove fieldjay`).
 2. Delete the FAUNA folder in the home directory. That removes the program and every reminder and recorded event.
 3. Nothing else exists. There is no account and no server copy.
 
@@ -292,9 +292,9 @@ Program output quoted from a ticket is marked *(ticket)*. Everything else is pro
 > FAUNA 0.1.0 installed.
 > Program: in the FAUNA folder in your home directory.
 > Your data: one file in the same folder. It stays on this Mac. FAUNA sends nothing anywhere.
-> Next, connect Claude Code: `claude plugin install fauna --marketplace <owner>/<repo>`
+> Next, connect Claude Code: `claude plugin install fieldjay --marketplace <owner>/<repo>`
 
-**Minute 2. Connect and check.** The user runs the plugin command, approves Claude Code's own install prompt, then runs `fauna-coding doctor` and reads:
+**Minute 2. Connect and check.** The user runs the plugin command, approves Claude Code's own install prompt, then runs `fieldjay-coding doctor` and reads:
 
 > program: ok (0.1.0)
 > data file: ok (private to you)
@@ -306,7 +306,7 @@ Program output quoted from a ticket is marked *(ticket)*. Everything else is pro
 **Minute 3. Set the first reminder.** In Claude Code the user types that sentence. Claude Code asks permission to use the create tool; the user approves. They read, through the agent:
 
 > Reminder saved. Cue words: staging, deploy (both must appear).
-> I made this reminder, so its text stays hidden until you adopt it. In your own terminal, run: `fauna-coding adopt <id>`
+> I made this reminder, so its text stays hidden until you adopt it. In your own terminal, run: `fieldjay-coding adopt <id>`
 
 Why the extra step exists, in one line on the site: *text written by an agent could have been written under someone else's instructions, so FAUNA shows it only after you say so.*
 
@@ -316,11 +316,11 @@ Why the extra step exists, in one line on the site: *text written by an agent co
 
 **Minute 4, continued. Make it fire.** Back in Claude Code the user types anything with both words, for example "ok, starting the staging deploy". Nothing visible happens yet. That is by design, and the docs say so:
 
-> A reminder that fires is shown at the start of your next session. To see it now, type `/clear`, or run `fauna-coding due` in a terminal.
+> A reminder that fires is shown at the start of your next session. To see it now, type `/clear`, or run `fieldjay-coding due` in a terminal.
 
-**Minute 5. See it due.** After `/clear`, Claude has the due list, whose first line starts with `FAUNA:` *(ticket)*, and mentions the reminder. The list ends with: `Only the owner closes a reminder, from a terminal outside this session.` *(ticket)*
+**Minute 5. See it due.** After `/clear`, Claude has the due list, whose first line starts with `Fieldjay:` *(ticket)*, and mentions the reminder. The list ends with: `Only the owner closes a reminder, from a terminal outside this session.` *(ticket)*
 
-**Then close it.** In a terminal: `fauna-coding ack <id>`, typing the id again when asked. They read:
+**Then close it.** In a terminal: `fieldjay-coding ack <id>`, typing the id again when asked. They read:
 
 > Closed. It will not be shown again.
 
@@ -345,11 +345,11 @@ Rule for every message: say what happened, say that nothing was harmed, say the 
 | Checksum does not match | "The download does not match its published fingerprint, so it was not installed. Try again; if it repeats, please open an issue." |
 | macOS blocks the program | "macOS blocked FAUNA from running. See <link> for the two ways to fix this (build from source, or allow it once)." |
 | Claude Code not found | "FAUNA is installed, but Claude Code was not found. Install Claude Code, then run the connect command again." |
-| Session-start hook hits any error | `fauna-coding due: no reminders shown: <reason>` *(ticket)*. Shown to the user as a hook notice. The session continues and the model sees nothing |
+| Session-start hook hits any error | `fieldjay-coding due: no reminders shown: <reason>` *(ticket)*. Shown to the user as a hook notice. The session continues and the model sees nothing |
 | Data file was made by a different version | "This data file was made by FAUNA <x>. You are running <y>. Nothing was changed. See <link> to export your reminders or install the matching version." |
 | Cue word is too common | "'the' is too common to be a cue, because it would fire on almost every message. Pick a more specific word." |
 | The same reminder already exists | "You already have this reminder (id <id>). Nothing new was saved." |
-| 200 open reminders reached | "You have 200 open reminders, which is the limit. Close some from your terminal with `fauna-coding ack <id>` first." |
+| 200 open reminders reached | "You have 200 open reminders, which is the limit. Close some from your terminal with `fieldjay-coding ack <id>` first." |
 | A close command run by the agent, or not in a real terminal | "Only you can close a reminder, from your own terminal. Nothing was changed." |
 | The retyped id does not match | "The id you typed does not match. Nothing was changed." |
 | `doctor` finds a missing hook | "recorder hooks: missing. Word cues will not fire. Run the connect command again." |
@@ -657,7 +657,7 @@ The five that matter most, if only five can be remembered: the program and hooks
 
 ## 13. Open owner decisions, each with a recommendation
 
-**Decided 2026-11-15 (22:48 IST), recorded in [`launch-plan.md`](launch-plan.md) §10:** launch-or-not is decided on 2026-12-10 with the daily-use and interview numbers; the name stays FAUNA and everything is published as `fauna-memory`, never the bare name (a trademark look is still owed); the stop rule in section 0 is accepted. **Update 2026-11-15 (23:33 IST): the trademark look found live registrations for FAUNA in software ([`../audits/2026-11-15-trademark-look.md`](../audits/2026-11-15-trademark-look.md)); the name is reopened, and no package, program, or plugin is published until the public name is settled.** **Settled 2026-11-15 (23:56 IST): the public name is Fieldjay ([`launch-plan.md`](launch-plan.md) §10, decision 8). The program, package, plugin, and folder names in this document (`fauna-coding`, `~/.fauna`) are to be read as proposed `fieldjay` and `~/.fieldjay` until the tickets are edited.** The rows below on those three points are kept as written for the record.
+**Decided 2026-11-15 (22:48 IST), recorded in [`launch-plan.md`](launch-plan.md) §10:** launch-or-not is decided on 2026-12-10 with the daily-use and interview numbers; the name stays FAUNA and everything is published as `fauna-memory`, never the bare name (a trademark look is still owed); the stop rule in section 0 is accepted. **Update 2026-11-15 (23:33 IST): the trademark look found live registrations for FAUNA in software ([`../audits/2026-11-15-trademark-look.md`](../audits/2026-11-15-trademark-look.md)); the name is reopened, and no package, program, or plugin is published until the public name is settled.** **Settled 2026-11-15 (23:56 IST): the public name is Fieldjay ([`launch-plan.md`](launch-plan.md) §10, decision 8). The program, plugin, MCP server, and folder names in this document were renamed on 2026-11-16 to match the tickets: `fieldjay-coding`, `fieldjay`, and `~/.fieldjay`.** The rows below on those three points are kept as written for the record.
 
 | # | Decision | Recommendation |
 |---|---|---|
