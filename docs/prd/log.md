@@ -176,3 +176,10 @@ The senior review of #212 approved the rename after it was merged and found four
 - **`../launch/service-design.md`, decision note:** "those three points" is now "those names", since the note names four.
 - **Correction to the #212 entry above:** it says the rename touched F-51.4 to F-51.9. It also changed the Status paragraph at the head of `../steps.md` and the Blocks line of F-51.1; both only name F-51.4's command. The entry is left as written (this log is append-only).
 - **Not changed here:** user-facing FAUNA wording in `../launch/service-design.md` (install output, README and privacy text). That is a launch-docs rename of its own, filed as #215.
+
+## [2026-11-16] fix | follow-ups from the senior review of F-51.1 (#214)
+The senior review of #214 approved `open_shared` and found three text errors in the docs it touched, filed as #217, #218 and #219. Docs only.
+- **`P00-foundation.md` §8 note (#217):** the paragraph opened with "Proposed, not built" while saying F-51.1 is built. It now opens "Proposed 2026-11-13; F-51.1 is built (PR #214), F-51.2 is not".
+- **`../steps.md` Status and `../intentions-v1.md` (#218):** F-51.1 is out of the build order, and the "built in parallel" sentences about F-51.1 and F-51.2 are gone, since only F-51.2 is left to build.
+- **`P01-intentions.md` (#219):** "F-51.1 (`open_shared`) (done, PR #214)" is now "F-51.1 (`open_shared`; done, PR #214)".
+- **Not changed here:** the launch docs that say F-51.1 to F-51.10 are not built "as of 2026-11-15" (dated text), the F-51.2 ticket's "F-51.1 can be built at the same time" (ticket text), and P00's "which §8 leaves out today". The fourth finding, WAL leftovers after erasure, is #220 and waits for P08 and F-51.4.
