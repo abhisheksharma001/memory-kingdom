@@ -139,7 +139,7 @@ Rules for all copy on this page:
 
 - **Purpose.** In ten seconds: what it does, that it is real, how to try it.
 - **Status line above the headline (after release):** `v0.1.0 · released 2026-12-15 · macOS · Apache-2.0`. Each part is filled from real data at build time. The licence part appears only once a LICENSE file exists in the repository. *(in progress)*
-- **Headline:** Your agent forgets what it promised. FAUNA doesn't.
+- **Headline:** Your agent forgets what it promised. Fieldjay doesn't.
 - **Sub-line:** Open-source memory for AI agents that starts with reminders. Tell your coding agent to remind you later. FAUNA shows the reminder at the start of a later session, once its words have come up or its time has passed. No model call to match it. One program and one SQLite file on your Mac.
 - **Tags under the sub-line, as small stamps:** Reminder engine **built** · Claude Code hook **in progress** · No model call to match or show **built** · macOS only today.
 - **Main button (after release):** the install command in a box, with the label "Copy install command". The exact command is owner decision 3. Under it, in small type: "macOS only today. Read the script before you run it: [link to the script]."
@@ -605,7 +605,7 @@ Each slice is one PR that a builder agent can finish alone. The labels W-01 to W
 
 ## 13. Open owner decisions
 
-**Decided 2026-11-15 (22:48 IST), recorded in [`launch-plan.md`](launch-plan.md) §10:** the name stays FAUNA and everything public is published as `fauna-memory`, never the bare name `fauna` (a trademark look is still owed); whether to launch is decided on 2026-12-10. **Update 2026-11-15 (23:33 IST): the trademark look found live registrations for FAUNA in software ([`../audits/2026-11-15-trademark-look.md`](../audits/2026-11-15-trademark-look.md)); the name is reopened, and no page in this document is published until the public name is settled.** The rows below on those points are kept as written for the record.
+**Decided 2026-11-15 (22:48 IST), recorded in [`launch-plan.md`](launch-plan.md) §10:** the name stays FAUNA and everything public is published as `fauna-memory`, never the bare name `fauna` (a trademark look is still owed); whether to launch is decided on 2026-12-10. **Update 2026-11-15 (23:33 IST): the trademark look found live registrations for FAUNA in software ([`../audits/2026-11-15-trademark-look.md`](../audits/2026-11-15-trademark-look.md)); the name is reopened, and no page in this document is published until the public name is settled.** **Settled 2026-11-15 (23:56 IST): the public name is Fieldjay ([`launch-plan.md`](launch-plan.md) §10, decision 8). Read Fieldjay wherever this document shows FAUNA in text a visitor sees; the footer line about the Fauna database is no longer needed.** The rows below on those points are kept as written for the record.
 
 Each has a recommendation. Nothing here has been done.
 
