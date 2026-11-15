@@ -35,6 +35,13 @@ Verdicts:
 | Sheep; Antarctic fur seal; African elephant | Recognise by several cues: ewes still recognise their lamb without smell; fur seal pups by several voice features (29 pups); elephants by urine (up to 17 relatives) | Several cue channels per entity; a match only proposes, never discloses | I, P12 | Second rule (ID-5), checked |
 | Chimpanzee and bonobo; dolphin; sheep; northern fur seal | Tell former companions from strangers after long gaps: apes with no significant effect of time apart up to 9.5 years (26 or 27 captive apes, one site drives it), one bonobo after 26 years; sheep faces over 2 years (20 sheep, 801 days); fur seal mothers and offspring at least 4 years | Silence never retires a key or an alias | I, P12 | Second rule (ID-6), checked |
 
+**Science audit 2026-11-15** ([`../audits/2026-11-15-science-audit.md`](../audits/2026-11-15-science-audit.md), sources read live that day):
+
+- *Rat; human chemotherapy patients:* the rat novelty effect stands. In humans the evidence is mixed: a 1990 study of 63 patients found familiar foods were not less likely to become aversion targets, and chemotherapy aversions were "of short duration". The human part supports one-shot aversion, not novelty-first blame.
+- *Human and rodent (consolidation):* the "one mouse study" shows patterns extracted over 30 days; it does not test the "only if it predicts" gate, which is theory only.
+- *Western scrub jay:* "one lab group" stands; the 2025 paper from that group is a weaker reconfirmation than the waves said (76 h delay, one significant measure).
+- *Bottlenose dolphin, chicks and ewes:* the three identity numbers (43 dolphins up to 20.5 years; 9 of 14 dolphins with voice-free whistles; 23 of 24 ewes) were re-read live and match.
+
 ## Planned
 
 | Species | Best ability (as recorded) | FAUNA job | PRD |

@@ -46,6 +46,7 @@
   - **Correction 2026-11-09 (R-9):** familiar tastes form weaker, slower aversions, not none. FAUNA ranks familiar causes lower but never drops them. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §1.
 - Humans replicate: ~55% of chemo patients develop aversions to foods eaten up to 48 h before infusion.
   - **Note 2026-11-09 (R-9):** the figure comes from a 1987 study of 76 patients; a stricter 1990 study found 21%. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §3.
+  - **Correction 2026-11-15 (science audit):** the 1987 abstract (Mattes, Arnold & Boraas, *Cancer*, PMID 3478121, Europe PMC, read live, abstract only) says aversions in "over 50%" of patients, to foods eaten in the 48 hours *surrounding* the first treatment, and that they were "of short duration", so "~55%", "before infusion" and lasting avoidance are overstated. The 1990 study (Andrykowski & Otis, *Appetite*, n = 63, abstract only) does not give 21% in its abstract; its main finding is that familiar and less-preferred foods were *not* more likely to become aversion targets. Human field data do not clearly show blame going to the novel food. Evidence: [`../docs/audits/2026-11-15-science-audit.md`](../docs/audits/2026-11-15-science-audit.md).
 - Applied: 15–90% of brushtail possums become bait-shy after sublethal toxin dose; ship-rat aversion lasts weeks–months, degrading successive control operations ([Morgan 2002](https://escholarship.org/content/qt1504m6jm/qt1504m6jm_noSplash_3687b553791e4b175135e0ee0cf01797.pdf)) — managers rotate stimuli faster than animals update.
 - **Use in life:** sample novel food once, wait out hours-lag illness, permanently drop that flavor without re-testing.
 
@@ -78,6 +79,9 @@
 | Horses | Cross-modal voice↔face matching of familiar humans (Proops & McComb 2012); remember angry human expressions across hours, treat prior anger as threat | Approach/avoid per human based on stored emotional history |
 | Dogs | Recall complex human actions after incidental encoding ("Do as I Do", Fugazza 2016 Current Biology) | Treat humans as predictable agents with trackable behavioral histories |
 
+- **Correction 2026-11-15 (science audit), Dolphins row:** Bruck 2013 tested 43 dolphins (relationships from 56 animals), not n = 53; separations reached 20.5 years and time apart had no significant effect (p = 0.288) ([PMC3757989](https://pmc.ncbi.nlm.nih.gov/articles/PMC3757989/), read live). The paper itself cites whistle stability for more than 12 years; longer stability rests on other work ([`../docs/mechanisms/identity.md`](../docs/mechanisms/identity.md) I1).
+- **Note 2026-11-15 (science audit, relayed, not re-read here), Chimpanzees row:** the identity dossier (sources read live 2026-11-14) found that "≥26 years" is one bonobo with kin; the group result holds to about 9.5 years ([`../docs/mechanisms/identity.md`](../docs/mechanisms/identity.md) I2).
+
 Design implications extracted: stable identity keys separate from mutable features (dolphin whistle-analog); signed relationship valence on edges; reciprocity ledgers gating cooperation; transitive inference from logged pairwise outcomes; group prototypes compressed from member profiles (dialect-analog); resource-site episodic indexes with availability states; cross-modal entity binding; violation-of-expectation as write trigger.
 
 ## 4. Developmental & maternal memory
@@ -89,6 +93,7 @@ Design implications extracted: stable identity keys separate from mutable featur
 
 ### Mother–offspring recognition speed/scale
 - Sheep ewe: lamb olfactory signature within ~30 min, exclusive acceptance 2–4 h postpartum, gated by noradrenaline surge at birth; voice within 1 day; face within weeks — **staged multimodal binding, coarse-and-fast first**.
+  - **Note 2026-11-15 (science audit, relayed, not re-read here):** the identity dossier (sources read live 2026-11-14) found this staging wrong: selectivity at suckling within 30 minutes in 33 of 51 ewes, voice within 48 hours, no face-only timing, and channels that run in parallel. Evidence: [`../docs/mechanisms/identity.md`](../docs/mechanisms/identity.md) §4.
 - Mexican free-tailed bats: crèches at ~4,000–5,000 pups/m²; mothers find own pup nightly via mutual vocal signatures amid millions.
 - Northern fur seals: mutual mother–pup voice recognition after separations up to **4 years** (Insley 2000, Nature). Asymmetric error costs shape thresholds: pup false alarms cheap, missed detections fatal → pups liberal criteria, mothers strict.
 - **Use in life:** long-term identity index persists through years of no contact; misidentification = feeding a stranger's offspring.

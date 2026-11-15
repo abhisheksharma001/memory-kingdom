@@ -8,6 +8,8 @@
 
 **Evidence:** 50–70% of everyday human memory failures are failures to DO things, not failures of recall ([Gilbert 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9971128/)); multiprocess theory — event-based intentions with FOCAL cues retrieve spontaneously and free, nonfocal/time-based need polling; offloading collapses forgetting ~45%→~5%.
 
+- **Correction 2026-11-15 (science audit):** "50–70% of everyday human memory failures are failures to DO things" is stated more strongly than the source. Gilbert et al. 2022 write that "diary studies suggest" it, citing two 1980s diary studies (Crovitz & Daniel 1984; Terry 1988) that count only failures people noticed ([PMC9971128](https://pmc.ncbi.nlm.nih.gov/articles/PMC9971128/), read live). Read it as "old diary studies suggest". The ~45%→~5% figure is quoted correctly from the same review; in the primary paper (Gilbert et al. 2020, Exp. 2) accuracy was 54.6–57.5% unaided and 92.4–94.0% with reminders (accepted manuscript read live). Evidence: [`../docs/mechanisms/prospective-memory.md`](../docs/mechanisms/prospective-memory.md) §4; [`../docs/audits/2026-11-15-science-audit.md`](../docs/audits/2026-11-15-science-audit.md).
+
 **Delta:** Add ninth typed store **IN (Intentions)** to PRD §8 taxonomy:
 - Record shape: `{intention, trigger_conditions[], deadline|null, status: dormant|fired|expired|cancelled}`.
 - Read pattern differs fundamentally from recall: every incoming event/tool-result is matched against dormant triggers (event-based, cheap); time-based intentions run scheduled polling.
@@ -20,6 +22,8 @@
 ## D2 — Write-policy upgrades (write path IS the product)
 
 **Evidence:** Conditioned taste aversion — one-trial permanent, hours-lag tolerated, novelty-gated (latent inhibition), narrow generalization ([NIH review](https://pmc.ncbi.nlm.nih.gov/articles/PMC4134772/)); contextual fear — lifelong place memory from one pairing, requires map-before-mark ("immediate shock deficit"); appetitive/aversive asymmetry — losses rewrite policy one-shot, gains need repetition.
+
+- **Correction 2026-11-15 (science audit):** "one-trial permanent" is wrong. The cited review reports taste aversions being extinguished (write-gate dossier §3, read live 2026-11-09), and in chemotherapy patients the aversions were "of short duration" (Mattes et al. 1987, PMID 3478121, abstract read live). "Novelty-gated" holds in rats but is not clear in humans: in a 1990 field study of 63 chemotherapy patients, familiar foods were not less likely to become aversion targets (Andrykowski & Otis, PMID 2337341, abstract read live). The asymmetry claim was already corrected in wave 1b (one study of 36 people). FR-31's "permanent" AR tier is an engineering choice, not biology. Evidence: [`../docs/mechanisms/write-gate-and-revision.md`](../docs/mechanisms/write-gate-and-revision.md) §3; [`../docs/audits/2026-11-15-science-audit.md`](../docs/audits/2026-11-15-science-audit.md).
 
 **Deltas to PRD §9 Capture:**
 - **FR-31 One-shot aversive class:** high-stakes negative outcomes (security incidents, destructive commands, data loss) bypass repetition thresholds and write permanent AR-tier records keyed to FULL context (place+time+cues).
@@ -59,6 +63,8 @@
 
 **Evidence:** Engram-overlap window (~hours hyperexcitability; only close-in-time memories link; excess overlap = interference) ([Cai 2016](https://mzhoulab.com/wp-content/uploads/2019/04/2016Nature.pdf)); Event segmentation theory — prediction-error boundaries reset models, boundary moments encode best, associations weaken across boundaries; doorway effect wipes working state at boundaries; Temporal Context Model contiguity bias; encoding specificity — cues only work if co-encoded.
 
+- **Correction 2026-11-15 (science audit):** Cai et al. 2016 is a mouse study (*Nature* 534:115) whose abstract compares contexts learned "within a day" with contexts a week apart. The FR-43 default "~4 h" below is not a number from that paper; it is a starting value FAUNA must fit itself ([doi:10.1038/nature17955](https://doi.org/10.1038/nature17955), Europe PMC abstract read live). Evidence: [`../docs/audits/2026-11-15-science-audit.md`](../docs/audits/2026-11-15-science-audit.md).
+
 **Deltas:**
 - **FR-43 Excitability-window linking:** episodes created within a configurable window (default ~4 h wall-clock equivalent of session activity) auto-linked with edge strength by recency; hard cap on overlap degree per node to prevent gist-collapse interference.
 - **FR-44 Boundary detection:** multi-threshold prediction-error spike detection (fine/coarse hierarchy) emits EVENT BOUNDARY markers; boundary moments encoded preferentially; working-set flushed at boundaries (doorway rule); stale-context contamination across tasks becomes a regression test (**Doorway Test**).
@@ -86,6 +92,8 @@
 ## D9 — Confidence ≠ accuracy (governance wedge support)
 
 **Evidence:** Flashbulb studies — confidence stays ceiling while consistency falls to 0.63 and NEVER recovers; inconsistent versions repeated not corrected (Hirst 2015); misinformation effect — social post-event input written into traces; LLM interrogators amplify false memories ~3× ([arXiv 2408.04681](https://arxiv.org/html/2408.04681v1)).
+
+- **Correction 2026-11-15 (science audit):** the flashbulb numbers are confirmed (consistency 0.63 at about one year, then flat; confidence stayed high, about 4.2–4.6 of 5, so "ceiling" is a little strong), but the 10-year result rests on the 202 people who took all four surveys (Hirst et al. 2015, author PDF read live). The "~3×" is against a no-interview control, not against human interviewers; against a survey with the same misleading questions it is 1.7× (Chan et al. 2024, N = 200, [arXiv:2408.04681](https://arxiv.org/abs/2408.04681), read live). FR-53 to FR-55 do not depend on either number. Evidence: [`../docs/audits/2026-11-15-science-audit.md`](../docs/audits/2026-11-15-science-audit.md).
 
 **Deltas (strengthens triage wedge — trust features):**
 - **FR-53 Confidence/content separation:** retrieval salience (vividness/recency/rehearsal counts) stored independently from reliability score; UI/API expose both; neither substitutes for the other.
