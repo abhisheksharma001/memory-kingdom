@@ -605,7 +605,7 @@ Each slice is one PR that a builder agent can finish alone. The labels W-01 to W
 
 ## 13. Open owner decisions
 
-**Decided 2026-11-15 (22:48 IST), recorded in [`launch-plan.md`](launch-plan.md) §10:** the name stays FAUNA and everything public is published as `fauna-memory`, never the bare name `fauna` (a trademark look is still owed); whether to launch is decided on 2026-12-10. The rows below on those points are kept as written for the record.
+**Decided 2026-11-15 (22:48 IST), recorded in [`launch-plan.md`](launch-plan.md) §10:** the name stays FAUNA and everything public is published as `fauna-memory`, never the bare name `fauna` (a trademark look is still owed); whether to launch is decided on 2026-12-10. **Update 2026-11-15 (23:33 IST): the trademark look found live registrations for FAUNA in software ([`../audits/2026-11-15-trademark-look.md`](../audits/2026-11-15-trademark-look.md)); the name is reopened, and no page in this document is published until the public name is settled.** The rows below on those points are kept as written for the record.
 
 Each has a recommendation. Nothing here has been done.
 
