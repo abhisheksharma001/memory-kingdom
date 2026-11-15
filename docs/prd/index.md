@@ -23,7 +23,7 @@ How an agent should use this folder (the LLM Wiki pattern: read the index first,
 | P07 | Retrieval | E | P02, P04, P06, P11 | Success 4, FR-15..17, FR-63, FR-64 | to be planned | retrieval dossier; R-3 |
 | P08 | Erasure and receipts | H | P03, P04, P05, P07, P12 | Success 3, FR-25 | to be planned | R-6 for policy |
 | P09 | Places and routes | F | P07, P10, P11 | Success 6, FR-33, FR-61 | to be planned | R-5 |
-| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface | F-51 | R-4, R-7 |
+| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface | F-51, split into proposed steps F-51.0 to F-51.9 ([`../intentions-v1.md`](../intentions-v1.md) §11) | R-4 for the Light Harness sidecar; R-7 answered 2026-11-13, lookup R-7a open |
 | P11 | Evaluation harness | — | P00 | R-3 method, token reporting | to be planned | R-3 |
 | P12 | Identity and preferences (confirmed records) | — | P00, P02, P04 | FR-3, FR-5, FR-56, FR-57, FR-62, NFR-13 | to be planned | R-10 identity dossier |
 
@@ -62,7 +62,7 @@ graph TD
   P11 --> P09
 ```
 
-**Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P12 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`. P12 was added on 2026-11-09: PRD §4.2 puts simple confirmed identity records in the first release, and no other PRD covered FR-3 or FR-56. Erasure depends on it because identity data is what a subject erasure most needs to reach.
+**Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P12 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`. P10 plan after R-7 (2026-11-13; the P10 file is not written yet): one SQLite file per audience. The Light Harness sidecar is the only writer of its file; the coding-agent adapter opens its own file directly, with no sidecar and no socket; both run the same Rust engine (ADR-013). The model's calls are always `untrusted`, and only the owner's terminal command closes a reminder (a speed bump until the sandbox is set up; `../intentions-v1.md` §11). P12 was added on 2026-11-09: PRD §4.2 puts simple confirmed identity records in the first release, and no other PRD covered FR-3 or FR-56. Erasure depends on it because identity data is what a subject erasure most needs to reach.
 
 ## Who builds and who reviews
 

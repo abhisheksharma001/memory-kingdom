@@ -50,4 +50,4 @@ These belong to the PRD for each stage, not to this map.
 | Retrieval | The pass bars (token saving, accuracy, "not covered" recall) |
 | Places | Landmark-stability thresholds and the habit count N |
 | Identity and preferences | The seven choices in [`identity.md`](identity.md) §5 (item 7 blocks P12's erasure decision step); then which preference changes need confirmation |
-| Adapters | R-7: coding-agent transport, file sharing, trust labels; keeping secrets in tool output out of the log; event size limit |
+| Adapters | R-7 was answered on 2026-11-13 ([`../intentions-v1.md`](../intentions-v1.md) §11). Still the owner's: the typed-prompt trust label after lookup R-7a, the Claude Code sandbox after its trial, the `regex` and MCP dependencies, and any hook in the owner's settings |
