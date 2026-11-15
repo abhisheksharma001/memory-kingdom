@@ -2,19 +2,23 @@
 
 | | |
 |---|---|
-| **Version** | 3.1 |
-| **Date** | 2026-11-07 |
-| **Status** | Draft for owner review; v3.1 adds the owner decisions of 2026-11-07 |
+| **Version** | 3.2 |
+| **Date** | 2026-11-15 |
+| **Status** | Draft for owner review. v3.1 added the owner decisions of 2026-11-07; v3.2 brings the current state up to date, applies the 2026-11-15 market and science audits, and records that TRIAGE kill criterion K5 is triggered for the standalone business |
 | **Supersedes** | FAUNA PRD v1.0 and the requirement fragmentation in Waves 6–7 |
 | **Product standard** | `~/.claude/skills/mystandard/SKILL.md` v2 |
 | **Engineering detail** | [`TECH-PRD.md`](TECH-PRD.md), [`DECISIONS.md`](DECISIONS.md) |
-| **Evidence** | Waves 1–7; historical claims retain their original evidence dates |
+| **Evidence** | Waves 1–7; historical claims retain their original evidence dates. Audits of 2026-11-15: [`docs/audits/2026-11-15-market-audit.md`](docs/audits/2026-11-15-market-audit.md) and [`docs/audits/2026-11-15-science-audit.md`](docs/audits/2026-11-15-science-audit.md) |
 
 ## 0. Frozen product contract
 
 **Goal:** Provide an embeddable memory lifecycle layer that helps agents retain useful experience, remember commitments, revise stale knowledge, and erase covered data verifiably without becoming an agent runtime or an authority boundary.
 
 **Goal status:** Frozen for the v3 documentation baseline by the owner's v3 revision directive. A goal change requires a new dated revision and cannot retroactively turn a failed evaluation into a success. Revision 3.1 (2026-11-07) changes only the list of first internal consumers below; the goal sentence, success criteria, exclusions, and money ceiling are unchanged.
+
+**Revision 3.2 note (2026-11-15):** v3.2 changes no goal, success, exclusion, or money wording in this section.
+
+**Goal status addition (2026-11-15):** TRIAGE kill criterion K5 is triggered as of 2026-11-15: Google and OpenAI ship native, event-triggered follow-up layers ([`TRIAGE.md`](TRIAGE.md) Re-run #3; sources in [`docs/audits/2026-11-15-market-audit.md`](docs/audits/2026-11-15-market-audit.md)). For the **standalone business**, K5's own text applies: "beachhead dies; wedge continues on compliance alone; re-assess viability honestly." TRIAGE Verdict #3 adds: re-triage from scratch before any go-to-market work, with no replacement thesis. K5 does not change what the two first internal consumers need; whether that internal use is worth the build is the owner's call, not a market question. Buyer research (R-1) was parked by the owner on 2026-11-15 (§11).
 
 **For whom:**
 - Primary product user: an agent-platform engineer who needs explicit memory lifecycle behavior rather than another opaque vector store.
@@ -43,7 +47,14 @@
 
 FAUNA has research, architecture, and a frozen Python/SQLite reference MVP. It does not have a production service, a production local sidecar, or an implemented Light Harness `MemoryPort`.
 
-As of 2026-11-07 the production Rust engine (`engine/`) stores one append-only `source_event` table: a repeated `event_id` keeps its first row, and every stored field survives closing and reopening the file (F-10..F-43). No projection, retrieval, erasure, or transport exists yet. The first projection is the intention store ([`docs/intentions-v1.md`](docs/intentions-v1.md), proposed).
+As of 2026-11-07 the production Rust engine (`engine/`) stored one append-only `source_event` table (F-10..F-43), and no projection existed.
+
+As of 2026-11-15 the engine is one Rust library, `engine/src/lib.rs` (about 9,400 lines, 171 tests). It holds two finished parts:
+
+- **The append-only event log (P00).** A repeated `event_id` keeps its first row; every stored field survives closing and reopening the file; each event carries kind, principal, audience, trust, and an append sequence number (F-10..F-45, F-53).
+- **The whole reminder engine (P01).** Create with guards; duplicate and cap refusals (200 active reminders per principal and audience); word-cue and time-cue firing; a due list with an item limit and a preview size; acknowledge, cancel, and re-arm with trust rules (an `untrusted` request is refused); rebuild from the log; Unicode folding of cue words and event text (F-46..F-50, F-52, F-54..F-63). Specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
+
+Not built: the coding-agent adapter (steps F-51.1 to F-51.10 are written tickets in [`docs/steps.md`](docs/steps.md); none is built), a binary or any install path, facts and revision, retrieval, consolidation, forgetting, erasure, the Light Harness sidecar, the evaluation harness, and identity. There is no LICENSE file at the repository root; `engine/Cargo.toml` declares Apache-2.0. FAUNA has no outside user. Part-by-part status: [`docs/prd/index.md`](docs/prd/index.md).
 
 Reference-MVP defect F-B1 was corrected by F-01: confidence no longer affects MVP ranking, and the invariance test is the guard. The MVP remains evidence about a prototype, not proof of the v3 product requirements.
 
@@ -53,6 +64,10 @@ This v3 revision corrects four earlier documentation errors:
 2. Makes ADR-007 through ADR-012 decisions visible instead of listing settled questions as open.
 3. Integrates FR-27..59 and candidate FR-60..62 into one requirement register.
 4. Separates standalone business demand from internal Light Harness usefulness; internal reuse does not prove buyer demand.
+
+Revision 3.2 (2026-11-15) adds one correction:
+
+5. Removes the implication that intentions fill an unserved market gap. The 2026-11-15 market audit found native event-triggered follow-ups from Google and OpenAI (TRIAGE K5) and small open-source projects that ship cue-fired reminders and signed erasure certificates (§2). It also brings the "current state" passages in §1, §4, §10, and §11 up to the engine as built.
 
 ## 2. Problem and product wedge
 
@@ -67,9 +82,13 @@ Agents need more than similar-text lookup:
 - Memory must cost fewer tokens than the context it replaces: a short index first, full content only when asked for (added v3.1).
 - Computer-use agents need verified recovery and place/route experience, not saved coordinates treated as permanent truth.
 
-**One wedge:** make the memory write path and lifecycle explicit, testable, and governable. Intentions are the beachhead use case; provable forgetting and scoped learning are the lifecycle consequences. Biological research informs design hypotheses; evaluations decide whether those hypotheses survive.
+**One wedge:** make the memory write path and lifecycle explicit, testable, and governable. Intentions are the beachhead use case; provable forgetting and scoped learning are the lifecycle consequences. Biological research informs design hypotheses; evaluations decide whether those hypotheses survive. (Note 2026-11-15: with TRIAGE K5 triggered, "beachhead" here means the first projection built for the two internal consumers, not evidence of an unserved market; see "Market status" below.)
 
-The original market sizing and competitor claims remain historical research, not current facts. No new market or willingness-to-pay claim is made here. [RESEARCH R-1]
+The original market sizing and competitor claims remain historical research, not current facts. No new market or willingness-to-pay claim is made here. [RESEARCH R-1] The 2026-11-15 market audit corrects the competitor, pricing, and regulatory claims (for example, the EU AI Act high-risk date for Annex III systems is now 2 December 2027); see [`docs/audits/2026-11-15-market-audit.md`](docs/audits/2026-11-15-market-audit.md).
+
+**Market status (added 2026-11-15).** As of 2026-11-15, TRIAGE kill criterion K5 is triggered. Google's Gemini Tasks run "when you receive an email that satisfies a Gmail filter" or on a topic event, and ChatGPT team tasks run on Gmail and Slack events. Two small open-source projects ship cue-fired reminders for coding agents: humemory (MIT, npm 0.2.16; time, file, branch, and error cues, shown through a Claude Code session-start hook) and Cuba-Memorys (Rust, Apache-2.0, 30 GitHub stars; triggers on entity access, session start, or error match). Signed erasure certificates ship in small open-source projects (inspeximus, Lethe Delete); no large vendor or platform ships signed erasure receipts. Research covers the same ground: 2026 papers on prospective memory for agents (arXiv 2611.05731, 2610.27400, 2609.01272) and a public benchmark, PM-Bench (arXiv 2607.12385). Intentions stay the first projection for the internal consumers. Evidence: [`docs/audits/2026-11-15-market-audit.md`](docs/audits/2026-11-15-market-audit.md).
+
+**What FAUNA does differently (behaviours, not market claims).** Reminders fire by deterministic rules on the agent's own events, with no model call. The engine refuses an acknowledge, cancel, or re-arm request labelled `untrusted`, and the planned coding-agent adapter labels every model call `untrusted`, so a request a model originates cannot close a reminder. Each enforcement point built so far has a test that fails when its check is removed, as FR-24 requires and each P01 ticket's break test checks. Reminder state is rebuildable from the log (F-50). Whether any buyer values these behaviours is unknown [RESEARCH R-1].
 
 **Prior art (added 2026-11-07):** [llm_wiki](https://github.com/nashsu/llm_wiki) compiles a person's documents into an LLM-maintained markdown wiki. Its three layers (immutable sources, derived pages, rules) match FAUNA's source-log-plus-projections model. It keeps no version lineage when it revises a page, leaves derived text behind when a source is deleted, has no intentions or scopes, and calls an LLM on every ingest. FAUNA adopts its deterministic provenance merge now and holds several other patterns for later tickets. It is GPL-3.0, so FAUNA uses behaviour notes only (ADR-014). Evidence and dispositions: [`docs/prior-art/llm-wiki.md`](docs/prior-art/llm-wiki.md). NVIDIA's [Auto Ontology](https://github.com/NVIDIA/auto-ontology) (Apache-2.0, read 2026-11-09) is a semantic layer for agents that query company databases, not agent memory. FAUNA adopts four of its lessons: enforce trust flags rather than display them, load only what a request touches, say when nothing covers a request, and evaluate with and without memory using a deterministic checker. Evidence: [`docs/prior-art/auto-ontology.md`](docs/prior-art/auto-ontology.md).
 
@@ -85,25 +104,59 @@ The original market sizing and competitor claims remain historical research, not
 
 ## 4. Release scope
 
+### 4.0 First public slice (v0.1), proposed 2026-11-15, owner decides
+
+Nothing in this subsection is built or decided. On 2026-11-15 the owner asked for a public launch plan aimed at about 2026-12-15; a launch plan is drafted separately (proposed). That request does not reopen R-1 (§11), and a public release is not a claim of demand, benchmark advantage, compliance, or production readiness.
+
+**In v0.1 (proposed):**
+
+- The reminder engine as built (P01, §1).
+- The coding-agent adapter, steps F-51.1 to F-51.10 ([`docs/intentions-v1.md`](docs/intentions-v1.md) §11), once built and reviewed.
+- Local only: one SQLite file per audience on the user's own machine; no network service, no hosted option, no model call.
+- One audience: a developer using Claude Code as the coding agent.
+
+**Out of v0.1:** the Light Harness sidecar and `MemoryPort`; facts and revision, retrieval, consolidation, forgetting, subject erasure and receipts (P08), and identity; SDKs, a hosted service, and any MCP server beyond F-51.9's create, list, and get path (if the owner chooses it); any published benchmark result.
+
+**Gates before anyone outside installs it (proposed; the owner sets them):**
+
+1. **Adapter built and reviewed.** F-51.1 to F-51.10 merged, each with the senior review P10 requires ([`docs/prd/index.md`](docs/prd/index.md)).
+2. **The owner's own daily use for at least 14 days,** reported as counts of reminders created, fired, missed (expected to fire and did not), and closed.
+3. **An install path and an uninstall path,** each run once on a clean machine; the uninstall states what it leaves behind.
+4. **A "delete my data" command** that removes the coding audience's database file and its hook entry.
+5. **The redaction step (F-51.3) in place,** with its limit stated as FR-23 requires: a secret in a form not on the rule list may persist.
+6. **A LICENSE file** at the repository root, and the third-party notice for the common-word list (Snowball English stop list, 3-clause BSD) and the dependencies.
+7. **A README a stranger can follow.** The project rule holds a public README back until the product works; this gate is where that rule is met, not waived.
+
+**Two engineering gaps become user-facing at that moment:**
+
+- **No migration.** The engine has no migration for older database files (F-45 and F-53 changed the tables, and F-61 changed how cue words are stored, each without one). A user who upgrades may open a file the new code does not expect.
+- **Erasure comes last.** Erasure (P08) is last in the build order, while the adapter will store tool output (F-51.8). A secret that redaction misses would stay in the log with no way to remove it.
+
+**Owner decisions this raises (proposed):**
+
+- A minimal per-audience delete (remove one audience's database file and its write-ahead-log files), built before the adapter stores tool output. It is not FR-25 subject erasure and issues no receipt.
+- A schema-version check on open that refuses a file written by another schema version, with a clear message, rather than reading or changing it.
+- Whether to release at all while K5 is triggered and R-1 is parked (§11).
+
 ### 4.1 Reference correction
 
 Complete F-01 before reusing MVP ranking. This changes prototype behavior only; it does not make the MVP production-ready.
 
 ### 4.2 Core local contract
 
-First production-boundary candidate:
+First production-boundary candidate (status 2026-11-15: of this list, only the append-only source events and the IN projection, the reminders, are built; §1):
 
 - Append-only source events, except explicit legal-erasure cascades.
 - E, S, PR, IN, AR projections plus deliberately simple confirmed ID records.
 - `MemoryPort`, event-ID idempotency, scoped retrieval, validity, trust, confidence separation, and erasure receipts.
 - Supervised local **Rust** FAUNA sidecar over a user-only Unix-domain socket for Light Harness (ADR-013). Python remains research/evaluation only.
-- Coding-agent consumer path (proposed 2026-11-07): a session-start hook shows due reminders, and a local tool lets the model create and list them. Changed 2026-11-13 (R-7 answered): the model's calls are always `untrusted`, so the model's tool cannot acknowledge, cancel, or re-arm a reminder; the owner does that from a terminal (a speed bump until the sandbox is set up; `docs/intentions-v1.md` §11). Each audience has its own SQLite file. Still open: the trust label of a typed prompt. [RESEARCH R-7] Design: [`docs/intentions-v1.md`](docs/intentions-v1.md) §11.
+- Coding-agent consumer path (proposed 2026-11-07): a session-start hook shows due reminders, and a local tool lets the model create and list them. Changed 2026-11-13 (R-7 answered): the model's calls are always `untrusted`, so the model's tool cannot acknowledge, cancel, or re-arm a reminder; the owner does that from a terminal (a speed bump until the sandbox is set up; `docs/intentions-v1.md` §11). Each audience has its own SQLite file. Still open: the trust label of a typed prompt. [RESEARCH R-7] Design: [`docs/intentions-v1.md`](docs/intentions-v1.md) §11. Status 2026-11-15: steps F-51.1 to F-51.10 are ticketed; none is built; lookup R-7a is still open.
 - SQLite embedded storage; artifact references instead of large sensitive blobs.
 - No model call on the hot path. External extraction or embedding calls require separate approval and budget.
 
 ### 4.3 Standalone server profile
 
-Postgres, pgvector, row-level tenant isolation, MCP/REST adapters, and background workers remain the standalone server direction. This profile is not required for the first Light Harness consumer proof. Its business continuation remains gated by buyer research. [RESEARCH R-1]
+Postgres, pgvector, row-level tenant isolation, MCP/REST adapters, and background workers remain the standalone server direction. This profile is not required for the first Light Harness consumer proof. Its business continuation remains gated by buyer research [RESEARCH R-1], and TRIAGE K5 was triggered on 2026-11-15 (Re-run #3), which requires a re-triage from scratch before any go-to-market work (added 2026-11-15).
 
 ### 4.4 Bounded SP consumer profile
 
@@ -173,7 +226,7 @@ Each requirement is observable and testable. “Later” and “candidate” req
 - **FR-11 — Schema-consistent promotion (lifecycle).** WHEN an extracted fact matches a supported schema and cites valid source traces THEN one consolidation cycle SHALL be able to promote it without increasing its source trust.
 - **FR-12 — Sourced reflection (lifecycle).** WHEN related episodes support a higher-order note THEN FAUNA SHALL store it as synthesized provenance with source links rather than as directly observed fact.
 - **FR-13 — Verified procedure promotion (PR).** WHEN a procedure has repeated verified success and passes current-context replay or evaluation THEN FAUNA SHALL create a versioned PR candidate; one successful sequence SHALL NOT be sufficient.
-- **FR-14 — Reconsolidation with history (lifecycle).** WHEN retrieval exposes a validated contradiction or correction THEN FAUNA SHALL write a new linked version and preserve the contested earlier report.
+- **FR-14 — Revision with history (lifecycle).** WHEN retrieval exposes a validated contradiction or correction THEN FAUNA SHALL write a new linked version and preserve the contested earlier report. (Title changed 2026-11-15 from "Reconsolidation with history" after the science audit: FAUNA rejects reconsolidation's in-place rewrite, and the human result failed a pre-registered replication. The id and the requirement text are unchanged.)
 
 ### 7.3 Retrieval and context
 
@@ -213,7 +266,7 @@ Each requirement is observable and testable. “Later” and “candidate” req
 - **FR-32 — Novelty guard (core).** WHEN a familiar benign or previously processed event repeats THEN the one-shot promotion path SHALL NOT treat repetition alone as new high-consequence evidence.
 - **FR-33 — Map before mark (SP later).** WHEN risk or valence references an unknown place THEN FAUNA SHALL require a scoped observation/index record before attaching place-specific meaning and SHALL NOT authorize exploration or action.
 - **FR-34 — Delayed outcome linkage (lifecycle).** WHEN an outcome arrives after its originating action THEN FAUNA SHALL link them through stable IDs and source evidence even when they are not adjacent in time.
-- **FR-35 — Asymmetric error priority (core).** WHEN negative and positive prediction errors have comparable magnitude THEN negative high-consequence evidence SHALL receive greater review and retention priority without gaining execution authority.
+- **FR-35 — Asymmetric error priority (core).** WHEN negative and positive prediction errors have comparable magnitude THEN negative high-consequence evidence SHALL receive greater review and retention priority without gaining execution authority. (Note 2026-11-15, science audit: an engineering priority, not a biological constant; the human asymmetry evidence is one study of 36 people. The requirement is unchanged.)
 - **FR-36 — Fast risk prefilter (core).** WHEN ranked retrieval is requested THEN applicable pinned AR records SHALL be checked first and returned as warnings or defensive data; unavailable risk state SHALL NOT be represented as safe.
 - **FR-37 — Context-gated resolution (core).** WHEN a risk is resolved in one context THEN FAUNA SHALL write a separate scoped inhibitory record and re-expose the original risk when its original context returns unless fresh verification applies.
 
@@ -227,7 +280,7 @@ Each requirement is observable and testable. “Later” and “candidate” req
 
 ### 7.9 Temporal and task context
 
-- **FR-43 — Bounded temporal linking (lifecycle).** WHEN episodes are linked because they occurred close in time THEN FAUNA SHALL use a configurable window and degree cap and preserve separate episode identities.
+- **FR-43 — Bounded temporal linking (lifecycle).** WHEN episodes are linked because they occurred close in time THEN FAUNA SHALL use a configurable window and degree cap and preserve separate episode identities. (Note 2026-11-15, science audit: the default window is fitted on fixtures; the mouse study behind it compares within a day with a week and gives no hour figure. The requirement is unchanged.)
 - **FR-44 — Event boundaries (lifecycle).** WHEN a consumer supplies or derives a prediction-error boundary THEN FAUNA SHALL store the marker and prefer it in retrieval indexing; the consumer runtime SHALL remain responsible for flushing its own working state.
 - **FR-45 — Situation-model projection (lifecycle).** WHEN who/where/when/causality/intention dimensions are supplied THEN FAUNA SHALL persist an indexed historical projection without becoming owner of live task state.
 - **FR-46 — Running-context retrieval key (later).** WHEN contextual vectors are enabled THEN each derived entry SHALL carry model/version and validity metadata and SHALL NOT override explicit scope filters.
@@ -285,12 +338,12 @@ Each requirement is observable and testable. “Later” and “candidate” req
 
 1. **F-01 correction:** confidence-invariance test fails when the confidence term is restored and passes after committed restoration.
 2. **Core contract:** all eleven core acceptance cases in [`docs/light-harness-integration.md`](docs/light-harness-integration.md) pass offline with no model or paid call.
-3. **Prospective:** event-based fixture delivery ≥95% and time-based delivery ≥99%, with duplicate-delivery results disclosed separately.
+3. **Prospective:** event-based fixture delivery ≥95% and time-based delivery ≥99%, with duplicate-delivery results disclosed separately. (Note 2026-11-15: a public prospective-memory benchmark exists, PM-Bench (arXiv 2607.12385, COLM 2026; best agent 65.1% F1 per the science audit). A paper proposing a "Prospective Intention Store" (arXiv 2609.01272) reports Set-F1 82.9% on it, per the market audit; abstracts only were read. Whether PM-Bench's tasks can be run by a word-cue engine with no model call is not checked. Owner decision: whether gate 3 is measured on FAUNA's own fixtures, on PM-Bench, or on both. The targets above are unchanged.)
 4. **Lifecycle:** contradiction, first-report, renewal, erasure, rebuild, and scope-isolation suites pass against the exact storage profile.
 5. **Recovery:** labelled fixtures compare no memory, raw transcript retrieval, and FAUNA recovery retrieval; report completion, wrong recall, token, and latency outcomes. [RESEARCH R-3]
 6. **SP:** identical local fixtures compare no-memory and SP-memory runs; report recovery actions, wrong-place actions, completion, and latency. [RESEARCH R-5]
 7. **Later bio-inspired gates:** when the corresponding stores are implemented, disclose fixtures and measure Shortcut ≥80% novel-edge composition, Drought ≥90% rare-event recall at 90 days amid distractors, Cache ≥85% perishability ordering, Regeneration ≤50% of cold-start learning steps, and Hibernation ≥90% of unpruned task performance at a 50% budget cut. These are later release targets, not current MVP results.
-8. **Standalone quality:** any LongMemEval or competitor comparison publishes model, judge, data, configuration, versions, and per-question outputs. LongMemEval-S ≥70 and a competitive disclosed BEAM-10M result remain later targets; the triage's like-for-like improvement gate still applies. No target is claimed as achieved before that run.
+8. **Standalone quality:** any LongMemEval or competitor comparison publishes model, judge, data, configuration, versions, and per-question outputs. LongMemEval-S ≥70 and a competitive disclosed BEAM-10M result remain later targets; the triage's like-for-like improvement gate still applies. No target is claimed as achieved before that run. (Note 2026-11-15, market audit: vendor self-reports on LongMemEval-S now cluster at 90–96, each with its own answer model, and one third-party site reports 92.0 for a long-context model with no memory system (low confidence). If that holds, the ≥70 target sits below a no-memory baseline, and TRIAGE K3's +5-point threshold may be unreachable for any system. Owner decision: which yardstick gate 8 and K3 use [RESEARCH R-3]. The targets above are unchanged.)
 
 Biological tests are engineering fixtures inspired by the cited behavior, not proof that software reproduces animal cognition.
 
@@ -300,13 +353,15 @@ Biological tests are engineering fixtures inspired by the cited behavior, not pr
 |---|---|---|
 | D0 — Correct reference defect | F-01 only | MVP confidence invariance proved by breaking; no production claim |
 | D1 — Core contract design | `MemoryPort`, schemas, idempotency, scope, trust, erasure, outage semantics | Closed 2026-11-06 on the seven FAUNA offline fixtures only. `MemoryPort` and the schemas are not specified |
-| D2 — Embedded core | SQLite source/projections, E/S/PR/IN/AR, simple ID, retrieval, erasure | Offline core and F-01 regression suites green |
+| D2 — Embedded core | SQLite source/projections, E/S/PR/IN/AR, simple ID, retrieval, erasure | Offline core and F-01 regression suites green. In progress as of 2026-11-15: the event log and the IN projection (reminders) are built; the rest is not |
 | D3 — Light Harness sidecar | Unix socket, supervision, outbox consumer, request limits | Safe local consumer proof; memory outage cannot alter authority |
 | D4 — Recovery evaluation | Verified failure/recovery cases and baselines | Measured benefit or stop/revise retrieval design [RESEARCH R-3] |
 | D5 — SP profile | Places, landmarks, route edges, redaction, re-anchoring | Beats no-memory baseline without more wrong-place actions [RESEARCH R-5] |
-| D6 — Standalone server | Postgres/MCP/REST/workers only after applicable demand and design gates | Owner-approved continuation plus security, isolation, and load evidence [RESEARCH R-1] |
+| D6 — Standalone server | Postgres/MCP/REST/workers only after applicable demand and design gates | Owner-approved continuation plus security, isolation, and load evidence [RESEARCH R-1]. As of 2026-11-15: R-1 parked and TRIAGE K5 triggered |
 
-D-stages are sequencing milestones, not PR-sized tasks. Only a filled standalone ticket may start implementation. F-01 is done (D0). F-02 names the owner of each core contract case, and F-03..F-09 freeze the seven FAUNA offline fixtures (cases 4, 5, 6, 7, 9, 10, and 11). On 2026-11-06 Abhishek closed D1 on those fixtures only; that close does not specify `MemoryPort` or a schema, and cases 1, 2, 3, and 8 stay with Pi or Rust. D2 so far: F-10..F-43 build and prove one append-only `source_event` table in `engine/`; each ticket and its proof is recorded in `docs/steps.md`. They do not finish D2. A 2026-11-07 review found that a repeat which refreshes `recorded_at` to the current second passes every existing store-time proof, because the column has one-second resolution. F-44 guards that and closes the source-event lattice: the remaining reopen-and-repeat combinations run the same insert statement and get no ticket. F-45 stores kind, principal, audience, and trust on the first insert of a source event and leaves those four values in place when that event_id is appended again. F-46 stores an `intention.create` request as a dormant intention and returns it only to the principal and audience that made it. Next, per ADR-015: F-52 (create-time guards) and F-53 (append sequence), then F-47..F-50 as planned in [`docs/intentions-v1.md`](docs/intentions-v1.md). The coding-agent adapter (F-51) waits on R-7 and the Light Harness sidecar (D3) on R-4. Retrieval, the Unix socket, the other projections, and erasure stay unbuilt. Later tickets must name dependencies, blocks, research, model, confidence, files, acceptance, verification, and safety limits.
+D-stages are sequencing milestones, not PR-sized tasks. Only a filled standalone ticket may start implementation. F-01 is done (D0). F-02 names the owner of each core contract case, and F-03..F-09 freeze the seven FAUNA offline fixtures (cases 4, 5, 6, 7, 9, 10, and 11). On 2026-11-06 Abhishek closed D1 on those fixtures only; that close does not specify `MemoryPort` or a schema, and cases 1, 2, 3, and 8 stay with Pi or Rust.
+
+Status of D2 (rewritten 2026-11-15): the P00 and P01 engine steps are done through F-63. P00 is the append-only event log (F-10..F-45, F-53); P01 is the whole reminder engine (F-46..F-50, F-52, F-54..F-63). R-7 was answered on 2026-11-13, except lookup R-7a. Next is the coding-agent adapter, F-51.1 onward (P10): every step is ticketed and none is built. The Light Harness sidecar (D3) still waits on R-4. Still unbuilt: any install path, facts and revision, retrieval, consolidation, forgetting, erasure, the sidecar, the evaluation harness, and identity. The PRD set and build order are in [`docs/prd/index.md`](docs/prd/index.md); each ticket and its proof is in `docs/steps.md`. Later tickets must name dependencies, blocks, research, model, confidence, files, acceptance, verification, and safety limits.
 
 ## 11. Decisions and remaining questions
 
@@ -324,13 +379,31 @@ Resolved in [`DECISIONS.md`](DECISIONS.md):
 - 2026-11-07: GPL prior art is used through behaviour notes only (ADR-014).
 - 2026-11-07: the intention store is the first projection; v1 makes no model call; Light Harness and the coding agent are the first consumers, as separate audiences (ADR-015).
 
-Still open and tracked in [`docs/research.md`](docs/research.md): buyer demand, pricing [RESEARCH R-2], retrieval benefit, sidecar packaging/security evidence, SP benefit, deployment data policy, and, for the coding-agent adapter, the trust label of a typed prompt (R-7 was answered on 2026-11-13 except for that lookup) [RESEARCH R-7]. An open research flag blocks only the work named in that flag; it does not secretly authorize surrounding implementation.
+- 2026-11-13: R-7 answered for the coding-agent adapter: every model call is `untrusted`, only the owner's terminal command closes a reminder, and each audience has its own SQLite file ([`docs/intentions-v1.md`](docs/intentions-v1.md) §11); FR-23 reworded.
+
+Still open as of 2026-11-15 (rewritten in v3.2), tracked in [`docs/research.md`](docs/research.md) unless stated:
+
+- **Buyer demand and the launch question** [RESEARCH R-1]. R-1 was parked by the owner on the morning of 2026-11-15. That evening the owner asked for a public launch plan aimed at about 2026-12-15; a launch plan is drafted separately (proposed). That request does not by itself reopen R-1: R-1's own text says reopening needs the owner to approve the interview panel and kill thresholds. Open owner decision: reopen R-1, release v0.1 with no demand claim (§4.0), or hold the release.
+- **TRIAGE K5 triggered.** The standalone business needs a re-triage from scratch before any go-to-market work ([`TRIAGE.md`](TRIAGE.md) Verdict #3). Internal use is the owner's call.
+- **Pricing** [RESEARCH R-2], **retrieval benefit** (R-3), **sidecar packaging and security** (R-4), **SP benefit** (R-5), and **deployment data policy** (R-6: deployments A and B first; data roles not chosen).
+- **Coding-agent adapter:** lookup R-7a, the trust label of a typed prompt [RESEARCH R-7], and the owner's go on `serde_json`, the sandbox after its trial, and F-51.6a's decisions.
+- **The yardstick decision** for gate 3, gate 8, and TRIAGE K3 (§9; R-3).
+- **R-10** identity (the dossier's owner decisions; proof test not run), **R-11** a rule engine against plain SQLite (no PRD needs one today), and **R-12** fingerprints and checksums (the owner decides whether a P00 slice is written).
+- **Nine core requirements with no PRD:** FR-22, FR-23, FR-35, FR-36, FR-37, FR-40, FR-50, FR-51, and FR-52. Homes are proposed in [`docs/prd/index.md`](docs/prd/index.md) (2026-11-15); the owner confirms.
+- **The §4.0 decisions:** the minimal per-audience delete, the schema-version check, and whether to release while K5 is triggered.
+
+An open research flag blocks only the work named in that flag; it does not secretly authorize surrounding implementation.
 
 ## 12. Risks and stop conditions
 
 | Risk | Evidence response | Stop or narrow condition |
 |---|---|---|
-| Platform-native memory covers buyer needs | Buyer interviews and current-platform audit [RESEARCH R-1] | Apply TRIAGE kill criteria; internal Light Harness value is assessed separately |
+| Platform-native memory covers buyer needs | Platform audit re-run 2026-11-15: K5 triggered (Gemini Tasks, ChatGPT team tasks), K2 not; buyer interviews parked [RESEARCH R-1] | K5 applied: the standalone intention beachhead is dead; re-triage from scratch before any go-to-market work, with no replacement thesis (TRIAGE Verdict #3). Internal Light Harness and coding-agent value is assessed separately (updated 2026-11-15) |
+| Small open-source projects already ship the same reminder behaviour (added 2026-11-15) | Market audit: humemory and Cuba-Memorys ship cue-fired reminders; inspeximus and Lethe Delete ship signed erasure certificates | Public text describes behaviours only and claims no novelty (§2). If the owner's daily use (§4.0 gate 2) shows an existing project serves the coding agent as well, narrow FAUNA to the internal consumers |
+| Exact-word matching misses fires (added 2026-11-15) | The miss count from the owner's daily use (§4.0 gate 2): reminders expected to fire that did not, with the event text kept for review. Literal matching missing paraphrases and inflections is a published v1 limit (R-8) | The owner sets a miss threshold before the 14 days start. Above it, v0.1 is not released to others until a matching change is specified, tested against the F-59 exact, miss, and lure sets, and approved by the owner; no model call is added |
+| Reminders pile up because only the owner can close them (added 2026-11-15) | Count of active reminders per audience against the 200 cap (F-55; an expired dormant reminder still counts until acknowledged, F-58) and count of cap refusals in daily use | At the cap a create is refused, never dropped silently. If refusals appear in daily use, the owner decides between a terminal bulk close and another cap before release; the model gets no closer |
+| A secret from tool output persists before erasure exists (added 2026-11-15) | The redaction rule list (F-51.3) with its stated limit (FR-23); a test (proposed) that a canary secret in a listed format never reaches the file | Tool output is not recorded (F-51.8b) for anyone but the owner until the minimal per-audience delete exists (§4.0, owner decision); no text claims FAUNA keeps secrets out |
+| No migration path for older database files (added 2026-11-15) | The proposed schema-version check on open (§4.0) | A file of another schema version is refused, never read or changed. No outside release until the check exists, unless the owner accepts the risk |
 | Lifecycle policy does not improve recall | Like-for-like disclosed baselines [RESEARCH R-3] | Do not claim technical premise if improvement is below the triage threshold |
 | Memory poisoning or cross-scope leakage | Adversarial and property suites | Major isolation or instruction/authority flaw never ships |
 | Dual storage profiles consume excessive effort | Shared contract suite and measured maintenance cost | Narrow server or embedded scope instead of pretending parity |
@@ -347,7 +420,9 @@ Still open and tracked in [`docs/research.md`](docs/research.md): buyer demand, 
 - [`waves/wave-5-architecture-blueprint.md`](waves/wave-5-architecture-blueprint.md): original architecture; superseded where v3 or ADRs differ.
 - [`waves/wave-6-prd-addendum.md`](waves/wave-6-prd-addendum.md): source and rationale for FR-27..59.
 - [`waves/wave-7-species-report-reconciliation.md`](waves/wave-7-species-report-reconciliation.md): source, limitations, and acceptance candidates for FR-60..62.
-- [`TRIAGE.md`](TRIAGE.md): opportunity gate, historical audits, and kill criteria.
+- [`TRIAGE.md`](TRIAGE.md): opportunity gate, historical audits, and kill criteria. Its section "Re-run #3" (2026-11-15) records K5 as triggered.
+- [`docs/audits/2026-11-15-market-audit.md`](docs/audits/2026-11-15-market-audit.md): market and competitor audit, live and cached sources dated 2026-11-15; kill-criteria table, gap claims, and the top-products bar.
+- [`docs/audits/2026-11-15-science-audit.md`](docs/audits/2026-11-15-science-audit.md): 68 science claims re-checked against primary sources on 2026-11-15; per-stage impact.
 - [`docs/prior-art/llm-wiki.md`](docs/prior-art/llm-wiki.md): clean-room behaviour notes on llm_wiki (GPL-3.0), read 2026-11-07 at commit `e08cfce`.
 - [`docs/prior-art/auto-ontology.md`](docs/prior-art/auto-ontology.md): behaviour notes and lessons from NVIDIA Auto Ontology (Apache-2.0), read 2026-11-09 at commit `c447003`.
 - [`docs/mechanisms/README.md`](docs/mechanisms/README.md): engine mechanism map with one dossier per stage (R-8, R-9), 2026-11-09; the planned PRD set is in [`docs/prd/index.md`](docs/prd/index.md).
@@ -359,3 +434,4 @@ All biological mappings are analogies. All performance, reliability, demand, and
 - **1.0 — August 2026:** original broad product and research PRD.
 - **3.0 — 2026-11-06:** owner-requested reconciliation against Claude Code `mystandard` v2; freezes the v3 documentation goal, narrows the wedge, integrates FR-1..62, records current ownership and release gates, resolves stale architecture/open-question conflicts, and links explicit research flags. Version 3.0 is the requested document version; no v2 product PRD was published.
 - **3.1 — 2026-11-07:** owner decisions after the llm_wiki study and grill. Adds Abhishek's coding agent as a first internal consumer beside Light Harness (goal sentence unchanged); records the llm_wiki prior art under a clean-room rule (ADR-014); chooses the intention store as the first projection with no model call in v1 (ADR-015, [`docs/intentions-v1.md`](docs/intentions-v1.md)); clarifies FR-25 so shared projections are rebuilt on erasure; adds R-7; replaces the per-ticket D2 paragraph in §10 with a summary. Additions on 2026-11-09, before merge: Auto Ontology prior art; token cost as a stated need; FR-63 (index first under a byte budget) and FR-64 (say when nothing covers a request); FR-24 clarified so displayed-only trust flags do not count; R-3 method aligned with a with-and-without design that reports tokens; R-8 answered and R-9 dossiers written for six engine stages, with 27 dated corrections to the research waves; ADR-015 addendum (trusted re-arm, duplicate refusal with a cap, common words refused); a planned multi-PRD set with a dependency tree. Addition on 2026-11-13 (R-7 answered, owner decisions): FR-23 reworded as redaction before persistence; the coding-agent path in §4.2 no longer lets the model acknowledge or cancel a reminder.
+- **3.2 — 2026-11-15:** makes the document true as of 2026-11-15 and applies the market and science audits of that day. No goal, success, exclusion, or money wording changed, and no requirement id was added, removed, or renumbered. Changes: §0 records that TRIAGE K5 is triggered for the standalone business; §1 states the engine as built (event log and whole reminder engine) and what is not built; §2 adds the market status and prior art (platform event-triggered follow-ups, humemory, Cuba-Memorys, inspeximus, Lethe Delete, the prospective-memory papers and PM-Bench) and states FAUNA's differences as behaviours; §4.0 proposes a first public slice with release gates and two owner decisions; §4.2 and §4.3 get dated status notes; FR-14 is retitled "Revision with history" (text unchanged) and FR-35 and FR-43 get dated notes; §9 gates 3 and 8 get yardstick notes and an owner decision (targets unchanged); §10 and §11 are brought up to date; §12 updates the platform row and adds five risks; §13 adds the audits. Reason: K5 was triggered, the engine moved past the v3.1 text, and two audits found stale claims.

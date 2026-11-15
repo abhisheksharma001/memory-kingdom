@@ -192,3 +192,58 @@ The automatable half of the fatal-fact test is now DONE. Method: official help c
 **CONDITIONAL GO — gate narrowed from two unknowns to one.** The existence-check that killed most pre-build assumptions (skill's own history: "four products already shipped it") came back clean on all four counts. Riskiest remaining assumption is now purely demand-side. Build of the beachhead (IN intention store + Prospective Test) and wedge core (trace log + bi-temporal facts + erasure receipts) is de-risked enough to proceed — and has been built (`mvp/`, 12 acceptance tests green). Interviews decide GO vs kill before any go-to-market spend.
 
 **2026-11-06 correction to the MVP evidence claim:** the historical 12-test pass did not prove FR-53. Its confidence test checked field presence while confidence still influenced ranking. F-B1 and F-01 in `docs/steps.md` now govern that defect. Do not cite the old pass as confidence/content/rank separation or production-readiness evidence.
+
+---
+
+# Re-run #3 — Market and platform recheck (2026-11-15)
+
+**Protocol note:** same discipline as Re-run #2. Only evidence-backed status changes are listed. Every source, with its URL, date read, and live or cached status, is in [`docs/audits/2026-11-15-market-audit.md`](docs/audits/2026-11-15-market-audit.md). Documentation strength only; no product was trialled. No replacement thesis is offered here.
+
+## What changed
+
+**1. A native follow-up layer now ships (K5).** Google's Gemini Tasks run on a schedule, on a Gmail filter match, or on a topic-monitor event ("When my flight is delayed (condition), notify me"); not offered in the EEA, Switzerland, the UK, or Nigeria. ChatGPT team tasks (Business and Enterprise) run on a new Gmail email or Slack message and do not use personal memory. OpenAI dots and Meta Muse act proactively, decided by a model. Claude's scheduled tasks and Managed Agents deployments are time-based only.
+
+**2. The Re-run #2 existence claim is false.** "Prospective/intention memory is absent across all ten surveyed products" no longer holds for the market. Letta now lets an agent schedule its own time-based reminders. Outside the ten, humemory (MIT; file, branch and error cues through a Claude Code session-start hook) and Cuba-Memorys (Rust, Apache-2.0; triggers on entity access, session start, error match) ship cue-fired reminders. Both are very small (0 and 30 GitHub stars). Three new papers and a public benchmark (PM-Bench) cover prospective memory for agents.
+
+**3. Phase 0 table rows that changed.** "Decay policy native — gap confirmed": false; Mem0 ships decay (Platform, opt-in) and expiry (Platform and open source), Supermemory and Zep ship time-based expiry. "Deterministic GDPR erasure cascade w/ receipts — unverified gap": open-source libraries now ship it (inspeximus and Lethe Delete with public-key-verifiable certificates; SuperLocalMemory with HMAC-sealed receipts). The large vendors and the platforms still do not.
+
+**4. Platform help-centre audit (Re-run #2b table), redone.** Erasure receipts: still absent on all three platforms; Anthropic's API memory stores now keep an immutable version history that records deletes and supports redaction, with no signed receipt. Erasure propagation: Claude now states that deleting a conversation does not remove memory entries made from it (absent, was unclear). Residency: Anthropic API storage is US only; OpenAI residency excludes improved memory. Per-project scoping: OpenAI now ships project-only memory (was absent).
+
+**5. Numbers that moved.** Mem0 no longer lists a paid self-serve tier (Free and Custom only), so the §Phase 0.1 anchor "$249/mo" is out of date. Gartner's "8.6% truly in production" was not found at Gartner; Gartner now says 17% of organizations have deployed agents. The EU AI Act high-risk date is 2 December 2027 (Regulation (EU) 2026/1744), not August 2026; Art. 50 transparency still applies from 2 August 2026. Graphon Labs raised a $35M Series A on 2026-11-10.
+
+## What did NOT change
+
+- **Fatal fact, buyer half: still not done. 0 of 10 interviews.** R-1 was parked by the owner on 2026-11-15 (`docs/research.md` R-1). Nothing in this re-run is buyer evidence.
+- Buyer counts and the ceiling arithmetic: no new buyer data, so not recomputed. The ceiling's price anchor is now stale (point 5).
+- No platform issues verifiable erasure receipts, and none states that erasure reaches derived records.
+- The technical-premise test (K3) has not been run.
+
+## Kill-criteria deltas
+
+| Criterion | Re-run #2b | Re-run #3 |
+|---|---|---|
+| K1 — platform covers 12-month needs (interviews) | open | **open — 0 of 10, R-1 parked** |
+| K2 — OpenAI or Anthropic ships residency + verifiable erasure receipts | not triggered | **not triggered** (Anthropic has a deletion audit trail and US-only storage; OpenAI has residency without receipts) |
+| K3 — < +5 LongMemEval-S over best OSS baseline | not run | **not run**; vendor self-reports now sit at 90–96, so the +5 threshold may be unreachable for anyone |
+| K4 — buyer pool < 500 orgs above $10k/yr | not evaluated | **not evaluated** |
+| K5 — native intention/follow-up layer from OpenAI, Anthropic, or Google | not triggered | **TRIGGERED** (Google Gemini Tasks; OpenAI team tasks) |
+| K6 — follow-ups below top 3 (interviews) | open | **open — 0 of 10** |
+
+K5 is triggered by its own wording. The shipped layers watch outside apps and run a model; they are not deterministic word cues on the agent's own events. That difference is recorded, not used to argue K5 away. K5's own consequence applies: "beachhead dies; wedge continues on compliance alone; re-assess viability honestly." On the compliance lane, the open-source rivals in point 3 already ship what the wedge planned to sell.
+
+## Checklist deltas
+
+| Item | Re-run #2b | Re-run #3 |
+|---|---|---|
+| Competitors beyond homepages | PASS | PASS — re-read live; three gap claims failed |
+| Single fatal fact named AND answered | platform half answered; buyer half open | **platform half re-answered against us on K5; buyer half open (0/10)** |
+| Exactly one wedge | PASS | **beachhead removed by K5; wedge = compliance only, now contested by open source** |
+| Numbers labelled | PASS | PASS — stale numbers marked in wave 3 with dated corrections |
+
+## Verdict #3
+
+**Standalone business: K5 triggered. The intention beachhead is dead for the standalone business case. Re-triage from scratch before any go-to-market work; no replacement thesis in this session.** The compliance-only wedge is not re-asserted here: it faces open-source erasure-certificate libraries and still has no buyer evidence.
+
+**Internal use is unaffected by this verdict.** FAUNA as an internal tool for Light Harness and the coding agent was never gated by K5 (`PRD.md` §12 already separates it). Whether that internal use is worth the build is the owner's call, not a market question.
+
+**What would change this verdict:** the interviews (K1, K6) showing regulated buyers who reject the platform task layers for a stated reason (residency, auditability, no model call) and would pay for the difference. They have not been run.

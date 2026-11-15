@@ -24,6 +24,10 @@ Status: R-9 dossier for consolidation and decay, 2026-11-09. Written by a resear
 | C3 | Regulated (predictability-gated) consolidation | Theory (Go-CLS) plus a mouse study | Consolidate only what predicts new cases; unregulated consolidation overfits noise. Mice match a many-episode distribution better at 30 days than at 1 day. | **Single study** plus theory | [C-j] [C-k] |
 | C4 | Prioritized replay (gain × need) | Rat place-cell replay, modelled | Replay the memories whose update most improves future choices, weighted by need. | **Single study** (model, qualitative fits) | [C-l] |
 
+- **Correction 2026-11-15 (science audit), C3:** "Theory (Go-CLS) plus a mouse study" overstates the support for the *gate*. [C-j] is pure theory: "We did not collect any experimental data for this theoretical study" (full text read live). The mouse result is a separate paper, [C-k] (Richards et al. 2014): mice matched a platform distribution better at 30 days than at 1 day (abstract read live via Europe PMC). That shows patterns being extracted over time; it does not test that consolidation happens only when a memory predicts new cases. The predictability gate is theory only, so the proof test alone must carry it. Evidence: [`../audits/2026-11-15-science-audit.md`](../audits/2026-11-15-science-audit.md).
+- **Correction 2026-11-15 (science audit), C1:** [C-b] reports g = 0.44 from 271 samples, but the same abstract says that after correcting for selective reporting the effect is "reduced but still significant (g = 0.28)" (Keenable index copy, acquired 2026-09-22). [C-c] is confirmed live: TMR g = 0.29, 91 experiments. [C-d] (ripple suppression impairs spatial memory in rats) is confirmed live.
+- **Note 2026-11-15 (science audit), C2:** "unreplicated in 2026" is confirmed as of 2026-11-15. [C-h] (Porter, Young & Jadhav 2026, read live) calls the Tse paradigm "unreplicated". [C-i] (HexMaze, read live) shows faster learning from prior map knowledge in mice, but its authors say there is "not enough evidence" that this is a schema effect, and they name the difficulty confound in the Tse task.
+
 Supporting fact: gist outlives detail. Over 7 days, peripheral details faded faster than the core, and reminders brought details back [C-m]. This supports FR-59.
 
 ### Comparison
@@ -61,6 +65,9 @@ Supporting fact: gist outlives detail. Over 7 days, peripheral details faded fas
 | D2 | Per-item perishability | Western scrub-jay | Learns how fast each food spoils, generalizes to unseen intermediate delays, updates from new information during the delay. Cache memory itself showed no loss up to 7 days. | **Replicated** within one lab group (1998–2003; 2025 replication by the same group). "Episodic" reading debated. | [D-f] [D-g] [D-h] |
 | D3 | Active, class-specific forgetting | Fruit fly (Rac1, Cdc42, dopamine); mouse neurogenesis | Forgetting is regulated, not passive. Labile and consolidated memories use different pathways. Blocking Rac1 stretches early memory from hours to over a day. | **Replicated** across two fly labs. Mouse neurogenesis: **single study**. | [D-i] [D-j] [D-k] [D-l] [D-m] |
 | D4 | Retrieval-induced forgetting | Human | Retrieving one item lowers access to related competitors. | **Meta-analysis** supports the effect; mechanism **disputed**. | [D-n] |
+
+- **Correction 2026-11-15 (science audit), D2:** "2025 replication by the same group" is overstated as a replication. [D-f] (Cheke, Wilson & Clayton 2025, read live) used 4 h and 76 h delays and pine nuts, found the pattern "numerically" in searches and significantly only in pokes, and presents itself as a proof of concept for better measures. It supports, but does not strongly reconfirm, the 1998 result (1998 abstract read live via Europe PMC).
+- **Note 2026-11-15 (science audit), D1 and D3:** [D-a] and [D-b] were re-read from Keenable index copies (acquired 2026-10-24 and 2026-10-17); both say what the row says, and [D-b] found the power function fit best in every case. [D-e] is confirmed live but is one subject (70 hours of lists). [D-i] and [D-j] are confirmed live: blocking Rac stretched early memory "from a few hours to more than one day"; dopamine (DAMB) is needed for forgetting.
 
 ### What is protected: hibernation
 
@@ -114,6 +121,10 @@ Principle under all of Stage D: **availability is not accessibility.** "Forgotte
 | Tse 2007, ~48 h, wave-2 | **Correct as reported**; rodent task unreplicated as of 2026. | [C-f] [C-h] |
 | Ryan & Frankland 2022; Richards & Frankland 2017; Girardeau 2009, wave-2 | **Correct.** Ryan & Frankland is linked via a secondary list; the primary is *Nat Rev Neurosci* 23:173–186. | [D-u] [D-v] [C-d] |
 | Wave-4 §3 jay and ground-squirrel rows | **Unsourced and partly off.** The jay evidence supports a per-type *validity* model, not per-type memory decay. The squirrel row rests on mixed evidence. | this dossier |
+
+- **Correction 2026-11-15 (science audit), row "Worms at 4 h, peanuts at 124 h; reconfirmed 2025":** "Correct" is too strong for "reconfirmed". See the D2 correction above: the 2025 paper used 76 h, not 124 h, and its result was clear on one measure only.
+- **Correction 2026-11-15 (science audit), row "ScrubJay-MEM":** the numbers are right, but they need context. In Table 2 of [W-a] (read live), 5.7× is +0.108 ÷ +0.019 GenGap; the overall temporal score moves only from 0.366 to 0.378; the full system's combined score (37.1) is below plain RAG (62.7) and temporal RAG (67.2); the LLM-only baseline's GenGap is higher (+0.181). The uniform-recency baseline with GenGap −0.046 is "Dense + recency" (B5). As of 2026-11-15 the preprint has one version and no venue. The decay design is a hypothesis for FAUNA's own test, not evidence that typed decay helps.
+- **Note 2026-11-15 (science audit), mouse hibernation row:** [D-t] is now confirmed from its Europe PMC abstract (read live): mice in artificial hibernation lost many spines and synapses, kept memory, and kept a subset of spines in contact with multisynaptic boutons; the authors say this architecture is "associated with" retention.
 
 ## Unknowns and low-confidence items
 

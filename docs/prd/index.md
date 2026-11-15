@@ -15,17 +15,19 @@ How an agent should use this folder (the LLM Wiki pattern: read the index first,
 |---|---|---|---|---|---|---|
 | P00 | [Foundation: event log, scope, trust, byte budgets](P00-foundation.md) | — | — | FR-1, FR-21, FR-24, FR-63, FR-64, NFR-5, NFR-6 | F-44, F-45, F-53 | — |
 | P01 | [Intentions (reminders)](P01-intentions.md) | G | P00 | Success 1, FR-27..30 | F-46, F-54, F-52, F-55, F-56, F-57, F-58, F-47, F-59, F-48, F-62, F-49, F-50, F-60, F-61, F-63 | R-8 answered |
-| P02 | Write gate and risk records | A | P00 | FR-2, FR-9, FR-31, FR-32, FR-60 | to be planned | write-gate dossier |
-| P03 | Episodes and verified transitions | — | P00, P02 | FR-4, contract cases 4 and 5 | to be planned | — |
+| P02 | Write gate and risk records | A | P00 | FR-2, FR-9, FR-31, FR-32, FR-60; FR-35, FR-37, FR-40 (proposed 2026-11-15, owner confirms) | to be planned | write-gate dossier |
+| P03 | Episodes and verified transitions | — | P00, P02 | FR-4, contract cases 4 and 5; FR-51, FR-52 (proposed 2026-11-15, owner confirms) | to be planned | — |
 | P04 | Facts and revision | B | P00, P03 | Success 2, FR-7, FR-14, FR-53..55 | to be planned | write-gate dossier |
 | P05 | Consolidation | C | P03, P04, P11 | FR-10..13, FR-59 | to be planned | retention dossier; R-3 |
 | P06 | Forgetting and accessibility | D | P03, P04 | FR-6, FR-8, NFR-9 | to be planned | retention dossier |
-| P07 | Retrieval | E | P02, P04, P06, P11 | Success 4, FR-15..17, FR-63, FR-64 | to be planned | retrieval dossier; R-3 |
+| P07 | Retrieval | E | P02, P04, P06, P11 | Success 4, FR-15..17, FR-63, FR-64; FR-36, FR-50 (proposed 2026-11-15, owner confirms) | to be planned | retrieval dossier; R-3 |
 | P08 | Erasure and receipts | H | P03, P04, P05, P07, P12 | Success 3, FR-25 | to be planned | R-6 for policy |
 | P09 | Places and routes | F | P07, P10, P11 | Success 6, FR-33, FR-61 | to be planned | R-5 |
-| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface | F-51, split into proposed steps F-51.0 to F-51.9 ([`../intentions-v1.md`](../intentions-v1.md) §11); F-51.1, F-51.2, and F-51.3 to F-51.10 (F-51.6 as 6a and 6b, F-51.8 as 8a to 8c) are ticketed | R-4 for the Light Harness sidecar; R-7 answered 2026-11-13, lookup R-7a open |
+| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface; FR-22, FR-23 (proposed 2026-11-15, owner confirms) | F-51, split into proposed steps F-51.0 to F-51.9 ([`../intentions-v1.md`](../intentions-v1.md) §11); F-51.1, F-51.2, and F-51.3 to F-51.10 (F-51.6 as 6a and 6b, F-51.8 as 8a to 8c) are ticketed | R-4 for the Light Harness sidecar; R-7 answered 2026-11-13, lookup R-7a open |
 | P11 | Evaluation harness | — | P00 | R-3 method, token reporting | to be planned | R-3 |
 | P12 | Identity and preferences (confirmed records) | — | P00, P02, P04 | FR-3, FR-5, FR-56, FR-57, FR-62, NFR-13 | to be planned | R-10 identity dossier |
+
+**Homes for nine core requirements (proposed 2026-11-15, owner confirms; project memo item O-006):** each was assigned to the PRD whose EARS trigger it matches. FR-35 (negative evidence gets review priority), FR-37 (a scoped inhibitory record that re-exposes the risk), and FR-40 (social danger claims kept as quarantined priors) are write-gate and risk-record rules, so P02. FR-36 goes to P07 rather than P02 because its trigger is "WHEN ranked retrieval is requested"; P07 already depends on P02 for the risk records it checks first. FR-51 (index a failed expectation with its verified outcome and recovery) and FR-52 (store resumption cues for a parked goal) store a kind of episode, which matches P03 and contract cases 4 and 5; FR-52 could instead sit in P01, but its cue is retrieved on resumption, not fired. FR-50 (scoped indexes for repeated recovery queries) is a retrieval structure, so P07. FR-22 (the operator's inspect-and-correct surface) and FR-23 (redaction before persistence, which step F-51.3 builds) are adapter and control-plane surfaces, so P10. No dependency changed.
 
 ## Dependency tree
 
@@ -62,7 +64,7 @@ graph TD
   P11 --> P09
 ```
 
-**Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P12 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`. P10 plan after R-7 (2026-11-13; the P10 file is not written yet): one SQLite file per audience. The Light Harness sidecar is the only writer of its file; the coding-agent adapter opens its own file directly, with no sidecar and no socket; both run the same Rust engine (ADR-013). The model's calls are always `untrusted`, and only the owner's terminal command closes a reminder (a speed bump until the sandbox is set up; `../intentions-v1.md` §11). P12 was added on 2026-11-09: PRD §4.2 puts simple confirmed identity records in the first release, and no other PRD covered FR-3 or FR-56. Erasure depends on it because identity data is what a subject erasure most needs to reach.
+**Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P12 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`. (Note 2026-11-15: TRIAGE K5 is triggered, so the beachhead reason now holds only for the internal consumers, not for the standalone business; `../../PRD.md` §0.) P10 plan after R-7 (2026-11-13; the P10 file is not written yet): one SQLite file per audience. The Light Harness sidecar is the only writer of its file; the coding-agent adapter opens its own file directly, with no sidecar and no socket; both run the same Rust engine (ADR-013). The model's calls are always `untrusted`, and only the owner's terminal command closes a reminder (a speed bump until the sandbox is set up; `../intentions-v1.md` §11). P12 was added on 2026-11-09: PRD §4.2 puts simple confirmed identity records in the first release, and no other PRD covered FR-3 or FR-56. Erasure depends on it because identity data is what a subject erasure most needs to reach.
 
 ## Who builds and who reviews
 
