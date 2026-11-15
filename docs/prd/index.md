@@ -23,7 +23,7 @@ How an agent should use this folder (the LLM Wiki pattern: read the index first,
 | P07 | Retrieval | E | P02, P04, P06, P11 | Success 4, FR-15..17, FR-63, FR-64 | to be planned | retrieval dossier; R-3 |
 | P08 | Erasure and receipts | H | P03, P04, P05, P07, P12 | Success 3, FR-25 | to be planned | R-6 for policy |
 | P09 | Places and routes | F | P07, P10, P11 | Success 6, FR-33, FR-61 | to be planned | R-5 |
-| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface | F-51, split into proposed steps F-51.0 to F-51.9 ([`../intentions-v1.md`](../intentions-v1.md) §11); F-51.1 and F-51.2 are ticketed | R-4 for the Light Harness sidecar; R-7 answered 2026-11-13, lookup R-7a open |
+| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface | F-51, split into proposed steps F-51.0 to F-51.9 ([`../intentions-v1.md`](../intentions-v1.md) §11); F-51.1, F-51.2, and F-51.3 to F-51.10 (F-51.6 as 6a and 6b, F-51.8 as 8a to 8c) are ticketed | R-4 for the Light Harness sidecar; R-7 answered 2026-11-13, lookup R-7a open |
 | P11 | Evaluation harness | — | P00 | R-3 method, token reporting | to be planned | R-3 |
 | P12 | Identity and preferences (confirmed records) | — | P00, P02, P04 | FR-3, FR-5, FR-56, FR-57, FR-62, NFR-13 | to be planned | R-10 identity dossier |
 
@@ -80,7 +80,7 @@ Each PRD's slice table names the model and the review for every step. Until a PR
 |---|---|---|---|
 | P00 Foundation | Sonnet 5.5 | F-53 only: it moves the log's primary key | F-53 |
 | P01 Intentions | Sonnet 5.5; F-49 by Opus 5.5 | F-46, F-52, F-55, F-58, F-47, F-59 (its sets, in the ticket), F-48, F-62, F-49, F-60, F-61 | F-59 (the miss and lure sets); F-49 |
-| P10 Transport and adapters | Opus 5.5 for F-51 (secrets in tool output, trust labels); Sonnet 5.5 for the rest, which includes F-51.1 and F-51.2 (engine steps with no secrets or label rule; tickets in [`../steps.md`](../steps.md#f-511--open_shared-open-a-sqlite-file-that-more-than-one-process-uses)) | every PR | F-51 (not booked for F-51.1 or F-51.2) |
+| P10 Transport and adapters | Opus 5.5 for F-51 (secrets in tool output, trust labels); Sonnet 5.5 for the rest, which includes F-51.1, F-51.2, F-51.4, F-51.5, F-51.8a, F-51.10, and the F-51.7 script (steps with no secrets or label rule; F-51.3, F-51.6a, F-51.6b, F-51.8b, and F-51.9 are Opus 5.5; tickets in [`../steps.md`](../steps.md#f-511--open_shared-open-a-sqlite-file-that-more-than-one-process-uses)) | every PR | F-51 (not booked for F-51.1, F-51.2, F-51.4, F-51.8a, F-51.8c, or F-51.10; F-51.3, F-51.6a, and F-51.6b only if the owner approves billing) |
 | P11 Evaluation harness | Sonnet 5.5 | every PR: it is the yardstick for every later proof test | the scoring rules |
 | P02 Write gate and risk records | Sonnet 5.5 | every PR: trust never rises, and a verified bad outcome must write a risk record | the trust rule |
 | P03 Episodes and verified transitions | Sonnet 5.5 | the first slice (a new table shape) | — |
