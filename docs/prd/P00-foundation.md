@@ -53,7 +53,7 @@ None. The foundation is engineering. It enforces three of the cross-cutting rule
 |---|---|---|
 | `seq INTEGER PRIMARY KEY AUTOINCREMENT` | engine | F-53 |
 | `event_id TEXT NOT NULL UNIQUE` | caller | F-10 (primary key until F-53) |
-| `body` | caller | F-10 |
+| `body` (at most 8192 bytes through `append_source_event`, F-51.2) | caller | F-10 |
 | `recorded_at` | engine, audit only | F-13 |
 | `occurred_at`, `session_id`, `task_id`, `trace_ids`, `contract_version` | caller | F-14..F-18 |
 | `kind`, `principal_id`, `audience` | adapter | F-45 |
@@ -71,7 +71,7 @@ Rust library calls. Adapters (P10) wrap them; nothing here is a model-callable t
 
 - `open(path)` creates the tables.
 - `open_shared(path, busy_ms)` (F-51.1) calls `open`, sets that connection's busy timeout, and puts the file in WAL mode, for a file that more than one process uses. `open` sets neither.
-- `append_source_event(conn, &NewSourceEvent) -> AppendReport { Stored, AlreadyStored }` (F-45). Proposed in F-52: it returns `Result<AppendReport, AppendError>` and refuses a reserved kind with `AppendError::Invalid`, storing nothing.
+- `append_source_event(conn, &NewSourceEvent) -> AppendReport { Stored, AlreadyStored }` (F-45). Proposed in F-52: it returns `Result<AppendReport, AppendError>` and refuses a reserved kind with `AppendError::Invalid`, storing nothing. Since F-51.2 it also refuses a `body` over `EVENT_BODY_MAX_BYTES` (8192 bytes) with `AppendError::Invalid`, storing nothing; the rebuild does not check stored bodies.
 - `read_event_meta(conn, event_id)` and `read_event_seq(conn, event_id)` are internal readers for tests. They take no scope, so no adapter may expose them (P10 checks this).
 - The budget parameters (`max_items`, `preview_bytes`) and the page shape (`items`, `left_out`, and each item's `truncated`) arrive with the first read that needs them, F-48 in P01.
 
@@ -103,7 +103,7 @@ The `MemoryPort` trait and any transport or socket (P10, R-4); retrieval (P07); 
 
 Who builds and who reviews, and why: [`index.md`](index.md#who-builds-and-who-reviews).
 
-Proposed 2026-11-13; F-51.1 is built (PR #214), F-51.2 is not: two P10 steps add to this PRD's calls, and each edits §4, §5, or §8 here in its own build PR. F-51.1 adds `open_shared(path, busy_ms)` beside `open` for a file that more than one process uses, which §8 leaves out today and ADR-016's revisit line names (built, PR #214). F-51.2 makes `append_source_event` refuse a `body` over 8192 bytes. Tickets: [`../steps.md`](../steps.md#f-511--open_shared-open-a-sqlite-file-that-more-than-one-process-uses). F-51.3 adds a module, `redact`, that no existing call uses, and the crate's third dependency, `regex`; F-51.8a adds `stored_form` and F-51.8b adds `recorder` and `serde_json`. None changes a P00 call or table.
+Proposed 2026-11-13; F-51.1 is built (PR #214), and so is F-51.2 (PR #225): two P10 steps add to this PRD's calls, and each edits §4, §5, or §8 here in its own build PR. F-51.1 adds `open_shared(path, busy_ms)` beside `open` for a file that more than one process uses, which §8 leaves out today and ADR-016's revisit line names (built, PR #214). F-51.2 makes `append_source_event` refuse a `body` over 8192 bytes (built, PR #225). Tickets: [`../steps.md`](../steps.md#f-511--open_shared-open-a-sqlite-file-that-more-than-one-process-uses). F-51.3 adds a module, `redact`, that no existing call uses, and the crate's third dependency, `regex`; F-51.8a adds `stored_form` and F-51.8b adds `recorder` and `serde_json`. None changes a P00 call or table.
 
 F-53 in short: move the primary key to `seq INTEGER PRIMARY KEY AUTOINCREMENT`, keep `event_id` unique so `ON CONFLICT(event_id) DO NOTHING` still applies, add `read_event_seq`, and add the two acceptance tests above. Break: drop `AUTOINCREMENT`; only the delete-last test fails. It comes after F-46 so the filled tickets F-45 and F-46 keep their test counts.
 

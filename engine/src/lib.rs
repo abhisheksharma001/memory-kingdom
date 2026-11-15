@@ -378,6 +378,12 @@ pub enum AppendReport {
     AlreadyStored,
 }
 
+/// The most bytes of `body` one event may carry through
+/// `append_source_event` (F-51.2; the owner's number, memo D-060 item 6).
+/// Bytes, not characters. An adapter that shortens text before it appends
+/// reads the limit from here.
+pub const EVENT_BODY_MAX_BYTES: usize = 8192;
+
 /// Why `append_source_event` failed. `Invalid` names the field and means
 /// nothing was stored. `Sql` is a database error.
 #[derive(Debug)]
@@ -438,6 +444,12 @@ impl From<rusqlite::Error> for AppendError {
 /// nothing is written, because only `intend` may create such an event. The
 /// match is case-sensitive.
 ///
+/// A `body` longer than `EVENT_BODY_MAX_BYTES` (8192 bytes, not characters)
+/// is refused with `Invalid` and nothing is written, a repeat of a stored
+/// `event_id` included. The body is never cut. The kind is checked first.
+/// `intend` and the request calls keep their own limit of 4096 bytes, and
+/// `rebuild_intentions` replays a stored body of any length.
+///
 /// `Connection::execute` returns how many rows SQLite changed. A conflict
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
 ///
@@ -455,6 +467,9 @@ pub fn append_source_event(
         return Err(AppendError::Invalid(
             "kind: the intention. prefix is reserved for intention calls",
         ));
+    }
+    if event.body.len() > EVENT_BODY_MAX_BYTES {
+        return Err(AppendError::Invalid("body: must be at most 8192 bytes"));
     }
     let tx = conn.unchecked_transaction()?;
     let report = insert_source_event(&tx, event)?;
@@ -9627,5 +9642,84 @@ mod tests {
             "{result:?}"
         );
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn append_refuses_a_body_over_8192_bytes_and_stores_nothing() {
+        use super::{AppendError, EVENT_BODY_MAX_BYTES};
+        let path = intention_path("body-cap");
+        let conn = open(&path).expect("open");
+        assert_eq!(EVENT_BODY_MAX_BYTES, 8192);
+        create_words(&conn, "evt_bc_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        append_new(&conn, &cue_event("evt_bc_small", "nothing to see"));
+        let events = event_count(&conn);
+        let over = format!("deploy staging {}", "x".repeat(8178));
+        assert_eq!(over.len(), 8193);
+        // 4097 characters but 8194 bytes: the limit counts bytes.
+        let wide = "\u{e9}".repeat(4097);
+        assert_eq!((wide.chars().count(), wide.len()), (4097, 8194));
+        // A new id, a wide body, and a repeat of a stored id are all refused.
+        for (event_id, body) in [
+            ("evt_bc_over", over.as_str()),
+            ("evt_bc_wide", wide.as_str()),
+            ("evt_bc_small", over.as_str()),
+        ] {
+            let result = append_source_event(&conn, &cue_event(event_id, body));
+            assert!(
+                matches!(result, Err(AppendError::Invalid("body: must be at most 8192 bytes"))),
+                "{event_id}: {result:?}"
+            );
+        }
+        assert_eq!(event_count(&conn), events);
+        assert_eq!(read_source_event(&conn, "evt_bc_over").expect("read"), None);
+        assert_eq!(
+            read_source_event(&conn, "evt_bc_small").expect("read").as_deref(),
+            Some("nothing to see")
+        );
+        assert_eq!(fire_state(&conn, "evt_bc_1"), dormant());
+        // The kind is checked first.
+        let reserved = NewSourceEvent {
+            kind: "intention.create",
+            ..cue_event("evt_bc_kind", &over)
+        };
+        assert!(matches!(
+            append_source_event(&conn, &reserved),
+            Err(AppendError::Invalid(
+                "kind: the intention. prefix is reserved for intention calls"
+            ))
+        ));
+        // Exactly 8192 bytes is stored whole, not cut, and cues as usual.
+        let full = format!("deploy staging {}", "x".repeat(8177));
+        assert_eq!(full.len(), 8192);
+        append_new(&conn, &cue_event("evt_bc_full", &full));
+        assert_eq!(
+            read_source_event(&conn, "evt_bc_full").expect("read").as_deref(),
+            Some(full.as_str())
+        );
+        assert_eq!(fire_state(&conn, "evt_bc_1"), fired_by("evt_bc_full"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_replays_a_stored_body_over_8192_bytes() {
+        use super::{insert_source_event, rebuild_intentions};
+        let path = intention_path("body-cap-rebuild");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_bcr_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        // A row as a file written before the limit could hold it: the insert
+        // behind the append, which has no limit and fires nothing.
+        let over = format!("deploy staging {}", "x".repeat(8178));
+        assert_eq!(
+            insert_source_event(&conn, &cue_event("evt_bcr_e1", &over)).expect("insert"),
+            AppendReport::Stored
+        );
+        assert_eq!(fire_state(&conn, "evt_bcr_1"), dormant());
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(fire_state(&conn, "evt_bcr_1"), fired_by("evt_bcr_e1"));
+        assert_eq!(
+            read_source_event(&conn, "evt_bcr_e1").expect("read").map(|body| body.len()),
+            Some(8193)
+        );
+        let _ = std::fs::remove_file(&path);
     }
 }
