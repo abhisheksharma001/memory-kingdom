@@ -7790,7 +7790,9 @@ Restore and rerun to 171 passed. `cargo-mutants` 27.1.0 is installed on the plan
 | the contract strings `fauna-coding-0.1` and `fauna-coding-test` | `fieldjay-coding-0.1` and `fieldjay-coding-test` |
 | the three environment names in the F-51.9 test, `FAUNA_TRUST`, `FAUNA_SOURCE_TRUST`, `FAUNA_PRINCIPAL` | `FIELDJAY_TRUST`, `FIELDJAY_SOURCE_TRUST`, `FIELDJAY_PRINCIPAL` |
 
-Not changed: the name FAUNA in prose and in code comments (it stays the internal name); the engine crate `fauna-engine`; the built contract strings `lh-fauna-0.1` and the like; the test name `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`; the sandbox trial folder `~/.fauna-trial` and the folder `~/Projects/fauna-research/`, which exist on the owner's disk under those names; the `FAUNA canary` line of F-51.5, which only the owner's own check prints; and the earlier entries of the append-only log `prd/log.md`. The program keeps the `-coding` part on purpose: F-51.8b skips any shell command that holds the program's name, and a shorter name would skip more commands. Every figure below that came from running a ticket's code was measured under the old names. The rename changes one of them: the largest due page grows by the three extra characters of its first word, from 3,443 to 3,446. Each builder re-runs its ticket's checks as usual.
+Not changed: the name FAUNA in prose and in code comments (it stays the internal name); the built contract strings `lh-fauna-0.1` and the like; the test name `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`; the sandbox trial folder `~/.fauna-trial` and the folder `~/Projects/fauna-research/`, which exist on the owner's disk under those names; the `FAUNA canary` line of F-51.5, which only the owner's own check prints; and the earlier entries of the append-only log `prd/log.md`. The program keeps the `-coding` part on purpose: F-51.8b skips any shell command that holds the program's name, and a shorter name would skip more commands. Every figure below that came from running a ticket's code was measured under the old names. The rename changes one of them: the largest due page grows by the three extra characters of its first word, from 3,443 to 3,446. Each builder re-runs its ticket's checks as usual.
+
+**Crate name, same day (a code change, in its own pull request):** the engine crate `fauna-engine` is now `fieldjay-engine`, so the F-51 tickets below write `use fieldjay_engine::…`. Only `engine/Cargo.toml` and `engine/Cargo.lock` changed in the code; the 171 engine tests pass unchanged. The temporary file names inside tests (`fauna-engine-…sqlite`) are not changed, in the built tests or in the tickets: no user sees them, and built tests stay locked. Done tickets above this point keep the crate name they were written with.
 
 ### F-51.1 — `open_shared`: open a SQLite file that more than one process uses
 
@@ -9325,7 +9327,7 @@ Restore and rerun to 181 passed.
 **Senior review:** required — it is the first FAUNA program that writes into a model's context, and it carries the FR-24 enforcement point for the hook (break 1). P10 asks for a senior review of every PR. Opus 5.5, in a session that did not build it. No Grok second opinion is booked; it would need the owner's go if billed.
 **Confidence:** 0.85 — run here: 177 engine tests and 5 new program tests pass, clippy is clean, each of the eleven breaks fails exactly the tests named, and the largest page the create limits allow is 3,446 characters (3,443 measured before the 2026-11-16 rename, which adds 3 to the first word). Not higher: macOS only (Linux not run; Windows cannot build the program, **Research flags**); whether the VS Code client shows SessionStart output is unverified until F-51.5's live check; and the exit-2 fail-open path (**Planner choices** 2) is read from the vendor's page, not yet seen in a live session.
 **Serves:** spec §11 (surface, agent-made reminder text, files) as F-51.0 rewrote it; memo D-060 items 4 and 8; PRD FR-24 (an unadopted agent-made reminder's text is withheld; break 1 is the test that fails when the check is removed), FR-63 (an index under a budget; nothing due prints nothing), FR-30 (no close command, lease, or action is printed), FR-21 (the principal, audience, and file are fixed in the program); ADR-013 (the same Rust engine, one binary in the engine crate).
-**Files:** `../engine/src/bin/fieldjay-coding.rs` (new, 168 lines); `../engine/tests/fieldjay_coding_due.rs` (new, 243 lines); `intentions-v1.md` (§10 one row, §11 two sentences); `steps.md` (this ticket's **Status**); `../.claude/CLAUDE.md` (one bullet). Not `../engine/Cargo.toml`: Cargo finds `src/bin/fieldjay-coding.rs` by itself, and the program uses only `fauna-engine` and `rusqlite`, which the crate already has. `../engine/Cargo.lock` does not change.
+**Files:** `../engine/src/bin/fieldjay-coding.rs` (new, 168 lines); `../engine/tests/fieldjay_coding_due.rs` (new, 243 lines); `intentions-v1.md` (§10 one row, §11 two sentences); `steps.md` (this ticket's **Status**); `../.claude/CLAUDE.md` (one bullet). Not `../engine/Cargo.toml`: Cargo finds `src/bin/fieldjay-coding.rs` by itself, and the program uses only `fieldjay-engine` and `rusqlite`, which the crate already has. `../engine/Cargo.lock` does not change.
 **Locked tests:** all engine tests in `../engine/src/lib.rs` `mod tests` (177 on the base). This step does not touch `../engine/src/lib.rs` at all.
 **Today:** read at `cfa1eb3` and on the scratch copy.
 1. The engine crate has one target, the library (`engine/src/lib.rs`); `engine/Cargo.toml` names no `[[bin]]`, and there is no `engine/src/bin/` or `engine/tests/`. There is no workspace: `engine/Cargo.toml` is the only manifest.
@@ -9383,7 +9385,7 @@ Restore and rerun to 181 passed.
 //! user only, and a session-start hook cannot block (vendor hooks page, read
 //! live 2026-11-13). Exit 0 would hide the line from the user too.
 
-use fauna_engine::{
+use fieldjay_engine::{
     list_due_intentions, open_shared, DueItem, DuePage, DueReason, DUE_DEFAULT_MAX_ITEMS,
     DUE_DEFAULT_PREVIEW_BYTES,
 };
@@ -9536,7 +9538,7 @@ fn one_line(text: &str) -> String {
 //! Runs the `fieldjay-coding` program as Claude Code's session-start hook does
 //! (F-51.4). Each test has its own `HOME`.
 
-use fauna_engine::{
+use fieldjay_engine::{
     append_source_event, intend, open_shared, AppendReport, IntendReport, IntentionCue,
     NewSourceEvent, SourceTrust,
 };
@@ -10625,7 +10627,7 @@ The honest limit, measured: the terminal check and the retyped id stop a model t
 //! `~/.fieldjay` (F-51.7), no `verified` or adopted row is proven. After `adopt`,
 //! `due` shows an agent-made reminder's text, marked "agent-made, adopted".
 
-use fauna_engine::{
+use fieldjay_engine::{
     ack_intention, adopt_intention, cancel_intention, get_intention, intention_adopted,
     list_due_intentions, open_shared, rearm_intention, DueItem, DuePage, DueReason,
     NewSourceEvent, RequestReport, SourceTrust, DUE_DEFAULT_MAX_ITEMS,
@@ -10925,7 +10927,7 @@ fn close_on(
 #[cfg(test)]
 mod tests {
     use super::{close_on, Close, AUDIENCE, PRINCIPAL};
-    use fauna_engine::{
+    use fieldjay_engine::{
         get_intention, intend, intention_adopted, open_shared, IntendReport, IntentionCue,
         NewSourceEvent, SourceTrust,
     };
@@ -11043,7 +11045,7 @@ mod tests {
 //! The owner's close commands of `fieldjay-coding` (F-51.6b), run with no
 //! terminal, as a model's shell runs them. Each test has its own `HOME`.
 
-use fauna_engine::{
+use fieldjay_engine::{
     adopt_intention, intend, open_shared, IntendReport, IntentionCue, NewSourceEvent,
     RequestReport, SourceTrust,
 };
@@ -12597,7 +12599,7 @@ mod tests {
 }
 ```
 
-   - In `../engine/src/bin/fieldjay-coding.rs`, **as F-51.6b left it** (the merge order puts F-51.6b first): this is a diff against that file, three insertions and no deletion. (1) Directly above its line `use std::io::{BufRead, IsTerminal, Read, Write};` add `use fauna_engine::recorder::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};` (do not add `use std::io::Read;`: F-51.6b imports it, and a second import does not compile). (2) In `main`'s `match`, directly after `["due"] => due(),`, add the three arms below. (3) Directly after the closing `}` of `fn due() -> ExitCode`, add a blank line and the function below. It uses `open_coding_file()` (which makes the folder 0700 and the file 0600 and calls `open_shared`), `PRINCIPAL` (`prn_abhishek`), and `AUDIENCE` (`claude-code`), all F-51.4's and kept by F-51.6b. **Checked:** the planner applied exactly these three insertions to F-51.6b's file as its ticket writes it, and the program built and passed its own 2 unit tests, `fieldjay_coding_close`'s 2, and `fieldjay_coding_due`'s 5 unchanged. **Assumed:** if F-51.6b changes in its review so that one of the three anchors (`use std::io::{BufRead, IsTerminal, Read, Write};`, `["due"] => due(),`, `fn due() -> ExitCode`) is gone or `Read` is no longer imported, stop and report; do not guess a new place. F-51.6b's usage error and `due`'s failures exit 2, which is right for SessionStart; these arms exit 1, because on `UserPromptSubmit` exit 2 blocks the prompt.
+   - In `../engine/src/bin/fieldjay-coding.rs`, **as F-51.6b left it** (the merge order puts F-51.6b first): this is a diff against that file, three insertions and no deletion. (1) Directly above its line `use std::io::{BufRead, IsTerminal, Read, Write};` add `use fieldjay_engine::recorder::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};` (do not add `use std::io::Read;`: F-51.6b imports it, and a second import does not compile). (2) In `main`'s `match`, directly after `["due"] => due(),`, add the three arms below. (3) Directly after the closing `}` of `fn due() -> ExitCode`, add a blank line and the function below. It uses `open_coding_file()` (which makes the folder 0700 and the file 0600 and calls `open_shared`), `PRINCIPAL` (`prn_abhishek`), and `AUDIENCE` (`claude-code`), all F-51.4's and kept by F-51.6b. **Checked:** the planner applied exactly these three insertions to F-51.6b's file as its ticket writes it, and the program built and passed its own 2 unit tests, `fieldjay_coding_close`'s 2, and `fieldjay_coding_due`'s 5 unchanged. **Assumed:** if F-51.6b changes in its review so that one of the three anchors (`use std::io::{BufRead, IsTerminal, Read, Write};`, `["due"] => due(),`, `fn due() -> ExitCode`) is gone or `Read` is no longer imported, stop and report; do not guess a new place. F-51.6b's usage error and `due`'s failures exit 2, which is right for SessionStart; these arms exit 1, because on `UserPromptSubmit` exit 2 blocks the prompt.
 
 ```rust
         ["event", "prompt"] => event(Channel::Prompt),
@@ -13067,7 +13069,7 @@ mod mcp;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use fauna_engine::{
+use fieldjay_engine::{
     get_intention, intend, intention_adopted, IntendReport, IntentionCue, NewSourceEvent,
     SourceTrust,
 };
@@ -13283,7 +13285,7 @@ pub(crate) fn run() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fauna_engine::{adopt_intention, open_shared, read_event_meta, RequestReport};
+    use fieldjay_engine::{adopt_intention, open_shared, read_event_meta, RequestReport};
 
     fn db(name: &str) -> Connection {
         let path =
@@ -13473,7 +13475,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-use fauna_engine::{adopt_intention, open_shared, NewSourceEvent, RequestReport, SourceTrust};
+use fieldjay_engine::{adopt_intention, open_shared, NewSourceEvent, RequestReport, SourceTrust};
 use rmcp::serde_json::{json, Value};
 
 struct Server {
