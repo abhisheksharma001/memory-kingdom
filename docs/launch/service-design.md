@@ -657,7 +657,7 @@ The five that matter most, if only five can be remembered: the program and hooks
 
 ## 13. Open owner decisions, each with a recommendation
 
-**Decided 2026-11-15 (22:48 IST), recorded in [`launch-plan.md`](launch-plan.md) §10:** launch-or-not is decided on 2026-12-10 with the daily-use and interview numbers; the name stays FAUNA and everything is published as `fauna-memory`, never the bare name (a trademark look is still owed); the stop rule in section 0 is accepted. The rows below on those three points are kept as written for the record.
+**Decided 2026-11-15 (22:48 IST), recorded in [`launch-plan.md`](launch-plan.md) §10:** launch-or-not is decided on 2026-12-10 with the daily-use and interview numbers; the name stays FAUNA and everything is published as `fauna-memory`, never the bare name (a trademark look is still owed); the stop rule in section 0 is accepted. **Update 2026-11-15 (23:33 IST): the trademark look found live registrations for FAUNA in software ([`../audits/2026-11-15-trademark-look.md`](../audits/2026-11-15-trademark-look.md)); the name is reopened, and no package, program, or plugin is published until the public name is settled.** The rows below on those three points are kept as written for the record.
 
 | # | Decision | Recommendation |
 |---|---|---|
