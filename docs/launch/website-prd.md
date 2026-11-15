@@ -638,4 +638,3 @@ Run on 2026-11-15 at about 22:50 IST, by a script, on this file and on the Light
 - **Ledger count:** the count line in block 4 (5 built, 2 in progress, 1 planned) was counted by hand against its eight rows.
 
 **Not checked:** domain availability and price; search volume for the terms in section 8.7; the species and rights line of the Audubon plate; which Cloudflare product is recommended for new projects; font file sizes; lines 104 to 214 of the market audit; any of the performance targets (there is no site to measure). No external link in this file was re-fetched after it was first read.
-
