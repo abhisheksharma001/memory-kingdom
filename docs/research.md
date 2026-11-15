@@ -15,7 +15,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Confidence:** 0.35 (low) — no buyer interviews have been completed; historical platform documentation cannot answer demand. Raised to 0.40 by the 2026-11-14 desk evidence below; only the interviews can take it past 0.7.
 **Review:** higher model after evidence collection; model review cannot substitute for interviews.
 **Serves:** frozen-goal business viability and money ceiling.
-**Status:** open.
+**Status:** parked by the owner on 2026-11-15. FAUNA continues as an internal tool for Light Harness and the coding agent, which R-1 does not block. Confidence stays 0.40; reopening needs the owner to approve the interview panel and kill thresholds.
 **Answer:** unknown. TRIAGE remains CONDITIONAL GO for the standalone business; internal Light Harness reuse is a separate value hypothesis.
 **Evidence (2026-11-14, not a change of conclusion):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day). Desk evidence only; it does not replace the interviews.
 - *Checked:* platform memory already covers part of the governance wedge. Google's Memory Bank keeps "an isolated collection of memories" per scope, deletes by a time to live, and keeps data at rest in an `eu` or `us` location ([docs](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank)). Anthropic's memory tool runs client-side ("your application runs them") and is marked ZDR eligible, with the note "Excludes Covered Models", and HIPAA eligible ([docs](https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool)).
@@ -117,7 +117,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Confidence:** 0.30 (low) — no concrete production deployment policy or jurisdiction set has been approved. The sources in the 2026-11-14 evidence below are read, but the item stays at 0.30 until the owner picks the deployments and roles and a qualified reviewer reads the result.
 **Review:** higher model plus qualified human review where legal interpretation matters.
 **Serves:** honest erasure, data minimization, and the governance wedge.
-**Status:** open.
+**Status:** open. Owner decision, 2026-11-15: deployments (A) and (B) come first, (C) later; FAUNA's default of no outside model call stays. The data controller and processor roles are not chosen yet, and a qualified human legal review is still needed, so confidence stays 0.30.
 **Answer:** unknown; local evaluation must use synthetic or explicitly approved data only.
 **Evidence (2026-11-14, not a change of conclusion):** from research reports the owner pasted on 2026-11-14 (another model's output; only items marked *checked* were re-read live here the same day). Not legal advice; every point below needs a lawyer before it becomes a policy. Deployments as asked: (A) a library on one user's machine, (B) a self-hosted server a company runs, (C) A or B with calls to outside LLM APIs.
 - *Checked:* India's DPDP Act commencement notification, G.S.R. 843(E) of 13 November 2025 ([MeitY](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf)): sections 3 to 5, 7 to 17, and most others come into force "eighteen months from the date of publication", so about May 2027. The duties on retention, erasure, breach, and transfer are notified but not yet in force.
