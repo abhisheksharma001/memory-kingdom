@@ -1,0 +1,728 @@
+//! The redactor (F-51.3): one pure function, `redact`, that removes the
+//! secret formats on FAUNA's rule list from a text before an adapter stores
+//! it (PRD FR-23). It reads no file, no clock, and no network, and writes
+//! nothing; the adapter calls it and stores only what it returns.
+//!
+//! What it promises, and no more (FR-23 as reworded 2026-11-13): a format on
+//! `RULES` is not returned; when it cannot run, no text is returned. Secrets
+//! in any other form are returned unchanged: a password written in prose, a
+//! key in a vendor format not on the list, a secret that is base64-, hex-, or
+//! URL-encoded, split across two texts, or wrapped across lines outside a PEM
+//! block, and the assignment forms the `secret-assignment` rule names as
+//! missed. Personal data (names, email addresses) is not touched at all.
+//!
+//! Every rule was written from the format the vendor or standard publishes
+//! (the F-51.3 ticket gives each source and the date it was read); no rule
+//! text was copied from another scanner.
+
+use regex::Regex;
+use std::sync::OnceLock;
+
+/// The most bytes `redact` scans. A longer text is withheld whole
+/// (`Withheld::TooLarge`), never cut and scanned in part.
+pub const REDACT_SCAN_MAX_BYTES: usize = 1 << 20;
+
+/// What a removed secret is replaced with. It matches no rule, so `redact`
+/// of its own output changes nothing.
+pub const REDACTED: &str = "[REDACTED]";
+
+/// Why `redact` returned no text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Withheld {
+    /// The text is longer than `REDACT_SCAN_MAX_BYTES`.
+    TooLarge,
+    /// The rules could not be compiled, so nothing was scanned.
+    ScanError,
+}
+
+impl Withheld {
+    /// The reason as stored text: `too_large` or `scan_error`.
+    pub fn as_text(self) -> &'static str {
+        match self {
+            Self::TooLarge => "too_large",
+            Self::ScanError => "scan_error",
+        }
+    }
+}
+
+/// The result of `redact`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Redacted {
+    /// The text with every match replaced by `REDACTED` and every
+    /// `<private>` block replaced by one space. `counts` lists, in rule
+    /// order, each rule id that matched and how many times; `private-tag`
+    /// counts the `<private>` blocks. It never holds any part of a secret.
+    Text {
+        text: String,
+        counts: Vec<(&'static str, usize)>,
+    },
+    /// No text: the caller stores none of the input.
+    Withheld(Withheld),
+}
+
+/// One rule: an id for the counts, and a pattern for the `regex` crate. When
+/// the pattern has a group named `s`, only that group is replaced (a name or
+/// a user name before it stays); otherwise the whole match is.
+struct Rule {
+    id: &'static str,
+    pattern: &'static str,
+}
+
+/// The rule list. The order matters: a PEM block is removed before the
+/// rules that could match pieces of it, and the vendor formats before the
+/// generic rules, so `counts` names the most specific rule. Each vendor rule
+/// is written from the vendor's own page, read live on 2026-11-13 (the F-51.3
+/// ticket lists the page for each); where the vendor states no length, the
+/// minimum length here is FAUNA's choice.
+const RULES: &[Rule] = &[
+    // RFC 7468 section 2 (`PRIVATE KEY`, `ENCRYPTED PRIVATE KEY`), OpenSSL's
+    // older `RSA`/`EC`/`DSA PRIVATE KEY`, OpenSSH's `OPENSSH PRIVATE KEY`
+    // (sshkey.c), and OpenPGP's `PGP PRIVATE KEY BLOCK` (RFC 9580 section
+    // 6.2). A block with no END line is removed to the end of the text.
+    Rule { id: "pem-private-key", pattern: r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?s:.*?)(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|\z)" },
+    // GitHub: ghp_, gho_, ghu_, ghr_ (Base62), github_pat_, and ghs_ (since
+    // 2026 also a ~520-character JWT with dots and dashes; GitHub's own
+    // pattern is ghs_[A-Za-z0-9.\-_]{36,}).
+    Rule { id: "github-token", pattern: r"(?:gh[pour]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|ghs_[A-Za-z0-9._-]{36,})" },
+    // GitLab's table of token prefixes.
+    Rule { id: "gitlab-token", pattern: r"(?:glpat|gloas|gldt|glrtr|glrt|glcbt|glptt|glft|glimt|glagent|glwt|glsoat|glffct)-[A-Za-z0-9_-]{20,}" },
+    Rule { id: "npm-token", pattern: r"npm_[A-Za-z0-9]{30,}" },
+    // PyPI states pypi-[A-Za-z0-9-_]{85,}.
+    Rule { id: "pypi-token", pattern: r"pypi-[A-Za-z0-9_-]{85,}" },
+    Rule { id: "huggingface-token", pattern: r"hf_[A-Za-z0-9]{20,}" },
+    Rule { id: "docker-token", pattern: r"dckr_(?:pat|oat)_[A-Za-z0-9_-]{20,}" },
+    // Vault: hvs., hvb., hvr., then "24 or more" characters.
+    Rule { id: "vault-token", pattern: r"hv[sbr]\.[A-Za-z0-9_-]{24,}" },
+    // Sentry's own patterns: sntryu_ (64 hex), sntrys_ and sntryc_ (base64
+    // with an inner _), sntryh_, and the reserved sntrya_ and sntryi_.
+    Rule { id: "sentry-token", pattern: r"sntry[usachi]_[A-Za-z0-9+/=_-]{40,}" },
+    Rule { id: "grafana-token", pattern: r"(?:glsa_[A-Za-z0-9_]{20,}|glc_[A-Za-z0-9+/=]{20,})" },
+    Rule { id: "tailscale-key", pattern: r"tskey-(?:api|auth|client|scim|webhook)-[A-Za-z0-9-]{20,}" },
+    // Doppler states [a-zA-Z0-9]{40,44} after each prefix; dp.st. may carry
+    // a config name first.
+    Rule { id: "doppler-token", pattern: r"dp\.(?:(?:ct|pt|sa|said|scim|audit)\.|st\.(?:[a-z0-9_-]{2,35}\.)?)[A-Za-z0-9]{40,}" },
+    Rule { id: "linear-key", pattern: r"lin_(?:api|oauth)_[A-Za-z0-9]{20,}" },
+    Rule { id: "buildkite-token", pattern: r"bk(?:ua|aa|aj|ct|tx)_[A-Za-z0-9]{20,}" },
+    // AWS: AKIA (access key) and ASIA (temporary) ids; AWS states 16 to 128
+    // characters in all.
+    Rule { id: "aws-access-key-id", pattern: r"(?:AKIA|ASIA)[A-Z0-9]{12,}" },
+    Rule { id: "google-api-key", pattern: r"AIza[A-Za-z0-9_-]{20,}" },
+    // Slack: xoxb-, xoxp-, xoxe- (rotation), xapp-, xwfp-.
+    Rule { id: "slack-token", pattern: r"(?:xox[bpe]|xapp|xwfp)-[A-Za-z0-9-]{10,}" },
+    Rule { id: "slack-webhook", pattern: r"hooks\.slack\.com/services/(?P<s>[A-Za-z0-9_/-]{10,})" },
+    Rule { id: "discord-webhook", pattern: r"discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/[0-9]+/(?P<s>[A-Za-z0-9_-]{10,})" },
+    // Stripe: secret and restricted keys, live and test; organization keys
+    // (`sk_org`: "All organization API keys are secrets"); webhook signing
+    // secrets. Publishable pk_ keys are public and stay.
+    Rule { id: "stripe-key", pattern: r"(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}|sk_org_[A-Za-z0-9_]{10,}|whsec_[A-Za-z0-9+/=]{10,})" },
+    Rule { id: "sendgrid-key", pattern: r"SG\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}" },
+    // Anthropic: sk-ant- (API keys sk-ant-api03-..., admin sk-ant-admin...).
+    Rule { id: "anthropic-key", pattern: r"sk-ant-[A-Za-z0-9_-]{20,}" },
+    Rule { id: "supabase-secret-key", pattern: r"sb_secret_[A-Za-z0-9_-]{10,}" },
+    Rule { id: "digitalocean-token", pattern: r"do[por]_v1_[A-Za-z0-9]{20,}" },
+    Rule { id: "shopify-token", pattern: r"shp(?:at|pa)_[A-Za-z0-9]{20,}" },
+    // Replicate: "40-character strings that always start with r8_".
+    Rule { id: "replicate-token", pattern: r"r8_[A-Za-z0-9]{37,}" },
+    Rule { id: "notion-token", pattern: r"ntn_[A-Za-z0-9]{20,}" },
+    Rule { id: "groq-key", pattern: r"gsk_[A-Za-z0-9]{20,}" },
+    Rule { id: "xai-key", pattern: r"xai-[A-Za-z0-9]{20,}" },
+    // Telegram: digits, a colon, then the token ("123456:ABC-DEF…" in its
+    // docs), also after `bot` in an API URL.
+    Rule { id: "telegram-bot-token", pattern: r"[0-9]{5,}:[A-Za-z0-9_-]{30,}" },
+    // age (C2SP): Bech32 with HRP AGE-SECRET-KEY- or AGE-SECRET-KEY-PQ-,
+    // all upper case or all lower case.
+    Rule { id: "age-secret-key", pattern: r"(?:AGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{20,}|age-secret-key-(?:pq-)?1[0-9a-z]{20,})" },
+    // RFC 7519 section 3 / RFC 7515 section 7.1: a JWS-compact JWT is three
+    // base64url parts; a JSON header and payload both start `{"`, which is
+    // `eyJ` in base64url.
+    Rule { id: "jwt", pattern: r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*" },
+    // RFC 9110 section 11.6.2 (`Authorization: <scheme> <credentials>`),
+    // Bearer (RFC 6750 b64token) and Basic (RFC 7617), and the `token` and
+    // `Bot` schemes some vendors use; also with the name and the value in
+    // quotes, as JSON, Python, and JavaScript write a header.
+    Rule { id: "authorization-header", pattern: r#"(?i)(?:proxy-)?authorization["']?[ \t]*[:=][ \t]*["']?(?:bearer|basic|token|bot)[ \t]+(?P<s>[A-Za-z0-9._~+/=-]+)"# },
+    // RFC 3986 section 3.2.1: `scheme://user:password@host`; only the
+    // password goes. A password holding an unencoded `@` or `/` (RFC 3986
+    // says they must be percent-encoded) loses only its first part.
+    Rule { id: "url-password", pattern: r"(?i)[a-z][a-z0-9+.-]*://[^\s:/?#@]*:(?P<s>[^\s/?#@]+)@" },
+    // FAUNA's own rule, not a vendor format: a name that holds a secret word,
+    // then `=` (or `:=`, `?=`, `+=`), or `:` and a space, or `:` and a quoted
+    // value, on the same line, then the value (bare, or in single or double
+    // quotes). The name stays; the value goes. A bare value cannot start with
+    // `=`, `>`, or `:`, so `token == x`, `Token => 1`, and `token::Comma` are
+    // not assignments. It misses a bare value past a `,`, `;`, or space, a
+    // quoted value past an escaped quote or a line break, triple quotes, and
+    // a value inside a call such as `String::from("...")`.
+    Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
+];
+
+/// Remove every format on the rule list from `text` (F-51.3, PRD FR-23).
+///
+/// In this order: a text longer than `REDACT_SCAN_MAX_BYTES` is withheld
+/// whole; every `<private>` ... `</private>` block is replaced by one space
+/// (the tags are case-sensitive, and a `<private>` with no closing tag
+/// removes everything after it); then every rule finds its matches in that
+/// same text, the matched spans are merged where they overlap or touch, and
+/// each merged span is replaced once by `REDACTED`. If the rules cannot be
+/// compiled, the text is withheld. A text with no match comes back byte for
+/// byte. The text is never cut: a caller that must shorten it does so after
+/// this call, never before.
+pub fn redact(text: &str) -> Redacted {
+    static COMPILED: OnceLock<Option<Vec<(&'static str, Regex)>>> = OnceLock::new();
+    redact_with(text, COMPILED.get_or_init(|| compile(RULES)).as_deref())
+}
+
+/// Compile a rule list; `None` when any pattern does not compile.
+fn compile(rules: &[Rule]) -> Option<Vec<(&'static str, Regex)>> {
+    rules
+        .iter()
+        .map(|rule| Regex::new(rule.pattern).ok().map(|regex| (rule.id, regex)))
+        .collect()
+}
+
+/// `redact` with the compiled rules passed in, so a test can pass a list
+/// that failed to compile.
+fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted {
+    if text.len() > REDACT_SCAN_MAX_BYTES {
+        return Redacted::Withheld(Withheld::TooLarge);
+    }
+    let Some(rules) = rules else {
+        return Redacted::Withheld(Withheld::ScanError);
+    };
+    let mut counts = Vec::new();
+    let (text, private) = strip_private(text);
+    if private > 0 {
+        counts.push(("private-tag", private));
+    }
+    // Every rule reads the same text, so no rule's replacement can cut
+    // another rule's secret in two: the spans are found first, merged where
+    // they overlap or touch, and each merged span is replaced once.
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for (id, regex) in rules {
+        let mut found = 0;
+        for caps in regex.captures_iter(&text) {
+            found += 1;
+            let secret = ["s", "t", "u"]
+                .iter()
+                .find_map(|name| caps.name(name))
+                .unwrap_or_else(|| caps.get(0).expect("group 0 is the match"));
+            spans.push((secret.start(), secret.end()));
+        }
+        if found > 0 {
+            counts.push((*id, found));
+        }
+    }
+    spans.sort_unstable();
+    let mut out = String::with_capacity(text.len());
+    let mut kept_to = 0;
+    let mut open: Option<(usize, usize)> = None;
+    for (start, end) in spans {
+        match open {
+            Some((from, to)) if start <= to => open = Some((from, to.max(end))),
+            _ => {
+                if let Some((from, to)) = open {
+                    out.push_str(&text[kept_to..from]);
+                    out.push_str(REDACTED);
+                    kept_to = to;
+                }
+                open = Some((start, end));
+            }
+        }
+    }
+    if let Some((from, to)) = open {
+        out.push_str(&text[kept_to..from]);
+        out.push_str(REDACTED);
+        kept_to = to;
+    }
+    out.push_str(&text[kept_to..]);
+    Redacted::Text { text: out, counts }
+}
+
+/// Replace each `<private>` ... `</private>` block, tags included, by one
+/// space, and count the blocks. An unclosed `<private>` removes the rest of
+/// the text.
+fn strip_private(text: &str) -> (String, usize) {
+    const OPEN: &str = "<private>";
+    const CLOSE: &str = "</private>";
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text;
+    let mut blocks = 0;
+    while let Some(start) = rest.find(OPEN) {
+        blocks += 1;
+        kept.push_str(&rest[..start]);
+        kept.push(' ');
+        let after = &rest[start + OPEN.len()..];
+        match after.find(CLOSE) {
+            Some(end) => rest = &after[end + CLOSE.len()..],
+            None => return (kept, blocks),
+        }
+    }
+    kept.push_str(rest);
+    (kept, blocks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        compile, redact, redact_with, Redacted, Rule, Withheld, REDACTED, REDACT_SCAN_MAX_BYTES,
+        RULES,
+    };
+
+    /// Not a test. A seeded generator (SplitMix64), so every run makes the
+    /// same inputs and a failure names the seed that made it. No token here
+    /// was issued by any vendor: each is built in the test from a prefix and
+    /// generated characters, and no whole token is written in this file.
+    struct Gen(std::cell::Cell<u64>);
+
+    impl Gen {
+        fn new(seed: u64) -> Self {
+            Self(std::cell::Cell::new(seed))
+        }
+        fn next(&self) -> u64 {
+            self.0.set(self.0.get().wrapping_add(0x9e37_79b9_7f4a_7c15));
+            let mut z = self.0.get();
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        }
+        fn below(&self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+        fn text(&self, alphabet: &str, len: usize) -> String {
+            let chars: Vec<char> = alphabet.chars().collect();
+            (0..len).map(|_| chars[self.below(chars.len())]).collect()
+        }
+        /// `min` to `min + 40` characters from `alphabet`; exactly `min`
+        /// one time in four, so the shortest form is always tried.
+        fn body(&self, alphabet: &str, min: usize) -> String {
+            let len = if self.below(4) == 0 { min } else { min + self.below(41) };
+            self.text(alphabet, len)
+        }
+    }
+
+    /// The rule ids, written out apart from `RULES`, so a rule removed from
+    /// the list fails the property test instead of dropping out of it.
+    const EXPECTED: [&str; 35] = [
+        "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
+        "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
+        "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
+        "google-api-key", "slack-token", "slack-webhook", "discord-webhook", "stripe-key",
+        "sendgrid-key", "anthropic-key", "supabase-secret-key", "digitalocean-token",
+        "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
+        "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "url-password",
+        "secret-assignment",
+    ];
+
+    const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const UPPER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const LOWER_HEX: &str = "0123456789abcdef";
+    const URLSAFE: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+    const BASE64: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const BECH32: &str = "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L";
+
+    /// Not a test. One fake secret in the format of `rule`, as the vendor or
+    /// standard describes it: the text to plant, and the part of it that
+    /// must not survive. Written apart from `RULES`, so a rule that drifts
+    /// from its format fails here. A rule with no fake panics, so a rule
+    /// cannot be added without one.
+    fn fake(rule: &str, g: &Gen) -> (String, String) {
+        let pick = |g: &Gen, items: &[&str]| items[g.below(items.len())].to_string();
+        let token = |g: &Gen, prefix: String, alphabet: &str, min: usize| {
+            let t = format!("{prefix}{}", g.body(alphabet, min));
+            (t.clone(), t)
+        };
+        match rule {
+            "pem-private-key" => {
+                let label = pick(g, &["PRIVATE KEY", "ENCRYPTED PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "OPENSSH PRIVATE KEY", "PGP PRIVATE KEY BLOCK"]);
+                let lines: Vec<String> = (0..2 + g.below(60)).map(|_| g.text(BASE64, 64)).collect();
+                let body = lines.join("\n");
+                let end = if g.below(4) == 0 { String::new() } else { format!("\n-----END {label}-----") };
+                (format!("-----BEGIN {label}-----\n{body}{end}"), body)
+            }
+            "github-token" => match g.below(3) {
+                0 => token(g, pick(g, &["ghp_", "gho_", "ghu_", "ghr_"]), ALNUM, 36),
+                1 => token(g, format!("github_pat_{}_", g.text(ALNUM, 22)), ALNUM, 59),
+                _ => token(g, "ghs_".into(), "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-", 36),
+            },
+            "gitlab-token" => token(g, format!("{}-", pick(g, &["glpat", "gloas", "gldt", "glrt", "glrtr", "glcbt", "glptt", "glft", "glimt", "glagent", "glwt", "glsoat", "glffct"])), URLSAFE, 20),
+            "npm-token" => token(g, "npm_".into(), ALNUM, 36),
+            "pypi-token" => token(g, "pypi-".into(), URLSAFE, 85),
+            "huggingface-token" => token(g, "hf_".into(), ALNUM, 34),
+            "docker-token" => token(g, pick(g, &["dckr_pat_", "dckr_oat_"]), URLSAFE, 27),
+            "vault-token" => token(g, pick(g, &["hvs.", "hvb.", "hvr."]), URLSAFE, 24),
+            "sentry-token" => match g.below(2) {
+                0 => token(g, pick(g, &["sntryu_", "sntrya_", "sntryi_"]), LOWER_HEX, 64),
+                _ => {
+                    let prefix = format!("{}{}_", pick(g, &["sntrys_", "sntryc_"]), g.body(BASE64, 120));
+                    token(g, prefix, BASE64, 43)
+                }
+            },
+            "grafana-token" => match g.below(2) {
+                0 => token(g, format!("glsa_{}_", g.text(ALNUM, 32)), LOWER_HEX, 8),
+                _ => token(g, "glc_".into(), BASE64, 40),
+            },
+            "tailscale-key" => token(g, format!("tskey-{}-", pick(g, &["api", "auth", "client", "scim", "webhook"])), "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-", 30),
+            "doppler-token" => match g.below(2) {
+                0 => token(g, format!("dp.{}.", pick(g, &["ct", "pt", "sa", "said", "scim", "audit"])), ALNUM, 40),
+                _ => token(g, format!("dp.st.{}", pick(g, &["", "dev.", "prd_web-1."])), ALNUM, 40),
+            },
+            "linear-key" => token(g, pick(g, &["lin_api_", "lin_oauth_"]), ALNUM, 40),
+            "buildkite-token" => token(g, pick(g, &["bkua_", "bkaa_", "bkaj_", "bkct_", "bktx_"]), ALNUM, 40),
+            "aws-access-key-id" => token(g, pick(g, &["AKIA", "ASIA"]), UPPER, 16),
+            "google-api-key" => token(g, "AIza".into(), URLSAFE, 35),
+            "slack-token" => {
+                let prefix = format!("{}-{}-{}-", pick(g, &["xoxb", "xoxp", "xoxe", "xapp", "xwfp"]), g.text("0123456789", 11), g.text("0123456789", 11));
+                token(g, prefix, LOWER_HEX, 32)
+            }
+            "slack-webhook" => {
+                let path = format!("T{}/B{}/{}", g.text(UPPER, 8), g.text(UPPER, 8), g.text(ALNUM, 24));
+                (format!("https://hooks.slack.com/services/{path}"), path)
+            }
+            "discord-webhook" => {
+                let secret = g.body(URLSAFE, 60);
+                let base = pick(g, &["discord.com/api", "discord.com/api/v10", "discordapp.com/api"]);
+                (format!("https://{base}/webhooks/{}/{secret}", g.text("0123456789", 18)), secret)
+            }
+            "stripe-key" => match g.below(3) {
+                0 => token(g, pick(g, &["sk_live_", "sk_test_", "rk_live_", "rk_test_"]), ALNUM, 24),
+                1 => token(g, "sk_org_".into(), "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_", 24),
+                _ => token(g, "whsec_".into(), BASE64, 32),
+            },
+            "sendgrid-key" => token(g, format!("SG.{}.", g.text(URLSAFE, 22)), URLSAFE, 43),
+            "anthropic-key" => token(g, pick(g, &["sk-ant-api03-", "sk-ant-admin01-"]), URLSAFE, 80),
+            "supabase-secret-key" => token(g, "sb_secret_".into(), URLSAFE, 30),
+            "digitalocean-token" => token(g, pick(g, &["dop_v1_", "doo_v1_", "dor_v1_"]), LOWER_HEX, 64),
+            "shopify-token" => token(g, pick(g, &["shpat_", "shppa_"]), LOWER_HEX, 32),
+            "replicate-token" => token(g, "r8_".into(), ALNUM, 37),
+            "notion-token" => token(g, "ntn_".into(), ALNUM, 40),
+            "groq-key" => token(g, "gsk_".into(), ALNUM, 52),
+            "xai-key" => token(g, "xai-".into(), ALNUM, 80),
+            "telegram-bot-token" => {
+                let t = format!("{}:{}", g.text("0123456789", 9), g.text(URLSAFE, 35));
+                match g.below(2) {
+                    0 => (t.clone(), t),
+                    _ => (format!("https://api.telegram.org/bot{t}/getMe"), t),
+                }
+            }
+            "age-secret-key" => {
+                let t = format!("AGE-SECRET-KEY-{}1{}", pick(g, &["", "PQ-"]), g.body(BECH32, 58));
+                if g.below(2) == 0 { (t.clone(), t) } else { (t.to_lowercase(), t.to_lowercase()) }
+            }
+            "jwt" => {
+                let t = format!("eyJ{}.eyJ{}.{}", g.body(URLSAFE, 20), g.body(URLSAFE, 40), g.body(URLSAFE, 43));
+                (t.clone(), t)
+            }
+            "authorization-header" => {
+                let secret = g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/", 20);
+                let name = pick(g, &["Authorization", "authorization", "AUTHORIZATION", "Proxy-Authorization"]);
+                let scheme = pick(g, &["Bearer", "bearer", "Basic", "token", "Bot"]);
+                let line = match g.below(3) {
+                    0 => format!("{name}: {scheme} {secret}"),
+                    1 => format!("\"{name}\": \"{scheme} {secret}\""),
+                    _ => format!("'{name}': '{scheme} {secret}'"),
+                };
+                (line, secret)
+            }
+            "url-password" => {
+                let secret = g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!$&()*+,;=._~-", 10);
+                let scheme = pick(g, &["postgres", "https", "mysql", "redis", "amqp", "git+ssh"]);
+                (format!("{scheme}://user_{}:{secret}@db.example.test:5432/app", g.text(LOWER_HEX, 4)), secret)
+            }
+            "secret-assignment" => {
+                let name = pick(g, &["PASSWORD", "DB_PASSWORD", "api_key", "API-KEY", "client_secret", "AUTH_TOKEN", "passwd", "Passphrase", "aws_secret_access_key", "PRIVATE_KEY", "credentials", "x-api-key"]);
+                let secret = g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./?@^_|~", 10);
+                let line = match g.below(5) {
+                    0 => format!("{name}={secret}"),
+                    1 => format!("{name}: \"{secret}\""),
+                    2 => format!("\"{name}\": \"{secret}\""),
+                    3 => format!("{name} {} {secret}", pick(g, &[":=", "?=", "+="])),
+                    _ => format!("{name} = '{secret}'"),
+                };
+                (line, secret)
+            }
+            other => panic!("no fake for rule {other}: add one before adding the rule"),
+        }
+    }
+
+    /// Not a test. The places a secret is planted: alone, after `=`, inside
+    /// JSON-decoded text, between hyphens and other punctuation, glued to a
+    /// letter in front, and inside prose with a line break.
+    fn contexts(planted: &str) -> Vec<String> {
+        vec![
+            planted.to_string(),
+            format!("value={planted}"),
+            format!("{{\"data\": \"{planted}\", \"n\": 1}}"),
+            format!("-{planted}-"),
+            format!("({planted})."),
+            format!("'{planted}'"),
+            format!("x{planted}"),
+            format!("the build printed\n  {planted}\nand then stopped."),
+        ]
+    }
+
+    /// Not a test. The text `redact` returned, or a panic naming the input.
+    fn text_of(input: &str) -> (String, Vec<(&'static str, usize)>) {
+        match redact(input) {
+            Redacted::Text { text, counts } => (text, counts),
+            other => panic!("withheld {other:?} for {input:?}"),
+        }
+    }
+
+    /// Not a test. Whether any 8 characters in a row of `secret` survive.
+    fn leaks(out: &str, secret: &str) -> Option<String> {
+        let chars: Vec<char> = secret.chars().collect();
+        chars
+            .windows(8)
+            .map(|w| w.iter().collect::<String>())
+            .find(|piece| out.contains(piece.as_str()))
+    }
+
+    #[test]
+    fn every_rule_compiles_has_a_unique_id_and_a_fake() {
+        let ids: Vec<&str> = RULES.iter().map(|rule| rule.id).collect();
+        assert_eq!(ids, EXPECTED);
+        assert!(compile(RULES).is_some());
+        let g = Gen::new(1);
+        for (n, id) in EXPECTED.iter().enumerate() {
+            assert!(!EXPECTED[..n].contains(id), "{id}");
+            let (planted, secret) = fake(id, &g);
+            assert!(secret.chars().count() >= 8 && planted.contains(&secret), "{id}");
+        }
+    }
+
+    #[test]
+    fn fr23_no_listed_format_survives_in_any_context() {
+        // Property test for "a format on the rule list SHALL NOT be persisted":
+        // 35 rules, 8 contexts, 40 generated secrets each.
+        for rule in EXPECTED {
+            for seed in 0..40u64 {
+                let g = Gen::new(seed * 1000 + 7);
+                let (planted, secret) = fake(rule, &g);
+                for input in contexts(&planted) {
+                    let (out, counts) = text_of(&input);
+                    assert!(leaks(&out, &secret).is_none(), "{rule} seed {seed}: {input:?} -> {out:?}");
+                    assert!(out.contains(REDACTED), "{rule} seed {seed}: {input:?}");
+                    assert!(!counts.is_empty(), "{rule} seed {seed}");
+                }
+                // Alone, the rule's own entry is the one that counts it.
+                let (_, counts) = text_of(&planted);
+                assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "{rule} seed {seed}: {counts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fr23_a_listed_secret_inside_another_is_removed_whole() {
+        // Review of PR #140 (R3-1): rules used to run one after another on
+        // text earlier rules had rewritten, so a vendor rule could cut a JWT
+        // or a Bearer credential in two and leave the rest. Here every
+        // vendor fake that fits is planted inside a JWT's payload, inside its
+        // signature, and inside a Bearer token, and none of the outer secret
+        // may survive.
+        const B64TOKEN: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/";
+        let outer = ["pem-private-key", "jwt", "authorization-header", "url-password", "secret-assignment", "slack-webhook", "discord-webhook"];
+        let mut planted = 0;
+        for rule in EXPECTED.iter().filter(|id| !outer.contains(id)) {
+            for seed in 0..20u64 {
+                let g = Gen::new(seed * 77 + 3);
+                let (_, inner) = fake(rule, &g);
+                if inner.chars().all(|c| URLSAFE.contains(c)) {
+                    let (a, b, sig) = (g.text(URLSAFE, 30), g.text(URLSAFE, 30), g.text(URLSAFE, 43));
+                    for jwt in [
+                        format!("eyJ{}.eyJ{a}{inner}-{b}.{sig}", g.text(URLSAFE, 30)),
+                        format!("eyJ{}.eyJ{a}.{b}{inner}{sig}", g.text(URLSAFE, 30)),
+                    ] {
+                        planted += 1;
+                        let out = text_of(&format!("token={jwt}")).0;
+                        assert!(leaks(&out, &jwt).is_none(), "{rule} seed {seed}: {out:?}");
+                    }
+                }
+                if inner.chars().all(|c| B64TOKEN.contains(c)) {
+                    let bearer = format!("{}{inner}{}", g.text(B64TOKEN, 20), g.text(B64TOKEN, 20));
+                    planted += 1;
+                    let out = text_of(&format!("\"Authorization\": \"Bearer {bearer}\"")).0;
+                    assert!(leaks(&out, &bearer).is_none(), "{rule} seed {seed}: {out:?}");
+                }
+            }
+        }
+        assert!(planted >= 1000, "{planted}");
+        // Two spans that start at the same byte, the shorter first: the merge
+        // keeps the longer, so the value's tail goes too.
+        let value = format!("{}{}-tail-of-the-value", "AKIA", "Q".repeat(16));
+        assert_eq!(text_of(&format!("API_KEY={value}")).0, "API_KEY=[REDACTED]");
+        // Random tokens of the shapes the review measured (286 of 200,000
+        // JWTs leaked before the fix): none may leak.
+        let g = Gen::new(140);
+        for _ in 0..3000 {
+            let payload = g.text(URLSAFE, 100 + g.below(400));
+            let sig = g.text(URLSAFE, [43, 86, 342][g.below(3)]);
+            let jwt = format!("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ{payload}.{sig}");
+            assert!(leaks(&text_of(&jwt).0, &jwt[37..]).is_none(), "{jwt}");
+            let bearer = g.text(B64TOKEN, 64);
+            let out = text_of(&format!("Authorization: Bearer {bearer}")).0;
+            assert!(leaks(&out, &bearer).is_none(), "{bearer}");
+        }
+    }
+
+    #[test]
+    fn near_misses_come_back_byte_for_byte() {
+        let g = Gen::new(42);
+        let mut near: Vec<String> = vec![
+            g.text(LOWER_HEX, 40),                                    // a git commit id
+            g.text(LOWER_HEX, 64),                                    // a SHA-256 digest
+            format!("sha256:{}", g.text(LOWER_HEX, 64)),              // an image digest
+            format!("sha512-{}==", g.text(BASE64, 86)),               // a lockfile integrity hash
+            "550e8400-e29b-41d4-a716-446655440000".to_string(),       // a UUID
+            g.text(BASE64, 120),                                      // a base64 blob
+            "git@github.com:owner/repo.git".to_string(),
+            "ssh://git@github.com/owner/repo".to_string(),
+            "http://localhost:8080/path?q=1#top".to_string(),
+            "https://example.com/a/b.html".to_string(),
+            "/Users/someone/Projects/app/src/main.rs:42:7".to_string(),
+            "npm_config_cache npm_package_name hf_hub_download glc_init".to_string(),
+            "the password is in the vault; rotate the token tomorrow".to_string(),
+            "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n-----END PUBLIC KEY-----".to_string(),
+            "pk_live_and pk_test_ keys are publishable".to_string(),
+            "use syn::token::Comma; if token == other { Token => 1 }".to_string(),
+            REDACTED.to_string(),
+        ];
+        near.push(format!("eyJ{}", g.text(URLSAFE, 40)));             // one base64url part, not a JWT
+        for input in near {
+            let (out, counts) = text_of(&input);
+            assert_eq!(out, input);
+            assert!(counts.is_empty(), "{input:?}: {counts:?}");
+        }
+    }
+
+    #[test]
+    fn the_name_user_and_scheme_before_a_secret_stay() {
+        for (input, output) in [
+            ("DB_PASSWORD=hunter22", "DB_PASSWORD=[REDACTED]"),
+            ("\"api_key\": \"k-123456\",", "\"api_key\": \"[REDACTED]\","),
+            ("secret_token: 'abc def'", "secret_token: '[REDACTED]'"),
+            ("postgres://app:pa55word@db.local:5432/x", "postgres://app:[REDACTED]@db.local:5432/x"),
+            ("curl -H 'Authorization: Bearer abc.def-123'", "curl -H 'Authorization: Bearer [REDACTED]'"),
+            ("https://discord.com/api/webhooks/123/abcDEF_123-x", "https://discord.com/api/webhooks/123/[REDACTED]"),
+            ("{\"Authorization\": \"Bearer abc.def-123\"}", "{\"Authorization\": \"Bearer [REDACTED]\"}"),
+            ("password := \"hunter22\"", "password := \"[REDACTED]\""),
+            ("API_KEY=x1 middle words PASSWORD=y2 end", "API_KEY=[REDACTED] middle words PASSWORD=[REDACTED] end"),
+        ] {
+            assert_eq!(text_of(input).0, output);
+        }
+    }
+
+    #[test]
+    fn redact_is_idempotent_and_returns_unmatched_text_unchanged() {
+        // Property tests: redact(redact(x)) == redact(x); text with no
+        // `:`, `=`, `_`, `-`, digit, or capital letter comes back unchanged.
+        for seed in 0..300u64 {
+            let g = Gen::new(seed + 900_000);
+            let mut input = String::new();
+            for _ in 0..1 + g.below(6) {
+                let rule = EXPECTED[g.below(EXPECTED.len())];
+                let (planted, _) = fake(rule, &g);
+                input.push_str(&g.text("abc def\n.,", 1 + g.below(30)));
+                input.push_str(&planted);
+            }
+            let (once, _) = text_of(&input);
+            let (twice, _) = text_of(&once);
+            assert_eq!(twice, once, "seed {seed}");
+            let plain = g.text("abcdefghijklmnopqrstuvwxyz \n.,;!?()'\"", 1 + g.below(400));
+            assert_eq!(text_of(&plain), (plain.clone(), vec![]), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn private_blocks_never_survive_and_an_unclosed_tag_drops_the_rest() {
+        for seed in 0..200u64 {
+            let g = Gen::new(seed + 500_000);
+            let before = g.text("abcdefgh \n", 1 + g.below(40));
+            let hidden = format!("q{}", g.text("ijklmnop", 12 + g.below(40)));
+            let after = g.text("abcdefgh \n", 1 + g.below(40));
+            let input = format!("{before}<private>{hidden}</private>{after}");
+            assert_eq!(text_of(&input), (format!("{before} {after}"), vec![("private-tag", 1)]), "seed {seed}");
+            let unclosed = format!("{before}<private>{hidden}</private{after}");
+            assert_eq!(text_of(&unclosed), (format!("{before} "), vec![("private-tag", 1)]), "seed {seed}");
+        }
+        // The tags are case-sensitive, and two blocks are two.
+        assert_eq!(text_of("a <PRIVATE>b</PRIVATE> c").0, "a <PRIVATE>b</PRIVATE> c");
+        assert_eq!(text_of("a<private>b</private>c<private>d</private>e"), ("a c e".to_string(), vec![("private-tag", 2)]));
+    }
+
+    #[test]
+    fn a_text_over_one_mebibyte_is_withheld_whole() {
+        assert_eq!(REDACT_SCAN_MAX_BYTES, 1_048_576);
+        let full = "a".repeat(REDACT_SCAN_MAX_BYTES);
+        assert_eq!(text_of(&full).0.len(), REDACT_SCAN_MAX_BYTES);
+        let over = format!("{full}b");
+        assert_eq!(redact(&over), Redacted::Withheld(Withheld::TooLarge));
+        let g = Gen::new(3);
+        let (planted, _) = fake("github-token", &g);
+        let big = format!("{planted} {}", "x".repeat(2 * REDACT_SCAN_MAX_BYTES));
+        assert_eq!(redact(&big), Redacted::Withheld(Withheld::TooLarge));
+        assert_eq!(Withheld::TooLarge.as_text(), "too_large");
+    }
+
+    #[test]
+    fn rules_that_cannot_compile_withhold_the_text() {
+        let broken = compile(&[Rule { id: "broken", pattern: "(" }]);
+        assert!(broken.is_none());
+        assert_eq!(redact_with("PASSWORD=hunter22", broken.as_deref()), Redacted::Withheld(Withheld::ScanError));
+        assert_eq!(redact_with("", broken.as_deref()), Redacted::Withheld(Withheld::ScanError));
+        assert_eq!(Withheld::ScanError.as_text(), "scan_error");
+    }
+
+    #[test]
+    fn recall_on_the_fixture_set() {
+        // In-list: every rule, 8 contexts, 40 secrets each. Must be 1.0.
+        let (mut planted_n, mut caught) = (0, 0);
+        for rule in EXPECTED {
+            for seed in 0..40u64 {
+                let g = Gen::new(seed * 1000 + 7);
+                let (planted, secret) = fake(rule, &g);
+                for input in contexts(&planted) {
+                    planted_n += 1;
+                    if leaks(&text_of(&input).0, &secret).is_none() {
+                        caught += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!((caught, planted_n), (11_200, 11_200));
+        // Out of list: secrets in forms the list does not name. Published,
+        // pinned so a change shows, and not a goal.
+        let g = Gen::new(77);
+        let gh = format!("ghp_{}", g.text(ALNUM, 36));
+        let b64: String = {
+            let bytes = gh.as_bytes();
+            let mut out = String::new();
+            for chunk in bytes.chunks(3) {
+                let n = chunk.iter().fold(0u32, |acc, b| (acc << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+                for i in 0..=chunk.len() {
+                    out.push(BASE64.as_bytes()[((n >> (18 - 6 * i)) & 63) as usize] as char);
+                }
+            }
+            out
+        };
+        let hex: String = gh.bytes().map(|b| format!("{b:02x}")).collect();
+        let out_of_list: Vec<(&str, String, String)> = vec![
+            ("prose password", "my password is hunter2xyz, keep it".into(), "hunter2xyz".into()),
+            ("unknown vendor", format!("acme_live_{}", g.text(ALNUM, 32)), "acme_live_".into()),
+            ("base64 of a token", b64.clone(), b64.clone()),
+            ("hex of a token", hex.clone(), hex.clone()),
+            ("token split over two lines", format!("{}\n{}", &gh[..20], &gh[20..]), gh[4..20].to_string()),
+            ("unlisted prefix sk-proj-", format!("sk-proj-{}", g.text(URLSAFE, 60)), "sk-proj-".into()),
+            ("unlisted prefix GOCSPX-", format!("GOCSPX-{}", g.text(URLSAFE, 28)), "GOCSPX-".into()),
+            ("short env name", "MY_APP_PW=s3cr3tvalue".into(), "s3cr3tvalue".into()),
+            ("unlisted prefix behind a secret name", format!("OPENAI_API_KEY=sk-proj-{}", g.text(URLSAFE, 60)), "sk-proj-".into()),
+            ("password in a URL query", format!("https://x.test/login?user=a&pw={}", g.text(ALNUM, 16)), "&pw=".into()),
+        ];
+        let caught_out: Vec<&str> = out_of_list
+            .iter()
+            .filter(|(_, input, mark)| !text_of(input).0.contains(mark.as_str()))
+            .map(|(label, _, _)| *label)
+            .collect();
+        eprintln!("in-list recall {caught}/{planted_n}; out-of-list caught {caught_out:?} of {}", out_of_list.len());
+        assert_eq!(caught_out, vec!["unlisted prefix behind a secret name"]);
+    }
+}
