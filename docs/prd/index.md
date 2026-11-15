@@ -23,7 +23,7 @@ How an agent should use this folder (the LLM Wiki pattern: read the index first,
 | P07 | Retrieval | E | P02, P04, P06, P11 | Success 4, FR-15..17, FR-63, FR-64; FR-36, FR-50 (proposed 2026-11-15, owner confirms) | to be planned | retrieval dossier; R-3 |
 | P08 | Erasure and receipts | H | P03, P04, P05, P07, P12 | Success 3, FR-25 | to be planned | R-6 for policy |
 | P09 | Places and routes | F | P07, P10, P11 | Success 6, FR-33, FR-61 | to be planned | R-5 |
-| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface; FR-22, FR-23 (proposed 2026-11-15, owner confirms) | F-51, split into proposed steps F-51.0 to F-51.9 ([`../intentions-v1.md`](../intentions-v1.md) §11); F-51.1 is done (PR #<F-51.1>); F-51.2 and F-51.3 to F-51.10 (F-51.6 as 6a and 6b, F-51.8 as 8a to 8c) are ticketed | R-4 for the Light Harness sidecar; R-7 answered 2026-11-13, lookup R-7a open |
+| P10 | Transport and adapters | — | P00, P01 | NFR-14, NFR-15, coding-agent surface; FR-22, FR-23 (proposed 2026-11-15, owner confirms) | F-51, split into proposed steps F-51.0 to F-51.9 ([`../intentions-v1.md`](../intentions-v1.md) §11); F-51.1 is done (PR #214); F-51.2 and F-51.3 to F-51.10 (F-51.6 as 6a and 6b, F-51.8 as 8a to 8c) are ticketed | R-4 for the Light Harness sidecar; R-7 answered 2026-11-13, lookup R-7a open |
 | P11 | Evaluation harness | — | P00 | R-3 method, token reporting | to be planned | R-3 |
 | P12 | Identity and preferences (confirmed records) | — | P00, P02, P04 | FR-3, FR-5, FR-56, FR-57, FR-62, NFR-13 | to be planned | R-10 identity dossier |
 
