@@ -9,3 +9,4 @@ description = "First Fieldjay storage slice: one append-only source event in SQL
 [dependencies]
 rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"] }
 unicode-normalization = "0.1.26"
+regex = "1.13.1"
