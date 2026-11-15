@@ -70,6 +70,7 @@ Files written before F-45 and F-53 are development files. They are not migrated.
 Rust library calls. Adapters (P10) wrap them; nothing here is a model-callable tool.
 
 - `open(path)` creates the tables.
+- `open_shared(path, busy_ms)` (F-51.1) calls `open`, sets that connection's busy timeout, and puts the file in WAL mode, for a file that more than one process uses. `open` sets neither.
 - `append_source_event(conn, &NewSourceEvent) -> AppendReport { Stored, AlreadyStored }` (F-45). Proposed in F-52: it returns `Result<AppendReport, AppendError>` and refuses a reserved kind with `AppendError::Invalid`, storing nothing.
 - `read_event_meta(conn, event_id)` and `read_event_seq(conn, event_id)` are internal readers for tests. They take no scope, so no adapter may expose them (P10 checks this).
 - The budget parameters (`max_items`, `preview_bytes`) and the page shape (`items`, `left_out`, and each item's `truncated`) arrive with the first read that needs them, F-48 in P01.
@@ -90,7 +91,7 @@ Falsifier: if a later PRD cannot state its rule with these columns and has to ad
 
 ## 8. Out of scope
 
-The `MemoryPort` trait and any transport or socket (P10, R-4); retrieval (P07); erasure (P08); a tenant column; migration of development files; encryption at rest; more than one writer process (NFR-10); the `not covered` code before P07.
+The `MemoryPort` trait and any transport or socket (P10, R-4); retrieval (P07); erasure (P08); a tenant column; migration of development files; encryption at rest; more than one writer process beyond `open_shared` (F-51.1: several processes on one machine and a local disk, one write at a time; NFR-10); the `not covered` code before P07.
 
 ## 9. Slices
 
@@ -102,7 +103,7 @@ The `MemoryPort` trait and any transport or socket (P10, R-4); retrieval (P07); 
 
 Who builds and who reviews, and why: [`index.md`](index.md#who-builds-and-who-reviews).
 
-Proposed, not built (2026-11-13): two P10 steps add to this PRD's calls, and each edits §4, §5, or §8 here in its own build PR. F-51.1 adds `open_shared(path, busy_ms)` beside `open` for a file that more than one process uses, which §8 leaves out today and ADR-016's revisit line names. F-51.2 makes `append_source_event` refuse a `body` over 8192 bytes. Tickets: [`../steps.md`](../steps.md#f-511--open_shared-open-a-sqlite-file-that-more-than-one-process-uses). F-51.3 adds a module, `redact`, that no existing call uses, and the crate's third dependency, `regex`; F-51.8a adds `stored_form` and F-51.8b adds `recorder` and `serde_json`. None changes a P00 call or table.
+Proposed, not built (2026-11-13): two P10 steps add to this PRD's calls, and each edits §4, §5, or §8 here in its own build PR. F-51.1 adds `open_shared(path, busy_ms)` beside `open` for a file that more than one process uses, which §8 leaves out today and ADR-016's revisit line names (built, PR #<F-51.1>). F-51.2 makes `append_source_event` refuse a `body` over 8192 bytes. Tickets: [`../steps.md`](../steps.md#f-511--open_shared-open-a-sqlite-file-that-more-than-one-process-uses). F-51.3 adds a module, `redact`, that no existing call uses, and the crate's third dependency, `regex`; F-51.8a adds `stored_form` and F-51.8b adds `recorder` and `serde_json`. None changes a P00 call or table.
 
 F-53 in short: move the primary key to `seq INTEGER PRIMARY KEY AUTOINCREMENT`, keep `event_id` unique so `ON CONFLICT(event_id) DO NOTHING` still applies, add `read_event_seq`, and add the two acceptance tests above. Break: drop `AUTOINCREMENT`; only the delete-last test fails. It comes after F-46 so the filled tickets F-45 and F-46 keep their test counts.
 

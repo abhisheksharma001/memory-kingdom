@@ -282,6 +282,8 @@ Full specification: [`docs/intentions-v1.md`](docs/intentions-v1.md).
 
 **Revisit:** if a second writer process is ever allowed (NFR-10), check that `seq` order still matches commit order.
 
+**Addendum 2026-11-13 (F-51.1):** `open_shared` lets more than one process write a file. `seq` order still matches commit order: SQLite runs one write transaction at a time, and every writing call (`append_source_event`, `intend`, the three request calls, `rebuild_intentions`) starts its transaction with a write, so a row's `seq` is given while the write lock is held. The test `two_shared_connections_in_two_threads_lose_no_write` replays a log that two connections wrote in turn, with every round started together, and gets the live rows. A later call that reads before it writes inside one transaction would get `SQLITE_BUSY` at once, without waiting for the busy timeout, when another connection wrote in between (SQLite's `SQLITE_BUSY_SNAPSHOT` in WAL mode); it must take the write lock first.
+
 ---
 
 *ADR-001 familiarity/time-to-evidence scoring remains historical. TECH-PRD 1.6 records the production stack; remaining Python-centric TechPRD sections describe eval tooling or the later server profile until rewritten.*
