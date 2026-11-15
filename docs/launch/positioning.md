@@ -8,7 +8,7 @@ Status: proposed, 2026-11-15. Written by the main session for the owner's review
 
 - **Target date:** Tuesday 2026-12-15 (owner's assumption: "ready in the middle of next month"). **owner decides.**
 - **What ships on that date:** FAUNA v0.1, the reminder engine for coding agents. One Rust binary and one SQLite file on the user's machine. Claude Code is the first supported agent. A session-start hook shows due reminders; the model can create and list reminders; only the owner closes one, from a terminal. No model call, no embedding, and FAUNA adds no cloud service (the coding agent itself still talks to its own model provider).
-- **What this depends on:** tickets F-51.1 to F-51.10 in [`../steps.md`](../steps.md) are written but not built as of 2026-11-15. The date holds only if they are built and dogfooded first.
+- **What this depends on:** tickets F-51.1 to F-51.10 in [`../steps.md`](../steps.md) are written; as of 2026-11-16 F-51.1, F-51.2, and F-51.3 are built (engine only, PR #214, PR #225, PR #229) and F-51.4 to F-51.10 are not. The date holds only if they are all built and dogfooded first.
 - **What does not ship:** facts and revision, retrieval, erasure receipts, the team server, and Light Harness. They appear on the site only with a "planned" tag.
 - **Light Harness** (the local computer operator in `~/Projects/light-harness`, no code yet) gets a teaser page and a waitlist, not a launch.
 
