@@ -10,7 +10,7 @@ How to read the sources: **live** means the page or API was fetched from its sou
 
 ## 0. What the market recheck changes
 
-A market audit was finished by the main session on 2026-11-15 (22:17 IST), after [`positioning.md`](positioning.md) was written. Its file is `docs/audits/2026-11-15-market-audit.md` on the PRD v3.2 branch; it is **not in this worktree yet**, so it is named here, not linked. This document follows it. The points that change the service:
+A market audit was finished by the main session on 2026-11-15 (22:17 IST), after [`positioning.md`](positioning.md) was written. Its file is [`../audits/2026-11-15-market-audit.md`](../audits/2026-11-15-market-audit.md). This document follows it. The points that change the service:
 
 | What the audit found (its sources, checked live that day) | What it changes here |
 |---|---|

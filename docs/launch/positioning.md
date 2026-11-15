@@ -34,7 +34,7 @@ Longer form: FAUNA is open-source memory for AI agents that starts with remember
 | The model cannot close its own reminders | R-7 answer, 2026-11-13 | in progress (F-51) |
 | Every rule has a test that fails when the rule is removed | break tests recorded in [`../steps.md`](../steps.md) | built |
 | Reminder state can be rebuilt from the log | F-50 | built |
-| The project publishes corrections to its own research | dated correction notes in `../../waves/`, and the 2026-11-15 audits on the PRD v3.2 branch | built (in the repository); the public post is in progress |
+| The project publishes corrections to its own research | dated correction notes in `../../waves/`, and the 2026-11-15 audits in [`../audits/`](../audits/) | built (in the repository); the public post is in progress |
 | Facts keep their history; erasure returns an honest receipt | PRD Success 2 and 3 | planned |
 
 ## 5. Tone
@@ -63,7 +63,7 @@ PRD §0 sets a $0 ceiling on new spend without the owner's approval. Every plan 
 
 ## 9. Market recheck, 2026-11-15 (read this before using anything above)
 
-A live audit of the market research finished on 2026-11-15. The full report is `docs/audits/2026-11-15-market-audit.md` on the branch `docs/prd-v3-2-research-audit` (a separate pull request; the file is not in this branch). The main session re-checked the three facts below against the live pages the same day.
+A live audit of the market research finished on 2026-11-15. The full report is [`../audits/2026-11-15-market-audit.md`](../audits/2026-11-15-market-audit.md). The main session re-checked the three facts below against the live pages the same day.
 
 1. **The project's own kill criterion K5 is triggered.** K5 in [`../../TRIAGE.md`](../../TRIAGE.md) says: if OpenAI, Anthropic, or Google ships a native follow-up layer before FAUNA's first release, the reminder beachhead dies and viability is re-assessed honestly. Google's Gemini tasks can run "when you receive an email that satisfies a Gmail filter" or on a topic event, with the example "When my flight is delayed (condition), notify me" ([Gemini help](https://support.google.com/gemini/answer/17094710), read live 2026-11-15). The audit reports the same for ChatGPT team tasks on Gmail and Slack events. Both use a model to run the task and watch outside apps, not the agent's own events.
 2. **Small open-source projects already do what FAUNA v0.1 does.** humemory (MIT, version 0.2.16 on npm, read live 2026-11-15) describes "prospective loops that resurface on a cue" and uses a Claude Code session-start hook. Cuba-Memorys (Rust, Apache-2.0, 30 GitHub stars, read live 2026-11-15) lists "prospective triggers". Neither is widely used.
