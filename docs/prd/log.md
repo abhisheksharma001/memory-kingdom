@@ -167,3 +167,12 @@ The owner asked for the open item of the entry above. A code change, in its own 
 - **Tickets:** the unbuilt F-51 tickets in `../steps.md` now write `use fieldjay_engine::…`. Done tickets keep the name they were written with.
 - **Not changed:** temporary file names inside tests (`fauna-engine-…sqlite`), FAUNA in prose and code comments, and the repository name.
 - **Still open before the repository is made public:** the repository is named `fauna-memory` and its documents say FAUNA throughout; what a public repository shows is a separate decision.
+
+## [2026-11-16] fix | follow-ups from the senior review of the F-51 ticket rename (#212)
+The senior review of #212 approved the rename after it was merged and found four small text errors. Docs only.
+- **`../steps.md`, F-51.9:** the measured run named `FAUNA_AUDIENCE` beside the renamed `FIELDJAY_*` names, a mix that was never run. It is now `FIELDJAY_AUDIENCE`, and the rename note at the head of the F-51 tickets lists four environment names, not three.
+- **`../steps.md`, rename note:** "three other printed or typed strings" listed four; it now says four.
+- **`../steps.md`, F-51.5 check B1:** the probe looks for `Fieldjay: `, so the explanation now says the bare word Fieldjay is not used.
+- **`../launch/service-design.md`, decision note:** "those three points" is now "those names", since the note names four.
+- **Correction to the #212 entry above:** it says the rename touched F-51.4 to F-51.9. It also changed the Status paragraph at the head of `../steps.md` and the Blocks line of F-51.1; both only name F-51.4's command. The entry is left as written (this log is append-only).
+- **Not changed here:** user-facing FAUNA wording in `../launch/service-design.md` (install output, README and privacy text). That is a launch-docs rename of its own, filed as #215.
