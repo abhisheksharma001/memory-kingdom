@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. Build order now: nothing is queued; the owner picks the next step.
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is ready, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is ready (the owner chose every consumer's events on 2026-11-13). Neither depends on the other, on another step, or on the R-7 write-up (F-51.0), so they can be built in parallel; the second to merge rebases and refreshes its counts. The other F-51 steps are not ticketed. Build order now: F-51.1 and F-51.2, in either order.
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -7776,3 +7776,601 @@ Restore and rerun to 171 passed. `cargo-mutants` 27.1.0 is installed on the plan
 - **#99** (a later cancel must not move the re-arm point): reviewer mutant M06 no longer survives. Since F-50 (PR #112), `rebuild_equals_live_after_a_scripted_sequence` step 2 ("Fired, then cancelled; a cancel never moves the point either") fails under it (break 19). Close #99 citing that run; no new test.
 - **#100, the re-arm-point half:** reviewer mutant M23 no longer survives: F-50's scripted test, step 1 (a trusted re-arm refused as `Closed` after an ack), fails under it (break 20). The `NotFired` case the issue proposes cannot tell M23 from the code in any log the calls can write: a re-arm is `NotFired` only while the reminder is dormant, and an event that fired it before that re-arm must have been followed by an accepted re-arm, which already moves the point past that event. So no test is added for this half.
 - **#101, the cancel and re-arm cases:** M07 itself (untrusted cancel) is killed by the same scripted test, step 4 (break 21), and the re-arm variant by `rearmed_reminder_fires_only_on_events_after_the_rearm` (break 10). Only the ack variant survived; the new test 5 pins all three in one place.
+
+### F-51.1 — `open_shared`: open a SQLite file that more than one process uses
+
+**Status:** ready (ticket filled 2026-11-13 by a Fable 5.2 planner, from `main` at `cfa1eb3`; not built). The code, the four tests, and the six breaks below were run on a scratch copy of `cfa1eb3` (**Verify**, **Breaks**). No owner decision is open for this step. Three findings the R-7 senior review did not have are under **What the planner measured**: the first switch to WAL does not wait for the busy timeout, `open`'s own statements run before the timeout is set, and ADR-016 asks for a check the day a second writer process is allowed.
+**PR:** one.
+**Depends on:** nothing. No step, no research flag, no owner decision. The counts below are for `main` at `cfa1eb3`, 171 tests. F-51.2 can be built at the same time; the two PRs touch the same places (the end of `mod tests`, one sentence of the Status paragraph at the top of this file, and neighbouring bullets in `../.claude/CLAUDE.md`), so the second to merge rebases, refreshes its counts (171 becomes the count on `main`) and its "after `<test name>`" anchor, and stops if a break no longer fails exactly the tests named.
+**Blocks:** F-51.4 (the `fauna-coding due` command opens its file with this call). It does not block F-51.2 or F-51.3.
+**Research:** none for the build; the lookups are done and dated here. Read live on 2026-11-13: sqlite.org/wal.html (same host only, no network filesystem, read-only rules, the WAL-reset bug fixed in 3.51.3) and sqlite.org/pragma.html (`journal_mode` is kept in the file; an in-memory database stays `memory`). Read in the installed crates: `rusqlite-0.41.1/src/inner_connection.rs:90` (`sqlite3_busy_timeout(db, 5000)` on every new connection), `rusqlite-0.41.1/src/busy.rs:24` (`busy_timeout` panics above `i32::MAX` milliseconds), `libsqlite3-sys-0.39.1/build.rs:171` (`-DSQLITE_DEFAULT_FOREIGN_KEYS=1`), bundled SQLite 3.54.1. Everything else was run (**What the planner measured**). Two flags stay open and are not this step's to close (**Research flags**).
+**Model:** Sonnet 5.5, high effort — the ticket gives every line of code and test and every break. P10's row in `prd/index.md` gives Opus 5.5 only the F-51 steps that are a secrets or trust-label rule; this one is neither.
+**Senior review:** required — it changes how stored data is opened: WAL mode is written into the file, so every later connection, a plain `open` included, reads and writes that file through a `-wal` and a `-shm` companion; and it is the first step that lets a second process write the log, which is the case ADR-016's **Revisit** line names (does `seq` order still match commit order). P10's rule in `prd/index.md` also asks for a senior review on every PR. Opus 5.5, in a session that did not build it. A Grok 4.7 second opinion is not booked for this step (no trust, secrets, or deletion rule); it would need the owner's go if billed.
+**Confidence:** 0.88 — the code and tests were run here (175 passed), each of the six breaks fails exactly the tests named, and three processes writing one file lost nothing. Not higher because one test reads a clock (a 250 ms wait checked between 200 ms and 2500 ms; it passed 30 runs in a row, but a stalled machine could fail it), the checks ran on macOS and APFS only, and the two limits under **What the planner measured** are accepted here by the planner, not yet by a senior reviewer.
+**Serves:** R-7 ("who holds the write lock; busy-timeout behaviour") and the owner's answers to it (memo D-060: one SQLite file per audience, a command run once per hook call); `prd/index.md` P10; P00 rules 2 and 10 and NFR-6 (the replay of a log two connections wrote equals the live rows); FR-1 (a caller may send an append again after a busy error, because a repeat is harmless); ADR-016 **Revisit**.
+**Files:** `../engine/src/lib.rs` (one enum, one function, three test helpers, four tests); `steps.md` (one sentence of the Status paragraph at the top, and this ticket's **Status**); `prd/P00-foundation.md` (§5 one bullet, §8 one clause); `../DECISIONS.md` (one addendum under ADR-016); `intentions-v1.md` (§10, one sentence); `../.claude/CLAUDE.md` (one bullet).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 171 tests on `main` at `cfa1eb3` and their helpers. The new helpers and tests go at the end of the block, after the last test (`rebuild_equals_live_for_text_with_a_separate_accent`), just before the block's closing `}`. They use the helpers that exist (`cue_event`, `append_new`, `create_words`, `word_cue`, `event_count`, `projection`, `spoil_projection`); do not redefine any.
+**Today:** read in `../engine/src/lib.rs` at `cfa1eb3` and run on a scratch copy.
+1. `open` (lines 196 to 260) is `Connection::open(path)` and one batch of `CREATE TABLE IF NOT EXISTS` statements. It sets no `PRAGMA`. The only `PRAGMA` in the file is in a test (line 6361, `synchronous = OFF; journal_mode = MEMORY`, on that test's own file).
+2. A file from `open` is in rollback-journal mode: `journal_mode` reads `delete`, `busy_timeout` reads 5000 (rusqlite's default, not FAUNA's choice), `foreign_keys` reads 1 (the bundled build's default; the schema declares no foreign key), `synchronous` reads 2.
+3. Nothing depends on the rollback journal. No production line and no test reads a `-journal` file or a journal mode; all 171 tests open files in the temp directory through `open`, and none opens `:memory:`. The crate has no binary and no caller outside its own tests. So leaving `open` as it is costs nothing, and changing it is not needed (**Planner choices** 1).
+4. Every writing call starts its transaction with a write: `append_source_event` (lines 399 to 400), `intend` (1270 to 1271), `request_intention` (1679 to 1680), `rebuild_intentions` (1991 to 1992). That is why two connections can share a file without a snapshot error, and why `seq` is always given while the write lock is held.
+5. P00 §8 lists "more than one writer process (NFR-10)" as out of scope, and ADR-016 ends: "Revisit: if a second writer process is ever allowed (NFR-10), check that `seq` order still matches commit order." The owner's R-7 answers (memo D-060) choose a command run once per hook call, so several processes will write one file. This step is where that starts.
+
+**What the planner measured** (scratch copy of `cfa1eb3`, SQLite 3.54.1 bundled by rusqlite 0.41.1, macOS 27.0 on APFS, 2026-11-13; `open_shared` as written below):
+
+| Case | Result |
+|---|---|
+| `open(path)` on a new file | `journal_mode` `delete`, `busy_timeout` 5000, `foreign_keys` 1, `synchronous` 2 |
+| `open_shared(path, 1234)` on that file | `wal`, 1234, 1, 2; a later plain `open` reads `wal` and 5000 |
+| `open_shared(path, 0)`; `open_shared(path, 2147483647)`; `open_shared(path, 4294967295)` | timeout 0; timeout 2147483647; `Invalid`, no file made |
+| Another connection is open on a rollback-mode file and idle | switched to `wal` in 1 ms; the other connection's next append is stored |
+| Another connection holds the write lock (`BEGIN IMMEDIATE`) on a **rollback-mode** file; `open_shared(path, 300)` | `Sql`, `SQLITE_BUSY`, after 0 ms: the switch to WAL does not wait for the busy timeout |
+| Another connection holds `BEGIN EXCLUSIVE` on a **rollback-mode** file; `open_shared(path, 300)` | `Sql`, `SQLITE_BUSY`, after 5241 ms: `open`'s own `CREATE TABLE IF NOT EXISTS` waits under rusqlite's 5000, before the 300 is set |
+| Another connection is inside a read transaction on a **rollback-mode** file; `open_shared(path, 300)` | `Sql`, `SQLITE_BUSY`, after 342 ms |
+| Another connection holds the write lock, or `BEGIN EXCLUSIVE`, or a read transaction, on a **WAL** file; `open_shared(path, 300)` | `wal` in 0 to 3 ms: on a WAL file the switch is a no-op and `open`'s statements only read |
+| On a WAL file, an append while another connection holds the write lock, timeout 300 | `Sql`, `SQLITE_BUSY`, after 365 ms; a read at the same moment returns in 0 ms |
+| `:memory:`; an empty path (SQLite's temporary database) | `NotWal("memory")`; `NotWal("delete")` |
+| A rollback-mode file with mode 0444 | `Sql`, `SQLITE_READONLY` |
+| A WAL file with mode 0444, in a writable or a read-only directory | opens as `wal`; reads work; an append is `Sql`, `SQLITE_READONLY` |
+| A missing file in a read-only directory | `Sql`, `SQLITE_CANTOPEN` |
+| 16 threads call `open_shared` on a file that does not exist yet, 400 rounds, two runs | 5 and 8 rounds had at least one `SQLITE_BUSY` from `open_shared`; every other call succeeded |
+| The same, WAL set on a bare connection before `open` runs (the "WAL at creation" order) | 13 rounds failed, at the switch to WAL: the order does not help |
+| The same, the caller calls `open_shared` again while it reports busy | 0 rounds failed |
+| 2 threads, 200 appends each, file made first | `open_shared`: 400 rows, none lost, 114 ms in all; plain `open`: 400 rows, none lost, 483 ms |
+| 3 processes, 500 appends each, one file, `open_shared(path, 5000)` | 1,500 rows, no call failed |
+| A connection is dropped after its file was removed | the `-wal` and `-shm` files stay behind; dropped first, both are removed by SQLite |
+
+What follows from it:
+- **The busy timeout is the one passed, once `open_shared` has returned.** `PRAGMA busy_timeout` reads back the number, and a blocked append gives up after about that long.
+- **Limit 1: the first switch to WAL does not wait.** Two processes that create the file at the same moment, or a switch while another connection writes a file that is not yet in WAL mode, can get `SQLITE_BUSY` at once. Calling again succeeds, and once the file is in WAL mode it cannot happen. `open_shared` returns that error; it does not retry, because a retry needs a sleep or a clock, and the engine reads no clock (P00 rule 6). The caller retries or fails open (F-51.4).
+- **Limit 2: `open`'s statements run under rusqlite's 5000 ms**, because `open` creates the connection. They wait only on a file that is not yet in WAL mode and is locked exclusively. A file made by `open_shared` is never in that state after its first call returns.
+- **Setting WAL on every open is right.** The senior review asked for WAL "set once, when the file is created, not on every open", with confidence 0.6 and "the step's test settles it". The test settles it the other way: on a WAL file the statement takes no lock and returns in 0 to 3 ms whatever the other connections hold, and it is what brings a file made by plain `open` into WAL mode. The review's worry is real only for the first switch, which is limit 1, and setting WAL before the tables exist does not remove it.
+- **ADR-016's check holds.** One write transaction runs at a time, and every writing call takes the write lock with its first statement, so a row's `seq` is given under the lock and `seq` order is commit order. Test 3 below replays a log two connections wrote at once and gets the live rows.
+
+**Planner choices** (open to the senior reviewer's objection):
+1. `open` is not changed. Not needed: nothing depends on the rollback journal (**Today** 3), and limit 2 does not reach a file `open_shared` made. The other design, moving the `CREATE TABLE` batch into a private function so `open_shared` can set the timeout first, edits `open`'s body for a case that needs a rollback-mode file locked exclusively by another program.
+2. `busy_ms` is a `u32` of milliseconds. `0` is allowed and means "do not wait". A value above 2147483647 is `Invalid` and opens nothing: rusqlite's `busy_timeout` panics there (`busy.rs:24`, `expect("too big")`), and a library call must not panic on an argument.
+3. The error is its own enum, `OpenSharedError { Invalid, NotWal, Sql }`, in the style of `AppendError`. `NotWal` carries the mode SQLite kept, so a caller that passes `:memory:` sees why.
+4. `synchronous` is left at SQLite's default (2, `FULL`). Lowering it trades durability for speed and is an owner decision nobody asked for.
+5. No retry, no clock, no `chmod`, no directory creation, no path rule. Where the file lives and its mode are F-51.4's.
+6. Threads, not processes, in the suite: two connections in two threads take the same SQLite locks as two processes, and a test that starts a second process needs a binary the crate does not have. The planner ran the three-process case once by hand (the table above); F-51.4 can repeat it when the command exists.
+
+**Change:** two commits: the code and tests, then the docs.
+1. **Code, first commit.** In `../engine/src/lib.rs`, directly above the line `/// Trust label stored on a source event.` (right after `open`'s closing `}` and its blank line), add this, exactly, with the blank line after it:
+
+```rust
+/// Why `open_shared` failed. `Invalid` names the argument and means no file
+/// was opened. `NotWal` carries the journal mode SQLite kept instead of
+/// `wal`: `memory` for an in-memory database, `delete` for a temporary one
+/// (an empty path). No other process can open either. `Sql` is a database
+/// error.
+#[derive(Debug)]
+pub enum OpenSharedError {
+    Invalid(&'static str),
+    NotWal(String),
+    Sql(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for OpenSharedError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sql(error)
+    }
+}
+
+/// Open a SQLite file that more than one process uses (F-51.1). It calls
+/// `open`, then sets this connection's busy timeout to `busy_ms`
+/// milliseconds, then puts the file in write-ahead-log mode
+/// (`PRAGMA journal_mode = WAL`), and returns `NotWal` unless SQLite answers
+/// `wal`. `open` is unchanged and sets neither.
+///
+/// The busy timeout is how long a statement on this connection waits for
+/// another connection's lock before it fails with `SQLITE_BUSY`; `0` means
+/// it does not wait. rusqlite's own default, which `open` keeps, is 5000.
+/// WAL mode is stored in the file, so a later plain `open` of that file is
+/// in WAL mode too. In WAL mode a reader does not wait for a writer.
+/// Foreign keys stay on and `synchronous` stays at SQLite's default.
+///
+/// Three limits, measured on SQLite 3.54.1 (F-51.1 ticket):
+/// - The first switch of a file to WAL does not wait: when another
+///   connection holds a write lock on a file that is not yet in WAL mode,
+///   this returns `Sql` (`SQLITE_BUSY`) at once, and so can two processes
+///   that create the file at the same moment. Calling again succeeds. On a
+///   file already in WAL mode the switch is a no-op and takes no lock.
+/// - `open`'s own statements run before the timeout is set, under
+///   rusqlite's 5000 ms. They wait only on a file that is not yet in WAL
+///   mode and is locked exclusively.
+/// - All processes must be on one machine and the file on a local disk.
+///   SQLite's WAL does not work over a network filesystem, and this
+///   function cannot tell.
+///
+/// A file that cannot be written opens when it is already in WAL mode
+/// (reads work; a write fails with `Sql`), and fails with `Sql` otherwise.
+pub fn open_shared(path: &Path, busy_ms: u32) -> Result<Connection, OpenSharedError> {
+    if busy_ms > i32::MAX as u32 {
+        return Err(OpenSharedError::Invalid("busy_ms: must be at most 2147483647"));
+    }
+    let conn = open(path)?;
+    conn.busy_timeout(std::time::Duration::from_millis(u64::from(busy_ms)))?;
+    let mode: String =
+        conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))?;
+    if mode != "wal" {
+        return Err(OpenSharedError::NotWal(mode));
+    }
+    Ok(conn)
+}
+```
+
+2. **Tests, same commit.** At the end of `mod tests` (after `rebuild_equals_live_for_text_with_a_separate_accent`, before the block's closing `}`), add these three helpers and four tests. Copy them exactly, including the blank line before each item. Run the suite: 175 passed (171 old, 4 new). Commit: `F-51.1: open_shared, a SQLite file shared by more than one process`.
+
+```rust
+    /// Not a test. A fresh file path for a shared (WAL) database, with any
+    /// old file and its `-wal` and `-shm` companions removed.
+    fn shared_path(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-shared-{name}-{}.sqlite",
+            std::process::id()
+        ));
+        remove_shared(&path);
+        path
+    }
+
+    /// Not a test. Removes a shared database file and its `-wal` and `-shm`
+    /// companions. Drop every connection first.
+    fn remove_shared(path: &std::path::Path) {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    /// Not a test. The value `PRAGMA <name>` returns on this connection.
+    fn pragma<T: rusqlite::types::FromSql>(conn: &rusqlite::Connection, name: &str) -> T {
+        conn.pragma_query_value(None, name, |row| row.get(0))
+            .expect("pragma")
+    }
+
+    #[test]
+    fn open_shared_puts_the_file_in_wal_mode_and_keeps_foreign_keys() {
+        use super::open_shared;
+        let path = shared_path("wal");
+        {
+            let conn = open(&path).expect("open");
+            assert_eq!(pragma::<String>(&conn, "journal_mode"), "delete");
+        }
+        let conn = open_shared(&path, 250).expect("open_shared");
+        assert_eq!(pragma::<String>(&conn, "journal_mode"), "wal");
+        assert_eq!(pragma::<i64>(&conn, "foreign_keys"), 1);
+        assert_eq!(pragma::<i64>(&conn, "synchronous"), 2);
+        append_new(&conn, &cue_event("evt_sh_1", "deploy to staging"));
+        drop(conn);
+        // WAL mode is stored in the file: a plain open sees it, and the row.
+        let conn = open(&path).expect("reopen");
+        assert_eq!(pragma::<String>(&conn, "journal_mode"), "wal");
+        assert_eq!(
+            read_source_event(&conn, "evt_sh_1").expect("read").as_deref(),
+            Some("deploy to staging")
+        );
+        // The WAL-reset bug is fixed from SQLite 3.51.3 (sqlite.org/wal.html, section 11).
+        assert!(rusqlite::version_number() >= 3_051_003, "{}", rusqlite::version());
+        drop(conn);
+        remove_shared(&path);
+    }
+
+    #[test]
+    fn open_shared_sets_the_busy_timeout_it_is_given() {
+        use super::{open_shared, AppendError};
+        use std::time::{Duration, Instant};
+        let path = shared_path("busy");
+        let holder = open_shared(&path, 250).expect("holder");
+        let waiter = open_shared(&path, 250).expect("waiter");
+        assert_eq!(pragma::<i64>(&waiter, "busy_timeout"), 250);
+        assert_eq!(pragma::<i64>(&open_shared(&path, 0).expect("no wait"), "busy_timeout"), 0);
+        assert_eq!(
+            pragma::<i64>(&open_shared(&path, 2_147_483_647).expect("longest wait"), "busy_timeout"),
+            2_147_483_647
+        );
+        assert_eq!(pragma::<i64>(&open(&path).expect("open"), "busy_timeout"), 5000);
+        holder.execute_batch("BEGIN IMMEDIATE").expect("take the write lock");
+        // On a WAL file, opening does not wait for the writer.
+        drop(open_shared(&path, 250).expect("open while another connection writes"));
+        let started = Instant::now();
+        let result = append_source_event(&waiter, &cue_event("evt_bz_1", "deploy to staging"));
+        let waited = started.elapsed();
+        assert!(
+            matches!(
+                &result,
+                Err(AppendError::Sql(rusqlite::Error::SqliteFailure(error, _)))
+                    if error.code == rusqlite::ErrorCode::DatabaseBusy
+            ),
+            "{result:?}"
+        );
+        // About 250 ms: clearly a wait, and clearly not rusqlite's 5000.
+        assert!(waited >= Duration::from_millis(200), "{waited:?}");
+        assert!(waited < Duration::from_millis(2500), "{waited:?}");
+        holder.execute_batch("ROLLBACK").expect("release the write lock");
+        append_new(&waiter, &cue_event("evt_bz_1", "deploy to staging"));
+        drop((holder, waiter));
+        remove_shared(&path);
+    }
+
+    #[test]
+    fn two_shared_connections_in_two_threads_lose_no_write() {
+        use super::{open_shared, rebuild_intentions};
+        let path = shared_path("threads");
+        drop(open_shared(&path, 5000).expect("create"));
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        // Writer 0 creates 150 word reminders; writer 1 appends the 150 events
+        // that cue them. Each is one transaction on its own connection.
+        let writers: Vec<_> = (0..2)
+            .map(|writer| {
+                let path = path.clone();
+                let barrier = std::sync::Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    let conn = open_shared(&path, 5000).expect("open_shared");
+                    let mut failed = 0;
+                    for n in 0..150 {
+                        // Both writers start each round together, so their
+                        // transactions really interleave. One barrier at the
+                        // start only lets one writer win the lock round after
+                        // round (a waiting writer sleeps and loses it again).
+                        barrier.wait();
+                        let event_id = format!("evt_th_{writer}_{n}");
+                        let word = format!("w{n}");
+                        // A panic inside a round is counted, not propagated, so
+                        // the other writer is never left waiting at the barrier.
+                        let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            if writer == 0 {
+                                let body = format!("check item {n}");
+                                create_words(&conn, &event_id, &body, &word_cue(&["deploy", &word]));
+                            } else {
+                                let body = format!("deploy {word}");
+                                append_new(&conn, &cue_event(&event_id, &body));
+                            }
+                        }));
+                        failed += usize::from(round.is_err());
+                    }
+                    failed
+                })
+            })
+            .collect();
+        let failed: Vec<usize> = writers.into_iter().map(|w| w.join().expect("writer")).collect();
+        assert_eq!(failed, [0, 0], "failed calls per writer");
+        let conn = open_shared(&path, 5000).expect("reader");
+        // No write was lost, and each writer's rows keep their order in `seq`.
+        assert_eq!(event_count(&conn), 300);
+        for writer in 0..2 {
+            let mut by_seq = conn
+                .prepare("SELECT event_id FROM source_event WHERE event_id GLOB ?1 ORDER BY seq")
+                .expect("prepare");
+            let stored: Vec<String> = by_seq
+                .query_map((format!("evt_th_{writer}_*"),), |row| row.get(0))
+                .expect("query")
+                .collect::<Result<_, _>>()
+                .expect("rows");
+            let sent: Vec<String> = (0..150).map(|n| format!("evt_th_{writer}_{n}")).collect();
+            assert_eq!(stored, sent, "writer {writer}");
+        }
+        // `seq` order is commit order: a replay of the log in `seq` order gives
+        // the rows the two writers left (ADR-016's revisit check).
+        let live = projection(&conn);
+        spoil_projection(&conn);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(projection(&conn), live);
+        drop(conn);
+        remove_shared(&path);
+    }
+
+    #[test]
+    fn open_shared_refuses_what_no_other_process_can_open() {
+        use super::{open_shared, OpenSharedError};
+        let result = open_shared(std::path::Path::new(":memory:"), 250);
+        assert!(
+            matches!(&result, Err(OpenSharedError::NotWal(mode)) if mode == "memory"),
+            "{result:?}"
+        );
+        let result = open_shared(std::path::Path::new(""), 250);
+        assert!(
+            matches!(&result, Err(OpenSharedError::NotWal(mode)) if mode == "delete"),
+            "{result:?}"
+        );
+        let path = shared_path("too-long");
+        let result = open_shared(&path, u32::MAX);
+        assert!(
+            matches!(
+                result,
+                Err(OpenSharedError::Invalid("busy_ms: must be at most 2147483647"))
+            ),
+            "{result:?}"
+        );
+        assert!(!path.exists());
+    }
+```
+
+   What each pins:
+   1. `open_shared_puts_the_file_in_wal_mode_and_keeps_foreign_keys`: a file made by plain `open` reads `delete`; after `open_shared` it reads `wal`, with `foreign_keys` 1 and `synchronous` 2; an append works; after every connection is dropped, a plain `open` still reads `wal` and finds the row; the bundled SQLite is 3.51.3 or later.
+   2. `open_shared_sets_the_busy_timeout_it_is_given`: `PRAGMA busy_timeout` reads 250 after `open_shared(path, 250)`, 0 after `open_shared(path, 0)`, and 5000 after a plain `open`; while another connection holds the write lock, a third `open_shared` still opens, and an append on the waiting connection fails with `SQLITE_BUSY` after at least 200 ms and less than 2500 ms; once the lock is released the same append is stored.
+   3. `two_shared_connections_in_two_threads_lose_no_write`: one thread creates 150 word reminders while another appends the 150 events that cue them, each on its own `open_shared` connection, both starting every round together at a barrier (one barrier at the start let one writer finish before the other began in 6 of 10 runs, so the replay check checked nothing; the senior review of PR #139 measured about 190 writer changes in `seq` order and about 50 of 150 reminders fired per run with the per-round barrier). A panic in a round is counted, so a failing writer cannot hang the test. All 300 events are stored, each writer's rows are in the order it sent them by `seq`, and `rebuild_intentions` gives back exactly the rows the two writers left.
+   4. `open_shared_refuses_what_no_other_process_can_open`: `:memory:` is `NotWal("memory")`, an empty path is `NotWal("delete")`, and a `busy_ms` of 4294967295 is `Invalid` and makes no file.
+3. **Breaks, after the commit.** Run the breaks in **Breaks**, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Commit first: the restore brings back the committed file.
+4. **Docs, second commit, after the breaks.** The PR's number goes in one place, this ticket's **Status**, written below as `PR #<F-51.1>`. Replace it by hand; never do a global replace (issue #114).
+   - `steps.md`: in the Status paragraph at the top, `F-51.1 (`open_shared`: a SQLite file that more than one process uses) is ready` becomes `F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done`. Set this ticket's **Status** to `done, PR #<F-51.1>` with what was learned (the counts seen, each break's result, anything that differed).
+   - `prd/P00-foundation.md` §5: after the bullet that starts `` - `open(path)` creates the tables. ``, add the bullet `` - `open_shared(path, busy_ms)` (F-51.1) calls `open`, sets that connection's busy timeout, and puts the file in WAL mode, for a file that more than one process uses. `open` sets neither. `` In §8, `more than one writer process (NFR-10)` becomes `more than one writer process beyond `open_shared` (F-51.1: several processes on one machine and a local disk, one write at a time; NFR-10)`.
+   - `../DECISIONS.md`: directly after ADR-016's `**Revisit:**` line, add a blank line and: `**Addendum 2026-11-13 (F-51.1):** `open_shared` lets more than one process write a file. `seq` order still matches commit order: SQLite runs one write transaction at a time, and every writing call (`append_source_event`, `intend`, the three request calls, `rebuild_intentions`) starts its transaction with a write, so a row's `seq` is given while the write lock is held. The test `two_shared_connections_in_two_threads_lose_no_write` replays a log that two connections wrote in turn, with every round started together, and gets the live rows. A later call that reads before it writes inside one transaction would get `SQLITE_BUSY` at once, without waiting for the busy timeout, when another connection wrote in between (SQLite's `SQLITE_BUSY_SNAPSHOT` in WAL mode); it must take the write lock first.`
+   - Registers that say "proposed" or "ticketed": in `prd/P00-foundation.md` §9, the paragraph that starts `Proposed, not built (2026-11-13):`, change the F-51.1 sentence to say it is built (PR #<F-51.1>); in `prd/P01-intentions.md` §9, the note that F-51.1 "has a ticket" gets "(done, PR #<F-51.1>)"; in `prd/index.md`, the P10 row's "F-51.1 and F-51.2 are ticketed" becomes "F-51.1 is done, F-51.2 is ticketed" (or "F-51.1 and F-51.2 are done" if F-51.2 merged first). Replace by hand; never a global replace (issue #114).
+   - `intentions-v1.md` §10: `F-51.1 (`open_shared`) is ready` becomes `F-51.1 (`open_shared`) is done`.
+   - `../.claude/CLAUDE.md`: after the F-63 bullet (or after the F-51.2 bullet if it is there), add `- F-51.1: `open_shared(path, busy_ms)` calls `open`, sets that connection's busy timeout to `busy_ms` milliseconds, and puts the file in WAL mode, for a file that more than one process uses; it returns `NotWal` for an in-memory or temporary database and `Invalid` for a `busy_ms` above 2147483647. `open` is unchanged. Two connections in two threads lose no write, and a replay of their log equals the live rows (ADR-016's revisit check). Known limits: the first switch of a file to WAL fails at once with `SQLITE_BUSY` when another connection is writing it, so the caller calls again; all processes must be on one machine and a local disk. No command, hook, or file location yet (F-51.4).`
+
+**Acceptance:**
+- WHEN `open_shared(path, busy_ms)` returns a connection THEN `PRAGMA journal_mode` SHALL read `wal` AND `PRAGMA busy_timeout` SHALL read `busy_ms` AND `PRAGMA foreign_keys` SHALL read 1 AND `PRAGMA synchronous` SHALL read 2.
+- WHEN every connection to a file opened with `open_shared` is closed AND the file is opened again with `open` THEN `PRAGMA journal_mode` SHALL read `wal` AND the rows stored before SHALL be read back.
+- WHEN one connection holds the write lock on a file in WAL mode AND another connection from `open_shared(path, 250)` appends an event THEN the append SHALL fail with `Sql` carrying `SQLITE_BUSY` after at least 200 ms and less than 2500 ms AND `open_shared` on that file SHALL still return a connection AND the same append SHALL be stored once the lock is released.
+- WHEN two threads, each on its own `open_shared` connection to one file, make 150 writing calls each, starting every call together at a barrier, THEN all 300 source events SHALL be stored AND each thread's events SHALL be in the order it sent them by `seq` AND `rebuild_intentions` SHALL leave `intention` and `intention_word` exactly as the two threads left them.
+- WHEN `path` is `:memory:` or empty THEN `open_shared` SHALL return `NotWal` naming the mode SQLite kept (`memory`, `delete`).
+- WHEN `busy_ms` is above 2147483647 THEN `open_shared` SHALL return `Invalid("busy_ms: must be at most 2147483647")` AND SHALL create no file.
+- WHEN `open(path)` is called THEN it SHALL behave as before this step: all 171 earlier tests pass unedited.
+
+**Verify:** from the repo root. Run on `main` at `cfa1eb3` on 2026-11-13 before this ticket was written: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` gave `171 passed; 0 failed`; `python3 -m pytest contract/ -q` gave `7 passed`; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` printed nothing. After the first commit:
+- `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `175 passed; 0 failed` (171 old, 4 new);
+- `python3 -m pytest contract/ -q` → `7 passed`;
+- `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` → prints nothing;
+- the section 19 block check against `origin/main` prints `locked-ok`:
+  ```
+  f=engine/src/lib.rs; o=$(git show origin/main:$f | sed -n '/^mod tests {/,$p' | sed '$d')
+  n=$(sed -n '/^mod tests {/,$p' $f); [[ "$n" == "$o"$'\n'* ]] && echo locked-ok || echo LOCK-BROKEN
+  ```
+- `git diff origin/main --stat -- engine/src/lib.rs` → `240 insertions(+)` and no deletion (227 in the first planner run, 9 more for the per-round barrier and 4 for the `2_147_483_647` assertion; if the real number differs, the builder says so and why); `git diff origin/main -- engine/src/lib.rs | grep -c '^-[^-]'` → `0`.
+
+**Breaks.** After the first commit, apply each break alone to production code (above `#[cfg(test)]`), run `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, check the result, and restore with `git checkout -- engine/src/lib.rs`. Run them one at a time, with nothing else heavy running: test 2 reads a clock. Each must give exactly the count and the failing tests named. Breaks 1 to 4 remove one guard each. Breaks 5 and 6 are checks that the other tests have teeth.
+
+| # | Break, in `open_shared` | Expected result |
+|---|---|---|
+| 1 | Delete the line `conn.busy_timeout(std::time::Duration::from_millis(u64::from(busy_ms)))?;` (the timeout stays rusqlite's 5000) | `174 passed; 1 failed`: `open_shared_sets_the_busy_timeout_it_is_given` |
+| 2 | Delete the three lines `if mode != "wal" {`, `return Err(OpenSharedError::NotWal(mode));`, `}` and rename `let mode` to `let _mode` (the mode SQLite kept is not checked) | `174 passed; 1 failed`: `open_shared_refuses_what_no_other_process_can_open` |
+| 3 | Delete the five lines from `let mode: String =` to the `}` that closes `if mode != "wal"` (no switch to WAL and no check) | `173 passed; 2 failed`: `open_shared_puts_the_file_in_wal_mode_and_keeps_foreign_keys`, `open_shared_refuses_what_no_other_process_can_open` |
+| 4 | Delete the three lines `if busy_ms > i32::MAX as u32 {`, `return Err(OpenSharedError::Invalid("busy_ms: must be at most 2147483647"));`, `}` (rusqlite then panics) | `174 passed; 1 failed`: `open_shared_refuses_what_no_other_process_can_open` |
+| 5 | check: `u64::from(busy_ms)` becomes `0` (never wait) | `173 passed; 2 failed`: `open_shared_sets_the_busy_timeout_it_is_given`, `two_shared_connections_in_two_threads_lose_no_write` |
+| 6 | check: `conn.pragma_update_and_check(None, "journal_mode", "WAL", \|row\| row.get(0))?;` becomes `conn.pragma_query_value(None, "journal_mode", \|row\| row.get(0))?;` (the mode is read, never set) | `172 passed; 3 failed`: `open_shared_puts_the_file_in_wal_mode_and_keeps_foreign_keys`, `open_shared_sets_the_busy_timeout_it_is_given`, `two_shared_connections_in_two_threads_lose_no_write` |
+
+Restore and rerun to 175 passed. `cargo-mutants` 27.1.0 is on the planner's machine (issue #129); the builder runs `cargo mutants --in-diff` on the diff and reports any mutant that survives instead of fixing it here. The senior review of PR #139 ran it: F-51.1 had 6 mutants, 3 caught, 2 unviable, and 1 missed (`>` to `>=` at the `i32::MAX` check), which the `2_147_483_647` assertion in test 2 now kills; F-51.2 had 4 mutants, 3 caught, 1 unviable, 0 missed.
+
+**Must not:** change `open` or any existing production line; edit, skip, reorder, or delete an existing test or helper (the block check must print `locked-ok`); add a dependency or a feature flag to `Cargo.toml`; set `synchronous`, `locking_mode`, `wal_autocheckpoint`, `foreign_keys`, or any other pragma; add a retry, a sleep, or a clock read to production code; create a directory, change a file mode, or choose a path; add a binary, a command, a hook, or anything under `~/.claude`; lower the bundled SQLite below 3.51.3; loosen or remove the two time bounds in test 2 to make it pass (a failure there is a finding: stop and report it); write a source event, or touch `append_source_event`, `intend`, the request calls, or `rebuild_intentions`; build F-51.2 or anything else of F-51 in this PR; do a global replace of a PR-number placeholder (issue #114); edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
+**Patch or fix:** Fix — adds the call R-7 needs before more than one process may use a file: an explicit busy timeout and WAL mode, with tests that the timeout is the one passed, that two connections lose no write, and that the log they wrote replays to the live rows.
+**Research flags** (not this step's to close; each is written here so it is not lost):
+- **Network and synced folders (lookup, done; a limit, not a guess).** sqlite.org/wal.html, read live 2026-11-13: "All processes using a database must be on the same host computer; WAL does not work over a network filesystem." `open_shared` cannot detect such a folder and was not tested on one. Whether an iCloud-synced folder is safe is not known (confidence 0.5); F-51.4 keeps the file out of one and says so.
+- **The first open (for F-51.4).** A command that calls `open_shared` gets `SQLITE_BUSY` at once in about 1 round in 50 when 16 callers create the file together (limit 1). F-51.4 decides: call again, or create the file once at install time, or fail open. The planner's lean is to call again while the hook's time budget allows.
+- **Other systems.** Every number here is from macOS 27.0 on APFS. Linux and Windows were not run, and the repository has no CI workflow that would run them.
+- **A read-only file.** The three read-only rows of the table were run by hand as a normal user. They are not in the suite, because a test that removes write permission passes for `root`.
+**Out of this step:** the file's location, its mode, and its directory (F-51.4); a backup (P08); a command, a hook, or an MCP server (F-51.4 to F-51.9); the R-7 write-up, which closes R-7 and rewrites spec §11 (F-51.0, needs the owner's go); a second writer on the Light Harness file (R-4).
+
+### F-51.2 — A consumer event's body over 8192 bytes is refused, not cut
+
+**Status:** ready. The owner chose scope (a), every consumer's events, on 2026-11-13 ("do it", after the planner recommended it; **Owner decision** 1). Ticket filled 2026-11-13 by a Fable 5.2 planner, from `main` at `cfa1eb3`; not built. The owner gave the number (8192 bytes; memo D-060 item 6). The code, the two tests, and the seven breaks below were run on a scratch copy of `cfa1eb3` (**Verify**, **Breaks**).
+**PR:** one.
+**Depends on:** no step and no research flag; the owner's scope decision (**Owner decision** 1) is made. The counts below are for `main` at `cfa1eb3`, 171 tests. F-51.1 can be built at the same time; the two PRs touch the same places (the end of `mod tests`, one sentence of the Status paragraph at the top of this file, and neighbouring bullets in `../.claude/CLAUDE.md`), so the second to merge rebases, refreshes its counts (171 becomes the count on `main`) and its "after `<test name>`" anchor, and stops if a break no longer fails exactly the tests named.
+**Blocks:** F-51.8 (the coding-agent recorder relies on the engine refusing an event its own trimming let through). F-51.3 (the redactor) reads the constant when it trims, but can be built first with the number written out.
+**Research:** none. Every caller, every existing body, and the rebuild were read in the code and run (**Today**).
+**Model:** Sonnet 5.5, high effort — the ticket gives every line of code and test and every break. It is a size rule, not a secrets or trust-label rule, so P10's row in `prd/index.md` leaves it with the builder.
+**Senior review:** required — it changes the shape of stored data: what `append_source_event` accepts into the log, for every consumer, where the log is append-only and a wrong limit cannot be taken back from rows already written. P10's rule in `prd/index.md` also asks for a senior review on every PR. Opus 5.5, in a session that did not build it. A Grok 4.7 second opinion is not booked for this step; it would need the owner's go if billed.
+**Confidence:** 0.90, for the recommended scope — the code and tests were run here (173 passed), each of the seven breaks fails exactly the one test named, and no test, fixture, or contract case stores a body over the limit. Not higher because nothing has ever sent a real coding-agent or Light Harness event, so 8192 is a judged number, not a measured one.
+**Serves:** R-7 ("the size limit per event") and the owner's answer (memo D-060 item 6); P01 §10 D2 and spec §12 E ("a size limit per event"); P00 rule 7 (malformed is not stored, and the error names the field); `../PRD.md` §0 (no session-transcript store: one event cannot carry a whole transcript); P00 rule 10 and NFR-6 (the rebuild still replays every stored body).
+**Files:** `../engine/src/lib.rs` (one constant, six doc-comment lines, one three-line check, two tests); `steps.md` (one sentence of the Status paragraph at the top, and this ticket's **Status**); `prd/P00-foundation.md` (§4 one table cell, §5 one sentence); `prd/P01-intentions.md` (§10 D2, one sentence); `intentions-v1.md` (§10 one sentence, §12 E one sentence); `../.claude/CLAUDE.md` (one bullet).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all 171 tests on `main` at `cfa1eb3` and their helpers. The two new tests go at the end of the block, after the last test (`rebuild_equals_live_for_text_with_a_separate_accent`), just before the block's closing `}`. Each imports what it needs with a `use` line inside its own function. They use only helpers that exist (`intention_path`, `create_words`, `word_cue`, `cue_event`, `append_new`, `event_count`, `fire_state`, `dormant`, `fired_by`); do not redefine any, and add no helper.
+**Today:** read in `../engine/src/lib.rs` at `cfa1eb3` and run on a scratch copy.
+1. **Where events are appended.** One private function writes every `source_event` row: `insert_source_event` (lines 569 to 598). It has three callers. `append_source_event` (lines 390 to 406; the insert is line 400) is the public call for every consumer kind; it refuses a `kind` that starts with `intention.` (lines 394 to 398) and has no rule about the body, so a body of any length is stored, an empty one included. `intend` (the insert is line 1271) and `request_intention` (line 1680, behind `ack_intention`, `cancel_intention`, and `rearm_intention`) write the `intention.` kinds and call the insert directly.
+2. **The limits already there.** `INTENTION_BODY_MAX_BYTES` is 4096 (line 909). `intend` refuses a body that is empty or over it with `Invalid("body: must be 1 to 4096 bytes")` (lines 1224 to 1225); a request refuses a body over it with `Invalid("body: must be at most 4096 bytes")` (lines 1676 to 1677). Both count bytes. Neither goes through `append_source_event`. No other field has a limit (memo O-038 and O-041, open).
+3. **Which kinds a limit in `append_source_event` hits.** Every kind that does not start with `intention.`: today that is `test.event`, `lh.observation`, and `other.kind` in the tests, and later whatever the Light Harness and coding-agent adapters send. The four `intention.` kinds never reach it, and their 4096 is already below 8192, so they are unchanged.
+4. **Nothing stored today is over the limit.** With the check in place all 171 tests still pass, so no test appends a consumer body over 8192 bytes. The seven files in `../fixtures/` hold no string over 63 bytes, and the files in `../contract/` are Python sources of at most 1,167 bytes; `python3 -m pytest contract/ -q` gives `7 passed` and does not call the engine. The crate has no caller outside its own tests.
+5. **The rebuild.** `rebuild_intentions` reads each stored body from the log (line 2002) and hands it to `fire_word_cues` (line 2042). It never calls `append_source_event`, so it checks no limit, and it must not start to: spec §9 and P00 rule 8 say a replay never decides again, and a row that is already in the log is the truth (P00 rule 1). A body over 8192 bytes can be in a log only if the file was written before this step or by something other than `append_source_event`.
+6. **Redaction does not exist yet** (F-51.3). The owner's number is "8192 bytes after redaction". The engine cannot know whether a body was redacted; it counts the bytes it is given. "After redaction" becomes true by the order of calls in the adapter (F-51.8): redact, cut to `EVENT_BODY_MAX_BYTES`, then append. Until then nothing sends the engine a coding-agent event.
+
+**Owner decision** (answered 2026-11-13: (a)):
+1. **Does the 8192-byte limit apply to every consumer's events, or only to coding-agent events?** The owner said the number (memo D-060 item 6, in answer to the R-7 review's question about the coding agent), not the scope. The R-7 senior review asked for it in `append_source_event` for every consumer and called it "a P00-wide rule".
+   - **(a) Every event that goes through `append_source_event`**, whatever its kind and whichever consumer sends it. Recommended, and what this ticket builds.
+   - **(b) Only kinds with a coding-agent prefix.** Needs a kind name that does not exist yet (F-51.0 has not been written), a new row in P00 rule 5's table of reserved prefixes, and a second ticket.
+   - Why (a): (1) a check that reads the kind is skipped by the first adapter that uses another kind, and P00 rule 5 leaves consumer kinds as free text; (2) the log is append-only, so a limit can be raised later without touching a stored row, but it cannot be lowered below rows already written, which makes "start tight for everyone" the choice that can be undone; (3) `../PRD.md` §0 rules out a session-transcript store for every consumer, not only the coding agent; (4) nothing stored or tested today is over the limit, so (a) breaks nothing; (5) it is one constant and three lines, and (b) is a prefix rule, a naming decision, and a second place to forget.
+   - What (a) costs: Light Harness is not built, and its contract (`light-harness-integration.md`) names no size for an observation's text. If a Light Harness event ever needs more than 8192 bytes, `append_source_event` will refuse it until the owner raises the constant or asks for a limit per kind. That would be a new step with its own senior review.
+
+**Planner choices** (open to the senior reviewer's objection):
+1. The check sits in `append_source_event`, after the kind check and before the transaction, not in `insert_source_event`: the insert returns a database error and has no `Invalid`, and `intend` and the request calls already refuse a longer body with their own messages before they reach it.
+2. The kind is checked first, so a reserved kind with a long body still gets the kind's message. One of the two has to be first; the kind check was there first.
+3. The limit is checked before the insert, so a repeat of a stored `event_id` with a body over the limit returns `Invalid`, not `AlreadyStored`. That is P00 rule 7 (malformed is not stored and names the field), and it is how the kind check already behaves.
+4. `EVENT_BODY_MAX_BYTES` is `pub`, like `DUE_DEFAULT_MAX_ITEMS`: the adapter that cuts text before it appends must cut to the same number the engine refuses at.
+5. The message holds the number as text (`body: must be at most 8192 bytes`), as the two 4096 messages do, because `Invalid` carries a `&'static str`. The test pins both the constant and the message, so they cannot drift apart unseen (break 6).
+6. An empty body is still stored by `append_source_event`, as today. This step adds an upper limit only.
+7. No limit is added to `session_id`, `task_id`, `trace_ids`, `contract_version`, `kind`, `principal_id`, `audience`, or `event_id` (memo O-038 and O-041 stay open), so this step bounds the body, not the size of a row.
+
+**Change:** two commits: the code and tests, then the docs.
+1. **Code, first commit.** Three edits in `../engine/src/lib.rs`, all above `#[cfg(test)]`.
+   - Directly above the line ``/// Why `append_source_event` failed. `Invalid` names the field and means`` add, with the blank line after it:
+
+```rust
+/// The most bytes of `body` one event may carry through
+/// `append_source_event` (F-51.2; the owner's number, memo D-060 item 6).
+/// Bytes, not characters. An adapter that shortens text before it appends
+/// reads the limit from here.
+pub const EVENT_BODY_MAX_BYTES: usize = 8192;
+
+```
+
+   - In the doc comment of `append_source_event`, directly after the line `/// match is case-sensitive.`, add these six lines:
+
+```rust
+///
+/// A `body` longer than `EVENT_BODY_MAX_BYTES` (8192 bytes, not characters)
+/// is refused with `Invalid` and nothing is written, a repeat of a stored
+/// `event_id` included. The body is never cut. The kind is checked first.
+/// `intend` and the request calls keep their own limit of 4096 bytes, and
+/// `rebuild_intentions` replays a stored body of any length.
+```
+
+   - In `append_source_event`, directly above its line `    let tx = conn.unchecked_transaction()?;` (the one followed by `    let report = insert_source_event(&tx, event)?;`), add:
+
+```rust
+    if event.body.len() > EVENT_BODY_MAX_BYTES {
+        return Err(AppendError::Invalid("body: must be at most 8192 bytes"));
+    }
+```
+
+2. **Tests, same commit.** At the end of `mod tests` (after `rebuild_equals_live_for_text_with_a_separate_accent`, before the block's closing `}`), add these two tests. Copy them exactly, including the blank line before each `#[test]`. Run the suite: 173 passed (171 old, 2 new). Commit: `F-51.2: a consumer event's body over 8192 bytes is refused, not cut`.
+
+```rust
+    #[test]
+    fn append_refuses_a_body_over_8192_bytes_and_stores_nothing() {
+        use super::{AppendError, EVENT_BODY_MAX_BYTES};
+        let path = intention_path("body-cap");
+        let conn = open(&path).expect("open");
+        assert_eq!(EVENT_BODY_MAX_BYTES, 8192);
+        create_words(&conn, "evt_bc_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        append_new(&conn, &cue_event("evt_bc_small", "nothing to see"));
+        let events = event_count(&conn);
+        let over = format!("deploy staging {}", "x".repeat(8178));
+        assert_eq!(over.len(), 8193);
+        // 4097 characters but 8194 bytes: the limit counts bytes.
+        let wide = "\u{e9}".repeat(4097);
+        assert_eq!((wide.chars().count(), wide.len()), (4097, 8194));
+        // A new id, a wide body, and a repeat of a stored id are all refused.
+        for (event_id, body) in [
+            ("evt_bc_over", over.as_str()),
+            ("evt_bc_wide", wide.as_str()),
+            ("evt_bc_small", over.as_str()),
+        ] {
+            let result = append_source_event(&conn, &cue_event(event_id, body));
+            assert!(
+                matches!(result, Err(AppendError::Invalid("body: must be at most 8192 bytes"))),
+                "{event_id}: {result:?}"
+            );
+        }
+        assert_eq!(event_count(&conn), events);
+        assert_eq!(read_source_event(&conn, "evt_bc_over").expect("read"), None);
+        assert_eq!(
+            read_source_event(&conn, "evt_bc_small").expect("read").as_deref(),
+            Some("nothing to see")
+        );
+        assert_eq!(fire_state(&conn, "evt_bc_1"), dormant());
+        // The kind is checked first.
+        let reserved = NewSourceEvent {
+            kind: "intention.create",
+            ..cue_event("evt_bc_kind", &over)
+        };
+        assert!(matches!(
+            append_source_event(&conn, &reserved),
+            Err(AppendError::Invalid(
+                "kind: the intention. prefix is reserved for intention calls"
+            ))
+        ));
+        // Exactly 8192 bytes is stored whole, not cut, and cues as usual.
+        let full = format!("deploy staging {}", "x".repeat(8177));
+        assert_eq!(full.len(), 8192);
+        append_new(&conn, &cue_event("evt_bc_full", &full));
+        assert_eq!(
+            read_source_event(&conn, "evt_bc_full").expect("read").as_deref(),
+            Some(full.as_str())
+        );
+        assert_eq!(fire_state(&conn, "evt_bc_1"), fired_by("evt_bc_full"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_replays_a_stored_body_over_8192_bytes() {
+        use super::{insert_source_event, rebuild_intentions};
+        let path = intention_path("body-cap-rebuild");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_bcr_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        // A row as a file written before the limit could hold it: the insert
+        // behind the append, which has no limit and fires nothing.
+        let over = format!("deploy staging {}", "x".repeat(8178));
+        assert_eq!(
+            insert_source_event(&conn, &cue_event("evt_bcr_e1", &over)).expect("insert"),
+            AppendReport::Stored
+        );
+        assert_eq!(fire_state(&conn, "evt_bcr_1"), dormant());
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(fire_state(&conn, "evt_bcr_1"), fired_by("evt_bcr_e1"));
+        assert_eq!(
+            read_source_event(&conn, "evt_bcr_e1").expect("read").map(|body| body.len()),
+            Some(8193)
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+```
+
+   What each pins:
+   1. `append_refuses_a_body_over_8192_bytes_and_stores_nothing`: the constant is 8192; a body of 8193 bytes, a body of 4097 characters that is 8194 bytes, and a repeat of a stored `event_id` with a body of 8193 bytes are each refused with `Invalid("body: must be at most 8192 bytes")`; no row is added, the stored event keeps its first body, and a reminder whose words are in the refused text stays `dormant`; a reserved kind with a long body gets the kind's message; a body of exactly 8192 bytes is stored whole and fires the reminder.
+   2. `rebuild_replays_a_stored_body_over_8192_bytes`: a row of 8193 bytes written by the insert behind the append, as a file from before this step could hold it, is replayed by `rebuild_intentions`: the rebuild succeeds, the reminder its words cue is fired by it, and the stored body is still 8193 bytes.
+3. **Breaks, after the commit.** Run the breaks in **Breaks**, one at a time, restoring with `git checkout -- engine/src/lib.rs` after each. Commit first: the restore brings back the committed file.
+4. **Docs, second commit, after the breaks.** The PR's number goes in one place, this ticket's **Status**, written below as `PR #<F-51.2>`. Replace it by hand; never do a global replace (issue #114).
+   - `steps.md`: in the Status paragraph at the top, `F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is ready` becomes `F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done`. Set this ticket's **Status** to `done, PR #<F-51.2>` with what was learned (the counts seen, each break's result, anything that differed, and the owner's answer to decision 1 with its date).
+   - `prd/P00-foundation.md` §4: the table cell `` `body` `` becomes `` `body` (at most 8192 bytes through `append_source_event`, F-51.2) ``. In §5, at the end of the bullet that starts `` - `append_source_event(conn, &NewSourceEvent) ``, add the sentence `` Since F-51.2 it also refuses a `body` over `EVENT_BODY_MAX_BYTES` (8192 bytes) with `AppendError::Invalid`, storing nothing; the rebuild does not check stored bodies. ``
+   - `prd/P01-intentions.md` §10, row D2: at the end of the answer cell, after `Detail and the flag on the word-set rule: spec §11.`, add `` *(F-51.2)* The size limit is 8192 bytes of `body` per event; the engine refuses a longer one and never cuts it (memo D-060 item 6). ``
+   - Registers that say "proposed" or "ticketed": in `prd/P00-foundation.md` §9, the F-51.2 sentence of the paragraph that starts `Proposed, not built (2026-11-13):` says it is built (PR #<F-51.2>); in `prd/P01-intentions.md` §9, the F-51.2 note gets "(done, PR #<F-51.2>)"; in `prd/index.md`, the P10 row is updated as in F-51.1's docs step. Whichever of F-51.1 and F-51.2 merges second finishes the row. Replace by hand; never a global replace (issue #114).
+   - `intentions-v1.md`: in §10, `F-51.2 (the 8192-byte body limit) is ready` becomes `F-51.2 (the 8192-byte body limit) is done`. In §12 E, after `the owner makes it from a terminal (§11).`, add `` *(F-51.2)* The limit is 8192 bytes of `body` per event; the engine refuses a longer one and never cuts it. ``
+   - `../.claude/CLAUDE.md`: after the F-63 bullet (or after the F-51.1 bullet if it is there), add `- F-51.2: `append_source_event` refuses a `body` over `EVENT_BODY_MAX_BYTES` (8192 bytes, not characters) with `Invalid("body: must be at most 8192 bytes")` and stores nothing, a repeat of a stored `event_id` included; it never cuts a body. The limit applies to every consumer kind (owner decision, memo D-060 item 6 and the scope answer). `intend` and the request calls keep 4096, and `rebuild_intentions` replays a stored body of any length. The body is counted as given: no redaction exists yet (F-51.3). No other field has a limit.`
+
+**Acceptance:**
+- WHEN `append_source_event` is given a `body` of more than 8192 bytes THEN it SHALL return `AppendError::Invalid("body: must be at most 8192 bytes")` AND SHALL store no row AND SHALL fire no reminder.
+- WHEN the `body` is 8192 bytes or fewer THEN `append_source_event` SHALL store it whole, byte for byte, AND SHALL fire the reminders it cues, as before.
+- WHEN the `body` holds 4097 two-byte characters (8194 bytes) THEN it SHALL be refused: the limit counts bytes, not characters.
+- WHEN the `event_id` is already stored AND the new `body` is over 8192 bytes THEN the call SHALL return that same `Invalid` AND the stored body SHALL stay as it was.
+- WHEN the `kind` starts with `intention.` AND the `body` is over 8192 bytes THEN the call SHALL return the kind's `Invalid`.
+- WHEN the log already holds a consumer event whose body is over 8192 bytes THEN `rebuild_intentions` SHALL replay it as any other event AND SHALL NOT fail.
+- WHEN `intend`, `ack_intention`, `cancel_intention`, or `rearm_intention` is called THEN its body limit SHALL stay 4096 bytes with its own message: all 171 earlier tests pass unedited.
+
+**Verify:** from the repo root. Run on `main` at `cfa1eb3` on 2026-11-13 before this ticket was written: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` gave `171 passed; 0 failed`; `python3 -m pytest contract/ -q` gave `7 passed`; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` printed nothing. After the first commit:
+- `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `173 passed; 0 failed` (171 old, 2 new);
+- `python3 -m pytest contract/ -q` → `7 passed`;
+- `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` → prints nothing;
+- the section 19 block check against `origin/main` prints `locked-ok`:
+  ```
+  f=engine/src/lib.rs; o=$(git show origin/main:$f | sed -n '/^mod tests {/,$p' | sed '$d')
+  n=$(sed -n '/^mod tests {/,$p' $f); [[ "$n" == "$o"$'\n'* ]] && echo locked-ok || echo LOCK-BROKEN
+  ```
+- `git diff origin/main --stat -- engine/src/lib.rs` → `94 insertions(+)` and no deletion; `git diff origin/main -- engine/src/lib.rs | grep -c '^-[^-]'` → `0`.
+
+**Breaks.** After the first commit, apply each break alone to production code (above `#[cfg(test)]`), run `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, check the result, and restore with `git checkout -- engine/src/lib.rs`. Each must give exactly the count and the one failing test named. Break 1 removes the guard. Breaks 2 to 7 are the ways the guard could be wrong and still look right.
+
+| # | Break | Expected result |
+|---|---|---|
+| 1 | In `append_source_event`, delete the three lines of the body check | `172 passed; 1 failed`: `append_refuses_a_body_over_8192_bytes_and_stores_nothing` |
+| 2 | `event.body.len() > EVENT_BODY_MAX_BYTES` becomes `event.body.len() >= EVENT_BODY_MAX_BYTES` (8192 bytes is refused) | `172 passed; 1 failed`: `append_refuses_a_body_over_8192_bytes_and_stores_nothing` |
+| 3 | `event.body.len()` becomes `event.body.chars().count()` (characters, not bytes) | `172 passed; 1 failed`: `append_refuses_a_body_over_8192_bytes_and_stores_nothing` |
+| 4 | Move the three lines of the body check above the `if event.kind.starts_with("intention.") {` block (the body is checked before the kind) | `172 passed; 1 failed`: `append_refuses_a_body_over_8192_bytes_and_stores_nothing` |
+| 5 | In `rebuild_intentions`, after `let body: String = row.get(1)?;`, add the lines below (the rebuild applies the limit) | `172 passed; 1 failed`: `rebuild_replays_a_stored_body_over_8192_bytes` |
+| 6 | `pub const EVENT_BODY_MAX_BYTES: usize = 8192;` becomes `pub const EVENT_BODY_MAX_BYTES: usize = 4096;` (the message still says 8192) | `172 passed; 1 failed`: `append_refuses_a_body_over_8192_bytes_and_stores_nothing` |
+| 7 | Replace the three lines of the body check with the lines below (a long body is cut at a character boundary and stored) | `172 passed; 1 failed`: `append_refuses_a_body_over_8192_bytes_and_stores_nothing` |
+
+Break 5 adds, with the file's own indent:
+
+```rust
+            if body.len() > EVENT_BODY_MAX_BYTES {
+                return Err(RebuildError::Unreplayable {
+                    event_id,
+                    reason: "body: must be at most 8192 bytes",
+                });
+            }
+```
+
+Break 7 puts in place of the check:
+
+```rust
+    let cut;
+    let event = if event.body.len() > EVENT_BODY_MAX_BYTES {
+        let mut end = EVENT_BODY_MAX_BYTES;
+        while !event.body.is_char_boundary(end) {
+            end -= 1;
+        }
+        cut = NewSourceEvent { body: &event.body[..end], ..*event };
+        &cut
+    } else {
+        event
+    };
+```
+
+Restore and rerun to 173 passed. `cargo-mutants` 27.1.0 is on the planner's machine (issue #129); the builder runs `cargo mutants --in-diff` on the diff and reports any mutant that survives instead of fixing it here. The senior review of PR #139 ran it: F-51.1 had 6 mutants, 3 caught, 2 unviable, and 1 missed (`>` to `>=` at the `i32::MAX` check), which the `2_147_483_647` assertion in test 2 now kills; F-51.2 had 4 mutants, 3 caught, 1 unviable, 0 missed.
+
+**Must not:** start before the owner has answered decision 1, or build scope (b) from this ticket; cut, shorten, hash, or rewrite a body; add the check to `insert_source_event`, `intend`, `request_intention`, `rebuild_intentions`, `replay_create`, `replay_request`, or `fire_word_cues`; change `INTENTION_BODY_MAX_BYTES`, either 4096 message, or the kind check; refuse an empty body; add a limit to any other field (memo O-038, O-041); add a table, a column, an index, a setting, or a dependency; add a redactor, a `<private>` rule, or any coding-agent kind name (F-51.3, F-51.8); edit, skip, reorder, or delete an existing test or helper (the block check must print `locked-ok`); add a helper or a `use` line outside a test function; build F-51.1 or anything else of F-51 in this PR; do a global replace of a PR-number placeholder (issue #114); edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
+**Patch or fix:** Fix — adds the per-event size limit R-7 asked for and the owner set: `append_source_event` refuses a body over 8192 bytes and names the field, so an adapter that forgets to cut its text fails loudly instead of storing more, and the rebuild is pinned to replay whatever is already stored.
+**Research flags** (not this step's to close; each is written here so it is not lost):
+- **Is 8192 the right number?** Not measured: no real coding-agent or Light Harness event has been sent. The R-7 reviewer's own confidence in the number was 0.6, and the owner chose it. The first week of real events (F-51.8) should report how many were cut by the adapter and how many the engine refused; refused should be zero.
+- **The stored form of tool output (for F-51.8).** The owner's answer (memo D-060 item 7) stores tool output as a sorted set of its words. A long output's word set can itself pass 8192 bytes, so F-51.8 must cut or withhold it before it appends; the engine will refuse it otherwise.
+- **Row size is still unbounded.** Only `body` gets a limit here; the envelope fields have none (memo O-038, O-041).
+**Out of this step:** redaction and the `<private>` rule (F-51.3); cutting text to the limit with a head, a marker, and a tail (the adapter's job, F-51.3 and F-51.8); a limit per kind or per consumer; a setting for the number; the R-7 write-up (F-51.0).
