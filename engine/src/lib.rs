@@ -259,6 +259,66 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     Ok(conn)
 }
 
+/// Why `open_shared` failed. `Invalid` names the argument and means no file
+/// was opened. `NotWal` carries the journal mode SQLite kept instead of
+/// `wal`: `memory` for an in-memory database, `delete` for a temporary one
+/// (an empty path). No other process can open either. `Sql` is a database
+/// error.
+#[derive(Debug)]
+pub enum OpenSharedError {
+    Invalid(&'static str),
+    NotWal(String),
+    Sql(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for OpenSharedError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sql(error)
+    }
+}
+
+/// Open a SQLite file that more than one process uses (F-51.1). It calls
+/// `open`, then sets this connection's busy timeout to `busy_ms`
+/// milliseconds, then puts the file in write-ahead-log mode
+/// (`PRAGMA journal_mode = WAL`), and returns `NotWal` unless SQLite answers
+/// `wal`. `open` is unchanged and sets neither.
+///
+/// The busy timeout is how long a statement on this connection waits for
+/// another connection's lock before it fails with `SQLITE_BUSY`; `0` means
+/// it does not wait. rusqlite's own default, which `open` keeps, is 5000.
+/// WAL mode is stored in the file, so a later plain `open` of that file is
+/// in WAL mode too. In WAL mode a reader does not wait for a writer.
+/// Foreign keys stay on and `synchronous` stays at SQLite's default.
+///
+/// Three limits, measured on SQLite 3.54.1 (F-51.1 ticket):
+/// - The first switch of a file to WAL does not wait: when another
+///   connection holds a write lock on a file that is not yet in WAL mode,
+///   this returns `Sql` (`SQLITE_BUSY`) at once, and so can two processes
+///   that create the file at the same moment. Calling again succeeds. On a
+///   file already in WAL mode the switch is a no-op and takes no lock.
+/// - `open`'s own statements run before the timeout is set, under
+///   rusqlite's 5000 ms. They wait only on a file that is not yet in WAL
+///   mode and is locked exclusively.
+/// - All processes must be on one machine and the file on a local disk.
+///   SQLite's WAL does not work over a network filesystem, and this
+///   function cannot tell.
+///
+/// A file that cannot be written opens when it is already in WAL mode
+/// (reads work; a write fails with `Sql`), and fails with `Sql` otherwise.
+pub fn open_shared(path: &Path, busy_ms: u32) -> Result<Connection, OpenSharedError> {
+    if busy_ms > i32::MAX as u32 {
+        return Err(OpenSharedError::Invalid("busy_ms: must be at most 2147483647"));
+    }
+    let conn = open(path)?;
+    conn.busy_timeout(std::time::Duration::from_millis(u64::from(busy_ms)))?;
+    let mode: String =
+        conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))?;
+    if mode != "wal" {
+        return Err(OpenSharedError::NotWal(mode));
+    }
+    Ok(conn)
+}
+
 /// Trust label stored on a source event.
 ///
 /// The column text is `verified`, `observed`, or `untrusted`.
@@ -9386,5 +9446,186 @@ mod tests {
         rebuild_intentions(&conn).expect("rebuild");
         assert_eq!(projection(&conn), live);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Not a test. A fresh file path for a shared (WAL) database, with any
+    /// old file and its `-wal` and `-shm` companions removed.
+    fn shared_path(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "fauna-engine-shared-{name}-{}.sqlite",
+            std::process::id()
+        ));
+        remove_shared(&path);
+        path
+    }
+
+    /// Not a test. Removes a shared database file and its `-wal` and `-shm`
+    /// companions. Drop every connection first.
+    fn remove_shared(path: &std::path::Path) {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    /// Not a test. The value `PRAGMA <name>` returns on this connection.
+    fn pragma<T: rusqlite::types::FromSql>(conn: &rusqlite::Connection, name: &str) -> T {
+        conn.pragma_query_value(None, name, |row| row.get(0))
+            .expect("pragma")
+    }
+
+    #[test]
+    fn open_shared_puts_the_file_in_wal_mode_and_keeps_foreign_keys() {
+        use super::open_shared;
+        let path = shared_path("wal");
+        {
+            let conn = open(&path).expect("open");
+            assert_eq!(pragma::<String>(&conn, "journal_mode"), "delete");
+        }
+        let conn = open_shared(&path, 250).expect("open_shared");
+        assert_eq!(pragma::<String>(&conn, "journal_mode"), "wal");
+        assert_eq!(pragma::<i64>(&conn, "foreign_keys"), 1);
+        assert_eq!(pragma::<i64>(&conn, "synchronous"), 2);
+        append_new(&conn, &cue_event("evt_sh_1", "deploy to staging"));
+        drop(conn);
+        // WAL mode is stored in the file: a plain open sees it, and the row.
+        let conn = open(&path).expect("reopen");
+        assert_eq!(pragma::<String>(&conn, "journal_mode"), "wal");
+        assert_eq!(
+            read_source_event(&conn, "evt_sh_1").expect("read").as_deref(),
+            Some("deploy to staging")
+        );
+        // The WAL-reset bug is fixed from SQLite 3.51.3 (sqlite.org/wal.html, section 11).
+        assert!(rusqlite::version_number() >= 3_051_003, "{}", rusqlite::version());
+        drop(conn);
+        remove_shared(&path);
+    }
+
+    #[test]
+    fn open_shared_sets_the_busy_timeout_it_is_given() {
+        use super::{open_shared, AppendError};
+        use std::time::{Duration, Instant};
+        let path = shared_path("busy");
+        let holder = open_shared(&path, 250).expect("holder");
+        let waiter = open_shared(&path, 250).expect("waiter");
+        assert_eq!(pragma::<i64>(&waiter, "busy_timeout"), 250);
+        assert_eq!(pragma::<i64>(&open_shared(&path, 0).expect("no wait"), "busy_timeout"), 0);
+        assert_eq!(
+            pragma::<i64>(&open_shared(&path, 2_147_483_647).expect("longest wait"), "busy_timeout"),
+            2_147_483_647
+        );
+        assert_eq!(pragma::<i64>(&open(&path).expect("open"), "busy_timeout"), 5000);
+        holder.execute_batch("BEGIN IMMEDIATE").expect("take the write lock");
+        // On a WAL file, opening does not wait for the writer.
+        drop(open_shared(&path, 250).expect("open while another connection writes"));
+        let started = Instant::now();
+        let result = append_source_event(&waiter, &cue_event("evt_bz_1", "deploy to staging"));
+        let waited = started.elapsed();
+        assert!(
+            matches!(
+                &result,
+                Err(AppendError::Sql(rusqlite::Error::SqliteFailure(error, _)))
+                    if error.code == rusqlite::ErrorCode::DatabaseBusy
+            ),
+            "{result:?}"
+        );
+        // About 250 ms: clearly a wait, and clearly not rusqlite's 5000.
+        assert!(waited >= Duration::from_millis(200), "{waited:?}");
+        assert!(waited < Duration::from_millis(2500), "{waited:?}");
+        holder.execute_batch("ROLLBACK").expect("release the write lock");
+        append_new(&waiter, &cue_event("evt_bz_1", "deploy to staging"));
+        drop((holder, waiter));
+        remove_shared(&path);
+    }
+
+    #[test]
+    fn two_shared_connections_in_two_threads_lose_no_write() {
+        use super::{open_shared, rebuild_intentions};
+        let path = shared_path("threads");
+        drop(open_shared(&path, 5000).expect("create"));
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        // Writer 0 creates 150 word reminders; writer 1 appends the 150 events
+        // that cue them. Each is one transaction on its own connection.
+        let writers: Vec<_> = (0..2)
+            .map(|writer| {
+                let path = path.clone();
+                let barrier = std::sync::Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    let conn = open_shared(&path, 5000).expect("open_shared");
+                    let mut failed = 0;
+                    for n in 0..150 {
+                        // Both writers start each round together, so their
+                        // transactions really interleave. One barrier at the
+                        // start only lets one writer win the lock round after
+                        // round (a waiting writer sleeps and loses it again).
+                        barrier.wait();
+                        let event_id = format!("evt_th_{writer}_{n}");
+                        let word = format!("w{n}");
+                        // A panic inside a round is counted, not propagated, so
+                        // the other writer is never left waiting at the barrier.
+                        let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            if writer == 0 {
+                                let body = format!("check item {n}");
+                                create_words(&conn, &event_id, &body, &word_cue(&["deploy", &word]));
+                            } else {
+                                let body = format!("deploy {word}");
+                                append_new(&conn, &cue_event(&event_id, &body));
+                            }
+                        }));
+                        failed += usize::from(round.is_err());
+                    }
+                    failed
+                })
+            })
+            .collect();
+        let failed: Vec<usize> = writers.into_iter().map(|w| w.join().expect("writer")).collect();
+        assert_eq!(failed, [0, 0], "failed calls per writer");
+        let conn = open_shared(&path, 5000).expect("reader");
+        // No write was lost, and each writer's rows keep their order in `seq`.
+        assert_eq!(event_count(&conn), 300);
+        for writer in 0..2 {
+            let mut by_seq = conn
+                .prepare("SELECT event_id FROM source_event WHERE event_id GLOB ?1 ORDER BY seq")
+                .expect("prepare");
+            let stored: Vec<String> = by_seq
+                .query_map((format!("evt_th_{writer}_*"),), |row| row.get(0))
+                .expect("query")
+                .collect::<Result<_, _>>()
+                .expect("rows");
+            let sent: Vec<String> = (0..150).map(|n| format!("evt_th_{writer}_{n}")).collect();
+            assert_eq!(stored, sent, "writer {writer}");
+        }
+        // `seq` order is commit order: a replay of the log in `seq` order gives
+        // the rows the two writers left (ADR-016's revisit check).
+        let live = projection(&conn);
+        spoil_projection(&conn);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(projection(&conn), live);
+        drop(conn);
+        remove_shared(&path);
+    }
+
+    #[test]
+    fn open_shared_refuses_what_no_other_process_can_open() {
+        use super::{open_shared, OpenSharedError};
+        let result = open_shared(std::path::Path::new(":memory:"), 250);
+        assert!(
+            matches!(&result, Err(OpenSharedError::NotWal(mode)) if mode == "memory"),
+            "{result:?}"
+        );
+        let result = open_shared(std::path::Path::new(""), 250);
+        assert!(
+            matches!(&result, Err(OpenSharedError::NotWal(mode)) if mode == "delete"),
+            "{result:?}"
+        );
+        let path = shared_path("too-long");
+        let result = open_shared(&path, u32::MAX);
+        assert!(
+            matches!(
+                result,
+                Err(OpenSharedError::Invalid("busy_ms: must be at most 2147483647"))
+            ),
+            "{result:?}"
+        );
+        assert!(!path.exists());
     }
 }
