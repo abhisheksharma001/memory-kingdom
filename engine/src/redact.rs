@@ -168,7 +168,9 @@ const RULES: &[Rule] = &[
     // not assignments. It misses a bare value past a `,`, `;`, or space, a
     // quoted value past an escaped quote or a line break, triple quotes, and
     // a value inside a call such as `String::from("...")`.
-    Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
+    // A name whose only secret word is `tokens` or `tokeniz…` is not a
+    // secret name (F-51.3c): `max_tokens: 4096` and `tokenizer = …` stay.
+    Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
@@ -1027,6 +1029,34 @@ mod tests {
         }
         for id in ["slack-webhook", "discord-webhook", "authorization-header", "url-password", "secret-assignment"] {
             assert!(seen.contains(id), "{id} never matched");
+        }
+    }
+
+    #[test]
+    fn f51_3c_token_counts_and_tokenizers_are_not_secret_names() {
+        // Issue #234: a name whose secret word is the plural `tokens`, or
+        // `tokeniz…`, is a count or a tool, not a secret; its value stays.
+        for input in [
+            "{\"input_tokens\": 1234, \"output_tokens\": 567, \"max_tokens\": 4096}",
+            "usage: cache_read_input_tokens=0 total_tokens=1801",
+            "tokens: set[str]",
+            "tokenizer = AutoTokenizer.from_pretrained(\"gpt2\")",
+            "TOKENIZERS_PARALLELISM=false",
+            "AUTH_TOKENS=abc123def",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        // Every other name that holds `token` still loses its value.
+        for (input, output) in [
+            ("AUTH_TOKEN=abc123def", "AUTH_TOKEN=[REDACTED]"),
+            ("\"access_token\": \"abc123def\"", "\"access_token\": \"[REDACTED]\""),
+            ("tokenId: abc123def", "tokenId: [REDACTED]"),
+            ("token_secret='abc123def'", "token_secret='[REDACTED]'"),
+            ("x-auth-token: abc123def", "x-auth-token: [REDACTED]"),
+            ("tokens_secret=abc123def", "tokens_secret=[REDACTED]"),
+            ("TOKEN=abc123def", "TOKEN=[REDACTED]"),
+        ] {
+            assert_eq!(text_of(input).0, output, "{input:?}");
         }
     }
 }
