@@ -1,5 +1,5 @@
 //! The redactor (F-51.3): one pure function, `redact`, that removes the
-//! secret formats on FAUNA's rule list from a text before an adapter stores
+//! secret formats on its rule list from a text before an adapter stores
 //! it (PRD FR-23). It reads no file, no clock, and no network, and writes
 //! nothing; the adapter calls it and stores only what it returns.
 //!
@@ -73,7 +73,7 @@ struct Rule {
 /// generic rules, so `counts` names the most specific rule. Each vendor rule
 /// is written from the vendor's own page, read live on 2026-11-13 (the F-51.3
 /// ticket lists the page for each); where the vendor states no length, the
-/// minimum length here is FAUNA's choice.
+/// minimum length here is this module's choice.
 const RULES: &[Rule] = &[
     // RFC 7468 section 2 (`PRIVATE KEY`, `ENCRYPTED PRIVATE KEY`), OpenSSL's
     // older `RSA`/`EC`/`DSA PRIVATE KEY`, OpenSSH's `OPENSSH PRIVATE KEY`
@@ -145,7 +145,7 @@ const RULES: &[Rule] = &[
     // password goes. A password holding an unencoded `@` or `/` (RFC 3986
     // says they must be percent-encoded) loses only its first part.
     Rule { id: "url-password", pattern: r"(?i)[a-z][a-z0-9+.-]*://[^\s:/?#@]*:(?P<s>[^\s/?#@]+)@" },
-    // FAUNA's own rule, not a vendor format: a name that holds a secret word,
+    // The module's own rule, not a vendor format: a name that holds a secret word,
     // then `=` (or `:=`, `?=`, `+=`), or `:` and a space, or `:` and a quoted
     // value, on the same line, then the value (bare, or in single or double
     // quotes). The name stays; the value goes. A bare value cannot start with
