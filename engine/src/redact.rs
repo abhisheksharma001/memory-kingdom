@@ -8,8 +8,10 @@
 //! in any other form are returned unchanged: a password written in prose, a
 //! key in a vendor format not on the list, a secret that is base64-, hex-, or
 //! URL-encoded, split across two texts, or wrapped across lines outside a PEM
-//! block, and the assignment forms the `secret-assignment` rule names as
-//! missed. Personal data (names, email addresses) is not touched at all.
+//! block, the assignment forms the `secret-assignment` rule names as
+//! missed, and a secret glued inside an earlier match of the same rule that
+//! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
+//! Personal data (names, email addresses) is not touched at all.
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 ticket gives each source and the date it was read); no rule
@@ -21,6 +23,11 @@ use std::sync::OnceLock;
 /// The most bytes `redact` scans. A longer text is withheld whole
 /// (`Withheld::TooLarge`), never cut and scanned in part.
 pub const REDACT_SCAN_MAX_BYTES: usize = 1 << 20;
+
+/// How far back from the end of its furthest match a rule searches again
+/// (F-51.3b). A match that starts inside an earlier match of the same rule
+/// is found when it starts at most this many bytes before that end.
+const RESCAN_BYTES: usize = 1024;
 
 /// What a removed secret is replaced with. It matches no rule, so `redact`
 /// of its own output changes nothing, except in one class of inputs
@@ -164,7 +171,9 @@ const RULES: &[Rule] = &[
     Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
 ];
 
-/// Remove every format on the rule list from `text` (F-51.3, PRD FR-23).
+/// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
+/// except one glued inside an earlier match of the same rule that starts more
+/// than `RESCAN_BYTES` (1,024) bytes before that match's end.
 ///
 /// In this order: a text longer than `REDACT_SCAN_MAX_BYTES` is withheld
 /// whole; every `<private>` ... `</private>` block is replaced by one space
@@ -208,13 +217,48 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
     let mut spans: Vec<(usize, usize)> = Vec::new();
     for (id, regex) in rules {
         let mut found = 0;
-        for caps in regex.captures_iter(&text) {
-            found += 1;
+        let (mut at, mut reach) = (0, 0);
+        let mut counted_to = 0;
+        while let Some(caps) = regex.captures_at(&text, at) {
+            let whole = caps.get(0).expect("group 0 is the match");
             let secret = ["s", "t", "u"]
                 .iter()
                 .find_map(|name| caps.name(name))
-                .unwrap_or_else(|| caps.get(0).expect("group 0 is the match"));
+                .unwrap_or(whole);
             spans.push((secret.start(), secret.end()));
+            // Count each secret once: a match whose secret ends at or before
+            // the end of one already counted is not counted.
+            if secret.end() > counted_to {
+                found += 1;
+                counted_to = secret.end();
+            }
+            // Search again from one byte into this match, not from its end,
+            // so a match of the same rule that starts inside it is found too
+            // (F-51.3b): a token run into the next one, or a secret-word
+            // name inside a quoted value. Never from further back than
+            // `RESCAN_BYTES` before the furthest match end, so nested
+            // matches cost a short search each, not one over the whole text.
+            // Not from before this match's secret either: in every rule with
+            // a named group, a match starting there finds the same secret
+            // or none, and searching from each byte of a long name or scheme
+            // costs a search to the end of it per byte. A new rule with a
+            // named group must keep that property; add its shapes to the
+            // test `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`.
+            // A start inside a character is safe: a match never starts there.
+            reach = reach.max(whole.end());
+            at = (whole.start() + 1).max(secret.start()).max(reach.saturating_sub(RESCAN_BYTES));
+            // Only a rule that matches the empty text at the end can move
+            // `at` past the end, and then only to one byte past it. The
+            // `regex` 1.13.1 docs say `captures_at` panics when the start is
+            // past the end, while `regex-automata` 0.4.18 (`Input::set_span`)
+            // accepts a start one byte past it and reports no match; recheck
+            // this on a version bump. No rule on the list matches the empty
+            // text (`f51_3b_no_rule_matches_the_empty_text` checks that
+            // precondition), so this guard is a safety line; the same test's
+            // `x*` rule pins where it stops.
+            if at > text.len() {
+                break;
+            }
         }
         if found > 0 {
             counts.push((*id, found));
@@ -766,5 +810,223 @@ mod tests {
         let (twice, _) = text_of(&once);
         assert_eq!(twice, "https://u:[REDACTED]@host");
         assert_eq!(text_of(&twice).0, twice);
+    }
+
+    #[test]
+    fn f51_3b_tokens_run_together_leave_nothing_of_any_of_them() {
+        // Issue #231: fakes with no space between them. Mixtures of 2 to 6
+        // fakes, each after a glue string from one of four alphabets (none,
+        // the review's "abc def\n.,", letters and digits, punctuation),
+        // 1,000 mixtures each. No 8 characters in a row of any fake may
+        // survive, unless the same 8 characters are also in the input
+        // outside that fake.
+        for (alphabet, longest) in [("", 0), ("abc def\n.,", 30), ("xyz019", 3), (".,:;=_-/", 3)] {
+            for seed in 0..1000u64 {
+                let g = Gen::new(seed + 231_000);
+                let mut input = String::new();
+                let mut planted = Vec::new();
+                for _ in 0..2 + g.below(5) {
+                    let rule = EXPECTED[g.below(EXPECTED.len())];
+                    let (text, secret) = fake(rule, &g);
+                    if longest > 0 {
+                        input.push_str(&g.text(alphabet, g.below(longest + 1)));
+                    }
+                    planted.push((rule, secret, input.len()..input.len() + text.len()));
+                    input.push_str(&text);
+                }
+                let out = text_of(&input).0;
+                for (rule, secret, range) in planted {
+                    if let Some(piece) = leaks(&out, &secret) {
+                        let mut elsewhere = input.clone();
+                        elsewhere.replace_range(range, " ");
+                        assert!(elsewhere.contains(piece.as_str()), "{rule} seed {seed} {alphabet:?}: {piece:?} survives in {out:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f51_3b_a_match_inside_an_earlier_one_is_found() {
+        let g = Gen::new(199);
+        // Issue #199: the first match's quoted value holds a secret-word
+        // name and its `:`, so the real value after it starts inside that
+        // match.
+        let value = g.text(ALNUM, 24);
+        let (sb, _) = fake("supabase-secret-key", &g);
+        for input in [format!("api_key=\"(credentials: \"{value}\""), format!("{sb}api_key=\"(credentials: \"{value}\"")] {
+            let out = text_of(&input).0;
+            assert!(leaks(&out, &value).is_none(), "{input:?} -> {out:?}");
+        }
+        // Issue #231's two shapes: the second token starts inside the first
+        // match, and its body goes too.
+        let (a, b) = (format!("npm_{}", g.text(ALNUM, 36)), format!("npm_{}", g.text(ALNUM, 36)));
+        assert_eq!(text_of(&format!("{a}x{b} done")).0, "[REDACTED] done");
+        // Each secret is counted once, however many matches find it again
+        // from further in.
+        assert_eq!(text_of(&format!("{a}x{b} done")).1, vec![("npm-token", 2)]);
+        assert_eq!(text_of("MY_SECRET_TOKEN=abc123def").1, vec![("secret-assignment", 1)]);
+        assert_eq!(text_of("https://user:hunter2xyz@db.example.test/x").1, vec![("url-password", 1)]);
+        let jwt = |g: &Gen| format!("eyJ{}.eyJ{}.{}", g.text(URLSAFE, 36), g.text(URLSAFE, 60), g.text(URLSAFE, 43));
+        let (j1, j2) = (jwt(&g), jwt(&g));
+        assert_eq!(text_of(&format!("{j1}x{j2} done")).0, "[REDACTED] done");
+        // A name that starts with a two-byte letter (`ſ` folds to `s`) and
+        // text with two-byte letters near a match: the search starts again
+        // inside a character without a panic, and the value still goes.
+        let wide = "é".repeat(700);
+        assert_eq!(text_of(&format!("{wide}ſecret={a}x{b} {wide}")).0, format!("{wide}ſecret=[REDACTED] {wide}"));
+        // PR #246 review: a second token wholly inside the first match (the
+        // `ghs_` body takes `_`, so both are one run) ends where that match
+        // ends, so it is not counted on its own.
+        let (c, d) = (format!("ghs_{}", g.text(ALNUM, 40)), format!("ghs_{}", g.text(ALNUM, 40)));
+        assert_eq!(text_of(&format!("{c}{d} done")), ("[REDACTED] done".to_string(), vec![("github-token", 1)]));
+    }
+
+    #[test]
+    fn f51_3b_nested_matches_are_searched_in_bounded_time() {
+        // Searching again from inside each match must not search the rest
+        // of the text once per match. Without the `RESCAN_BYTES` bound each
+        // of these 16 KiB texts takes many seconds.
+        for (unit, tail) in [("password=", "x"), ("ghs_", "x"), ("eyJ", ".eyJa.b")] {
+            let input = format!("{}{tail}", unit.repeat(16 * 1024 / unit.len()));
+            let started = std::time::Instant::now();
+            let out = text_of(&input).0;
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit}: {:?}", started.elapsed());
+            assert!(out.len() <= 19, "{unit}: {} bytes left", out.len());
+        }
+    }
+
+    #[test]
+    fn f51_3b_runs_just_over_the_window_are_searched_in_bounded_time() {
+        // PR #246 review, finding 1: a `secret-assignment` or `url-password`
+        // match can start at every byte of a name or scheme run. Searching
+        // again from each of those bytes of a run just over `RESCAN_BYTES`
+        // costs a search to the run's end per byte; 256 KiB of such runs
+        // took over a minute in a debug build. Searching again from the
+        // secret's start takes well under a second.
+        for (tail, gone) in [("_token=x ", "_token=[REDACTED] "), ("://u:p@ ", "://u:[REDACTED]@ ")] {
+            let unit = format!("{}{tail}", "a".repeat(1030));
+            let input = unit.repeat(256 * 1024 / unit.len());
+            let started = std::time::Instant::now();
+            let out = text_of(&input).0;
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{tail:?}: {:?}", started.elapsed());
+            assert!(out == input.replace(tail, gone), "{tail:?}: the output is not the input with each value replaced");
+        }
+    }
+
+    #[test]
+    fn f51_3b_no_rule_matches_the_empty_text() {
+        // PR #246 review, N3: the search starts again one byte after each
+        // match's start, so a rule that matched the empty text at the end
+        // would move the search past the end. No listed rule matches the
+        // empty text, and a test-only rule that does still ends the search.
+        for (id, regex) in compile(RULES).expect("the rules compile") {
+            assert!(!regex.is_match(""), "{id} matches the empty text");
+        }
+        assert_eq!(text_of(""), (String::new(), vec![]));
+        // The test-only rule `x*` matches the empty text at every character
+        // boundary, the end included, and the search stops one byte past
+        // the end. Each empty match becomes one `REDACTED`. The match at 0
+        // is not counted (it ends where counting starts), so `abc` counts
+        // 3: the boundaries at 1 and 2 and the end. Stopping at the end
+        // instead of past it would drop the last match.
+        let empty = compile(&[Rule { id: "empty", pattern: "x*" }]).expect("compiles");
+        for (text, out, n) in [("", "[REDACTED]", 0), ("abc", "[REDACTED]a[REDACTED]b[REDACTED]c[REDACTED]", 3), ("é", "[REDACTED]é[REDACTED]", 1)] {
+            let counts = if n > 0 { vec![("empty", n)] } else { vec![] };
+            assert_eq!(redact_with(text, Some(&empty)), Redacted::Text { text: out.to_string(), counts }, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // PR #246 review, N1: `redact` starts the next search no earlier
+        // than the current match's secret. That is right only while, in
+        // every rule with a named group, a match that starts before the
+        // secret finds the same secret or none. This test runs the loop
+        // without that term and asks for the same text and counts, on glued
+        // and nested layouts of the five rules with a named group.
+        fn without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
+            let (mut counts, mut spans) = (Vec::new(), Vec::new());
+            for (id, regex) in rules {
+                let (mut found, mut at, mut reach, mut counted_to) = (0, 0, 0, 0);
+                while let Some(caps) = regex.captures_at(text, at) {
+                    let whole = caps.get(0).expect("group 0 is the match");
+                    let secret = ["s", "t", "u"].iter().find_map(|name| caps.name(name)).unwrap_or(whole);
+                    spans.push((secret.start(), secret.end()));
+                    if secret.end() > counted_to {
+                        found += 1;
+                        counted_to = secret.end();
+                    }
+                    reach = reach.max(whole.end());
+                    at = (whole.start() + 1).max(reach.saturating_sub(super::RESCAN_BYTES));
+                }
+                if found > 0 {
+                    counts.push((*id, found));
+                }
+            }
+            spans.sort_unstable();
+            let (mut out, mut kept_to) = (String::new(), 0);
+            let mut open: Option<(usize, usize)> = None;
+            for (start, end) in spans {
+                match open {
+                    Some((from, to)) if start <= to => open = Some((from, to.max(end))),
+                    _ => {
+                        if let Some((from, to)) = open {
+                            out.push_str(&text[kept_to..from]);
+                            out.push_str(REDACTED);
+                            kept_to = to;
+                        }
+                        open = Some((start, end));
+                    }
+                }
+            }
+            if let Some((from, to)) = open {
+                out.push_str(&text[kept_to..from]);
+                out.push_str(REDACTED);
+                kept_to = to;
+            }
+            out.push_str(&text[kept_to..]);
+            (out, counts)
+        }
+        let rules = compile(RULES).expect("the rules compile");
+        let piece = |g: &Gen| {
+            let (v, w) = (g.text(ALNUM, 12), g.text(ALNUM, 8));
+            match g.below(17) {
+                0 => format!("hooks.slack.com/services/{v}/{w}"),
+                1 => format!("hooks.slack.com/services/hooks.slack.com/services/{v}"),
+                2 => format!("discord.com/api/webhooks/{}/{v}", g.text("0123456789", 6)),
+                3 => format!("discordapp.com/api/v10/webhooks/1/discord.com/api/webhooks/2/{v}"),
+                4 => format!("Authorization: Bearer {v}"),
+                5 => format!("proxy-authorization:\ttoken Proxy-Authorization: Basic {v}"),
+                6 => format!("Authorization: Bearer {w}proxy-authorization: bearer {v}"),
+                7 => format!("https://{w}:{v}@host"),
+                8 => format!("a://b://{w}:c://d:{v}@"),
+                9 => format!("x://user:pa://ss{v}@h"),
+                10 => format!("MY_SECRET_TOKEN={v}"),
+                11 => format!("api_key=\"(credentials: \"{v}\""),
+                12 => format!("ſecret_passwordK\t:\t'{v}'"),
+                // The next match starts exactly at the earlier match's secret.
+                13 => format!("Authorization: Bearer Authorization: Bearer {v}"),
+                14 => format!("token=\"password: \"{v}\""),
+                15 => format!("api_key='secret='{v}'"),
+                _ => format!("{w}token  =  {v}"),
+            }
+        };
+        let glue = ["", "", " ", "\t", "x", "_", ":", "=", "\"", "é", "ſ", "://", "@", "Bearer "];
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 246_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(5) {
+                input.push_str(glue[g.below(glue.len())]);
+                input.push_str(&piece(&g));
+            }
+            let (text, counts) = text_of(&input);
+            seen.extend(counts.iter().map(|(id, _)| *id));
+            assert_eq!((text, counts), without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        for id in ["slack-webhook", "discord-webhook", "authorization-header", "url-password", "secret-assignment"] {
+            assert!(seen.contains(id), "{id} never matched");
+        }
     }
 }
