@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is ready, and F-51.10 (trusted reminders first on the due page, issue #76) is ready; none waits for another step. F-51.4 (`fieldjay-coding due`) is ready once F-51.1 and F-51.0 merge. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` in the engine) is ready once F-51.10 merges and the owner answers its three decisions; F-51.6b (the owner's close commands) follows F-51.4 and F-51.6a. F-51.7 (the sandbox recipe and check script): the script can be built now, and the step is done only after a live run with the sandbox on. F-51.8b (the recorder) is ready once F-51.4 and F-51.6b merge and the owner gives the go on `serde_json`; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a and F-51.10 in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is ready, and F-51.10 (trusted reminders first on the due page, issue #76) is ready; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the one exception named and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.4 (`fieldjay-coding due`) is ready once F-51.1 and F-51.0 merge. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` in the engine) is ready once F-51.10 merges and the owner answers its three decisions; F-51.6b (the owner's close commands) follows F-51.4 and F-51.6a. F-51.7 (the sandbox recipe and check script): the script can be built now, and the step is done only after a live run with the sandbox on. F-51.8b (the recorder) is ready once F-51.4 and F-51.6b merge and the owner gives the go on `serde_json`; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -9316,6 +9316,712 @@ Restore and rerun to 181 passed.
 - **What the model saw.** `redact` runs before FAUNA stores text, after the model has read it; Claude Code's own transcript still holds the raw text (research C, §8). FR-25's receipt must name that copy (P08).
 **Out of this step:** calling `redact` (F-51.8b); cutting text to 8192 bytes and the word set (F-51.8a); personal data (names, email addresses), which FR-23's wording leaves out; redaction for Light Harness bodies (P02); `proptest`; a secret-scanning gate for the repo.
 
+### F-51.3 follow-ups — five steps from the PR #229 review (F-51.3a to F-51.3e)
+
+The senior review of PR #229 ([comment](https://github.com/abhisheksharma001/fauna-memory/pull/229#issuecomment-6902989984), approve, 0.85) filed its minor findings as issues. These five tickets were written on 2026-11-16 by an Opus 5.5 planner from `main` at `f03a8e8` (F-51.3 merged; 187 tests). Every code block, test, break, and mutation run below was run on scratch copies of `f03a8e8` outside the repo (rustc 1.98.0, `regex` 1.13.1, cargo-mutants 27.1.0, macOS 27.0); nothing was built in `engine/`. The machine was heavily shared during the runs (load average 120 to 220 on 18 cores), so every timing is rough.
+
+| Step | Issue(s) | What changes | Changes what `redact` removes? | Model | Tests added |
+|---|---|---|---|---|---|
+| F-51.3a | #230 | The idempotence promise names its one exception, and a test pins it | no (option A) | Sonnet 5.5 | 1 |
+| F-51.3b | #231, #199 (F-51.3's flag O-3-1) | Each rule also searches from one byte into its last match, at most 1,024 bytes back | yes: tokens run together no longer leak | Opus 5.5 | 3 |
+| F-51.3c | #234 | `tokens` (plural) and `tokeniz…` stop being secret names | yes: fewer false hits | Opus 5.5 | 1 |
+| F-51.3d | #233 | Google `ya29.`, Slack `triggers/` webhooks, and five more Authorization header forms join three existing rules | yes: more forms | Opus 5.5 | 2 |
+| F-51.3e | #236 | The word FAUNA leaves three comments in `../engine/src/redact.rs` | no (comments only) | Sonnet 5.5 | 0 |
+
+**#199 is part of #231, not a duplicate of it.** #199 (filed from the PR #140 review, round 2, O-3-1) is a secret-word name inside a quoted value hiding the next real assignment (`api_key="(credentials: "VALUE"`). #231 (filed from the PR #229 review) is a token run into the next with no separator (`npm_…xnpm_…`), a layout #199 does not name. Both have one cause: `captures_iter` starts each rule's next search at the end of its last match, so a match of the same rule that starts inside it is never seen. One change fixes both (F-51.3b), so they are one step, and it closes both issues.
+
+**Order.** Each step replaces lines or phrases no other step touches and adds its tests at the end of the test block, so they merge in any order (one exception: if option B of F-51.3a is ever chosen (the owner took option A on 2026-11-16), it and F-51.3c both add two comment lines directly above the `secret-assignment` rule, and whichever merges second puts its lines under the first's); only the counts move (each ticket gives its count on `f03a8e8`; add the tests of every F-51.3 step merged before it, from the table). The planner applied all five (option A for F-51.3a) on one scratch copy in the order a, c, b, d, e: the suite gave `194 passed; 0 failed` (187 + 1 + 3 + 1 + 2), `recall_on_the_fixture_set` printed its F-51.3 line, clippy was silent, and both block checks printed `locked-ok`; in a release build the stack gave 0 glued leaks in the 24,000 mixtures of F-51.3b, the same 7 second-pass changes F-51.3a pins, and 119 and 2,737 changed lines on F-51.3c's two corpora. Suggested order: F-51.3e and F-51.3a first (nothing removed changes), then F-51.3b, F-51.3c, F-51.3d.
+
+**Two facts every step here respects** (found while planning; not in the review):
+1. **The rule list is pinned by locked tests.** `every_rule_compiles_has_a_unique_id_and_a_fake` asserts the rule ids equal the 35 of `EXPECTED`, `fake` panics on any other id, and `recall_on_the_fixture_set` asserts exactly 11,200 (35 × 40 × 8). A new rule id fails the first test, so it needs a `test-change` step first (working standard, section 19). F-51.3d therefore extends three existing rules and adds no id (**Owner decisions** 4).
+2. **Searching from inside each match is quadratic without a bound.** With #199's suggestion and no limit, 16 KiB of `password=` repeated took 2,350 ms in a release build, against 1 ms at `f03a8e8`, and the time grows with the square of the length (hours at the 1 MiB scan limit, extrapolated, not run). F-51.3b bounds the search to 1,024 bytes before the furthest match end (**Owner decisions** 2).
+
+**Owner decisions** (the planner's recommendations; **answered 2026-11-16: the owner took the recommendation on all six**, so 1 is option A, 2 is the 1,024-byte window, 3 is plural `tokens` and `tokeniz…`, 4 is the seven forms with `ya29.` under `google-api-key`, 5 is all three comments, and 6 is that F-51.8b waits for F-51.3b only):
+
+1. **#230: narrow the promise, or change the rule? (F-51.3a)**
+   - **A, recommended:** no code change. The `REDACTED` doc comment and F-51.3's Acceptance line name the exception, and one new test pins its exact output. Cost: `redact(redact(x)) == redact(x)` stays false for this family of layouts (the review's input, and 7 of the planner's 24,000 glued mixtures); a second pass can drop the characters after a `[REDACTED]` up to the next space, quote, `,`, or `;`, and never brings back anything the first removed. No caller redacts twice (F-51.8b redacts once). Sonnet 5.5; light senior review.
+   - **B:** a bare `secret-assignment` value may not start with `[` (the review's fix; `redact.rs:156`). Measured: no second pass changed the text in the 24,000 glued mixtures (7 did at `f03a8e8`), the review's input included, and no leak count changed. Cost: a bare value that starts with `[` is no longer removed (`password=[abc123]` is stored whole; a quoted one still goes); on this repo's files 3 fewer lines change (124 to 121), on the cargo registry corpus none. Opus 5.5; full senior review.
+   - **C:** in code, skip a bare value that begins with the text `[REDACTED]`. Cost: a typed `password=[REDACTED]xyz` keeps `xyz`; it edits the loop F-51.3b also edits. Not proven by the planner; not recommended.
+   - Either way the ticket adds a test, not only a line: F-51.3's own idempotence test is locked and passes under A and B alike (its 300 seeds miss the layout), so only a new test makes the choice visible.
+2. **#231 and #199: how far back F-51.3b searches.**
+   - **1,024 bytes, recommended:** every glued leak the planner measured is gone (288 leaks in 24,000 glued mixtures at `f03a8e8`, 0 with the step), and the worst 1 MiB input tried takes about 1.3 s in a release build on a loaded machine (0.5 s at `f03a8e8`). Cost: a token whose start lies more than 1,024 bytes before the end of an earlier match of the same rule that ran into it is still missed (in practice, a JWT whose header is over about 1,000 characters, glued after another JWT).
+   - **256 bytes:** about a quarter of the adversarial cost; misses a glued JWT whose header is over about 250 characters (not measured).
+   - **4,096 bytes:** also covers long JWT headers (an `x5c` certificate chain); the adversarial cost grows with the window, about four times (not measured).
+   - **No bound:** measured quadratic (16 KiB of `password=` repeated: 2,350 ms against 1 ms); not acceptable for a hook that runs on every tool output.
+   - **No fix:** the measured leaks stay (288 in 24,000 glued mixtures; 0 when tokens are separated by a space, a newline, or `, `).
+3. **#234: which name words stop being secret names (F-51.3c).**
+   - **Plural `tokens` and `tokeniz…`, recommended:** on the cargo registry corpus the lines `redact` changes fall from 4,189 to 2,737, and on this repo from 124 to 119.
+   - **Plural `tokens` only (the review's suggestion):** 4,189 to 2,779 and 124 to 119; `tokenizer = …` and `TOKENIZERS_PARALLELISM=false` stay false hits.
+   - Cost of either: a plural name holding a real secret is no longer caught (`AUTH_TOKENS=…`, `"access_tokens": "…"`), unless another secret word is in the name (`tokens_secret`).
+   - Not recommended: changing the `Secret: ` form (`Secret: we meet at noon`; the colon-and-space form is how YAML writes `secret: <value>`), or exempting numbers (`password_min_length: 12`; a numeric PIN is a secret).
+4. **#233: add a rule or list as left out, per form (F-51.3d).** Recommended: add the seven forms of the F-51.3d table (Slack `triggers/`, `ApiKey`, and `DPoP` are stated by their sources; the call, Postman, and backtick forms are code shapes of a standard header; `ya29.` is shown only, and Google calls the token opaque); leave out `Authorization:` with no scheme and Slack's `workflows/` URLs (group header, **Left out**). The `ya29.` id: **under `google-api-key`, recommended** (no locked test changes; its counts are labelled with that id), or **a new id `google-oauth-token`**, which first needs a `test-change` step (`EXPECTED` to 36 ids, a `fake` arm, and `recall_on_the_fixture_set`'s 11,200 to 11,520), then F-51.3d.
+5. **#236: reword the three comments (F-51.3e).** **All three, recommended** (cheap, and the issue asks for it); or only line 2 (`//!`, the one rustdoc would publish; line 76 documents a private constant and line 148 is a plain comment); or close #236 with no change (the F-51 rename note keeps FAUNA as the internal name in code comments).
+6. **Does F-51.8b (the recorder, which stores what `redact` returns) wait for any of these?**
+   - **For F-51.3b only, recommended:** #231 and #199 are listed formats that survive, which FR-23 says SHALL NOT be persisted, and F-51.8b is the first step that persists `redact`'s output. F-51.8b already waits for F-51.4, F-51.6b, and the go on `serde_json`, so building F-51.3b first is likely to cost no time.
+   - **For F-51.3b, F-51.3c, and F-51.3d:** F-51.3c only saves words and F-51.3d adds forms FR-23 does not require; waiting costs time for no FR-23 gain.
+   - **For none:** the leaks need tokens with no separator between them (0 in space- or newline-separated layouts); cost: the recorder may store a glued token's tail until F-51.3b merges.
+
+**Left out, with the reason** (F-51.3d does not add these; a later list step may, once a primary source is read live):
+- `Authorization:` with no scheme (`Authorization: abc123…`): no standard or vendor page the planner read names a bare token as a form, and the words after `Authorization:` in config and prose are often not secrets (`Authorization: required`).
+- Slack's older Workflow Builder URLs `hooks.slack.com/workflows/…`: seen only in a 2020 Slack developer blog post (medium.com/slack-developer-blog, Keenable copy acquired 2026-11-06, cached); Slack's current help page names only `triggers`.
+- A Postman header written value first (`"value": "Bearer …", "key": "Authorization"`): Postman's collection schema lists `key` first, and the one exported collection the planner saw (on GitHub; Keenable copy acquired 2026-11-10, cached) writes it first; the reversed order is not caught.
+- Other Authorization schemes (`Digest`, `AWS4-HMAC-SHA256`, `Negotiate`): not looked up.
+- Everything on F-51.3's own **Left out** list (OpenAI `sk-proj-` and the others) stays left out.
+
+### F-51.3a — `redact` of its own output: the one exception is named and pinned (issue #230)
+
+**Status:** ready (the owner took option A on 2026-11-16, **Owner decisions** 1; written for option A; option B is at the end and was run too). Filled 2026-11-16 from `main` at `f03a8e8`; the test and the break below were run on a scratch copy.
+**PR:** one.
+**Depends on:** **Owner decisions** 1, answered 2026-11-16. No other step.
+**Blocks:** nothing. F-51.8b redacts each text once and does not rely on a second pass.
+**Research:** none · the cause was read in the code and reproduced on the scratch copy.
+**Model:** Sonnet 5.5 — option A changes a doc comment and an Acceptance line and adds one test; nothing `redact` removes changes. (Option B is Opus 5.5: it changes a secrets rule.)
+**Senior review:** required, light — it narrows an Acceptance line of F-51.3, which changes a test yardstick (working standard, section 2). The reviewer checks that the narrowed line and the doc comment say exactly what the new test pins, and that no locked test changed. (Option B: full review; it changes secret handling.)
+**Confidence:** 0.92 — the test and its break were run; not higher because the exception is described from 8 observed cases, not proved for every input.
+**Serves:** issue #230; F-51.3's Acceptance line "WHEN `redact` is given its own output … THEN it SHALL return that text unchanged".
+**Files:** `../engine/src/redact.rs` (the doc comment of `REDACTED`; one test at the end of the test block); `steps.md` (F-51.3's idempotence Acceptance line, this ticket's **Status**, the Status paragraph at the top).
+**Locked tests:** `../engine/src/redact.rs` from `mod tests {` (the ten F-51.3 tests and their helpers, plus any F-51.3 step's tests merged first); new tests and helpers go at the end of that block, before its closing line. `../engine/src/lib.rs` is not touched.
+**Today:** at `f03a8e8`:
+1. The doc comment on `REDACTED` says "It matches no rule, so `redact` of its own output changes nothing", and F-51.3's Acceptance says the same for any output of at most 1 MiB.
+2. The review's input breaks it: `credentials=abc`, a PEM private-key block, then `.,x`. The bare `secret-assignment` value (group `u`) stops at the space inside the BEGIN line; the PEM span runs on past it; the merged span gives `credentials=[REDACTED].,x`. On a second pass the bare value is `[REDACTED].` (a bare value may start with `[` and runs to the next space, quote, `,`, or `;`), so the output is `credentials=[REDACTED],x`. Reproduced.
+3. The planner's fuzz (24,000 mixtures of 2 to 6 fakes, F-51.3b's table) found 7 more second passes that changed the text, all of the same family: on the second pass a bare `secret-assignment` value starts with `[REDACTED]` and runs on over characters the first pass kept (`PASSWORD := [REDACTED]yz[REDACTED]…` becomes `PASSWORD := [REDACTED]`). A second pass only replaces more of the text with `[REDACTED]`, so it never brings back anything the first pass removed. F-51.3's test 5 (300 seeds, locked) passes because its seeds miss the family.
+
+**Change** (option A): two commits.
+1. **Code and test** `F-51.3a: name and pin the one exception to redact's idempotence`. In `../engine/src/redact.rs`, the two lines
+
+```rust
+/// What a removed secret is replaced with. It matches no rule, so `redact`
+/// of its own output changes nothing.
+```
+
+become
+
+```rust
+/// What a removed secret is replaced with. It matches no rule, so `redact`
+/// of its own output changes nothing, with one known exception (F-51.3a):
+/// when another rule's match runs past the end of a bare `secret-assignment`
+/// value and is followed by a character a bare value can hold, the second
+/// pass also replaces that `[REDACTED]` and the characters after it up to
+/// the next space, quote, `,`, or `;`. It never brings back anything the
+/// first pass removed.
+```
+
+and this test goes at the end of the test block, before its closing `}`:
+
+```rust
+    #[test]
+    fn f51_3a_a_second_pass_may_drop_what_follows_a_merged_bare_value() {
+        // Issue #230, the one known exception to "`redact` of its own output
+        // changes nothing". A bare `secret-assignment` value stops at the
+        // space inside a PEM BEGIN line; the PEM span runs past it, so the
+        // merged span ends where no bare value would. On the second pass the
+        // bare value is `[REDACTED].` and the `.` goes with it. No part of a
+        // secret survives either pass; the third pass changes nothing.
+        let g = Gen::new(230);
+        let block = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----", g.text(BASE64, 64));
+        let (once, _) = text_of(&format!("credentials=abc{block}.,x"));
+        assert_eq!(once, "credentials=[REDACTED].,x");
+        let (twice, _) = text_of(&once);
+        assert_eq!(twice, "credentials=[REDACTED],x");
+        assert_eq!(text_of(&twice).0, twice);
+    }
+```
+
+Why a test and not only a narrowed line: a line alone changes nothing a test can see, and F-51.3's idempotence test is locked and passes under option A and option B alike. The new test pins the exception's exact output, so the day a rule change removes the exception, or widens it, the test says so.
+
+2. **Docs.** In F-51.3's **Acceptance**, at the end of the line that begins `- WHEN `redact` is given its own output`, add: ` Exception (F-51.3a, issue #230): when another rule's match runs past the end of a bare `secret-assignment` value and a character a bare value can hold follows it, the second call may also replace that `[REDACTED]` and what follows it up to the next space, quote, `,`, or `;`; it never brings back anything the first call removed.` This ticket's **Status** becomes `done, PR #<F-51.3a>` (by hand, issue #114); in the Status paragraph at the top, after the sentence that lists the five F-51.3 follow-ups, add `F-51.3a is done (PR #<F-51.3a>).`.
+
+**Acceptance:**
+- WHEN `redact` is given `credentials=abc`, a PEM private-key block, and `.,x` THEN it SHALL return `credentials=[REDACTED].,x`; WHEN given that output THEN it SHALL return `credentials=[REDACTED],x`; WHEN given that THEN it SHALL return it unchanged.
+- WHEN the suite runs THEN all ten F-51.3 tests SHALL pass unedited, and no rule pattern and no line of `redact_with` SHALL have changed.
+
+**Verify:** from the repo root, after the first commit; on `f03a8e8` (add the tests of any F-51.3 step merged first): `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `188 passed; 0 failed` (the planner's run gave exactly that, clippy printed nothing, and both block checks printed `locked-ok`); `cargo test --manifest-path engine/Cargo.toml f51_3a` → `1 passed`; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` prints nothing; the section 19 block check (as in F-51.3e, for both files) prints `locked-ok` twice; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 24 +++++++++++++++++++++++-`.
+**Breaks** (apply alone, run the suite, restore with `git checkout -- engine/src/redact.rs`; the planner ran each against the `redact::` tests only, since the 177 tests in `../engine/src/lib.rs` do not call `redact`, and gives the full count):
+
+| # | Break | Expected |
+|---|---|---|
+| 1 | In the `secret-assignment` pattern, `(?P<u>[^\s"',;=>:]` becomes `(?P<u>[^\s"',;=>:\[]` (option B: the exception is gone) | `187 passed; 1 failed`: `f51_3a_a_second_pass_may_drop_what_follows_a_merged_bare_value` |
+
+`cargo mutants --in-diff` on this diff: `No mutants to filter` (the diff changes a comment and a test, which cargo-mutants does not mutate); the break above stands in.
+**Must not:** change any rule pattern, `redact_with`, `strip_private`, or `REDACTED`'s value; edit, skip, or reorder an existing test (the block check must print `locked-ok`); write a whole vendor-format token as a literal (the PEM block here is built at test time around a generated body, as F-51.3's fakes are); widen the narrowed line beyond what the test pins.
+**Patch or fix:** Fix — closes #230 by making the promise true as written.
+
+**Option B** (not chosen: the owner took option A on 2026-11-16, **Owner decisions** 1; kept only if the owner reopens it, and then **Model** is Opus 5.5, **Senior review** is required and full, and **Confidence** is 0.85): in the `secret-assignment` pattern, `(?P<u>[^\s"',;=>:][^\s"',;]*)` becomes `(?P<u>[^\s"',;=>:\[][^\s"',;]*)`; the `REDACTED` doc comment and F-51.3's Acceptance line stay as they are; directly above the line `    Rule { id: "secret-assignment", …` add the two comment lines
+
+```rust
+    // A bare value cannot start with `[` (F-51.3a), so `[REDACTED]` is never
+    // one; this misses a bare value that does, such as `password=[abc]`.
+```
+
+and this test goes at the end of the block instead of option A's:
+
+```rust
+    #[test]
+    fn f51_3a_redact_of_its_own_output_is_unchanged_after_a_merged_span() {
+        // Issue #230: a bare `secret-assignment` value stops at the space
+        // inside a PEM BEGIN line, the PEM span runs past it, and the output
+        // is `credentials=[REDACTED].,x`. A bare value may not start with
+        // `[`, so the second pass leaves it unchanged.
+        let g = Gen::new(230);
+        let block = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----", g.text(BASE64, 64));
+        let (once, _) = text_of(&format!("credentials=abc{block}.,x"));
+        assert_eq!(once, "credentials=[REDACTED].,x");
+        assert_eq!(text_of(&once), (once.clone(), vec![]));
+        // The cost, pinned so a change shows: a bare value that starts with
+        // `[` is no longer removed. A quoted one still is.
+        assert_eq!(text_of("password=[abc123]").0, "password=[abc123]");
+        assert_eq!(text_of("password=\"[abc123]\"").0, "password=\"[REDACTED]\"");
+    }
+```
+
+The planner's run of option B on `f03a8e8`: `188 passed; 0 failed` (debug build), the recall line unchanged, clippy silent, both block checks `locked-ok`, `engine/src/redact.rs | 21` (20 lines added, 1 removed); putting the old pattern back fails only `f51_3a_redact_of_its_own_output_is_unchanged_after_a_merged_span` (`187 passed; 1 failed`). In the 24,000 glued mixtures no second pass changed the text (7 did at `f03a8e8`), and no leak count changed. On F-51.3c's two corpora, 3 fewer lines of this repo change (124 to 121) and the same 4,189 lines of the cargo registry corpus.
+
+### F-51.3b — `redact`: a match that starts inside an earlier match of the same rule is found (issues #231 and #199)
+
+**Status:** ready (the owner took the 1,024-byte window on 2026-11-16, **Owner decisions** 2; written for it). Filled 2026-11-16 from `main` at `f03a8e8`; the code, the three tests, the breaks, the fuzz, the timings, and `cargo-mutants` were run on a scratch copy.
+**PR:** one.
+**Depends on:** **Owner decisions** 2, answered 2026-11-16. No other step.
+**Blocks:** F-51.8b waits for this step (the owner's answer of 2026-11-16, **Owner decisions** 6).
+**Research:** lookup, done by the planner on 2026-11-16 in `regex` 1.13.1's own source in the local cargo registry (file src/regex/string.rs: `captures_at` "starts the search at the given offset" and "takes the surrounding context into consideration"; file src/lib.rs, section "Iterating over matches": the worst case of iterating is `O(m * n^2)`), and by a run on the scratch copy: `captures_at` started at every byte of a text with two-byte letters never panicked and reported matches only at character boundaries.
+**Model:** Opus 5.5 — it changes how every rule finds its matches, so it changes what `redact` removes (a secrets rule; P10's row in `prd/index.md`).
+**Senior review:** required — it changes secret handling (working standard, section 14a). Opus 5.5, in a session that did not build it: re-run the glued-layout fuzz with the reviewer's own generator, check that the window's miss is stated wherever the promise is, and re-measure the worst-case time. The Grok second opinion the index books for F-51 is billed and runs only with the owner's go, which is not given.
+**Confidence:** 0.85 — run here: 0 leaks in 24,000 glued mixtures (288 before), the suite passes, every break fails the tests named, `cargo-mutants` left no mutant missed. Not higher because the window is a stated miss, the worst 1 MiB input tried takes about 1.3 s against 0.5 s for the worst before, and one input is about 30 times slower than before, and the fuzz is the planner's own generator.
+**Serves:** PRD FR-23 ("Secret formats on the configured redaction rule list SHALL NOT be persisted"); issues #231 and #199; F-51.3's research flag "Glued layouts (round-2 review, O-3-1)".
+**Files:** `../engine/src/redact.rs` (one private constant, the search loop in `redact_with`, three tests at the end of the test block); `steps.md` (this ticket's **Status**, the Status paragraph, F-51.3's flag "Glued layouts"); `../.claude/CLAUDE.md` (one sentence on the F-51.3 bullet).
+**Locked tests:** `../engine/src/redact.rs` from `mod tests {` (plus any F-51.3 step's tests merged first); new tests at the end of the block. `../engine/src/lib.rs` is not touched.
+**Today:** at `f03a8e8`, `redact_with` runs `regex.captures_iter(&text)` for each rule, and each search starts at the end of the last match, so a match of the same rule that starts inside it is never seen. Two layouts leak:
+1. **A token run into the next (#231).** A vendor body is a greedy run (`npm_[A-Za-z0-9]{30,}`), so in `npm_<36>xnpm_<36>` the first match runs over the second token's `npm` and stops at its `_`; the second body stays. JWTs do the same (`<jwt>x<jwt>`: the first signature runs into the second header).
+2. **A secret-word name inside a quoted value (#199).** In `api_key="(credentials: "VALUE"`, the first match's quoted value is `(credentials: `; the real assignment `credentials: "VALUE"` starts inside it, and `VALUE` stays.
+
+Measured on the scratch copy (mixtures of 2 to 6 fakes from F-51.3's `fake`, each after glue from one alphabet; 4,000 mixtures per alphabet; release build; a leak counts only when its 8 characters are not also in the input outside that fake):
+
+| Glue before each fake | Leaks at `f03a8e8` (rules) | With this step |
+|---|---|---|
+| 1 to 30 of `"abc def\n.,"` (F-51.3 test 5's alphabet) | 6 (6) | 0 |
+| none | 130 (19) | 0 |
+| 1 to 3 of `"xyz019"` | 141 (20) | 0 |
+| 1 to 3 of `".,:;=_-/"` | 11 (6) | 0 |
+| 1 to 2 of `" \n"` | 0 | 0 |
+| `", "` | 0 | 0 |
+
+The review counted 44 leaks in 4,000 mixtures with the first alphabet; its generator is not in the repo and the planner's differs (glue of 1 to 30 characters before every fake), so the counts differ; the mechanism is the same, and the review's `npm_` repro leaks at `f03a8e8` and not with this step. The same runs found no change in the second-pass results F-51.3a is about (7 of the 24,000 before, the same 7 after), and on the false-hit corpora of F-51.3c no line changed (124 and 4,189 lines, as at `f03a8e8`).
+
+**Planner choices** (open to the senior reviewer's objection):
+1. **Search again from one byte into the match.** #199 suggests `max(secret.start(), whole.start() + 1)`; with the window below, the `secret.start()` term only saves searches, so it is left out (with it, the same fuzz also gave 0). A `secret-assignment` match may begin with a two-byte letter (`ſ` folds to `s` under `(?i)`), so `whole.start() + 1` can fall inside a character; that is safe, because `regex` never reports a match that starts inside a character (**Research**), and the second test plants such a name.
+2. **Never search from further back than 1,024 bytes before the furthest match end (`RESCAN_BYTES`).** Without a bound the step is quadratic in glued text (the group header, fact 2). The cost of the bound: a token of the same rule whose start lies more than 1,024 bytes before the end of an earlier match that ran into it is still missed. The only listed format the planner can see with that much text before its secret part is a JWT header (one carrying an `x5c` certificate chain runs to kilobytes), glued after another JWT with no separator.
+3. **Each secret span is counted once.** A match whose secret ends inside one already counted is not counted again (`counted_to`, the furthest counted end); its span is still pushed. Without this, searching from one byte into each match finds the same secret again wherever a match can begin one character later (the PR #239 review counted `MY_SECRET_TOKEN=abc123def` 11 times), and F-51.8b stores these counts in its trace. The second test pins three exact counts.
+4. **No pattern changes.** The rule list, `EXPECTED`, and every fake are unchanged; in-list recall stays 11,200 of 11,200.
+
+Speed at the 1 MiB limit (release build, one call each, milliseconds; the machine was loaded, so treat each figure as within a factor of two):
+
+| Input, about 1 MiB | `f03a8e8` | With this step |
+|---|---|---|
+| `ghs_` repeated | 6 | 6 |
+| `eyJ` repeated, then `.eyJa.b` | 10 | 10 |
+| `password=` repeated, then `x` | 56 | 54 |
+| `password=x` repeated | 113 | 97 |
+| `secret` repeated, then `=x` (issue #232's case) | 501 | 520 |
+| `a` repeated, then `_token=x` | 293 | 332 |
+| `token="` repeated | 71 | 222 |
+| `Authorization: Bearer ` repeated | 31 | 181 |
+| 512 × `ghs_` and a space, repeated | 7 | 1,251 |
+| 228 × `password=`, `x`, and a space, repeated | 40 | 1,327 |
+| 683 × `eyJ`, `.eyJa.b`, and a space, repeated | 46 | 1,045 |
+
+The last three are the worst case for this step: many separate runs of nested matches, each just over the window. They grow linearly with the text, about 1.3 s at the limit; with no window the first of them would take hours.
+
+**Change:** two commits.
+
+1. **Code and tests** `F-51.3b: a match inside an earlier match of the same rule is found`. In `../engine/src/redact.rs`, directly before the line that begins `/// What a removed secret is replaced with.`, add:
+
+```rust
+/// How far back from the end of its furthest match a rule searches again
+/// (F-51.3b). A match that starts inside an earlier match of the same rule
+/// is found when it starts at most this many bytes before that end.
+const RESCAN_BYTES: usize = 1024;
+
+```
+
+In `redact_with`, the lines
+
+```rust
+        for caps in regex.captures_iter(&text) {
+            found += 1;
+            let secret = ["s", "t", "u"]
+                .iter()
+                .find_map(|name| caps.name(name))
+                .unwrap_or_else(|| caps.get(0).expect("group 0 is the match"));
+            spans.push((secret.start(), secret.end()));
+        }
+```
+
+become
+
+```rust
+        let (mut at, mut reach) = (0, 0);
+        let mut counted_to = 0;
+        while let Some(caps) = regex.captures_at(&text, at) {
+            let whole = caps.get(0).expect("group 0 is the match");
+            let secret = ["s", "t", "u"]
+                .iter()
+                .find_map(|name| caps.name(name))
+                .unwrap_or(whole);
+            spans.push((secret.start(), secret.end()));
+            // Count each secret once: a match whose secret ends inside one
+            // already counted is that secret found again from further in.
+            if secret.end() > counted_to {
+                found += 1;
+                counted_to = secret.end();
+            }
+            // Search again from one byte into this match, not from its end,
+            // so a match of the same rule that starts inside it is found too
+            // (F-51.3b): a token run into the next one, or a secret-word
+            // name inside a quoted value. Never from further back than
+            // `RESCAN_BYTES` before the furthest match end, so nested
+            // matches cost a short search each, not one over the whole text.
+            // A start inside a character is safe: a match never starts there.
+            reach = reach.max(whole.end());
+            at = (whole.start() + 1).max(reach.saturating_sub(RESCAN_BYTES));
+        }
+```
+
+At the end of the test block, before its closing `}`:
+
+```rust
+    #[test]
+    fn f51_3b_tokens_run_together_leave_nothing_of_any_of_them() {
+        // Issue #231: fakes with no space between them. Mixtures of 2 to 6
+        // fakes, each after a glue string from one of four alphabets (none,
+        // the review's "abc def\n.,", letters and digits, punctuation),
+        // 1,000 mixtures each. No 8 characters in a row of any fake may
+        // survive, unless the same 8 characters are also in the input
+        // outside that fake.
+        for (alphabet, longest) in [("", 0), ("abc def\n.,", 30), ("xyz019", 3), (".,:;=_-/", 3)] {
+            for seed in 0..1000u64 {
+                let g = Gen::new(seed + 231_000);
+                let mut input = String::new();
+                let mut planted = Vec::new();
+                for _ in 0..2 + g.below(5) {
+                    let rule = EXPECTED[g.below(EXPECTED.len())];
+                    let (text, secret) = fake(rule, &g);
+                    if longest > 0 {
+                        input.push_str(&g.text(alphabet, g.below(longest + 1)));
+                    }
+                    planted.push((rule, secret, input.len()..input.len() + text.len()));
+                    input.push_str(&text);
+                }
+                let out = text_of(&input).0;
+                for (rule, secret, range) in planted {
+                    if let Some(piece) = leaks(&out, &secret) {
+                        let mut elsewhere = input.clone();
+                        elsewhere.replace_range(range, " ");
+                        assert!(elsewhere.contains(piece.as_str()), "{rule} seed {seed} {alphabet:?}: {piece:?} survives in {out:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f51_3b_a_match_inside_an_earlier_one_is_found() {
+        let g = Gen::new(199);
+        // Issue #199: the first match's quoted value holds a secret-word
+        // name and its `:`, so the real value after it starts inside that
+        // match.
+        let value = g.text(ALNUM, 24);
+        let (sb, _) = fake("supabase-secret-key", &g);
+        for input in [format!("api_key=\"(credentials: \"{value}\""), format!("{sb}api_key=\"(credentials: \"{value}\"")] {
+            let out = text_of(&input).0;
+            assert!(leaks(&out, &value).is_none(), "{input:?} -> {out:?}");
+        }
+        // Issue #231's two shapes: the second token starts inside the first
+        // match, and its body goes too.
+        let (a, b) = (format!("npm_{}", g.text(ALNUM, 36)), format!("npm_{}", g.text(ALNUM, 36)));
+        assert_eq!(text_of(&format!("{a}x{b} done")).0, "[REDACTED] done");
+        // Each secret is counted once, however many matches find it again
+        // from further in.
+        assert_eq!(text_of(&format!("{a}x{b} done")).1, vec![("npm-token", 2)]);
+        assert_eq!(text_of("MY_SECRET_TOKEN=abc123def").1, vec![("secret-assignment", 1)]);
+        assert_eq!(text_of("https://user:hunter2xyz@db.example.test/x").1, vec![("url-password", 1)]);
+        let jwt = |g: &Gen| format!("eyJ{}.eyJ{}.{}", g.text(URLSAFE, 36), g.text(URLSAFE, 60), g.text(URLSAFE, 43));
+        let (j1, j2) = (jwt(&g), jwt(&g));
+        assert_eq!(text_of(&format!("{j1}x{j2} done")).0, "[REDACTED] done");
+        // A name that starts with a two-byte letter (`ſ` folds to `s`) and
+        // text with two-byte letters near a match: the search starts again
+        // inside a character without a panic, and the value still goes.
+        let wide = "é".repeat(700);
+        assert_eq!(text_of(&format!("{wide}ſecret={a}x{b} {wide}")).0, format!("{wide}ſecret=[REDACTED] {wide}"));
+    }
+
+    #[test]
+    fn f51_3b_nested_matches_are_searched_in_bounded_time() {
+        // Searching again from inside each match must not search the rest
+        // of the text once per match. Without the `RESCAN_BYTES` bound each
+        // of these 16 KiB texts takes many seconds.
+        for (unit, tail) in [("password=", "x"), ("ghs_", "x"), ("eyJ", ".eyJa.b")] {
+            let input = format!("{}{tail}", unit.repeat(16 * 1024 / unit.len()));
+            let started = std::time::Instant::now();
+            let out = text_of(&input).0;
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit}: {:?}", started.elapsed());
+            assert!(out.len() <= 19, "{unit}: {} bytes left", out.len());
+        }
+    }
+```
+
+2. **Docs.** This ticket's **Status** to `done, PR #<F-51.3b>` (by hand, issue #114) with the counts seen; in the Status paragraph at the top, after the sentence that lists the five F-51.3 follow-ups, add `F-51.3b is done (PR #<F-51.3b>).`; in F-51.3's **Research flags**, at the end of the bullet "Glued layouts (round-2 review, O-3-1)", add ` Fixed by F-51.3b (issues #199 and #231), within 1,024 bytes of the earlier match's end.`; in `../.claude/CLAUDE.md`, at the end of the F-51.3 bullet, add ` F-51.3b: each rule also searches from one byte into its last match (at most 1,024 bytes back from the furthest match end), so a token run into the next, or a secret-word name inside a quoted value, no longer hides the next secret.`
+
+**Acceptance:**
+- WHEN two to six listed formats are run together with no separator, or with glue of letters, digits, or punctuation, THEN `redact` SHALL return no 8 characters in a row of any of them (4,000 mixtures in the test), except where one starts more than 1,024 bytes before the end of an earlier match of its own rule that ran into it.
+- WHEN a quoted `secret-assignment` value holds a secret-word name and its separator THEN the real value after it SHALL be removed (`api_key="(credentials: "VALUE"`).
+- WHEN `redact` is given 16 KiB of nested matches of one rule THEN it SHALL return within 5 seconds in a debug build (with no window it does not: break 4).
+- WHEN the suite runs THEN every F-51.3 test SHALL pass unedited, and `recall_on_the_fixture_set` SHALL print the same line as before.
+
+**Verify:** from the repo root, after the first commit, on `f03a8e8` (add the tests of any F-51.3 step merged first):
+- `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `190 passed; 0 failed` (187 + 3); the planner's run: `190 passed; 0 failed` (debug build, 251 s on the loaded machine), the recall line unchanged; re-run after the counting fix (PR #239 review, B1): `190 passed; 0 failed` (debug build, 252 s), clippy silent, both block checks `locked-ok`;
+- `cargo test --manifest-path engine/Cargo.toml recall_on_the_fixture_set -- --nocapture` prints `in-list recall 11200/11200; out-of-list caught ["unlisted prefix behind a secret name"] of 10`;
+- clippy `--all-targets` prints nothing; the block check (both files) prints `locked-ok` twice; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 107` (104 lines added, 3 removed).
+
+**Breaks** (apply alone; run the suite; restore with `git checkout -- engine/src/redact.rs`; the planner ran the `redact::` tests, and the 177 tests in `../engine/src/lib.rs` do not call `redact`):
+
+| # | Break | Expected (planner's result) |
+|---|---|---|
+| 1 | Put the old loop back: the `while let … captures_at` block becomes the `for caps in regex.captures_iter(&text)` block quoted under **Change** | `188 passed; 2 failed`: `f51_3b_a_match_inside_an_earlier_one_is_found`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 2 | `const RESCAN_BYTES: usize = 1024;` becomes `= 0;` (every search starts at the furthest match end again) | the same two fail, `188 passed; 2 failed` |
+| 3 | `= 1024;` becomes `= 16;` (a glued JWT's header is longer than the window) | the same two fail, `188 passed; 2 failed` |
+| 4 | `at = (whole.start() + 1).max(reach.saturating_sub(RESCAN_BYTES));` becomes `at = whole.start() + 1;` (no window) | `189 passed; 1 failed`: `f51_3b_nested_matches_are_searched_in_bounded_time` |
+| 5 | Count every match: the `if secret.end() > counted_to { … }` block becomes `found += 1;` | `189 passed; 1 failed`: `f51_3b_a_match_inside_an_earlier_one_is_found` |
+
+A sixth change, `reach = reach.max(whole.end());` becoming `reach = whole.end();`, fails no test (`190 passed`): it only moves the window back after a shorter nested match, which costs time, not a leak. It is listed so the reviewer does not need to find it.
+
+`cd engine && git diff --relative origin/main -- . > ../b.diff && cargo mutants --in-diff ../b.diff --jobs 1 -- redact:: -- --test-threads=1` (`--relative` makes the diff name the file as cargo-mutants, run from the engine folder, needs it; delete the diff file afterwards): the run after the counting fix (PR #239 review, B1; 2026-11-16) found 8 mutants: 5 caught (`>` becoming `==`, `<`, or `>=` in `secret.end() > counted_to`, and `+=` becoming `-=` or `*=` in `found += 1`), 1 unviable (`redact_with` returning `Default::default()`; `Redacted` has none), and 2 timeouts (`+ 1` becoming `- 1` or `* 1` in the line that sets `at`: the search no longer moves forward, so the suite hangs until the tool's limit, 581 seconds on that run), 0 missed. A builder seeing the two timeouts sees the expected result.
+**Must not:** change any rule pattern, `EXPECTED`, `fake`, or the merge; search from earlier than `RESCAN_BYTES` before the furthest match end, or remove the bound; read a clock in `../engine/src/redact.rs` outside a test; edit, skip, or reorder an existing test; add a dependency (`regex-automata` directly included); put any part of a secret in `counts` or a panic message.
+**Patch or fix:** Fix — closes #231 and #199. The 1,024-byte bound is a stated limit: it is in the doc comment, the Acceptance, and `../.claude/CLAUDE.md`.
+**Out of this step:** the worst case of one long `secret-assignment` name (issue #232; unchanged here); a JWT header longer than about 1,000 characters glued after another JWT (the window's miss).
+
+### F-51.3c — `secret-assignment`: token counts and tokenizers are not secret names (issue #234)
+
+**Status:** ready (the owner took the recommended answer on 2026-11-16, **Owner decisions** 3; written for it: plural `tokens` and `tokeniz…`). Filled 2026-11-16 from `main` at `f03a8e8`; the pattern, the test, the breaks, and the corpus counts were run on a scratch copy.
+**PR:** one.
+**Depends on:** **Owner decisions** 3, answered 2026-11-16. No other step.
+**Blocks:** nothing (F-51.8b need not wait: this saves words, it does not stop a secret being stored; **Owner decisions** 6).
+**Research:** none · the false hits were reproduced on the scratch copy and counted on two corpora (below); no vendor format is involved.
+**Model:** Opus 5.5 — it narrows a secrets rule: a name it no longer treats as secret is a value it no longer removes.
+**Senior review:** required — it changes what `redact` removes (working standard, section 14a). The reviewer checks the recall cost below against the owner's answer.
+**Confidence:** 0.88 — run here: the suite passes, every break fails the test named, the glued-layout fuzz is unchanged, and false hits on the cargo registry corpus fall by a third. Not higher because which names a user's secrets sit behind is a guess; the cost is pinned in the test so it is visible.
+**Serves:** issue #234; F-51.3 planner choice 4 ("a false hit costs a word").
+**Files:** `../engine/src/redact.rs` (the `secret-assignment` pattern, a two-line comment above it, one test at the end of the test block); `steps.md` (this ticket's **Status**, the Status paragraph); `../.claude/CLAUDE.md` (one sentence on the F-51.3 bullet).
+**Locked tests:** `../engine/src/redact.rs` from `mod tests {` (plus any F-51.3 step's tests merged first). F-51.3's fakes use the singular names (`AUTH_TOKEN`, `token=`), which still match.
+**Today:** at `f03a8e8` the `secret-assignment` name words are `secret|token|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?`, each followed by any run of `[A-Za-z0-9_.-]`, so `input_tokens` and `tokenizer` are secret names. The review's examples: `{"input_tokens": 1234, "output_tokens": 567, "max_tokens": 4096}` loses all three numbers, `tokenizer = AutoTokenizer.from_pretrained("gpt2")` becomes `tokenizer = [REDACTED]"gpt2")`, and `Secret: we meet at noon` becomes `Secret: [REDACTED] meet at noon`. The first two are in the new test, which fails at `f03a8e8` (break 1 puts `token` back); the third is not changed by this step.
+
+Measured on the scratch copy (release build; every line of every file redacted alone; a line counts when `redact` changed it):
+
+| Corpus | `f03a8e8` | plural `tokens` only | plural `tokens` and `tokeniz…` (this ticket) |
+|---|---|---|---|
+| This repo at `f03a8e8` (`git archive`, 78 files, 2,973,044 bytes) | 124 lines (70 by `secret-assignment`) | 119 (65) | 119 (65) |
+| Rust crates in the local cargo registry (5,837 `.rs`, `.md`, `.toml`, `.txt`, `.json`, `.py`, `.sh`, `.yml`, `.yaml` files, 65,642,233 bytes) | 4,189 (all `secret-assignment`) | 2,779 | 2,737 |
+
+The glued-layout fuzz of F-51.3b gave the same counts as at `f03a8e8` (F-51.3's fakes use singular names), and in-list recall stays 11,200 of 11,200.
+
+**Change:** two commits.
+
+1. **Code and test** `F-51.3c: token counts and tokenizers are not secret names`. In `../engine/src/redact.rs`, in the `secret-assignment` pattern, the text
+
+```
+(?:secret|token|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*
+```
+
+becomes
+
+```
+(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-])[A-Za-z0-9_.-]*|I)?)
+```
+
+Under the pattern's `(?i)`, `[A-HJ-RT-Z]` is every letter but `i` and `s` in either case, and `I[A-Y]` is `i` followed by any letter but `z`; so after `token` comes nothing, or anything that does not begin with `s` or `iz`. Directly above the line `    Rule { id: "secret-assignment", …` add:
+
+```rust
+    // A name whose only secret word is `tokens` or `tokeniz…` is not a
+    // secret name (F-51.3c): `max_tokens: 4096` and `tokenizer = …` stay.
+```
+
+At the end of the test block, before its closing `}`:
+
+```rust
+    #[test]
+    fn f51_3c_token_counts_and_tokenizers_are_not_secret_names() {
+        // Issue #234: a name whose secret word is the plural `tokens`, or
+        // `tokeniz…`, is a count or a tool, not a secret; its value stays.
+        for input in [
+            "{\"input_tokens\": 1234, \"output_tokens\": 567, \"max_tokens\": 4096}",
+            "usage: cache_read_input_tokens=0 total_tokens=1801",
+            "tokens: set[str]",
+            "tokenizer = AutoTokenizer.from_pretrained(\"gpt2\")",
+            "TOKENIZERS_PARALLELISM=false",
+            "AUTH_TOKENS=abc123def",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        // Every other name that holds `token` still loses its value.
+        for (input, output) in [
+            ("AUTH_TOKEN=abc123def", "AUTH_TOKEN=[REDACTED]"),
+            ("\"access_token\": \"abc123def\"", "\"access_token\": \"[REDACTED]\""),
+            ("tokenId: abc123def", "tokenId: [REDACTED]"),
+            ("token_secret='abc123def'", "token_secret='[REDACTED]'"),
+            ("x-auth-token: abc123def", "x-auth-token: [REDACTED]"),
+            ("tokens_secret=abc123def", "tokens_secret=[REDACTED]"),
+            ("TOKEN=abc123def", "TOKEN=[REDACTED]"),
+        ] {
+            assert_eq!(text_of(input).0, output, "{input:?}");
+        }
+    }
+```
+
+2. **Docs.** This ticket's **Status** to `done, PR #<F-51.3c>` with the counts seen; in the Status paragraph at the top, after the sentence that lists the five F-51.3 follow-ups, add `F-51.3c is done (PR #<F-51.3c>).`; in `../.claude/CLAUDE.md`, at the end of the F-51.3 bullet, add ` F-51.3c: a name whose only secret word is `tokens` or `tokeniz…` (`max_tokens`, `tokenizer`) is not a secret name.`
+
+**Acceptance:**
+- WHEN a name's only secret word is `token` followed directly by `s` or by `iz` THEN its value SHALL stay (`input_tokens`, `max_tokens`, `total_tokens`, `tokens:`, `tokenizer =`, `TOKENIZERS_PARALLELISM=`), AND `AUTH_TOKENS=…` SHALL stay too (the cost, pinned).
+- WHEN a name holds `token` followed by anything else, or holds another secret word, THEN its value SHALL be removed as before (`AUTH_TOKEN`, `access_token`, `tokenId`, `token_secret`, `x-auth-token`, `tokens_secret`, `TOKEN`).
+- WHEN the suite runs THEN every F-51.3 test SHALL pass unedited, and `recall_on_the_fixture_set` SHALL print the same line as before.
+
+**Verify:** after the first commit, on `f03a8e8` (add the tests of any F-51.3 step merged first): `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `188 passed; 0 failed` (187 + 1; the planner's run: exactly that (debug build, 340 s on the loaded machine), the recall line unchanged, clippy silent, both block checks `locked-ok`); the recall line unchanged; clippy prints nothing; the block check (both files) prints `locked-ok` twice; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 32` (31 lines added, 1 removed).
+**Breaks** (apply alone; run the suite; restore; the planner ran the `redact::` tests, and the 177 tests in `../engine/src/lib.rs` do not call `redact`):
+
+| # | Break | Expected (planner's result) |
+|---|---|---|
+| 1 | `(?:(?:secret\|passw` becomes `(?:(?:secret\|token\|passw` (`token` back among the words with any name after it) | `187 passed; 1 failed`: `f51_3c_token_counts_and_tokenizers_are_not_secret_names` |
+| 2 | `[A-HJ-RT-Z0-9_.-]\|I[A-Y0-9_.-]` becomes `[A-HJ-Z0-9_.-]\|I[A-Y0-9_.-]` (`tokens` is a secret name again) | the same test fails, `187 passed; 1 failed` |
+| 3 | `(?:[A-HJ-RT-Z0-9_.-]\|I[A-Y0-9_.-])` becomes `(?:[A-HJ-RT-Z0-9_.-])` (`tokenId` is no longer one) | the same test fails, `187 passed; 1 failed` |
+| 4 | `I[A-Y0-9_.-]` becomes `I[A-Z0-9_.-]` (`tokenizer` is one again) | the same test fails, `187 passed; 1 failed` |
+
+`cargo mutants --in-diff` on this diff: `No mutants to filter` (a pattern string, a comment, and a test; cargo-mutants mutates neither strings nor tests); the breaks stand in.
+**Must not:** drop or narrow any other name word; exempt numeric values (a numeric PIN is a secret); change the `Secret: ` (colon and space) form; change another rule; edit an existing test.
+**Patch or fix:** Fix — closes #234 for the two name words the owner chose (**Owner decisions** 3, 2026-11-16). `Secret: we meet at noon` and `password_min_length: 12` stay false hits (**Owner decisions** 3).
+**Out of this step:** the worst-case time of one long name (issue #232).
+
+### F-51.3d — `redact`: Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms (issue #233)
+
+**Status:** ready (the owner took the recommended answer on 2026-11-16, **Owner decisions** 4; written for it: the seven forms below, no new rule id). Filled 2026-11-16 from `main` at `f03a8e8`; the patterns, the two tests, the eight breaks, and the corpus counts were run on a scratch copy; the sources were read live the same day.
+**PR:** one.
+**Depends on:** **Owner decisions** 4, answered 2026-11-16: the seven forms below become rules, and `ya29.` goes under the existing `google-api-key` id, so no new rule id.
+**Blocks:** nothing (FR-23 does not require formats off the list; **Owner decisions** 6).
+**Research:** latest, done by the planner on 2026-11-16 (rows below; every web claim with its URL, date, and live or cached). The builder re-reads the two Slack pages and one Google page live before building and stops if any changed.
+**Model:** Opus 5.5 — it adds formats to the secrets rule list.
+**Senior review:** required — it changes what `redact` removes (working standard, section 14a). The reviewer re-reads at least the Slack help page and RFC 9449 §7.1 live, and checks each new form has a fake, a break, and a near miss.
+**Confidence:** 0.82 — run here: the suite passes, each break fails the test named, and no new false hit on either corpus. Not higher because `ya29.` rests on Google's examples only (Google calls the token opaque), three of the forms are code shapes the planner chose, and the reviewer has not yet re-read the sources.
+**Serves:** PRD FR-23; issue #233.
+**Files:** `../engine/src/redact.rs` (three rule patterns and their comments; two tests and one helper at the end of the test block); `steps.md` (this ticket's **Status**, the Status paragraph, and F-51.3's format table gets a note under it); `../.claude/CLAUDE.md` (one sentence on the F-51.3 bullet).
+**Locked tests:** `../engine/src/redact.rs` from `mod tests {` (plus any F-51.3 step's tests merged first). Because `EXPECTED` and `fake` are locked, no rule id is added (a new id fails `every_rule_compiles_has_a_unique_id_and_a_fake`); the new forms get their own fakes in a new helper.
+**Today:** at `f03a8e8` each form below passes through `redact` unchanged (each break below puts one form back as it is today, and the new tests then fail), except where a secret-word name or `Authorization: Bearer` is in front of it: `"access_token": "ya29.…"` and `Authorization: Bearer ya29.…` are already caught; a bare `ya29.…` on its own line (what `gcloud auth print-access-token` prints) is not.
+
+*The forms* (read 2026-11-16):
+
+| Form | Source | What the source says | Rule it joins |
+|---|---|---|---|
+| Google OAuth access token `ya29.` + 20 or more of `[A-Za-z0-9._-]` | docs.cloud.google.com/docs/authentication/rest (Keenable, live): example response `"access_token":"ya29.AHES6ZRN3-…"`; docs.cloud.google.com/docs/authentication/token-types (raw fetch, live): "User access tokens are opaque", and no prefix is stated; developers.google.com/identity/protocols/oauth2/resources/dpop-adoption (Keenable search copy acquired 2026-11-14, cached): `"access_token": "ya29.a0AR…"` | shown only; Google calls the token opaque (low confidence the prefix is a promise) | `google-api-key` |
+| Slack workflow webhook trigger `hooks.slack.com/triggers/…` | slack.com/help/articles/360041352714 (Keenable, live): "The request URLs all start with https://hooks.slack.com/triggers and are followed by a randomized string of characters. … Be sure to keep your request URL secure"; docs.slack.dev/tools/slack-github-action/sending-data-webhook-slack-workflow (Keenable, live): example `https://hooks.slack.com/triggers/T0123456789/3141592653589/c6e6c0d868b3054ca0f4611a5dbadaf`, stored "as a repository secret" | stated | `slack-webhook` |
+| `Authorization` as a call's two quoted arguments, `Set("Authorization", "Bearer …")` | pkg.go.dev/net/http#Header.Set (Keenable, live): `func (h Header) Set(key, value string)`; the same shape in other languages' header calls | a code shape, not a vendor format | `authorization-header` |
+| A Postman header, `"key": "Authorization", "value": "Bearer …"` (one line or pretty-printed) | schema.postman.com/json/collection/v2.1.0/collection.json (raw fetch, live): `header` has `key` ("This holds the LHS of the HTTP Header") and `value` ("The value (or the RHS) of the Header") | stated (the schema) | `authorization-header` |
+| The header value in backticks, ``Authorization: `Bearer …` `` (a JavaScript template string with no variable) | a code shape | — | `authorization-header` |
+| Scheme `ApiKey` | elastic.co/docs/deploy-manage/users-roles/cluster-or-deployment-auth/token-based-authentication-services (raw fetch, live): "You can use the API key by sending a request with an Authorization header with a value that has the prefix "ApiKey " followed by the credentials" | stated | `authorization-header` |
+| Scheme `DPoP` | rfc-editor.org RFC 9449 §7.1 (raw fetch, live): "A DPoP-bound access token is sent using the Authorization request header field … with an authentication scheme of DPoP", `credentials = "DPoP" 1*SP token68` | standard | `authorization-header` |
+
+What the new header forms do not catch, and why it is safe: a value built at run time (`"Bearer " + token`, `` `Bearer ${token}` ``) holds no secret, and comes back unchanged (a near-miss test pins it). The comma form needs a quote before the comma, so prose (`authorization, bearer tokens …`) is not a header.
+
+**Change:** two commits.
+
+1. **Code and tests** `F-51.3d: ya29 tokens, Slack trigger webhooks, and five more Authorization forms`. In `../engine/src/redact.rs`, the line
+
+```rust
+    Rule { id: "google-api-key", pattern: r"AIza[A-Za-z0-9_-]{20,}" },
+```
+
+becomes
+
+```rust
+    // Google: API keys (AIza), and OAuth access tokens (ya29.), which
+    // Google calls opaque and shows only in examples; they count here.
+    Rule { id: "google-api-key", pattern: r"(?:AIza[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9._-]{20,})" },
+```
+
+the line
+
+```rust
+    Rule { id: "slack-webhook", pattern: r"hooks\.slack\.com/services/(?P<s>[A-Za-z0-9_/-]{10,})" },
+```
+
+becomes
+
+```rust
+    // Slack: incoming webhooks (services/) and workflow webhook triggers
+    // (triggers/: "The request URLs all start with https://hooks.slack.com/triggers").
+    Rule { id: "slack-webhook", pattern: r"hooks\.slack\.com/(?:services|triggers)/(?P<s>[A-Za-z0-9_/-]{10,})" },
+```
+
+and the two lines
+
+```rust
+    // quotes, as JSON, Python, and JavaScript write a header.
+    Rule { id: "authorization-header", pattern: r#"(?i)(?:proxy-)?authorization["']?[ \t]*[:=][ \t]*["']?(?:bearer|basic|token|bot)[ \t]+(?P<s>[A-Za-z0-9._~+/=-]+)"# },
+```
+
+become
+
+```rust
+    // quotes, as JSON, Python, and JavaScript write a header; as a name and
+    // a value passed in quotes to a call (`Header.Set("Authorization",
+    // "Bearer …")`) or in a Postman header (`"key": "Authorization",
+    // "value": "Bearer …"`); in backticks; and with the `ApiKey` scheme
+    // (Elasticsearch) and the `DPoP` scheme (RFC 9449 section 7.1).
+    Rule { id: "authorization-header", pattern: r#"(?i)(?:proxy-)?authorization(?:["'`]?[ \t]*[:=]|["'`][ \t]*,\s*(?:["']?value["']?[ \t]*:)?)[ \t]*["'`]?(?:bearer|basic|token|bot|apikey|dpop)[ \t]+(?P<s>[A-Za-z0-9._~+/=-]+)"# },
+```
+
+At the end of the test block, before its closing `}`:
+
+```rust
+    /// Not a test. One fake for each form F-51.3d adds (issue #233), built
+    /// at test time like `fake`: 0 a Google `ya29.` access token, 1 a Slack
+    /// workflow trigger URL, 2 to 6 the Authorization header as a call's two
+    /// arguments, as a Postman header on one line and pretty-printed, in
+    /// backticks, and with the `ApiKey` or `DPoP` scheme. Returns the text
+    /// to plant, the part that must not survive, and the rule that counts it.
+    fn fake_f51_3d(form: usize, g: &Gen) -> (String, String, &'static str) {
+        const B64TOKEN: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/";
+        match form {
+            0 => {
+                let t = format!("ya29.{}", g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-", 51));
+                (t.clone(), t, "google-api-key")
+            }
+            1 => {
+                let path = format!("T{}/{}/{}", g.text(UPPER, 10), g.text("0123456789", 13), g.text(LOWER_HEX, 31));
+                (format!("https://hooks.slack.com/triggers/{path}"), path, "slack-webhook")
+            }
+            _ => {
+                let secret = g.body(B64TOKEN, 20);
+                let scheme = ["Bearer", "Basic", "token", "Bot", "ApiKey", "DPoP"][g.below(6)];
+                let line = match form {
+                    2 => format!("req.Header.Set(\"Authorization\", \"{scheme} {secret}\")"),
+                    3 => format!("{{\"key\": \"Authorization\", \"value\": \"{scheme} {secret}\"}}"),
+                    4 => format!("{{\n  \"key\": \"Authorization\",\n  \"value\": \"{scheme} {secret}\",\n  \"type\": \"text\"\n}}"),
+                    5 => format!("headers: {{ Authorization: `{scheme} {secret}` }}"),
+                    _ => format!("Authorization: {} {secret}", ["ApiKey", "DPoP", "apikey", "dpop"][g.below(4)]),
+                };
+                (line, secret, "authorization-header")
+            }
+        }
+    }
+
+    #[test]
+    fn f51_3d_the_added_forms_do_not_survive_in_any_context() {
+        // Property test, as `fr23_no_listed_format_survives_in_any_context`
+        // for the seven forms F-51.3d adds: 40 fakes each, 8 contexts.
+        for form in 0..7 {
+            for seed in 0..40u64 {
+                let g = Gen::new(seed * 1000 + 233);
+                let (planted, secret, rule) = fake_f51_3d(form, &g);
+                for input in contexts(&planted) {
+                    let (out, counts) = text_of(&input);
+                    assert!(leaks(&out, &secret).is_none(), "form {form} seed {seed}: {input:?} -> {out:?}");
+                    assert!(out.contains(REDACTED), "form {form} seed {seed}: {input:?}");
+                    assert!(!counts.is_empty(), "form {form} seed {seed}");
+                }
+                let (_, counts) = text_of(&planted);
+                assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "form {form} seed {seed}: {counts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn f51_3d_the_header_words_stay_and_code_without_a_secret_comes_back() {
+        for (input, output) in [
+            ("req.Header.Set(\"Authorization\", \"Bearer abc.def-123\")", "req.Header.Set(\"Authorization\", \"Bearer [REDACTED]\")"),
+            ("{\"key\": \"Authorization\", \"value\": \"Bearer abc.def-123\"}", "{\"key\": \"Authorization\", \"value\": \"Bearer [REDACTED]\"}"),
+            ("headers: { Authorization: `Bearer abc.def-123` }", "headers: { Authorization: `Bearer [REDACTED]` }"),
+            ("curl -H \"Authorization: ApiKey abc.def-123==\"", "curl -H \"Authorization: ApiKey [REDACTED]\""),
+        ] {
+            assert_eq!(text_of(input).0, output);
+        }
+        // No secret in the text, so nothing to remove: a token joined on at
+        // run time, a template with a variable, prose with a comma, a short
+        // `ya29.` word, and a trigger URL with no path.
+        for input in [
+            "req.Header.Set(\"Authorization\", \"Bearer \"+token)",
+            "headers: { Authorization: `Bearer ${token}` }",
+            "the authorization, bearer tokens and basic auth are explained below",
+            "the ya29.short prefix",
+            "post to https://hooks.slack.com/triggers to start it",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+    }
+```
+
+2. **Docs.** This ticket's **Status** to `done, PR #<F-51.3d>`; in the Status paragraph at the top, after the sentence that lists the five F-51.3 follow-ups, add `F-51.3d is done (PR #<F-51.3d>).`; after the paragraph that begins `*Left out*` under F-51.3's format table, add the paragraph `*Added by F-51.3d (2026-11-16, issue #233):* Google `ya29.` access tokens (under `google-api-key`), Slack `hooks.slack.com/triggers/` webhooks (under `slack-webhook`), and the Authorization header as a call's two quoted arguments, as a Postman `key` and `value` pair, in backticks, and with the `ApiKey` and `DPoP` schemes (under `authorization-header`); sources in the F-51.3d ticket.`; in `../.claude/CLAUDE.md`, at the end of the F-51.3 bullet, add ` F-51.3d adds Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms (a call's two arguments, a Postman pair, backticks, the `ApiKey` and `DPoP` schemes) to three existing rules; still 35 rule ids.`
+
+**Acceptance:**
+- WHEN any of the seven forms is in a text, in any of F-51.3's eight contexts, THEN `redact` SHALL return no 8 characters in a row of its secret, SHALL hold `[REDACTED]`, AND alone SHALL count it under the rule the table names.
+- WHEN a header is written as a call's arguments, a Postman pair, or in backticks THEN the words before the secret SHALL stay (four exact outputs in the test).
+- WHEN the value is built at run time, the comma has no quote before it, `ya29.` is followed by fewer than 20 characters, or `triggers` has no path THEN `redact` SHALL return the text byte for byte with no count.
+- WHEN the suite runs THEN every F-51.3 test SHALL pass unedited, and `recall_on_the_fixture_set` SHALL print the same line as before.
+
+**Verify:** after the first commit, on `f03a8e8`: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `189 passed; 0 failed` (187 + 2); the recall line unchanged; clippy prints nothing; the block check (both files, as in F-51.3e) prints `locked-ok` twice; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 92` (88 lines added, 4 removed); the planner's run: `189 passed; 0 failed` (debug build, 223 s on the loaded machine), the recall line unchanged, clippy silent, both block checks `locked-ok`. False hits on the two corpora of F-51.3c: 124 and 4,189 lines, the same as at `f03a8e8` (no new false hit); the glued-layout fuzz of F-51.3b gave the same counts as at `f03a8e8`.
+**Breaks** (apply alone; run the suite; restore; the planner ran the `redact::` tests, and the 177 tests in `../engine/src/lib.rs` do not call `redact`):
+
+| # | Break | Expected (planner's result) |
+|---|---|---|
+| 1 | In `google-api-key`, `(?:AIza[A-Za-z0-9_-]{20,}\|ya29\.[A-Za-z0-9._-]{20,})` becomes `(?:AIza[A-Za-z0-9_-]{20,})` | `188 passed; 1 failed`: `f51_3d_the_added_forms_do_not_survive_in_any_context` |
+| 2 | In `slack-webhook`, `(?:services\|triggers)` becomes `services` | the same test fails, `188 passed; 1 failed` |
+| 3 | In `authorization-header`, `` (?:["'`]?[ \t]*[:=]\|["'`][ \t]*,\s*(?:["']?value["']?[ \t]*:)?) `` becomes `` (?:["'`]?[ \t]*[:=]) `` (no call or Postman form) | `187 passed; 2 failed`: `f51_3d_the_added_forms_do_not_survive_in_any_context`, `f51_3d_the_header_words_stay_and_code_without_a_secret_comes_back` |
+| 4 | Delete `(?:["']?value["']?[ \t]*:)?` (no Postman form) | the same two fail, `187 passed; 2 failed` |
+| 5 | `` )[ \t]*["'`]?(?:bearer `` becomes `)[ \t]*["']?(?:bearer` (no backticks) | the same two fail, `187 passed; 2 failed` |
+| 6 | `\|bot\|apikey\|dpop)` becomes `\|bot)` | the same two fail, `187 passed; 2 failed` |
+| 7 | `` \|["'`][ \t]*, `` becomes `` \|["'`]?[ \t]*, `` (a comma with no quote before it counts, so prose is a header) | `188 passed; 1 failed`: `f51_3d_the_header_words_stay_and_code_without_a_secret_comes_back` |
+| 8 | `,\s*(?:` becomes `,[ \t]*(?:` (a pretty-printed Postman header is missed) | `188 passed; 1 failed`: `f51_3d_the_added_forms_do_not_survive_in_any_context` |
+
+`cargo mutants --in-diff` on this diff: `No mutants to filter` (pattern strings, comments, and tests); the breaks stand in.
+**Must not:** add a rule id or edit `EXPECTED`, `fake`, or any locked test; add a form the table does not list (the **Left out** list in the group's header stays out); write a whole token in any listed format as a literal (every fake is built at test time); change another rule.
+**Patch or fix:** Fix — closes #233 for the forms added; the rest are on the left-out list with reasons.
+**Out of this step:** a new id `google-oauth-token` (a `test-change` step first, if the owner wants it: **Owner decisions** 4); `Authorization` with no scheme; Slack `workflows/` URLs.
+
+### F-51.3e — Comments only: the word FAUNA leaves the redactor's comments
+
+**Status:** ready (the owner took all three comments on 2026-11-16, **Owner decisions** 5). Filled 2026-11-16 from `main` at `f03a8e8`; the three edits, the suite, and the checks below were run on a scratch copy.
+**PR:** one.
+**Depends on:** nothing. It edits three comment lines no other F-51.3 step touches.
+**Blocks:** nothing.
+**Research:** none · the naming rule is in `../.claude/CLAUDE.md` ("Nothing a user sees … may contain "fauna""), and the F-51 rename note above F-51.1 keeps FAUNA in code comments as the internal name; #236 asks for the three anyway, because the module doc (line 2, `//!`) would be published if the crate's rustdoc ever were.
+**Model:** Sonnet 5.5 — comments only; no rule, no test.
+**Senior review:** not required — no line the compiler reads changes, and the two checks below prove it; no secret handling, data shape, or test yardstick changes.
+**Confidence:** 0.97 — run on the scratch copy: the stripped files are identical and the suite passes; not higher only because the wording is a choice.
+**Serves:** issue #236; the naming rule in `../.claude/CLAUDE.md`.
+**Files:** `../engine/src/redact.rs` (three lines); `steps.md` (this ticket's **Status**, and the Status paragraph at the top).
+**Locked tests:** `../engine/src/redact.rs` from `mod tests {` (all 10 F-51.3 tests and their helpers, plus any F-51.3 step's tests merged first), and `../engine/src/lib.rs` from `mod tests {`. This step adds no test and touches neither block.
+**Today:** `../engine/src/redact.rs` at `f03a8e8` holds the word three times, all in comments, none returned or printed: line 2 (`//!` module doc), line 76 (`///` doc of the private `RULES`), line 148 (a `//` comment above the `secret-assignment` rule). `grep -ci fauna engine/src/redact.rs` prints `3`.
+**Change:** one commit, `F-51.3e: comments only, the word FAUNA leaves redact.rs`. In `../engine/src/redact.rs`, three whole-line replacements (find each by its text; the line numbers move if another F-51.3 step merged first):
+- `//! secret formats on FAUNA's rule list from a text before an adapter stores` becomes `//! secret formats on its rule list from a text before an adapter stores`
+- `/// minimum length here is FAUNA's choice.` becomes `/// minimum length here is this module's choice.`
+- `    // FAUNA's own rule, not a vendor format: a name that holds a secret word,` becomes `    // The module's own rule, not a vendor format: a name that holds a secret word,`
+
+Then, in a second commit (docs): this ticket's **Status** to `done, PR #<F-51.3e>` (written by hand, issue #114), and in the Status paragraph at the top, after the sentence that lists the five F-51.3 follow-ups, add `F-51.3e is done (PR #<F-51.3e>).`.
+**Acceptance:**
+- WHEN the step is merged THEN `grep -ci fauna engine/src/redact.rs` SHALL print `0`.
+- WHEN every line whose first non-space characters are `//` is removed from `../engine/src/redact.rs` before and after the change THEN the two results SHALL be byte-identical.
+- WHEN the suite runs THEN every test SHALL pass unedited.
+**Verify:** from the repo root, after the first commit:
+- `grep -ci fauna engine/src/redact.rs` → `0`;
+- `diff <(git show origin/main:engine/src/redact.rs | grep -v '^[[:space:]]*//') <(grep -v '^[[:space:]]*//' engine/src/redact.rs) && echo comments-only` → prints `comments-only` (this is the proof that nothing but comments changed: every changed line starts with `//`, so removing comment lines from both versions leaves identical files);
+- `git diff -U0 origin/main -- engine/src/redact.rs | grep '^[+-][^+-]' | grep -v '^[+-][[:space:]]*//'` → prints nothing;
+- `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 6 +++---`;
+- `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `187 passed; 0 failed` on `f03a8e8` (plus the tests of any F-51.3 step merged first); the planner's run: `187 passed`;
+- `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` → prints nothing;
+- the section 19 block check for both files prints `locked-ok`:
+  ```
+  for f in engine/src/lib.rs engine/src/redact.rs; do o=$(git show origin/main:$f | sed -n '/^mod tests {/,$p' | sed '$d')
+  n=$(sed -n '/^mod tests {/,$p' $f); [[ "$n" == "$o"$'\n'* ]] && echo locked-ok || echo LOCK-BROKEN; done
+  ```
+**Breaks:** none; nothing the compiler reads changes, so no test can tell. The comments-only diff above is the check. `cargo mutants --in-diff` on this diff: `No mutants to filter`.
+**Must not:** change any line that does not start with `//` (after spaces); touch the test block; reword any other comment; change the F-51.3 ticket's code block above (it records what F-51.3 built); rename `fieldjay-engine` or any rule id.
+**Patch or fix:** Fix — closes #236.
+**Out of this step:** the word FAUNA in other files (issue #215 tracks user-facing wording elsewhere).
+
 ### F-51.4 — `fieldjay-coding due`: print the coding audience's due reminders at session start
 
 **Status:** ready (ticket filled 2026-11-13 by an Opus 5.5 planner, from `main` at `cfa1eb3` with F-51.1 and F-51.2 applied as their tickets write them; not built). Ready once F-51.1 has merged (this program opens its file with `open_shared`) and F-51.0 (PR #138) has merged (the rules it prints by). The program, its five tests, and the eleven breaks below were run on a scratch copy; the vendor's hook rules were re-read live on 2026-11-13. No owner decision is open; four planner choices differ from the brief this planner was given (**Planner choices** 1, 2, 5, 7).
@@ -11955,9 +12661,9 @@ Restore and rerun to 176 passed.
 
 ### F-51.8b — The recorder: `fieldjay-coding event prompt|tool`
 
-**Status:** ready once (1) the owner gives the go on `serde_json` (**Owner decision** 1) and (2) F-51.6b has merged (the decided merge order for the shared program file is F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.9). Ticket filled 2026-11-13 by an Opus 5.5 planner; revised the same day after the senior review of PR #140 (reviewer A; **Review fixes** below). Revised again after the round-2 review (reviewer D; **Review fixes**, R2-8b-1). The library file, its nine tests, and its fourteen breaks were run on a scratch copy that holds `cfa1eb3` with F-51.1, F-51.2, F-51.10, F-51.4, F-51.6a, and F-51.6b as their tickets write them (the program file there is byte-identical to F-51.6b's ticket), then F-51.3 and F-51.8a as above; every build ran in a clean environment (`env -i`, a scratch `HOME` and `CARGO_HOME`, `--offline`); the program with the `event` arm was run by hand on hand-made hook inputs (**What the planner measured**).
+**Status:** ready once (1) the owner gives the go on `serde_json` (**Owner decision** 1), (2) F-51.6b has merged, and (3) F-51.3b has merged (the owner's answer of 2026-11-16) (the decided merge order for the shared program file is F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.9). Ticket filled 2026-11-13 by an Opus 5.5 planner; revised the same day after the senior review of PR #140 (reviewer A; **Review fixes** below). Revised again after the round-2 review (reviewer D; **Review fixes**, R2-8b-1). The library file, its nine tests, and its fourteen breaks were run on a scratch copy that holds `cfa1eb3` with F-51.1, F-51.2, F-51.10, F-51.4, F-51.6a, and F-51.6b as their tickets write them (the program file there is byte-identical to F-51.6b's ticket), then F-51.3 and F-51.8a as above; every build ran in a clean environment (`env -i`, a scratch `HOME` and `CARGO_HOME`, `--offline`); the program with the `event` arm was run by hand on hand-made hook inputs (**What the planner measured**).
 **PR:** one.
-**Depends on:** F-51.1 (the program opens the coding file with `open_shared`), F-51.2 (`EVENT_BODY_MAX_BYTES`, and the engine's refusal of a longer body), F-51.3 (`redact`), F-51.8a (`word_set`, `cut_text`), F-51.6b (the version of `engine/src/bin/fieldjay-coding.rs` this step edits: F-51.4's program with the close commands; its `open_coding_file()`, `PRINCIPAL`, and `AUDIENCE` are F-51.4's), F-51.0 merged (the label table this step implements), and **Owner decision** 1. **Not R-7a:** §11's table lists R-7a, but the recorder labels a typed prompt `untrusted` whatever R-7a finds; R-7a can only lead to a later step that changes the label, with the owner's decision. The counts below are for that scratch base: 197 library tests, the program's 2 unit tests, `fieldjay_coding_close`'s 2, and `fieldjay_coding_due`'s 5; refresh them on `main` when the steps before it have merged.
+**Depends on:** F-51.1 (the program opens the coding file with `open_shared`), F-51.2 (`EVENT_BODY_MAX_BYTES`, and the engine's refusal of a longer body), F-51.3 (`redact`), F-51.3b (a glued token is found; the owner's answer of 2026-11-16 to F-51.3's **Owner decisions** 6: the recorder waits for this step and for no other of F-51.3a to F-51.3e), F-51.8a (`word_set`, `cut_text`), F-51.6b (the version of `engine/src/bin/fieldjay-coding.rs` this step edits: F-51.4's program with the close commands; its `open_coding_file()`, `PRINCIPAL`, and `AUDIENCE` are F-51.4's), F-51.0 merged (the label table this step implements), and **Owner decision** 1. **Not R-7a:** §11's table lists R-7a, but the recorder labels a typed prompt `untrusted` whatever R-7a finds; R-7a can only lead to a later step that changes the label, with the owner's decision. The counts below are for that scratch base: 197 library tests, the program's 2 unit tests, `fieldjay_coding_close`'s 2, and `fieldjay_coding_due`'s 5; refresh them on `main` when the steps before it have merged.
 **Blocks:** F-51.8c (the hooks run this command).
 **Research:** latest, done by the planner on 2026-11-13 and cited here; the builder re-checks `serde_json`'s version and the cooldown of what it brings.
 
