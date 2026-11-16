@@ -23,7 +23,12 @@ use std::sync::OnceLock;
 pub const REDACT_SCAN_MAX_BYTES: usize = 1 << 20;
 
 /// What a removed secret is replaced with. It matches no rule, so `redact`
-/// of its own output changes nothing.
+/// of its own output changes nothing, with one known exception (F-51.3a):
+/// when another rule's match runs past the end of a bare `secret-assignment`
+/// value and is followed by a character a bare value can hold, the second
+/// pass also replaces that `[REDACTED]` and the characters after it up to
+/// the next space, quote, `,`, or `;`. It never brings back anything the
+/// first pass removed.
 pub const REDACTED: &str = "[REDACTED]";
 
 /// Why `redact` returned no text.
@@ -724,5 +729,22 @@ mod tests {
             .collect();
         eprintln!("in-list recall {caught}/{planted_n}; out-of-list caught {caught_out:?} of {}", out_of_list.len());
         assert_eq!(caught_out, vec!["unlisted prefix behind a secret name"]);
+    }
+
+    #[test]
+    fn f51_3a_a_second_pass_may_drop_what_follows_a_merged_bare_value() {
+        // Issue #230, the one known exception to "`redact` of its own output
+        // changes nothing". A bare `secret-assignment` value stops at the
+        // space inside a PEM BEGIN line; the PEM span runs past it, so the
+        // merged span ends where no bare value would. On the second pass the
+        // bare value is `[REDACTED].` and the `.` goes with it. No part of a
+        // secret survives either pass; the third pass changes nothing.
+        let g = Gen::new(230);
+        let block = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----", g.text(BASE64, 64));
+        let (once, _) = text_of(&format!("credentials=abc{block}.,x"));
+        assert_eq!(once, "credentials=[REDACTED].,x");
+        let (twice, _) = text_of(&once);
+        assert_eq!(twice, "credentials=[REDACTED],x");
+        assert_eq!(text_of(&twice).0, twice);
     }
 }
