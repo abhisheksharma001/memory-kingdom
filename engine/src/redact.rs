@@ -1047,6 +1047,7 @@ mod tests {
             "tokens2=abc123def",
             "tokens9=abc123def",
             "tokens_used=4096",
+            "tokens_count=4096 tokens_enabled=true",
             // The cost, pinned: a plural secret name keeps its value (owner
             // decisions 3).
             "AUTH_TOKENS=abc123def",
@@ -1074,7 +1075,7 @@ mod tests {
             ("tokenStore=abc123def", "tokenStore=[REDACTED]"),
             ("TOKENSTORE=abc123def", "TOKENSTORE=[REDACTED]"),
             // Each entry of each character class after `token`.
-            ("tokenAuth=x1 tokenHash=x2 tokenJob=x3 tokenKey=x4 tokenRef=x5 tokenType=x6 tokenZone=x7", "tokenAuth=[REDACTED] tokenHash=[REDACTED] tokenJob=[REDACTED] tokenKey=[REDACTED] tokenRef=[REDACTED] tokenType=[REDACTED] tokenZone=[REDACTED]"),
+            ("tokenAuth=x tokenBody=x tokenCache=x tokenData=x tokenEnv=x tokenFile=x tokenGrant=x tokenHash=x tokenJob=x tokenKey=x tokenList=x tokenMap=x tokenName=x tokenOwner=x tokenPath=x tokenQuery=x tokenRef=x tokenType=x tokenUrl=x tokenValue=x tokenWeb=x tokenXml=x tokenYaml=x tokenZone=x", "tokenAuth=[REDACTED] tokenBody=[REDACTED] tokenCache=[REDACTED] tokenData=[REDACTED] tokenEnv=[REDACTED] tokenFile=[REDACTED] tokenGrant=[REDACTED] tokenHash=[REDACTED] tokenJob=[REDACTED] tokenKey=[REDACTED] tokenList=[REDACTED] tokenMap=[REDACTED] tokenName=[REDACTED] tokenOwner=[REDACTED] tokenPath=[REDACTED] tokenQuery=[REDACTED] tokenRef=[REDACTED] tokenType=[REDACTED] tokenUrl=[REDACTED] tokenValue=[REDACTED] tokenWeb=[REDACTED] tokenXml=[REDACTED] tokenYaml=[REDACTED] tokenZone=[REDACTED]"),
             ("tokenIssuer=x1 tokenIv=x2 tokenI0=x3 tokenI5=x4 tokenI9=x5 tokenI_x=x6 tokenI.x=x7 tokenI-x=x8", "tokenIssuer=[REDACTED] tokenIv=[REDACTED] tokenI0=[REDACTED] tokenI5=[REDACTED] tokenI9=[REDACTED] tokenI_x=[REDACTED] tokenI.x=[REDACTED] tokenI-x=[REDACTED]"),
             ("tokenAz=x1 tokenaZ=x2 tokena0=x3 tokena5=x4 tokena9=x5 tokena_=x6 tokena.=x7 tokena-=x8", "tokenAz=[REDACTED] tokenaZ=[REDACTED] tokena0=[REDACTED] tokena5=[REDACTED] tokena9=[REDACTED] tokena_=[REDACTED] tokena.=[REDACTED] tokena-=[REDACTED]"),
             ("tokenSync=x1 tokensZ=x2", "tokenSync=[REDACTED] tokensZ=[REDACTED]"),
