@@ -861,6 +861,11 @@ mod tests {
         // inside a character without a panic, and the value still goes.
         let wide = "é".repeat(700);
         assert_eq!(text_of(&format!("{wide}ſecret={a}x{b} {wide}")).0, format!("{wide}ſecret=[REDACTED] {wide}"));
+        // PR #246 review: a second token wholly inside the first match (the
+        // `ghs_` body takes `_`, so both are one run) ends where that match
+        // ends, so it is not counted on its own.
+        let (c, d) = (format!("ghs_{}", g.text(ALNUM, 40)), format!("ghs_{}", g.text(ALNUM, 40)));
+        assert_eq!(text_of(&format!("{c}{d} done")), ("[REDACTED] done".to_string(), vec![("github-token", 1)]));
     }
 
     #[test]
