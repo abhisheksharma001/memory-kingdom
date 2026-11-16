@@ -245,6 +245,14 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // A start inside a character is safe: a match never starts there.
             reach = reach.max(whole.end());
             at = (whole.start() + 1).max(secret.start()).max(reach.saturating_sub(RESCAN_BYTES));
+            // Only a rule that matches the empty text at the end can move
+            // `at` past the end, and then only to one byte past it, where
+            // `regex` 1.13.1 reports no match rather than panicking. No rule
+            // on the list matches the empty text (a test checks it); this
+            // ends the search there without relying on that.
+            if at > text.len() {
+                break;
+            }
         }
         if found > 0 {
             counts.push((*id, found));
@@ -897,6 +905,22 @@ mod tests {
             let out = text_of(&input).0;
             assert!(started.elapsed() < std::time::Duration::from_secs(5), "{tail:?}: {:?}", started.elapsed());
             assert!(out == input.replace(tail, gone), "{tail:?}: the output is not the input with each value replaced");
+        }
+    }
+
+    #[test]
+    fn f51_3b_no_rule_matches_the_empty_text() {
+        // PR #246 review, N3: the search starts again one byte after each
+        // match's start, so a rule that matched the empty text at the end
+        // would move the search past the end. No listed rule matches the
+        // empty text, and a test-only rule that does still ends the search.
+        for (id, regex) in compile(RULES).expect("the rules compile") {
+            assert!(!regex.is_match(""), "{id} matches the empty text");
+        }
+        assert_eq!(text_of(""), (String::new(), vec![]));
+        let empty = compile(&[Rule { id: "empty", pattern: "x*" }]).expect("compiles");
+        for text in ["", "abc", "é"] {
+            assert!(matches!(redact_with(text, Some(&empty)), Redacted::Text { .. }), "{text:?}");
         }
     }
 }
