@@ -23,11 +23,14 @@ use std::sync::OnceLock;
 pub const REDACT_SCAN_MAX_BYTES: usize = 1 << 20;
 
 /// What a removed secret is replaced with. It matches no rule, so `redact`
-/// of its own output changes nothing, with one known exception (F-51.3a):
-/// when another rule's match runs past the end of a bare `secret-assignment`
-/// value and is followed by a character a bare value can hold, the second
-/// pass also replaces that `[REDACTED]` and the characters after it up to
-/// the next space, quote, `,`, or `;`. It never brings back anything the
+/// of its own output changes nothing, except in one class of inputs
+/// (F-51.3a, issue #230): when the first pass removes text that had stopped
+/// a value rule (a `secret-assignment` value, bare or quoted, or a
+/// `url-password` password), that rule can span the `[REDACTED]` on the
+/// second pass, which may then also replace it together with kept text next
+/// to it, up to that rule's own stop characters (for a bare value:
+/// whitespace, a quote, `,` or `;`). The class is described from observed
+/// cases, not proved for every input. It never brings back anything the
 /// first pass removed.
 pub const REDACTED: &str = "[REDACTED]";
 
@@ -733,18 +736,35 @@ mod tests {
 
     #[test]
     fn f51_3a_a_second_pass_may_drop_what_follows_a_merged_bare_value() {
-        // Issue #230, the one known exception to "`redact` of its own output
-        // changes nothing". A bare `secret-assignment` value stops at the
-        // space inside a PEM BEGIN line; the PEM span runs past it, so the
-        // merged span ends where no bare value would. On the second pass the
-        // bare value is `[REDACTED].` and the `.` goes with it. No part of a
-        // secret survives either pass; the third pass changes nothing.
+        // Issue #230, one case of the class named at `REDACTED`: an
+        // exception to "`redact` of its own output changes nothing". A bare
+        // `secret-assignment` value stops at the space inside a PEM BEGIN
+        // line; the PEM span runs past it, so the merged span ends where no
+        // bare value would. On the second pass the bare value is
+        // `[REDACTED].` and the `.` goes with it. No part of a secret
+        // survives either pass; the third pass changes nothing.
         let g = Gen::new(230);
         let block = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----", g.text(BASE64, 64));
         let (once, _) = text_of(&format!("credentials=abc{block}.,x"));
         assert_eq!(once, "credentials=[REDACTED].,x");
         let (twice, _) = text_of(&once);
         assert_eq!(twice, "credentials=[REDACTED],x");
+        assert_eq!(text_of(&twice).0, twice);
+    }
+
+    #[test]
+    fn f51_3a_a_second_pass_may_drop_kept_text_around_a_merged_url_password() {
+        // Issue #230, a second case of the same class. The space and newline
+        // inside the PEM block stop a `url-password` password, so on the first
+        // pass only the PEM span goes and `abc` and `tail` stay. On the second
+        // pass the password is `abc[REDACTED]tail` and all of it goes. No part
+        // of a secret survives either pass; the third pass changes nothing.
+        let g = Gen::new(231);
+        let block = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----", g.text(BASE64, 64));
+        let (once, _) = text_of(&format!("https://u:abc{block}tail@host"));
+        assert_eq!(once, "https://u:abc[REDACTED]tail@host");
+        let (twice, _) = text_of(&once);
+        assert_eq!(twice, "https://u:[REDACTED]@host");
         assert_eq!(text_of(&twice).0, twice);
     }
 }
