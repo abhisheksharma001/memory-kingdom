@@ -9353,6 +9353,7 @@ The senior review of PR #229 ([comment](https://github.com/abhisheksharma001/fau
    - **Plural `tokens` and `tokeniz…`, recommended:** on the cargo registry corpus the lines `redact` changes fall from 4,189 to 2,737, and on this repo from 124 to 119.
    - **Plural `tokens` only (the review's suggestion):** 4,189 to 2,779 and 124 to 119; `tokenizer = …` and `TOKENIZERS_PARALLELISM=false` stay false hits.
    - Cost of either: a plural name holding a real secret is no longer caught (`AUTH_TOKENS=…`, `"access_tokens": "…"`), unless another secret word is in the name (`tokens_secret`).
+   - After the PR #249 review (2026-11-17) the owner narrowed it to plurals: `tokens` is exempt only when no letter follows it, so `tokenSigningKey` and `tokenStore` stay secret names, and names like `maxTokensPerRequest` and `TokenStream` stay false hits (31 lines of the cargo registry, all `TokenStream…`).
    - Not recommended: changing the `Secret: ` form (`Secret: we meet at noon`; the colon-and-space form is how YAML writes `secret: <value>`), or exempting numbers (`password_min_length: 12`; a numeric PIN is a secret).
 4. **#233: add a rule or list as left out, per form (F-51.3d).** Recommended: add the seven forms of the F-51.3d table (Slack `triggers/`, `ApiKey`, and `DPoP` are stated by their sources; the call, Postman, and backtick forms are code shapes of a standard header; `ya29.` is shown only, and Google calls the token opaque); leave out `Authorization:` with no scheme and Slack's `workflows/` URLs (group header, **Left out**). The `ya29.` id: **under `google-api-key`, recommended** (no locked test changes; its counts are labelled with that id), or **a new id `google-oauth-token`**, which first needs a `test-change` step (`EXPECTED` to 36 ids, a `fake` arm, and `recall_on_the_fixture_set`'s 11,200 to 11,520), then F-51.3d.
 5. **#236: reword the three comments (F-51.3e).** **All three, recommended** (cheap, and the issue asks for it); or only line 2 (`//!`, the one rustdoc would publish; line 76 documents a private constant and line 148 is a plain comment); or close #236 with no change (the F-51 rename note keeps FAUNA as the internal name in code comments).
@@ -9721,7 +9722,7 @@ A sixth change, `reach = reach.max(whole.end());` becoming `reach = whole.end();
 
 ### F-51.3c — `secret-assignment`: token counts and tokenizers are not secret names (issue #234)
 
-**Status:** done, PR #249. Built 2026-11-17 from `main` at `6bfbb89` (F-51.3e, F-51.3a and F-51.3b merged first): `196 passed; 0 failed` (195 + 1), the recall line unchanged (`in-list recall 11200/11200; out-of-list caught ["unlisted prefix behind a secret name"] of 10`, the same at `6bfbb89`), clippy silent, both block checks `locked-ok`, F-51.3b's start-at-the-secret test and the glued-layout fuzz pass unedited; breaks 1 to 4 each gave `195 passed; 1 failed`, failing only `f51_3c_token_counts_and_tokenizers_are_not_secret_names`; `cargo mutants --in-diff` printed `No mutants to filter`; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 32`. The corpus counts below were not run again. (Ready before: the owner took the recommended answer on 2026-11-16, **Owner decisions** 3; written for it: plural `tokens` and `tokeniz…`. Filled 2026-11-16 from `main` at `f03a8e8`; the pattern, the test, the breaks, and the corpus counts were run on a scratch copy.)
+**Status:** done, PR #249. Built 2026-11-17 from `main` at `6bfbb89` (F-51.3e, F-51.3a and F-51.3b merged first). Fixed after the senior review of PR #249 (2026-11-17): the owner chose plurals, so `token` + `s` is exempt only when no letter follows the `s` (finding 1: `tokenSigningKey`, `tokenSalt`, `tokenStore` are secret names again); the test gained rows for every entry of each character class after `token` (finding 2: of 1,571 single-character mutants of the `token` part, 489 do not compile, 898 fail the test, 184 behave the same on 2,688 generated `token` names, and 0 are left, against 388 left with the first test); the comments and the CLAUDE.md sentence name the cost (finding 3). `196 passed; 0 failed` (195 + 1), the recall line unchanged (`in-list recall 11200/11200; out-of-list caught ["unlisted prefix behind a secret name"] of 10`), clippy silent, both block checks `locked-ok`, F-51.3b's start-at-the-secret test and the glued-layout fuzz pass unedited; the eight breaks below each gave `18 passed; 1 failed` under `redact::`, failing only `f51_3c_token_counts_and_tokenizers_are_not_secret_names`; `cargo mutants --in-diff` printed `No mutants to filter`; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 55`. Old against new rule on 274,482 generated names (every capitalization of `token`, the Kelvin sign, `ſ`, nine prefixes, 299 endings, three assignment forms): 22,950 keep a value the old rule removed, every one a name whose only secret word is `tokens` with no letter after it or `tokeniz…`; none is removed that the old rule kept. On the cargo registry the narrowing adds 31 false-hit lines, all `TokenStream…` names (2026-11-17, counted with Python `re`); the other corpus counts below were not run again. (Ready before: the owner took the recommended answer on 2026-11-16, **Owner decisions** 3; written for it: plural `tokens` and `tokeniz…`. Filled 2026-11-16 from `main` at `f03a8e8`; the pattern, the test, the breaks, and the corpus counts were run on a scratch copy.)
 **PR:** one.
 **Depends on:** **Owner decisions** 3, answered 2026-11-16. No other step.
 **Blocks:** nothing (F-51.8b need not wait: this saves words, it does not stop a secret being stored; **Owner decisions** 6).
@@ -9754,14 +9755,15 @@ The glued-layout fuzz of F-51.3b gave the same counts as at `f03a8e8` (F-51.3's 
 becomes
 
 ```
-(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-])[A-Za-z0-9_.-]*|I)?)
+(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)
 ```
 
-Under the pattern's `(?i)`, `[A-HJ-RT-Z]` is every letter but `i` and `s` in either case, and `I[A-Y]` is `i` followed by any letter but `z`; so after `token` comes nothing, or anything that does not begin with `s` or `iz`. Directly above the line `    Rule { id: "secret-assignment", …` add:
+Under the pattern's `(?i)`, `[A-HJ-RT-Z]` is every letter but `i` and `s` in either case, `I[A-Y]` is `i` followed by any letter but `z`, and `S[A-Z]` is `s` followed by a letter; so after `token` comes nothing, or anything that does not begin with `iz` or with an `s` that has no letter after it. Directly above the line `    Rule { id: "secret-assignment", …` add:
 
 ```rust
-    // A name whose only secret word is `tokens` or `tokeniz…` is not a
-    // secret name (F-51.3c): `max_tokens: 4096` and `tokenizer = …` stay.
+    // A name whose only secret word is the plural `tokens` (no letter after
+    // it) or `tokeniz…` is not a secret name (F-51.3c): `max_tokens: 4096`
+    // and `tokenizer = …` stay; cost: `AUTH_TOKENS=…` keeps its value.
 ```
 
 At the end of the test block, before its closing `}`:
@@ -9769,14 +9771,20 @@ At the end of the test block, before its closing `}`:
 ```rust
     #[test]
     fn f51_3c_token_counts_and_tokenizers_are_not_secret_names() {
-        // Issue #234: a name whose secret word is the plural `tokens`, or
-        // `tokeniz…`, is a count or a tool, not a secret; its value stays.
+        // Issue #234: a name whose only secret word is the plural `tokens`
+        // (no letter after it) or `tokeniz…` keeps its value.
         for input in [
             "{\"input_tokens\": 1234, \"output_tokens\": 567, \"max_tokens\": 4096}",
             "usage: cache_read_input_tokens=0 total_tokens=1801",
             "tokens: set[str]",
             "tokenizer = AutoTokenizer.from_pretrained(\"gpt2\")",
             "TOKENIZERS_PARALLELISM=false",
+            "tokens.github=abc123def",
+            "tokens2=abc123def",
+            "tokens9=abc123def",
+            "tokens_used=4096",
+            // The cost, pinned: a plural secret name keeps its value (owner
+            // decisions 3).
             "AUTH_TOKENS=abc123def",
         ] {
             assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
@@ -9790,28 +9798,48 @@ At the end of the test block, before its closing `}`:
             ("x-auth-token: abc123def", "x-auth-token: [REDACTED]"),
             ("tokens_secret=abc123def", "tokens_secret=[REDACTED]"),
             ("TOKEN=abc123def", "TOKEN=[REDACTED]"),
+            ("TOKEN_PROD=abc123def", "TOKEN_PROD=[REDACTED]"),
+            ("token2: abc123def", "token2: [REDACTED]"),
+            ("token.github: abc123def", "token.github: [REDACTED]"),
+            ("token-file=abc123def", "token-file=[REDACTED]"),
+            ("tokenValue=abc123def", "tokenValue=[REDACTED]"),
+            ("tokeni=abc123def", "tokeni=[REDACTED]"),
+            // `s` and then a letter is not a plural.
+            ("jwtTokenSigningKey=abc123def", "jwtTokenSigningKey=[REDACTED]"),
+            ("tokenSalt: abc123def", "tokenSalt: [REDACTED]"),
+            ("tokenStore=abc123def", "tokenStore=[REDACTED]"),
+            ("TOKENSTORE=abc123def", "TOKENSTORE=[REDACTED]"),
+            // Each entry of each character class after `token`.
+            ("tokenAuth=x1 tokenHash=x2 tokenJob=x3 tokenKey=x4 tokenRef=x5 tokenType=x6 tokenZone=x7", "tokenAuth=[REDACTED] tokenHash=[REDACTED] tokenJob=[REDACTED] tokenKey=[REDACTED] tokenRef=[REDACTED] tokenType=[REDACTED] tokenZone=[REDACTED]"),
+            ("tokenIssuer=x1 tokenIv=x2 tokenI0=x3 tokenI5=x4 tokenI9=x5 tokenI_x=x6 tokenI.x=x7 tokenI-x=x8", "tokenIssuer=[REDACTED] tokenIv=[REDACTED] tokenI0=[REDACTED] tokenI5=[REDACTED] tokenI9=[REDACTED] tokenI_x=[REDACTED] tokenI.x=[REDACTED] tokenI-x=[REDACTED]"),
+            ("tokenAz=x1 tokenaZ=x2 tokena0=x3 tokena5=x4 tokena9=x5 tokena_=x6 tokena.=x7 tokena-=x8", "tokenAz=[REDACTED] tokenaZ=[REDACTED] tokena0=[REDACTED] tokena5=[REDACTED] tokena9=[REDACTED] tokena_=[REDACTED] tokena.=[REDACTED] tokena-=[REDACTED]"),
+            ("tokenSync=x1 tokensZ=x2", "tokenSync=[REDACTED] tokensZ=[REDACTED]"),
         ] {
             assert_eq!(text_of(input).0, output, "{input:?}");
         }
     }
 ```
 
-2. **Docs.** This ticket's **Status** to `done, PR #<F-51.3c>` with the counts seen; in the Status paragraph at the top, after the sentence that lists the five F-51.3 follow-ups, add `F-51.3c is done (PR #<F-51.3c>).`; in `../.claude/CLAUDE.md`, at the end of the F-51.3 bullet, add ` F-51.3c: a name whose only secret word is `tokens` or `tokeniz…` (`max_tokens`, `tokenizer`) is not a secret name.`
+2. **Docs.** This ticket's **Status** to `done, PR #<F-51.3c>` with the counts seen; in the Status paragraph at the top, after the sentence that lists the five F-51.3 follow-ups, add `F-51.3c is done (PR #<F-51.3c>).`; in `../.claude/CLAUDE.md`, at the end of the F-51.3 bullet, add ` F-51.3c: a name whose only secret word is the plural `tokens` (no letter after it) or `tokeniz…` (`max_tokens`, `tokenizer`) is not a secret name; cost: a plural name such as `AUTH_TOKENS=…` keeps its value.`
 
 **Acceptance:**
-- WHEN a name's only secret word is `token` followed directly by `s` or by `iz` THEN its value SHALL stay (`input_tokens`, `max_tokens`, `total_tokens`, `tokens:`, `tokenizer =`, `TOKENIZERS_PARALLELISM=`), AND `AUTH_TOKENS=…` SHALL stay too (the cost, pinned).
-- WHEN a name holds `token` followed by anything else, or holds another secret word, THEN its value SHALL be removed as before (`AUTH_TOKEN`, `access_token`, `tokenId`, `token_secret`, `x-auth-token`, `tokens_secret`, `TOKEN`).
+- WHEN a name's only secret word is `tokens` with no letter directly after it, or `tokeniz…`, THEN its value SHALL stay (`input_tokens`, `max_tokens`, `total_tokens`, `tokens:`, `tokens.github`, `tokens2`, `tokenizer =`, `TOKENIZERS_PARALLELISM=`), AND `AUTH_TOKENS=…` SHALL stay too (the cost, pinned).
+- WHEN a name holds `token` followed by anything else, or holds another secret word, THEN its value SHALL be removed as before (`AUTH_TOKEN`, `access_token`, `tokenId`, `token_secret`, `x-auth-token`, `tokens_secret`, `TOKEN`, `TOKEN_PROD`, `token2`, `tokeni`, and `s` followed by a letter: `jwtTokenSigningKey`, `tokenSalt`, `tokenStore`).
 - WHEN the suite runs THEN every F-51.3 test SHALL pass unedited, and `recall_on_the_fixture_set` SHALL print the same line as before.
 
-**Verify:** after the first commit, on `main 6bfbb89` (F-51.3e, F-51.3a and F-51.3b merged first): `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `196 passed; 0 failed` (195 + 1; the planner's run on `f03a8e8` gave `188 passed` (187 + 1) before those three steps merged); the recall line unchanged; clippy prints nothing; the block check (both files) prints `locked-ok` twice; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 32` (31 lines added, 1 removed).
-**Breaks** (apply alone; run the suite; restore; the planner ran the `redact::` tests, and the 177 tests in `../engine/src/lib.rs` do not call `redact`):
+**Verify:** after the first commit, on `main 6bfbb89` (F-51.3e, F-51.3a and F-51.3b merged first): `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `196 passed; 0 failed` (195 + 1; the planner's run on `f03a8e8` gave `188 passed` (187 + 1) before those three steps merged); the recall line unchanged; clippy prints nothing; the block check (both files) prints `locked-ok` twice; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 55` (54 lines added, 1 removed; 32 before the review fixes).
+**Breaks** (apply alone; run the `redact::` tests; restore; the 177 tests in `../engine/src/lib.rs` do not call `redact`; results from the run of 2026-11-17 after the review fixes; the planner's first run on `f03a8e8` gave `187 passed; 1 failed` for breaks 1 to 4 under the whole suite):
 
-| # | Break | Expected (planner's result) |
+| # | Break | Expected (result seen) |
 |---|---|---|
-| 1 | `(?:(?:secret\|passw` becomes `(?:(?:secret\|token\|passw` (`token` back among the words with any name after it) | `187 passed; 1 failed`: `f51_3c_token_counts_and_tokenizers_are_not_secret_names` |
-| 2 | `[A-HJ-RT-Z0-9_.-]\|I[A-Y0-9_.-]` becomes `[A-HJ-Z0-9_.-]\|I[A-Y0-9_.-]` (`tokens` is a secret name again) | the same test fails, `187 passed; 1 failed` |
-| 3 | `(?:[A-HJ-RT-Z0-9_.-]\|I[A-Y0-9_.-])` becomes `(?:[A-HJ-RT-Z0-9_.-])` (`tokenId` is no longer one) | the same test fails, `187 passed; 1 failed` |
-| 4 | `I[A-Y0-9_.-]` becomes `I[A-Z0-9_.-]` (`tokenizer` is one again) | the same test fails, `187 passed; 1 failed` |
+| 1 | `(?:(?:secret\|passw` becomes `(?:(?:secret\|token\|passw` (`token` back among the words with any name after it) | `18 passed; 1 failed`: `f51_3c_token_counts_and_tokenizers_are_not_secret_names` |
+| 2 | `[A-HJ-RT-Z0-9_.-]\|I[A-Y0-9_.-]` becomes `[A-HJ-Z0-9_.-]\|I[A-Y0-9_.-]` (`tokens` is a secret name again) | the same test fails, `18 passed; 1 failed` |
+| 3 | `\|I[A-Y0-9_.-]\|S[A-Z])` becomes `\|S[A-Z])` (`tokenId` is no longer one) | the same test fails, `18 passed; 1 failed` |
+| 4 | `I[A-Y0-9_.-]` becomes `I[A-Z0-9_.-]` (`tokenizer` is one again) | the same test fails, `18 passed; 1 failed` |
+| 5 | `\|S[A-Z])` becomes `)` (`tokenStore` is no longer one) | the same test fails, `18 passed; 1 failed` |
+| 6 | the trailing `\|I)?` becomes `)?` (`tokeni` is no longer one) | the same test fails, `18 passed; 1 failed` |
+| 7 | `[A-HJ-RT-Z0-9_.-]` becomes `[A-HJ-RT-Z0-9.-]` (`TOKEN_PROD` is no longer one) | the same test fails, `18 passed; 1 failed` |
+| 8 | `[A-HJ-RT-Z0-9_.-]` becomes `[A-HJ-RT-Z_.-]` (`token2` is no longer one) | the same test fails, `18 passed; 1 failed` |
 
 `cargo mutants --in-diff` on this diff: `No mutants to filter` (a pattern string, a comment, and a test; cargo-mutants mutates neither strings nor tests); the breaks stand in.
 **Must not:** drop or narrow any other name word; exempt numeric values (a numeric PIN is a secret); change the `Secret: ` (colon and space) form; change another rule; edit an existing test.
