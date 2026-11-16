@@ -123,7 +123,7 @@ A documentation site, a "how FAUNA compares" page of its own, pricing, the team 
 Rules for all copy on this page:
 
 - Every product claim carries a tag: **built**, **in progress**, or **planned**. The tags come from [`positioning.md`](positioning.md) §4 and are kept in one proposed data file (section 6.8, idea 1). When a ticket is merged the tag changes in that file, in the same PR as the proof.
-- Tags below are true **as of 2026-11-15**. The Claude Code adapter (tickets F-51.1 to F-51.10) is not built, and the repository has no LICENSE file yet. Both are "in progress".
+- Tags below are true **as of 2026-11-15**. The Claude Code adapter (tickets F-51.1 to F-51.10) is not built as a program: as of 2026-11-16 only the engine pieces F-51.1, F-51.2, and F-51.3 are built (PR #214, PR #225, PR #229), and the repository has no LICENSE file yet. Both are "in progress".
 - No "first", "only", "nobody else". No benchmark numbers. No "brain-inspired", "neuro", "AGI", "compliant", "certified", "GDPR-ready", "production-ready".
 - "No model call" always names what it applies to: matching and showing a reminder. The coding agent is itself a model.
 - "On your machine" never becomes "private" or "offline". Your coding agent still talks to its own provider.
