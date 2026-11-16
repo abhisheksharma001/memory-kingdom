@@ -22,6 +22,11 @@ use std::sync::OnceLock;
 /// (`Withheld::TooLarge`), never cut and scanned in part.
 pub const REDACT_SCAN_MAX_BYTES: usize = 1 << 20;
 
+/// How far back from the end of its furthest match a rule searches again
+/// (F-51.3b). A match that starts inside an earlier match of the same rule
+/// is found when it starts at most this many bytes before that end.
+const RESCAN_BYTES: usize = 1024;
+
 /// What a removed secret is replaced with. It matches no rule, so `redact`
 /// of its own output changes nothing, except in one class of inputs
 /// (F-51.3a, issue #230): when the first pass removes text that had stopped
@@ -208,13 +213,30 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
     let mut spans: Vec<(usize, usize)> = Vec::new();
     for (id, regex) in rules {
         let mut found = 0;
-        for caps in regex.captures_iter(&text) {
-            found += 1;
+        let (mut at, mut reach) = (0, 0);
+        let mut counted_to = 0;
+        while let Some(caps) = regex.captures_at(&text, at) {
+            let whole = caps.get(0).expect("group 0 is the match");
             let secret = ["s", "t", "u"]
                 .iter()
                 .find_map(|name| caps.name(name))
-                .unwrap_or_else(|| caps.get(0).expect("group 0 is the match"));
+                .unwrap_or(whole);
             spans.push((secret.start(), secret.end()));
+            // Count each secret once: a match whose secret ends inside one
+            // already counted is that secret found again from further in.
+            if secret.end() > counted_to {
+                found += 1;
+                counted_to = secret.end();
+            }
+            // Search again from one byte into this match, not from its end,
+            // so a match of the same rule that starts inside it is found too
+            // (F-51.3b): a token run into the next one, or a secret-word
+            // name inside a quoted value. Never from further back than
+            // `RESCAN_BYTES` before the furthest match end, so nested
+            // matches cost a short search each, not one over the whole text.
+            // A start inside a character is safe: a match never starts there.
+            reach = reach.max(whole.end());
+            at = (whole.start() + 1).max(reach.saturating_sub(RESCAN_BYTES));
         }
         if found > 0 {
             counts.push((*id, found));
@@ -766,5 +788,84 @@ mod tests {
         let (twice, _) = text_of(&once);
         assert_eq!(twice, "https://u:[REDACTED]@host");
         assert_eq!(text_of(&twice).0, twice);
+    }
+
+    #[test]
+    fn f51_3b_tokens_run_together_leave_nothing_of_any_of_them() {
+        // Issue #231: fakes with no space between them. Mixtures of 2 to 6
+        // fakes, each after a glue string from one of four alphabets (none,
+        // the review's "abc def\n.,", letters and digits, punctuation),
+        // 1,000 mixtures each. No 8 characters in a row of any fake may
+        // survive, unless the same 8 characters are also in the input
+        // outside that fake.
+        for (alphabet, longest) in [("", 0), ("abc def\n.,", 30), ("xyz019", 3), (".,:;=_-/", 3)] {
+            for seed in 0..1000u64 {
+                let g = Gen::new(seed + 231_000);
+                let mut input = String::new();
+                let mut planted = Vec::new();
+                for _ in 0..2 + g.below(5) {
+                    let rule = EXPECTED[g.below(EXPECTED.len())];
+                    let (text, secret) = fake(rule, &g);
+                    if longest > 0 {
+                        input.push_str(&g.text(alphabet, g.below(longest + 1)));
+                    }
+                    planted.push((rule, secret, input.len()..input.len() + text.len()));
+                    input.push_str(&text);
+                }
+                let out = text_of(&input).0;
+                for (rule, secret, range) in planted {
+                    if let Some(piece) = leaks(&out, &secret) {
+                        let mut elsewhere = input.clone();
+                        elsewhere.replace_range(range, " ");
+                        assert!(elsewhere.contains(piece.as_str()), "{rule} seed {seed} {alphabet:?}: {piece:?} survives in {out:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f51_3b_a_match_inside_an_earlier_one_is_found() {
+        let g = Gen::new(199);
+        // Issue #199: the first match's quoted value holds a secret-word
+        // name and its `:`, so the real value after it starts inside that
+        // match.
+        let value = g.text(ALNUM, 24);
+        let (sb, _) = fake("supabase-secret-key", &g);
+        for input in [format!("api_key=\"(credentials: \"{value}\""), format!("{sb}api_key=\"(credentials: \"{value}\"")] {
+            let out = text_of(&input).0;
+            assert!(leaks(&out, &value).is_none(), "{input:?} -> {out:?}");
+        }
+        // Issue #231's two shapes: the second token starts inside the first
+        // match, and its body goes too.
+        let (a, b) = (format!("npm_{}", g.text(ALNUM, 36)), format!("npm_{}", g.text(ALNUM, 36)));
+        assert_eq!(text_of(&format!("{a}x{b} done")).0, "[REDACTED] done");
+        // Each secret is counted once, however many matches find it again
+        // from further in.
+        assert_eq!(text_of(&format!("{a}x{b} done")).1, vec![("npm-token", 2)]);
+        assert_eq!(text_of("MY_SECRET_TOKEN=abc123def").1, vec![("secret-assignment", 1)]);
+        assert_eq!(text_of("https://user:hunter2xyz@db.example.test/x").1, vec![("url-password", 1)]);
+        let jwt = |g: &Gen| format!("eyJ{}.eyJ{}.{}", g.text(URLSAFE, 36), g.text(URLSAFE, 60), g.text(URLSAFE, 43));
+        let (j1, j2) = (jwt(&g), jwt(&g));
+        assert_eq!(text_of(&format!("{j1}x{j2} done")).0, "[REDACTED] done");
+        // A name that starts with a two-byte letter (`ſ` folds to `s`) and
+        // text with two-byte letters near a match: the search starts again
+        // inside a character without a panic, and the value still goes.
+        let wide = "é".repeat(700);
+        assert_eq!(text_of(&format!("{wide}ſecret={a}x{b} {wide}")).0, format!("{wide}ſecret=[REDACTED] {wide}"));
+    }
+
+    #[test]
+    fn f51_3b_nested_matches_are_searched_in_bounded_time() {
+        // Searching again from inside each match must not search the rest
+        // of the text once per match. Without the `RESCAN_BYTES` bound each
+        // of these 16 KiB texts takes many seconds.
+        for (unit, tail) in [("password=", "x"), ("ghs_", "x"), ("eyJ", ".eyJa.b")] {
+            let input = format!("{}{tail}", unit.repeat(16 * 1024 / unit.len()));
+            let started = std::time::Instant::now();
+            let out = text_of(&input).0;
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit}: {:?}", started.elapsed());
+            assert!(out.len() <= 19, "{unit}: {} bytes left", out.len());
+        }
     }
 }
