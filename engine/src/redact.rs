@@ -8,8 +8,10 @@
 //! in any other form are returned unchanged: a password written in prose, a
 //! key in a vendor format not on the list, a secret that is base64-, hex-, or
 //! URL-encoded, split across two texts, or wrapped across lines outside a PEM
-//! block, and the assignment forms the `secret-assignment` rule names as
-//! missed. Personal data (names, email addresses) is not touched at all.
+//! block, the assignment forms the `secret-assignment` rule names as
+//! missed, and a secret glued inside an earlier match of the same rule that
+//! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
+//! Personal data (names, email addresses) is not touched at all.
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 ticket gives each source and the date it was read); no rule
@@ -169,7 +171,9 @@ const RULES: &[Rule] = &[
     Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
 ];
 
-/// Remove every format on the rule list from `text` (F-51.3, PRD FR-23).
+/// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
+/// except one glued inside an earlier match of the same rule that starts more
+/// than `RESCAN_BYTES` (1,024) bytes before that match's end.
 ///
 /// In this order: a text longer than `REDACT_SCAN_MAX_BYTES` is withheld
 /// whole; every `<private>` ... `</private>` block is replaced by one space
@@ -222,8 +226,8 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
                 .find_map(|name| caps.name(name))
                 .unwrap_or(whole);
             spans.push((secret.start(), secret.end()));
-            // Count each secret once: a match whose secret ends inside one
-            // already counted is that secret found again from further in.
+            // Count each secret once: a match whose secret ends at or before
+            // the end of one already counted is not counted.
             if secret.end() > counted_to {
                 found += 1;
                 counted_to = secret.end();
