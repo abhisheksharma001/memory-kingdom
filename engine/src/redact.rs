@@ -872,4 +872,22 @@ mod tests {
             assert!(out.len() <= 19, "{unit}: {} bytes left", out.len());
         }
     }
+
+    #[test]
+    fn f51_3b_runs_just_over_the_window_are_searched_in_bounded_time() {
+        // PR #246 review, finding 1: a `secret-assignment` or `url-password`
+        // match can start at every byte of a name or scheme run. Searching
+        // again from each of those bytes of a run just over `RESCAN_BYTES`
+        // costs a search to the run's end per byte; 256 KiB of such runs
+        // took over a minute in a debug build. Searching again from the
+        // secret's start takes well under a second.
+        for (tail, gone) in [("_token=x ", "_token=[REDACTED] "), ("://u:p@ ", "://u:[REDACTED]@ ")] {
+            let unit = format!("{}{tail}", "a".repeat(1030));
+            let input = unit.repeat(256 * 1024 / unit.len());
+            let started = std::time::Instant::now();
+            let out = text_of(&input).0;
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{tail:?}: {:?}", started.elapsed());
+            assert!(out == input.replace(tail, gone), "{tail:?}: the output is not the input with each value replaced");
+        }
+    }
 }
