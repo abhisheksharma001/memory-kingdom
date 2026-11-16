@@ -234,9 +234,13 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // name inside a quoted value. Never from further back than
             // `RESCAN_BYTES` before the furthest match end, so nested
             // matches cost a short search each, not one over the whole text.
+            // Not from before this match's secret either: in every rule with
+            // a named group, a match starting there finds the same secret
+            // or none, and searching from each byte of a long name or scheme
+            // costs a search to the end of it per byte.
             // A start inside a character is safe: a match never starts there.
             reach = reach.max(whole.end());
-            at = (whole.start() + 1).max(reach.saturating_sub(RESCAN_BYTES));
+            at = (whole.start() + 1).max(secret.start()).max(reach.saturating_sub(RESCAN_BYTES));
         }
         if found > 0 {
             counts.push((*id, found));
