@@ -991,7 +991,7 @@ mod tests {
         let rules = compile(RULES).expect("the rules compile");
         let piece = |g: &Gen| {
             let (v, w) = (g.text(ALNUM, 12), g.text(ALNUM, 8));
-            match g.below(14) {
+            match g.below(17) {
                 0 => format!("hooks.slack.com/services/{v}/{w}"),
                 1 => format!("hooks.slack.com/services/hooks.slack.com/services/{v}"),
                 2 => format!("discord.com/api/webhooks/{}/{v}", g.text("0123456789", 6)),
@@ -1005,6 +1005,10 @@ mod tests {
                 10 => format!("MY_SECRET_TOKEN={v}"),
                 11 => format!("api_key=\"(credentials: \"{v}\""),
                 12 => format!("ſecret_passwordK\t:\t'{v}'"),
+                // The next match starts exactly at the earlier match's secret.
+                13 => format!("Authorization: Bearer Authorization: Bearer {v}"),
+                14 => format!("token=\"password: \"{v}\""),
+                15 => format!("api_key='secret='{v}'"),
                 _ => format!("{w}token  =  {v}"),
             }
         };
