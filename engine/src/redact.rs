@@ -168,7 +168,10 @@ const RULES: &[Rule] = &[
     // not assignments. It misses a bare value past a `,`, `;`, or space, a
     // quoted value past an escaped quote or a line break, triple quotes, and
     // a value inside a call such as `String::from("...")`.
-    Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
+    // A name whose only secret word is the plural `tokens` (no letter after
+    // it) or `tokeniz…` is not a secret name (F-51.3c): `max_tokens: 4096`
+    // and `tokenizer = …` stay; cost: `AUTH_TOKENS=…` keeps its value.
+    Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
@@ -1027,6 +1030,57 @@ mod tests {
         }
         for id in ["slack-webhook", "discord-webhook", "authorization-header", "url-password", "secret-assignment"] {
             assert!(seen.contains(id), "{id} never matched");
+        }
+    }
+
+    #[test]
+    fn f51_3c_token_counts_and_tokenizers_are_not_secret_names() {
+        // Issue #234: a name whose only secret word is the plural `tokens`
+        // (no letter after it) or `tokeniz…` keeps its value.
+        for input in [
+            "{\"input_tokens\": 1234, \"output_tokens\": 567, \"max_tokens\": 4096}",
+            "usage: cache_read_input_tokens=0 total_tokens=1801",
+            "tokens: set[str]",
+            "tokenizer = AutoTokenizer.from_pretrained(\"gpt2\")",
+            "TOKENIZERS_PARALLELISM=false",
+            "tokens.github=abc123def",
+            "tokens2=abc123def",
+            "tokens9=abc123def",
+            "tokens_used=4096",
+            "tokens_count=4096 tokens_enabled=true",
+            // The cost, pinned: a plural secret name keeps its value (owner
+            // decisions 3).
+            "AUTH_TOKENS=abc123def",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        // Every other name that holds `token` still loses its value.
+        for (input, output) in [
+            ("AUTH_TOKEN=abc123def", "AUTH_TOKEN=[REDACTED]"),
+            ("\"access_token\": \"abc123def\"", "\"access_token\": \"[REDACTED]\""),
+            ("tokenId: abc123def", "tokenId: [REDACTED]"),
+            ("token_secret='abc123def'", "token_secret='[REDACTED]'"),
+            ("x-auth-token: abc123def", "x-auth-token: [REDACTED]"),
+            ("tokens_secret=abc123def", "tokens_secret=[REDACTED]"),
+            ("TOKEN=abc123def", "TOKEN=[REDACTED]"),
+            ("TOKEN_PROD=abc123def", "TOKEN_PROD=[REDACTED]"),
+            ("token2: abc123def", "token2: [REDACTED]"),
+            ("token.github: abc123def", "token.github: [REDACTED]"),
+            ("token-file=abc123def", "token-file=[REDACTED]"),
+            ("tokenValue=abc123def", "tokenValue=[REDACTED]"),
+            ("tokeni=abc123def", "tokeni=[REDACTED]"),
+            // `s` and then a letter is not a plural.
+            ("jwtTokenSigningKey=abc123def", "jwtTokenSigningKey=[REDACTED]"),
+            ("tokenSalt: abc123def", "tokenSalt: [REDACTED]"),
+            ("tokenStore=abc123def", "tokenStore=[REDACTED]"),
+            ("TOKENSTORE=abc123def", "TOKENSTORE=[REDACTED]"),
+            // Each entry of each character class after `token`.
+            ("tokenAuth=x tokenBody=x tokenCache=x tokenData=x tokenEnv=x tokenFile=x tokenGrant=x tokenHash=x tokenJob=x tokenKey=x tokenList=x tokenMap=x tokenName=x tokenOwner=x tokenPath=x tokenQuery=x tokenRef=x tokenType=x tokenUrl=x tokenValue=x tokenWeb=x tokenXml=x tokenYaml=x tokenZone=x", "tokenAuth=[REDACTED] tokenBody=[REDACTED] tokenCache=[REDACTED] tokenData=[REDACTED] tokenEnv=[REDACTED] tokenFile=[REDACTED] tokenGrant=[REDACTED] tokenHash=[REDACTED] tokenJob=[REDACTED] tokenKey=[REDACTED] tokenList=[REDACTED] tokenMap=[REDACTED] tokenName=[REDACTED] tokenOwner=[REDACTED] tokenPath=[REDACTED] tokenQuery=[REDACTED] tokenRef=[REDACTED] tokenType=[REDACTED] tokenUrl=[REDACTED] tokenValue=[REDACTED] tokenWeb=[REDACTED] tokenXml=[REDACTED] tokenYaml=[REDACTED] tokenZone=[REDACTED]"),
+            ("tokenIssuer=x1 tokenIv=x2 tokenI0=x3 tokenI5=x4 tokenI9=x5 tokenI_x=x6 tokenI.x=x7 tokenI-x=x8", "tokenIssuer=[REDACTED] tokenIv=[REDACTED] tokenI0=[REDACTED] tokenI5=[REDACTED] tokenI9=[REDACTED] tokenI_x=[REDACTED] tokenI.x=[REDACTED] tokenI-x=[REDACTED]"),
+            ("tokenAz=x1 tokenaZ=x2 tokena0=x3 tokena5=x4 tokena9=x5 tokena_=x6 tokena.=x7 tokena-=x8", "tokenAz=[REDACTED] tokenaZ=[REDACTED] tokena0=[REDACTED] tokena5=[REDACTED] tokena9=[REDACTED] tokena_=[REDACTED] tokena.=[REDACTED] tokena-=[REDACTED]"),
+            ("tokenSync=x1 tokensZ=x2", "tokenSync=[REDACTED] tokensZ=[REDACTED]"),
+        ] {
+            assert_eq!(text_of(input).0, output, "{input:?}");
         }
     }
 }
