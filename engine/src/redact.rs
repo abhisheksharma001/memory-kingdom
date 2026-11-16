@@ -248,10 +248,14 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             reach = reach.max(whole.end());
             at = (whole.start() + 1).max(secret.start()).max(reach.saturating_sub(RESCAN_BYTES));
             // Only a rule that matches the empty text at the end can move
-            // `at` past the end, and then only to one byte past it, where
-            // `regex` 1.13.1 reports no match rather than panicking. No rule
-            // on the list matches the empty text (a test checks it); this
-            // ends the search there without relying on that.
+            // `at` past the end, and then only to one byte past it. The
+            // `regex` 1.13.1 docs say `captures_at` panics when the start is
+            // past the end, while `regex-automata` 0.4.18 (`Input::set_span`)
+            // accepts a start one byte past it and reports no match; recheck
+            // this on a version bump. No rule on the list matches the empty
+            // text (`f51_3b_no_rule_matches_the_empty_text` checks that
+            // precondition), so this guard is a safety line; the same test's
+            // `x*` rule pins where it stops.
             if at > text.len() {
                 break;
             }
@@ -920,9 +924,16 @@ mod tests {
             assert!(!regex.is_match(""), "{id} matches the empty text");
         }
         assert_eq!(text_of(""), (String::new(), vec![]));
+        // The test-only rule `x*` matches the empty text at every character
+        // boundary, the end included, and the search stops one byte past
+        // the end. Each empty match becomes one `REDACTED`. The match at 0
+        // is not counted (it ends where counting starts), so `abc` counts
+        // 3: the boundaries at 1 and 2 and the end. Stopping at the end
+        // instead of past it would drop the last match.
         let empty = compile(&[Rule { id: "empty", pattern: "x*" }]).expect("compiles");
-        for text in ["", "abc", "é"] {
-            assert!(matches!(redact_with(text, Some(&empty)), Redacted::Text { .. }), "{text:?}");
+        for (text, out, n) in [("", "[REDACTED]", 0), ("abc", "[REDACTED]a[REDACTED]b[REDACTED]c[REDACTED]", 3), ("é", "[REDACTED]é[REDACTED]", 1)] {
+            let counts = if n > 0 { vec![("empty", n)] } else { vec![] };
+            assert_eq!(redact_with(text, Some(&empty)), Redacted::Text { text: out.to_string(), counts }, "{text:?}");
         }
     }
 
