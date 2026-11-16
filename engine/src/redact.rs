@@ -241,7 +241,9 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // Not from before this match's secret either: in every rule with
             // a named group, a match starting there finds the same secret
             // or none, and searching from each byte of a long name or scheme
-            // costs a search to the end of it per byte.
+            // costs a search to the end of it per byte. A new rule with a
+            // named group must keep that property; add its shapes to the
+            // test `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`.
             // A start inside a character is safe: a match never starts there.
             reach = reach.max(whole.end());
             at = (whole.start() + 1).max(secret.start()).max(reach.saturating_sub(RESCAN_BYTES));
@@ -921,6 +923,95 @@ mod tests {
         let empty = compile(&[Rule { id: "empty", pattern: "x*" }]).expect("compiles");
         for text in ["", "abc", "é"] {
             assert!(matches!(redact_with(text, Some(&empty)), Redacted::Text { .. }), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // PR #246 review, N1: `redact` starts the next search no earlier
+        // than the current match's secret. That is right only while, in
+        // every rule with a named group, a match that starts before the
+        // secret finds the same secret or none. This test runs the loop
+        // without that term and asks for the same text and counts, on glued
+        // and nested layouts of the five rules with a named group.
+        fn without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
+            let (mut counts, mut spans) = (Vec::new(), Vec::new());
+            for (id, regex) in rules {
+                let (mut found, mut at, mut reach, mut counted_to) = (0, 0, 0, 0);
+                while let Some(caps) = regex.captures_at(text, at) {
+                    let whole = caps.get(0).expect("group 0 is the match");
+                    let secret = ["s", "t", "u"].iter().find_map(|name| caps.name(name)).unwrap_or(whole);
+                    spans.push((secret.start(), secret.end()));
+                    if secret.end() > counted_to {
+                        found += 1;
+                        counted_to = secret.end();
+                    }
+                    reach = reach.max(whole.end());
+                    at = (whole.start() + 1).max(reach.saturating_sub(super::RESCAN_BYTES));
+                }
+                if found > 0 {
+                    counts.push((*id, found));
+                }
+            }
+            spans.sort_unstable();
+            let (mut out, mut kept_to) = (String::new(), 0);
+            let mut open: Option<(usize, usize)> = None;
+            for (start, end) in spans {
+                match open {
+                    Some((from, to)) if start <= to => open = Some((from, to.max(end))),
+                    _ => {
+                        if let Some((from, to)) = open {
+                            out.push_str(&text[kept_to..from]);
+                            out.push_str(REDACTED);
+                            kept_to = to;
+                        }
+                        open = Some((start, end));
+                    }
+                }
+            }
+            if let Some((from, to)) = open {
+                out.push_str(&text[kept_to..from]);
+                out.push_str(REDACTED);
+                kept_to = to;
+            }
+            out.push_str(&text[kept_to..]);
+            (out, counts)
+        }
+        let rules = compile(RULES).expect("the rules compile");
+        let piece = |g: &Gen| {
+            let (v, w) = (g.text(ALNUM, 12), g.text(ALNUM, 8));
+            match g.below(14) {
+                0 => format!("hooks.slack.com/services/{v}/{w}"),
+                1 => format!("hooks.slack.com/services/hooks.slack.com/services/{v}"),
+                2 => format!("discord.com/api/webhooks/{}/{v}", g.text("0123456789", 6)),
+                3 => format!("discordapp.com/api/v10/webhooks/1/discord.com/api/webhooks/2/{v}"),
+                4 => format!("Authorization: Bearer {v}"),
+                5 => format!("proxy-authorization:\ttoken Proxy-Authorization: Basic {v}"),
+                6 => format!("Authorization: Bearer {w}proxy-authorization: bearer {v}"),
+                7 => format!("https://{w}:{v}@host"),
+                8 => format!("a://b://{w}:c://d:{v}@"),
+                9 => format!("x://user:pa://ss{v}@h"),
+                10 => format!("MY_SECRET_TOKEN={v}"),
+                11 => format!("api_key=\"(credentials: \"{v}\""),
+                12 => format!("ſecret_passwordK\t:\t'{v}'"),
+                _ => format!("{w}token  =  {v}"),
+            }
+        };
+        let glue = ["", "", " ", "\t", "x", "_", ":", "=", "\"", "é", "ſ", "://", "@", "Bearer "];
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 246_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(5) {
+                input.push_str(glue[g.below(glue.len())]);
+                input.push_str(&piece(&g));
+            }
+            let (text, counts) = text_of(&input);
+            seen.extend(counts.iter().map(|(id, _)| *id));
+            assert_eq!((text, counts), without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        for id in ["slack-webhook", "discord-webhook", "authorization-header", "url-password", "secret-assignment"] {
+            assert!(seen.contains(id), "{id} never matched");
         }
     }
 }
