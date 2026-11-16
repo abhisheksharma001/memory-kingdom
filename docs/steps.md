@@ -9700,7 +9700,7 @@ At the end of the test block, before its closing `}`:
 **Verify:** from the repo root, after the first commit, on `f03a8e8` (add the tests of any F-51.3 step merged first):
 - `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `190 passed; 0 failed` (187 + 3); the planner's run: `190 passed; 0 failed` (debug build, 251 s on the loaded machine), the recall line unchanged; re-run after the counting fix (PR #239 review, B1): `190 passed; 0 failed` (debug build, 252 s), clippy silent, both block checks `locked-ok`;
 - `cargo test --manifest-path engine/Cargo.toml recall_on_the_fixture_set -- --nocapture` prints `in-list recall 11200/11200; out-of-list caught ["unlisted prefix behind a secret name"] of 10`;
-- clippy `--all-targets` prints nothing; the block check (both files) prints `locked-ok` twice; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 259` (253 lines added, 6 removed) after the PR #246 review fixes and nits; 107 (104 added, 3 removed) before them.
+- clippy `--all-targets` prints nothing; the block check (both files) prints `locked-ok` twice; `git diff origin/main --stat -- engine` → `engine/src/redact.rs | 274` (268 lines added, 6 removed) after the PR #246 review fixes and nits (three reads); 107 (104 added, 3 removed) before them.
 
 **Breaks** (apply alone; run the suite; restore with `git checkout -- engine/src/redact.rs`; the planner ran the `redact::` tests, and the 177 tests in `../engine/src/lib.rs` do not call `redact`):
 
