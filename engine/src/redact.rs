@@ -26,12 +26,12 @@ pub const REDACT_SCAN_MAX_BYTES: usize = 1 << 20;
 /// of its own output changes nothing, except in one class of inputs
 /// (F-51.3a, issue #230): when the first pass removes text that had stopped
 /// a value rule (a `secret-assignment` value, bare or quoted, or a
-/// `url-password` password), that rule can span the `[REDACTED]` on the
-/// second pass, which may then also replace it together with kept text next
-/// to it, up to that rule's own stop characters (for a bare value:
-/// whitespace, a quote, `,` or `;`). The class is described from observed
-/// cases, not proved for every input. It never brings back anything the
-/// first pass removed.
+/// `url-password` user name or password), that rule can match on the second
+/// pass, which may then also replace the `[REDACTED]` together with kept
+/// text next to it and, for a user name, the password after it, up to that
+/// rule's own stop characters (for a bare value: whitespace, a quote, `,` or
+/// `;`). The class is described from observed cases, not proved for every
+/// input. It never brings back anything the first pass removed.
 pub const REDACTED: &str = "[REDACTED]";
 
 /// Why `redact` returned no text.
@@ -757,8 +757,8 @@ mod tests {
         // Issue #230, a second case of the same class. The space and newline
         // inside the PEM block stop a `url-password` password, so on the first
         // pass only the PEM span goes and `abc` and `tail` stay. On the second
-        // pass the password is `abc[REDACTED]tail` and all of it goes. No part
-        // of a secret survives either pass; the third pass changes nothing.
+        // pass the password is `abc[REDACTED]tail` and all of it goes. The
+        // second pass only removes more; the third pass changes nothing.
         let g = Gen::new(231);
         let block = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----", g.text(BASE64, 64));
         let (once, _) = text_of(&format!("https://u:abc{block}tail@host"));

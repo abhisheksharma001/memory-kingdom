@@ -9266,7 +9266,7 @@ mod tests {
 - WHEN the rules cannot be compiled THEN `redact` SHALL return `Withheld(ScanError)` and no text.
 - WHEN the text holds `<private>` … `</private>` THEN the block SHALL be replaced by one space; WHEN `<private>` has no closing tag THEN everything after it SHALL be removed.
 - WHEN two rules' matches overlap or touch THEN the merged span SHALL be replaced once, AND text between two separate matches SHALL stay.
-- WHEN `redact` is given its own output AND that output is at most 1,048,576 bytes THEN it SHALL return that text unchanged (an output can grow past the limit when many secrets are shorter than `[REDACTED]`; then the second call is `Withheld(TooLarge)`). Exception (F-51.3a, issue #230): when the first call removes text that had stopped a value rule (a `secret-assignment` value, bare or quoted, or a `url-password` password), that rule can span the `[REDACTED]` on the second call, which may then also replace it together with kept text next to it, up to that rule's own stop characters (for a bare value: whitespace, a quote, `,` or `;`); this is described from observed cases, not proved for every input; the second call never brings back anything the first call removed.
+- WHEN `redact` is given its own output AND that output is at most 1,048,576 bytes THEN it SHALL return that text unchanged (an output can grow past the limit when many secrets are shorter than `[REDACTED]`; then the second call is `Withheld(TooLarge)`). Exception (F-51.3a, issue #230): when the first call removes text that had stopped a value rule (a `secret-assignment` value, bare or quoted, or a `url-password` user name or password), that rule can match on the second call, which may then also replace the `[REDACTED]` together with kept text next to it and, for a user name, the password after it, up to that rule's own stop characters (for a bare value: whitespace, a quote, `,` or `;`); this is described from observed cases, not proved for every input; the second call never brings back anything the first call removed.
 - WHEN `append_source_event` or any existing call is used THEN it SHALL behave as before: all 171 earlier tests pass unedited.
 
 **Verify:** from the repo root. Run on `main` at `cfa1eb3` on 2026-11-13 before this ticket was written: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` gave `171 passed; 0 failed`; `python3 -m pytest contract/ -q` gave `7 passed`; clippy printed nothing. After the first commit:
@@ -9368,7 +9368,7 @@ The senior review of PR #229 ([comment](https://github.com/abhisheksharma001/fau
 - Other Authorization schemes (`Digest`, `AWS4-HMAC-SHA256`, `Negotiate`): not looked up.
 - Everything on F-51.3's own **Left out** list (OpenAI `sk-proj-` and the others) stays left out.
 
-### F-51.3a — `redact` of its own output: the one exception is named and pinned (issue #230)
+### F-51.3a — `redact` of its own output: the exceptions are named as a class and pinned (issue #230)
 
 **Status:** done, PR #242. The senior review of 2026-11-16 (comment 6919222635) found the one-exception wording false for quoted values and `url-password`; the owner chose option (a) that day, so the Acceptance line, the `REDACTED` doc comment and a second test now describe the class. (Ready before: the owner took option A on 2026-11-16, **Owner decisions** 1; written for option A; option B is at the end and was run too). Filled 2026-11-16 from `main` at `f03a8e8`; the test and the break below were run on a scratch copy.
 **PR:** one.
