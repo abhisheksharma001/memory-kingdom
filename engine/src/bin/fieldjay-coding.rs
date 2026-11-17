@@ -1,4 +1,4 @@
-//! `fieldjay-coding`, the coding agent's FAUNA command (F-51.4; spec section 11).
+//! `fieldjay-coding`, the coding agent's Fieldjay command (F-51.4; spec section 11).
 //!
 //! `fieldjay-coding due` prints the reminders that are due for the coding
 //! audience, for Claude Code's session-start hook. The principal, the
