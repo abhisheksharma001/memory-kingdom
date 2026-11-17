@@ -121,10 +121,14 @@ const RULES: &[Rule] = &[
     // AWS: AKIA (access key) and ASIA (temporary) ids; AWS states 16 to 128
     // characters in all.
     Rule { id: "aws-access-key-id", pattern: r"(?:AKIA|ASIA)[A-Z0-9]{12,}" },
-    Rule { id: "google-api-key", pattern: r"AIza[A-Za-z0-9_-]{20,}" },
+    // Google: API keys (AIza), and OAuth access tokens (ya29.), which
+    // Google calls opaque and shows only in examples; they count here.
+    Rule { id: "google-api-key", pattern: r"(?:AIza[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9._-]{20,})" },
     // Slack: xoxb-, xoxp-, xoxe- (rotation), xapp-, xwfp-.
     Rule { id: "slack-token", pattern: r"(?:xox[bpe]|xapp|xwfp)-[A-Za-z0-9-]{10,}" },
-    Rule { id: "slack-webhook", pattern: r"hooks\.slack\.com/services/(?P<s>[A-Za-z0-9_/-]{10,})" },
+    // Slack: incoming webhooks (services/) and workflow webhook triggers
+    // (triggers/: "The request URLs all start with https://hooks.slack.com/triggers").
+    Rule { id: "slack-webhook", pattern: r"hooks\.slack\.com/(?:services|triggers)/(?P<s>[A-Za-z0-9_/-]{10,})" },
     Rule { id: "discord-webhook", pattern: r"discord(?:app)?\.com/api/(?:v[0-9]+/)?webhooks/[0-9]+/(?P<s>[A-Za-z0-9_-]{10,})" },
     // Stripe: secret and restricted keys, live and test; organization keys
     // (`sk_org`: "All organization API keys are secrets"); webhook signing
@@ -154,8 +158,12 @@ const RULES: &[Rule] = &[
     // RFC 9110 section 11.6.2 (`Authorization: <scheme> <credentials>`),
     // Bearer (RFC 6750 b64token) and Basic (RFC 7617), and the `token` and
     // `Bot` schemes some vendors use; also with the name and the value in
-    // quotes, as JSON, Python, and JavaScript write a header.
-    Rule { id: "authorization-header", pattern: r#"(?i)(?:proxy-)?authorization["']?[ \t]*[:=][ \t]*["']?(?:bearer|basic|token|bot)[ \t]+(?P<s>[A-Za-z0-9._~+/=-]+)"# },
+    // quotes, as JSON, Python, and JavaScript write a header; as a name and
+    // a value passed in quotes to a call (`Header.Set("Authorization",
+    // "Bearer …")`) or in a Postman header (`"key": "Authorization",
+    // "value": "Bearer …"`); in backticks; and with the `ApiKey` scheme
+    // (Elasticsearch) and the `DPoP` scheme (RFC 9449 section 7.1).
+    Rule { id: "authorization-header", pattern: r#"(?i)(?:proxy-)?authorization(?:["'`]?[ \t]*[:=]|["'`][ \t]*,\s*(?:["']?value["']?[ \t]*:)?)[ \t]*["'`]?(?:bearer|basic|token|bot|apikey|dpop)[ \t]+(?P<s>[A-Za-z0-9._~+/=-]+)"# },
     // RFC 3986 section 3.2.1: `scheme://user:password@host`; only the
     // password goes. A password holding an unencoded `@` or `/` (RFC 3986
     // says they must be percent-encoded) loses only its first part.
@@ -1081,6 +1089,108 @@ mod tests {
             ("tokenSync=x1 tokensZ=x2", "tokenSync=[REDACTED] tokensZ=[REDACTED]"),
         ] {
             assert_eq!(text_of(input).0, output, "{input:?}");
+        }
+    }
+
+    /// Not a test. One fake for each form F-51.3d adds (issue #233), built
+    /// at test time like `fake`: 0 a Google `ya29.` access token, 1 a Slack
+    /// workflow trigger URL, 2 to 6 the Authorization header as a call's two
+    /// arguments, as a Postman header on one line and pretty-printed, in
+    /// backticks, and with the `ApiKey` or `DPoP` scheme. Returns the text
+    /// to plant, the part that must not survive, and the rule that counts it.
+    fn fake_f51_3d(form: usize, g: &Gen) -> (String, String, &'static str) {
+        const B64TOKEN: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/";
+        match form {
+            0 => {
+                let t = format!("ya29.{}", g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-", 51));
+                (t.clone(), t, "google-api-key")
+            }
+            1 => {
+                let path = format!("T{}/{}/{}", g.text(UPPER, 10), g.text("0123456789", 13), g.text(LOWER_HEX, 31));
+                (format!("https://hooks.slack.com/triggers/{path}"), path, "slack-webhook")
+            }
+            _ => {
+                let secret = g.body(B64TOKEN, 20);
+                let scheme = ["Bearer", "Basic", "token", "Bot", "ApiKey", "DPoP"][g.below(6)];
+                let line = match form {
+                    2 => format!("req.Header.Set(\"Authorization\", \"{scheme} {secret}\")"),
+                    3 => format!("{{\"key\": \"Authorization\", \"value\": \"{scheme} {secret}\"}}"),
+                    4 => format!("{{\n  \"key\": \"Authorization\",\n  \"value\": \"{scheme} {secret}\",\n  \"type\": \"text\"\n}}"),
+                    5 => format!("headers: {{ Authorization: `{scheme} {secret}` }}"),
+                    _ => format!("Authorization: {} {secret}", ["ApiKey", "DPoP", "apikey", "dpop"][g.below(4)]),
+                };
+                (line, secret, "authorization-header")
+            }
+        }
+    }
+
+    #[test]
+    fn f51_3d_the_added_forms_do_not_survive_in_any_context() {
+        // Property test, as `fr23_no_listed_format_survives_in_any_context`
+        // for the seven forms F-51.3d adds: 40 fakes each, 8 contexts.
+        for form in 0..7 {
+            for seed in 0..40u64 {
+                let g = Gen::new(seed * 1000 + 233);
+                let (planted, secret, rule) = fake_f51_3d(form, &g);
+                for input in contexts(&planted) {
+                    let (out, counts) = text_of(&input);
+                    assert!(leaks(&out, &secret).is_none(), "form {form} seed {seed}: {input:?} -> {out:?}");
+                    assert!(out.contains(REDACTED), "form {form} seed {seed}: {input:?}");
+                    assert!(!counts.is_empty(), "form {form} seed {seed}");
+                }
+                let (_, counts) = text_of(&planted);
+                assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "form {form} seed {seed}: {counts:?}");
+            }
+        }
+        // The shortest `ya29.` token the rule takes: 20 characters after the dot.
+        let shortest = format!("ya29.{}", "Ab1-_".repeat(4));
+        assert_eq!(text_of(&shortest), (REDACTED.to_string(), vec![("google-api-key", 1)]));
+    }
+
+    #[test]
+    fn f51_3d_the_header_words_stay_and_code_without_a_secret_comes_back() {
+        for (input, output) in [
+            ("req.Header.Set(\"Authorization\", \"Bearer abc.def-123\")", "req.Header.Set(\"Authorization\", \"Bearer [REDACTED]\")"),
+            ("{\"key\": \"Authorization\", \"value\": \"Bearer abc.def-123\"}", "{\"key\": \"Authorization\", \"value\": \"Bearer [REDACTED]\"}"),
+            ("headers: { Authorization: `Bearer abc.def-123` }", "headers: { Authorization: `Bearer [REDACTED]` }"),
+            ("curl -H \"Authorization: ApiKey abc.def-123==\"", "curl -H \"Authorization: ApiKey [REDACTED]\""),
+            // Each quote, backtick, and spacing the call and Postman forms allow.
+            ("`Authorization`: `Bearer abc.def-123`", "`Authorization`: `Bearer [REDACTED]`"),
+            ("headers.set(`Authorization`, `Bearer abc.def-123`)", "headers.set(`Authorization`, `Bearer [REDACTED]`)"),
+            ("->withHeader('Authorization', 'Bearer abc.def-123')", "->withHeader('Authorization', 'Bearer [REDACTED]')"),
+            ("req.Header.Set(\"Authorization\",\"Bearer abc.def-123\")", "req.Header.Set(\"Authorization\",\"Bearer [REDACTED]\")"),
+            ("{\"key\" : \"Authorization\" , \"value\" : \"Bearer abc.def-123\"}", "{\"key\" : \"Authorization\" , \"value\" : \"Bearer [REDACTED]\"}"),
+            ("{ key: 'Authorization', value: 'Bearer abc.def-123' }", "{ key: 'Authorization', value: 'Bearer [REDACTED]' }"),
+            ("{'key': 'Authorization', 'value': 'Bearer abc.def-123'}", "{'key': 'Authorization', 'value': 'Bearer [REDACTED]'}"),
+            // A Windows line break after the comma, and a tab before it.
+            ("{\r\n  \"key\": \"Authorization\",\r\n  \"value\": \"Bearer abc.def-123\"\r\n}", "{\r\n  \"key\": \"Authorization\",\r\n  \"value\": \"Bearer [REDACTED]\"\r\n}"),
+            ("g.set(\"Authorization\"\t, \"Bearer abc.def-123\")", "g.set(\"Authorization\"\t, \"Bearer [REDACTED]\")"),
+        ] {
+            assert_eq!(text_of(input).0, output);
+        }
+        // No secret in the text, so nothing to remove: a token joined on at
+        // run time, a template with a variable, prose with a comma, a short
+        // `ya29.` word, and a trigger URL with no path.
+        for input in [
+            "req.Header.Set(\"Authorization\", \"Bearer \"+token)",
+            "headers: { Authorization: `Bearer ${token}` }",
+            "the authorization, bearer tokens and basic auth are explained below",
+            "the ya29.short prefix",
+            "post to https://hooks.slack.com/triggers to start it",
+            // A key other than `value` after the name is not the header's value.
+            "{\"name\": \"Authorization\", \"description\": \"Bearer token for the API\"}",
+            // A scheme word with no credential after it, and a template
+            // placeholder where a credential would be, for the two schemes
+            // F-51.3d adds.
+            "{\"Authorization\": \"DPoP\"}",
+            "Authorization: `ApiKey ${key}`",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        // `ya29` without its dot, and one character short of the 20 the rule
+        // takes after it.
+        for input in [format!("ya29_{}", "Ab1-_".repeat(5)), format!("ya29.{}", &"Ab1-_".repeat(4)[..19])] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
     }
 }
