@@ -1162,6 +1162,9 @@ mod tests {
             ("{\"key\" : \"Authorization\" , \"value\" : \"Bearer abc.def-123\"}", "{\"key\" : \"Authorization\" , \"value\" : \"Bearer [REDACTED]\"}"),
             ("{ key: 'Authorization', value: 'Bearer abc.def-123' }", "{ key: 'Authorization', value: 'Bearer [REDACTED]' }"),
             ("{'key': 'Authorization', 'value': 'Bearer abc.def-123'}", "{'key': 'Authorization', 'value': 'Bearer [REDACTED]'}"),
+            // A Windows line break after the comma, and a tab before it.
+            ("{\r\n  \"key\": \"Authorization\",\r\n  \"value\": \"Bearer abc.def-123\"\r\n}", "{\r\n  \"key\": \"Authorization\",\r\n  \"value\": \"Bearer [REDACTED]\"\r\n}"),
+            ("g.set(\"Authorization\"\t, \"Bearer abc.def-123\")", "g.set(\"Authorization\"\t, \"Bearer [REDACTED]\")"),
         ] {
             assert_eq!(text_of(input).0, output);
         }
@@ -1176,6 +1179,11 @@ mod tests {
             "post to https://hooks.slack.com/triggers to start it",
             // A key other than `value` after the name is not the header's value.
             "{\"name\": \"Authorization\", \"description\": \"Bearer token for the API\"}",
+            // A scheme word with no credential after it, and a template
+            // placeholder where a credential would be, for the two schemes
+            // F-51.3d adds.
+            "{\"Authorization\": \"DPoP\"}",
+            "Authorization: `ApiKey ${key}`",
         ] {
             assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
         }
