@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` in the engine) is ready once F-51.10 merges and the owner answers its three decisions; F-51.6b (the owner's close commands) follows F-51.4 and F-51.6a. F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is ready once F-51.4 and F-51.6b merge and the owner gives the go on `serde_json`; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` in the engine) is done; F-51.6b (the owner's close commands) follows F-51.4 and F-51.6a. F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is ready once F-51.4 and F-51.6b merge and the owner gives the go on `serde_json`; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -10745,18 +10745,18 @@ tmp=$(mktemp) && jq 'if .hooks.SessionStart then .hooks.SessionStart |= map(sele
 
 ### F-51.6a — `adopt`: the owner lets an agent-made reminder's text be shown (engine part of F-51.6)
 
-**Status:** ready once the owner answers **Owner decisions** 1, 2, and 3; this ticket builds the recommended answers, (a), (a), and (a), and says what changes under (b). *(Review fixes 2026-11-13, PR #140 reviewer B: edits 4 and 7 no longer end with a blank line the source does not have; an adopt counts only when it is labelled `verified` or `observed`, in both reads; owner decision 3 added; F-51.9 does not wait for this step; docs anchors are the planning PR's head text. Re-run: 182 passed, twelve breaks.)* Ticket filled 2026-11-13 by an Opus 5.5 planner, from `main` at `cfa1eb3` with F-51.1, F-51.2, and F-51.10 applied as their tickets write them; not built. The code, the three tests, and the ten breaks below were run on a scratch copy. Spec §11 said "How an adoption is recorded in the log is not designed yet; the F-51.6 ticket must settle it." This ticket settles it.
+**Status:** done, PR #312. Built 2026-11-19 by an Opus 5.5 builder from `main` at `ff8baca` (F-51.3, F-51.4, F-51.7, F-51.8a, and F-51.10 merged since the ticket was filled), in three commits: the ticket's code and three tests as written (edits 1 to 12), then the unadopt delta (edits 13 to 24 and tests 4 and 5), then the docs. **Owner answers, 2026-11-19:** decision 1 **(b)** (an adoption can be undone, with an `intention.unadopt` kind), decision 2 (a), decision 3 (a). What was seen: the base has 179 tests in `lib.rs` `mod tests` and 29 more in the library (`redact` 21, `stored_form` 8), 208 in all; every **old** text of edits 1 to 12 matched once by content (only line numbers differ from `cfa1eb3`); after the first commit 211 passed (182 + 29) and after the second 213 (184 + 29), with the program's 0 and 5 unchanged; clippy prints nothing; `contract/` gives 7 passed; `scripts/check_prd.py` passes; the block check prints `locked-ok` after each commit; `git diff origin/main --stat -- engine/src/lib.rs` after the first commit gave `277 insertions(+), 10 deletions(-)`, as named. Each of the twelve breaks on the first commit failed exactly the tests named (29 more passed), and each break in **Breaks on the final code** gave its listed result. `cargo mutants` 27.1.0 `--in-diff` on the final diff: 12 mutants, 9 caught, 3 unviable (`Ok(Default::default())` for `request_intention`, `adopt_intention`, and `unadopt_intention`: `RequestReport` has no default), none missed. It is not signed off here; a separate review does that. Before the build: ready once the owner answered **Owner decisions** 1, 2, and 3; the ticket built the recommended answers, (a), (a), and (a), and said what changes under (b). *(Review fixes 2026-11-13, PR #140 reviewer B: edits 4 and 7 no longer end with a blank line the source does not have; an adopt counts only when it is labelled `verified` or `observed`, in both reads; owner decision 3 added; F-51.9 does not wait for this step; docs anchors are the planning PR's head text. Re-run: 182 passed, twelve breaks.)* Ticket filled 2026-11-13 by an Opus 5.5 planner, from `main` at `cfa1eb3` with F-51.1, F-51.2, and F-51.10 applied as their tickets write them; not built. The code, the three tests, and the ten breaks below were run on a scratch copy. Spec §11 said "How an adoption is recorded in the log is not designed yet; the F-51.6 ticket must settle it." This ticket settles it.
 **Why F-51.6 is split in two:** F-51.6a (this) is the engine: a new reserved request kind, its replay in the rebuild, and a read that says whether a reminder is adopted. F-51.6b is the command-line part: the four close commands, the terminal gate, and showing adopted text at session start. They are different files with different risks: this one changes the log's vocabulary for every consumer and the rebuild (ADR-016, F-50), which a reviewer should check without the program around it; F-51.6b is the trust-label gate. One PR each keeps each break list to its own code.
 **PR:** one.
-**Depends on:** F-51.10 (this step edits the `ORDER BY` line F-51.10 adds); the owner's answers to **Owner decisions** 1 (undo), 2 (adopted ranks as trusted), and 3 (may `observed` adopt); the recommended answers are built, and each decision says what changes otherwise. No research flag. The counts below are for the base with F-51.1, F-51.2, and F-51.10 merged: 179 tests. If F-51.1 or F-51.2 has not merged, subtract its tests (4 and 2) from every count and refresh the "after `<test name>`" anchor; stop if a break no longer fails exactly the tests named. F-51.4 can be built at the same time: it does not touch `../engine/src/lib.rs`.
+**Depends on:** F-51.10 (this step edits the `ORDER BY` line F-51.10 adds); the owner's answers to **Owner decisions** 1 (undo), 2 (adopted ranks as trusted), and 3 (may `observed` adopt); the owner answered on 2026-11-19: 1 (b), 2 (a), and 3 (a). No research flag. The counts below are for the base with F-51.1, F-51.2, and F-51.10 merged: 179 tests. If F-51.1 or F-51.2 has not merged, subtract its tests (4 and 2) from every count and refresh the "after `<test name>`" anchor; stop if a break no longer fails exactly the tests named. F-51.4 can be built at the same time: it does not touch `../engine/src/lib.rs`.
 **Blocks:** F-51.6b (the `adopt` command calls `adopt_intention`, and `due` calls `intention_adopted`) and F-51.9 (its `get` calls `intention_adopted`, and its `list` is F-51.6b's `due_text()`, so an agent-made reminder's text appears there only after the owner adopts it; spec §11).
 **Research:** none. Every place that reads `intention_ref`, `intention_outcome`, or a request kind was read in the code at `cfa1eb3` (**Today**) and run.
 **Model:** Opus 5.5, high effort — it is the engine side of an FR-24 quarantine rule (P10's row in `prd/index.md` gives Opus 5.5 the F-51 steps that are a trust-label rule). Every line of code and test and every break is given.
 **Senior review:** required — it adds a reserved request kind to the log of every consumer and a case to the rebuild (ADR-016, P00 rules 8 and 10, NFR-6), and P10 asks for a senior review of every PR. Opus 5.5, in a session that did not build it. Grok second opinion only if the owner approves it as billed (P10 lists F-51 for one; not approved as of 2026-11-13).
-**Confidence:** 0.82 — run here: 182 passed, clippy clean, each of the twelve breaks fails exactly the tests named, and a log with accepted and refused adopts rebuilds to the live rows. Not higher: the three owner decisions are open (the recommended answers are built); the undo question (decision 1) is a product call with a real cost either way; and the adoption read is a correlated subquery run once per due row, measured only at 200 rows (fast, not timed under load).
+**Confidence:** 0.82 — run here: 182 passed, clippy clean, each of the twelve breaks fails exactly the tests named, and a log with accepted and refused adopts rebuilds to the live rows. Not higher: the undo (decision 1 (b), answered 2026-11-19) was designed by the builder from the one line under decision 1, and its label rule on unadopt rows (**Planner choices** 6) is open to the reviewer; and the adoption read is a correlated subquery run once per due row, measured only at 200 rows (fast, not timed under load).
 **Serves:** memo D-060 item 4 (the full text after the owner adopts it from a terminal); spec §11 (agent-made reminder text); PRD FR-24 (an untrusted adoption never counts; each check has a test that fails when it is removed); spec §6 and ADR-016 (a request is a source event with a recorded outcome); spec §9 and F-50 (the rebuild replays it; rebuild equals live); spec §7 and issue #76 together with F-51.10 (**Owner decision** 2).
-**Files:** `../engine/src/lib.rs` (one enum variant, two `next_state` arms, one kind text, one early return, two public functions, one replay case, one rebuild line, one `ORDER BY` branch, five doc comments, three tests); `intentions-v1.md` (§6 one table row and one sentence, §7 one bullet, §8 one bullet, §9 one sentence, §10 one row, §11 one paragraph); `prd/P01-intentions.md` (§5 one bullet); `steps.md` (this ticket's **Status**); `../.claude/CLAUDE.md` (one bullet).
-**Locked tests:** all 179 tests in `../engine/src/lib.rs` `mod tests` on the base, and their helpers. The three new tests go at the end of the block, after the last test (`a_trusted_reminder_is_not_crowded_out_by_199_untrusted_ones` if F-51.10 merged last), just before the block's closing `}`. They use only helpers that exist (`intention_path`, `create_event`, `word_cue`, `request_event`, `projection`, `spoil_projection`, `append_new`, `cue_event`, `fire_state`, `fired_by`, `event_count`, `create_fired`, `accept_as_ref`, `create_time`, `due_page`, `due_order`); do not redefine any.
+**Files:** `../engine/src/lib.rs` (two enum variants, four `next_state` arms, two kind texts, one early return, three public functions, one replay case, two rebuild lines, one `ORDER BY` branch, doc comments, five tests); `intentions-v1.md` (§6 two table rows and one sentence, §7 one bullet, §8 two bullets, §9 one sentence, §10 one row, §11 one sentence and one paragraph); `prd/P01-intentions.md` (§5 one bullet); `steps.md` (this ticket's **Status**); `../.claude/CLAUDE.md` (one bullet).
+**Locked tests:** all 179 tests in `../engine/src/lib.rs` `mod tests` on the base, and their helpers. The five new tests (three in the first commit, two in the second) go at the end of the block, after the last test (`a_trusted_reminder_is_not_crowded_out_by_199_untrusted_ones` if F-51.10 merged last), just before the block's closing `}`. They use only helpers that exist (`intention_path`, `create_event`, `word_cue`, `request_event`, `projection`, `spoil_projection`, `append_new`, `cue_event`, `fire_state`, `fired_by`, `event_count`, `create_fired`, `accept_as_ref`, `create_time`, `due_page`, `due_order`); do not redefine any.
 **Today:** read in `../engine/src/lib.rs` at `cfa1eb3` and run on the scratch copy.
 1. Three request kinds name an existing intention: `RequestKind { Ack, Cancel, Rearm }` (lines 1611 to 1616). `request_intention` (lines 1662 to 1788) stores the source event, an `intention_ref` row, and an `intention_outcome` row; refuses `untrusted` before the lookup; looks the intention up by id, principal, and audience (`NotFound` for another pair's); asks `next_state` (lines 1621 to 1638); then writes the new state and the word index. `ack_intention`, `cancel_intention`, `rearm_intention` (lines 1790 to 1821) wrap it.
 2. The rebuild (lines 1990 to 2049) dispatches each `intention.` kind; an unknown one is `Unreplayable` with `kind: not an intention request kind` (line 2038). `replay_request` (lines 1921 to 1966) applies an accepted request to an open intention of its pair, or stops.
@@ -10768,22 +10768,23 @@ tmp=$(mktemp) && jq 'if .hooks.SessionStart then .hooks.SessionStart |= map(sele
 - **How adoption is recorded.** A fourth request kind, `intention.adopt`, through `request_intention`, exactly as ack, cancel, and re-arm: the source event, an `intention_ref` row naming the target, and an `intention_outcome` row. No new table and no new column (**Today** 4 and 5).
 - **Who may adopt.** The trust rule of spec §8: `verified` or `observed` (**Owner decision** 3); an `untrusted` request is stored and refused `Untrusted` before the lookup. In the coding audience only the owner's terminal command is `verified` (F-51.6b), so the model's adopt is always refused.
 - **From which states.** `dormant` or `fired`; `acked` or `cancelled` is `Closed`; another pair's or a missing id is `NotFound`. An adopt changes no state, no `fired_by_event_id`, and no word index: an adopted reminder fires, is listed, and is closed exactly as before. A reminder whose create was already trusted can be adopted too; it changes nothing (no new refusal kind). A second adopt with a new id is accepted again.
-- **How it is read.** `intention_adopted(conn, principal_id, audience, intention_id) -> bool` is true when an accepted `intention.adopt` of that same principal and audience, labelled `verified` or `observed`, names the id. Refused adopts, other pairs' adopts, other kinds, and an `untrusted` adopt marked accepted by a hand-edited or imported log never count (the label check is defence in depth: no call can store an accepted `untrusted` adopt). It reads only log tables, so it writes nothing and a rebuild cannot change its answer.
-- **Rebuild equals live.** The rebuild replays an accepted adopt by checking that it names an open intention of its pair (the same rule as every accepted request, spec §9) and writing nothing; a refused one writes nothing. Since adoption is not in `intention` or `intention_word`, the rebuilt projection equals the live one, and `intention_adopted` gives the same answers before and after (test 2).
+- **Undo (owner decision 1 (b), 2026-11-19).** A fifth request kind, `intention.unadopt`, through `request_intention` exactly as adopt: stored, refused `Untrusted` before the lookup, `Closed` from `acked` or `cancelled`, `NotFound` for another pair's or a missing id, otherwise accepted from `dormant` or `fired` with no projection write. An unadopt of a reminder that is not adopted (never adopted, or created trusted) is accepted and changes nothing; there is no new refusal kind. It never changes `state`, `fired_by_event_id`, or `intention_word`.
+- **How it is read.** `intention_adopted(conn, principal_id, audience, intention_id) -> bool` is true when, of the accepted `intention.adopt` and `intention.unadopt` requests of that same principal and audience, labelled `verified` or `observed`, that name the id, the latest by `seq` is an adopt (in the first commit, before the undo: when any such accepted adopt names the id). Refused requests, other pairs' requests, other kinds, and an `untrusted` adopt or unadopt marked accepted by a hand-edited or imported log never count (the label check is defence in depth: no call can store an accepted `untrusted` request). It reads only log tables, so it writes nothing and a rebuild cannot change its answer. The due page's order reads the same rule (edit 23).
+- **Rebuild equals live.** The rebuild replays an accepted adopt or unadopt by checking that it names an open intention of its pair (the same rule as every accepted request, spec §9) and writing nothing; a refused one writes nothing. Since adoption is not in `intention` or `intention_word`, the rebuilt projection equals the live one, and `intention_adopted` gives the same answers before and after (test 2).
 - **What the hook shows after adoption** (built in F-51.6b): `agent-made, adopted; text: <preview>`, the text cut to the page budget as for a trusted item. The label keeps saying who made it.
-- **Duplicate window and re-arm.** An adopt never starts the 7-day window and never counts as a re-arm (**Today** 3).
+- **Duplicate window and re-arm.** An adopt or an unadopt never starts the 7-day window and never counts as a re-arm (**Today** 3: the window reads only `intention.ack` and `intention.cancel`, the matcher only `intention.rearm`).
 
-**Owner decisions** (open; the recommended answers are built):
+**Owner decisions** (answered by the owner on 2026-11-19: 1 (b), 2 (a), 3 (a)):
 1. **Can an adoption be undone?**
-   - **(a) No. Recommended, and built.** A reminder adopted by mistake is cancelled from the terminal (`fieldjay-coding cancel`), which removes it from the page for good. Why: an adoption only lets text the owner has read be shown; if that judgement was wrong, the text itself is the hazard, and cancel removes it entirely; a later undo can be added as a new kind without touching any stored row, because the log is append-only and the rebuild replays kinds it knows.
-   - **(b) Yes, with an `intention.unadopt` kind:** adopted = the latest of adopt and unadopt by `seq`. One more kind, one more replay case, a `MAX(seq)` query in two places, and two more tests.
+   - **(a) No. Recommended by the planner; not chosen.** A reminder adopted by mistake is cancelled from the terminal (`fieldjay-coding cancel`), which removes it from the page for good. Why: an adoption only lets text the owner has read be shown; if that judgement was wrong, the text itself is the hazard, and cancel removes it entirely; a later undo can be added as a new kind without touching any stored row, because the log is append-only and the rebuild replays kinds it knows.
+   - **(b) Yes, with an `intention.unadopt` kind. Chosen by the owner on 2026-11-19, and built (edits 13 to 24, tests 4 and 5):** adopted = the latest of adopt and unadopt by `seq`. One more kind, one more replay case, a `MAX(seq)` query in two places, and two more tests.
    - What (a) costs: the owner cannot keep a reminder while hiding its text again; in the coding audience the owner has no create command, so a cancelled reminder cannot be re-made by the owner.
 2. **Does an adopted reminder rank with the trusted ones on the due page (F-51.10)?**
-   - **(a) Yes. Recommended, and built** (edit 11 and test 3). In the coding audience every reminder is created `untrusted`, so without this F-51.10 changes nothing there, and an adopted reminder, the only kind the owner has vouched for, can be pushed off the page by unadopted ones (spec §7 since F-51.0 already says trusted-first "changes nothing there until `adopt` ... lets an adopted reminder count as trusted").
+   - **(a) Yes. Recommended, chosen by the owner on 2026-11-19, and built** (edit 11 and test 3; edit 23 reads the undo too). In the coding audience every reminder is created `untrusted`, so without this F-51.10 changes nothing there, and an adopted reminder, the only kind the owner has vouched for, can be pushed off the page by unadopted ones (spec §7 since F-51.0 already says trusted-first "changes nothing there until `adopt` ... lets an adopted reminder count as trusted").
    - **(b) No:** leave out edit 11, its doc-comment edit 12, and test 3, and breaks 7 to 9; every count drops by one.
-   - What (a) costs: the order now reads the log once per due row (a correlated `EXISTS` over `intention_ref`, indexed by `intention_id`); at the cap of 200 due rows the scratch suite ran in the usual time, but it was not timed under load.
+   - What (a) costs: the order now reads the log once per due row (after the second commit, an `ORDER BY a.seq DESC LIMIT 1` subquery over `intention_ref`, indexed by `intention_id`). Measured by the PR #312 reviewer on a debug build with 200 due `untrusted` reminders: 0.77 ms with no requests; 2.0 ms with 3 accepted requests on each; 14.6 ms with 10,000 refused `untrusted` adopts stored; 206 ms with 100,000 on one reminder; the old F-51.10 order took 0.4 to 1.5 ms. The cost grows with the requests stored for the due reminders, refused ones included, not with the number of due rows. An index would cut it, but an index is on this ticket's **Must not** list, so it is a follow-up or an owner decision.
 3. **May an `observed` request adopt, or only `verified`?** *(Added from the PR #140 review.)* Lifting a quarantine is stronger than closing a reminder, and D-060 item 4 says "after the owner adopts it from a terminal", which is `verified`.
-   - **(a) `verified` or `observed`, the rule of every other request (spec §8). Recommended, and built.** In the coding audience nothing is `observed` (the owner's terminal is `verified`, everything else `untrusted`), and Light Harness has no adopt path, so (a) and (b) behave the same today; one trust rule for every request is simpler to reason about and to test.
+   - **(a) `verified` or `observed`, the rule of every other request (spec §8). Recommended, chosen by the owner on 2026-11-19, and built.** In the coding audience nothing is `observed` (the owner's terminal is `verified`, everything else `untrusted`), and Light Harness has no adopt path, so (a) and (b) behave the same today; one trust rule for every request is simpler to reason about and to test.
    - **(b) `verified` only.** In `request_intention`, the trust check becomes `if event.source_trust == SourceTrust::Untrusted || (kind == RequestKind::Adopt && event.source_trust != SourceTrust::Verified)`; in `intention_adopted` and the `ORDER BY` branch, `a.source_trust IN ('verified','observed')` becomes `a.source_trust = 'verified'`; test 1's `observed` adopt (`evt_ad_v2`) is then refused `Untrusted`, so its assertion changes, and one break is added.
    - What (a) costs: if Light Harness ever gets an adopt path, an `observed` envelope (text the harness saw, not the owner's keyboard) could lift a quarantine; that would need this decision again.
 
@@ -10793,8 +10794,11 @@ tmp=$(mktemp) && jq 'if .hooks.SessionStart then .hooks.SessionStart |= map(sele
 3. `intention_adopted` has its own public function rather than a field on `DueItem` or `IntentionRecord` (**Today** 4). F-51.6b calls it once per item on the page (at most 5 reads).
 4. The adoption query and the `ORDER BY` branch repeat the same joins instead of sharing a string; each copy has its own breaks (1 to 3 and 11 in the query; 7 to 9 and 12 in the order).
 5. The body of an adopt is a free note, at most 4,096 bytes, as for the other requests; F-51.6b sends an empty one.
+6. *(Builder, 2026-11-19; flagged for the reviewer.)* The label check applies to unadopt rows too: both reads keep only the `verified` or `observed` adopts and unadopts, then take the latest. So an `untrusted` unadopt that a hand-edited or imported log marks accepted takes nothing back, and an `untrusted` adopt marked accepted adopts nothing: shown text always rests on a trusted adopt that no trusted unadopt followed, and only a trusted unadopt hides it again. The other reading (count an unadopt whatever its label, since hiding text is the quarantine's safe side) would let a forged or mislabelled row override the owner's adopt, which the trust rule of spec §8 forbids for every other request; it would fail closed for display but open for the owner's decision. Test 4 pins this rule in both reads (breaks D11 and D12).
+7. *(Builder.)* "The latest by `seq`" is written `ORDER BY a.seq DESC LIMIT 1` over the filtered rows, selecting `a.kind = 'intention.adopt'`, in both reads; no row gives `false` (`COALESCE` in `intention_adopted`, a `NULL` `WHEN` in the order). Decision 1 (b)'s line said a `MAX(seq)` query; this gives the same answer with one subquery. `seq` is unique, so there are no ties. Breaks D1 and D2 turn it into "earliest wins". Because the read selects the kind of the latest row, removing the kind filter (break 3 on the final code) lets a later accepted ack, cancel, or re-arm read as "not adopted"; test 4 catches that, test 2 no longer does.
+8. *(Builder.)* Adopt and unadopt share the early return in `request_intention` (`matches!(kind, RequestKind::Adopt | RequestKind::Unadopt)`) and the open check in `replay_request` (`RequestKind::Adopt | RequestKind::Unadopt`), so breaks 4 and 5 on the final code fail an adopt test and an unadopt test each; break D10 removes the early return for unadopt alone. Separate arms would let each break name one test, at the cost of a copied block.
 
-**Change:** two commits: the code and tests, then the docs.
+**Change:** three commits: the code and tests, then the unadopt delta and its tests (owner decision 1 (b)), then the docs.
 1. **Code, first commit.** Twelve edits in `../engine/src/lib.rs`, all above `#[cfg(test)]`. Each **old** text occurs once; replace it with **new**. Edits 11 and 12 are owner decision 2 (a).
 
    **Edit 1.** Old:
@@ -11257,12 +11261,496 @@ pub fn intention_adopted(
    1. `adopt_is_recorded_in_the_log_and_changes_no_projection_row`: an `untrusted` adopt is refused `Untrusted` and does not count; a `verified` adopt is accepted, leaves every projection row as it was, and counts; its repeat is `AlreadyStored`; another pair's read says `false`, and another pair's adopt is `NotFound`; the adopted reminder still fires, and an `observed` adopt of the fired reminder is accepted and leaves it fired; after an ack, an adopt is `Closed`; a missing id is `NotFound`; the wrong kind is `Invalid("kind: must be intention.adopt")` and stores nothing.
    2. `rebuild_replays_adopt_requests_and_keeps_adoption`: with an accepted and a refused adopt and an accepted re-arm in the log, the rebuild gives back the live rows exactly, the adopted reminder still reads `true`, and the re-armed one `false` (a re-arm is not an adoption); an accepted adopt that names no open intention of its pair stops the rebuild as `Unreplayable` naming it, and the rows stay as they were.
    3. `an_adopted_reminder_ranks_with_the_trusted_ones` (owner decision 2 (a)): with three `untrusted` reminders and one trusted reminder due later, the adopted one is listed first, then the trusted one, then the others. Three rows made by hand, as no call can, lift nothing and read `false`: an `untrusted` adopt marked accepted, another pair's adopt marked accepted (both with `accept_as_ref`), and the pair's own `verified` adopt marked refused.
-3. **Breaks, after the commit.** Run each break in **Breaks** alone, restoring with `git checkout -- engine/src/lib.rs` after each.
-4. **Docs, second commit, after the breaks.** The PR's number goes in one place, this ticket's **Status**, written as `PR #<F-51.6a>`. Replace it by hand (issue #114).
-   - `intentions-v1.md` §6: add a table row after `intention.rearm`: `| `intention.adopt` | Free note | `intention_ref`: the target `intention_id` (added 2026-11-13, F-51.6a) |`. After the table's **Stored refusals** list, add: `*(F-51.6a)* An accepted `intention.adopt` changes no projection row. Whether a reminder is adopted is read from the log: `intention_adopted` is true when an accepted adopt of the same principal and audience names it. A refused adopt never counts. An adoption is not undone; a reminder adopted by mistake is cancelled.` In §7, in the bullet F-51.10 wrote (`*(F-51.10, ...)* Reminders whose create request was ...`), after `then the `untrusted` ones;` add ` an adopted reminder ranks with the trusted ones *(F-51.6a, owner decision 2)*;`. In §8, add a bullet after the bullet that starts `- **Cancel:** allowed from`: `- **Adopt *(F-51.6a)*:** allowed from `dormant` or `fired`, with a `verified` or `observed` origin, whoever made the reminder. It changes no state; it lets the reminder's full text be shown (§11).` In §9, after `Each create, ack, cancel, and re-arm replays its recorded outcome;` add ` an accepted adopt must name an open intention of its pair and writes nothing *(F-51.6a)*;`. In §10, add a row: `| F-51.6a | `adopt` in the engine (P10; added 2026-11-13) | An `untrusted` adopt is stored and refused; a trusted one is accepted from `dormant` or `fired` and changes no projection row; `intention_adopted` reads it from the log; the rebuild replays it; an adopted reminder ranks with the trusted ones | opus | 0.82 |`. In §11 (text at the planning PR's head): in the sentence that ends `read from the log and never written into the projection (designed in the F-51.6a ticket, not built).`, `(designed in the F-51.6a ticket, not built)` becomes `(F-51.6a)`; and the paragraph's opening `**Adopt (designed 2026-11-13, F-51.6a ticket; not built):**` becomes `**Adopt (F-51.6a):**`. In §7, the bullet F-51.10's docs commit wrote already ends `(F-51.6a).`; leave it.
-   - `prd/P01-intentions.md` §5: after the bullet about `rearm_intention` (or the last request bullet), add `` - `adopt_intention(conn, event, intention_id)` and `intention_adopted(conn, principal_id, audience, intention_id) -> bool` *(F-51.6a)*: an `intention.adopt` request under the trust rule of the other requests; it changes no state, and whether a reminder is adopted is read from the log. ``
-   - `steps.md`: in the Status paragraph at the top, `F-51.6a (`adopt` in the engine) is ready once F-51.10 merges and the owner answers its three decisions;` becomes `F-51.6a (`adopt` in the engine) is done;`. Set this ticket's **Status** to `done, PR #<F-51.6a>` with what was learned and the owner's answers to decisions 1, 2, and 3, with their date.
-   - `../.claude/CLAUDE.md`: after the last F-51 bullet, add `- F-51.6a: `adopt_intention(conn, event, intention_id)` stores an `intention.adopt` request (an `intention_ref` row and an outcome) under the trust rule of ack, cancel, and re-arm: `untrusted` is refused, `acked` or `cancelled` is `Closed`, another pair's id is `NotFound`. It changes no state and no projection row. `intention_adopted(conn, principal_id, audience, intention_id)` reads an accepted adopt of the same pair from the log. The rebuild replays it and writes nothing. An adopted reminder ranks with the trusted ones on the due page. No undo: a reminder adopted by mistake is cancelled.`
+3. **Unadopt, second commit** (owner decision 1 (b), answered 2026-11-19). Twelve edits in `../engine/src/lib.rs`, made to the first commit's file, all above `#[cfg(test)]`. Each **old** text occurs once; replace it with **new**. Edits 13 to 19 add the kind and its replay, edit 17 also rewrites `intention_adopted`, edits 20 to 22 are doc comments, and edits 23 and 24 are the due page's order (decision 2 (a)).
+
+   **Edit 13.** Old:
+
+```rust
+/// The four request kinds that name an existing intention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RequestKind {
+    Ack,
+    Cancel,
+    Rearm,
+    Adopt,
+}
+```
+
+   New:
+
+```rust
+/// The five request kinds that name an existing intention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RequestKind {
+    Ack,
+    Cancel,
+    Rearm,
+    Adopt,
+    Unadopt,
+}
+```
+
+   **Edit 14.** Old:
+
+```rust
+        (RequestKind::Adopt, _) => Ok("dormant"),
+    }
+```
+
+   New:
+
+```rust
+        (RequestKind::Adopt, _) => Ok("dormant"),
+        (RequestKind::Unadopt, "fired") => Ok("fired"),
+        (RequestKind::Unadopt, _) => Ok("dormant"),
+    }
+```
+
+   **Edit 15.** Old:
+
+```rust
+        RequestKind::Adopt => ("intention.adopt", "kind: must be intention.adopt"),
+```
+
+   New:
+
+```rust
+        RequestKind::Adopt => ("intention.adopt", "kind: must be intention.adopt"),
+        RequestKind::Unadopt => ("intention.unadopt", "kind: must be intention.unadopt"),
+```
+
+   **Edit 16.** Old:
+
+```rust
+    if kind == RequestKind::Adopt {
+        // An adoption changes no projection row: `intention_adopted` reads it
+        // from the log (F-51.6a).
+```
+
+   New:
+
+```rust
+    if matches!(kind, RequestKind::Adopt | RequestKind::Unadopt) {
+        // An adoption or its undo changes no projection row:
+        // `intention_adopted` reads it from the log (F-51.6a).
+```
+
+   **Edit 17.** Old:
+
+```rust
+/// `intention_adopted`, so a rebuild cannot change it. An adoption cannot be
+/// undone; a reminder adopted by mistake is cancelled.
+pub fn adopt_intention(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    intention_id: &str,
+) -> Result<RequestReport, IntentionError> {
+    request_intention(conn, event, intention_id, RequestKind::Adopt)
+}
+
+/// Whether intention `intention_id` of `principal_id` and `audience` has an
+/// accepted `intention.adopt` request of that same principal and audience,
+/// labelled `verified` or `observed`, in the log (F-51.6a). A refused adopt
+/// does not count, nor does an `untrusted` one that a hand-edited log marks
+/// accepted, and another pair's id gives the same `false` as an id that does
+/// not exist. It reads only the log tables (`source_event`, `intention_ref`,
+/// `intention_outcome`) and writes nothing.
+pub fn intention_adopted(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    intention_id: &str,
+) -> Result<bool, rusqlite::Error> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM intention_ref r
+                        JOIN intention_outcome o ON o.event_id = r.event_id
+                        JOIN source_event a ON a.event_id = r.event_id
+                        WHERE r.intention_id = ?1
+                          AND a.principal_id = ?2 AND a.audience = ?3
+                          AND a.kind = 'intention.adopt'
+                          AND a.source_trust IN ('verified','observed')
+                          AND o.outcome = 'accepted')",
+```
+
+   New:
+
+```rust
+/// `intention_adopted`, so a rebuild cannot change it. A later
+/// `unadopt_intention` takes the adoption back, and a later adopt gives it
+/// again.
+pub fn adopt_intention(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    intention_id: &str,
+) -> Result<RequestReport, IntentionError> {
+    request_intention(conn, event, intention_id, RequestKind::Adopt)
+}
+
+/// Take back the adoption of intention `intention_id` with an
+/// `intention.unadopt` request (F-51.6a, owner decision 1 (b), 2026-11-19):
+/// its text is withheld again until a later adopt. Accepted from `dormant` or
+/// `fired`, adopted or not (an unadopt of a reminder that is not adopted
+/// changes nothing); the state, the cue, and the word index do not change.
+/// Needs a `verified` or `observed` request; refusals as in
+/// `request_intention` (`Untrusted`, `NotFound`, `Closed`). Nothing is
+/// written to `intention` or `intention_word`.
+pub fn unadopt_intention(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    intention_id: &str,
+) -> Result<RequestReport, IntentionError> {
+    request_intention(conn, event, intention_id, RequestKind::Unadopt)
+}
+
+/// Whether intention `intention_id` of `principal_id` and `audience` is
+/// adopted (F-51.6a): of the accepted `intention.adopt` and
+/// `intention.unadopt` requests of that same principal and audience,
+/// labelled `verified` or `observed`, that name it, the latest by `seq` is an
+/// adopt. A refused request does not count, nor does an `untrusted` one that a
+/// hand-edited log marks accepted (so it can neither adopt nor take an
+/// adoption back), and another pair's id gives the same `false` as an id that
+/// does not exist. It reads only the log tables (`source_event`,
+/// `intention_ref`, `intention_outcome`) and writes nothing.
+pub fn intention_adopted(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    intention_id: &str,
+) -> Result<bool, rusqlite::Error> {
+    conn.query_row(
+        "SELECT COALESCE((SELECT a.kind = 'intention.adopt' FROM intention_ref r
+                          JOIN intention_outcome o ON o.event_id = r.event_id
+                          JOIN source_event a ON a.event_id = r.event_id
+                          WHERE r.intention_id = ?1
+                            AND a.principal_id = ?2 AND a.audience = ?3
+                            AND a.kind IN ('intention.adopt','intention.unadopt')
+                            AND a.source_trust IN ('verified','observed')
+                            AND o.outcome = 'accepted'
+                          ORDER BY a.seq DESC LIMIT 1), 0)",
+```
+
+   **Edit 18.** Old:
+
+```rust
+        RequestKind::Adopt => {
+```
+
+   New:
+
+```rust
+        RequestKind::Adopt | RequestKind::Unadopt => {
+```
+
+   **Edit 19.** Old:
+
+```rust
+                "intention.adopt" => replay_request(&tx, &event, RequestKind::Adopt)?,
+```
+
+   New:
+
+```rust
+                "intention.adopt" => replay_request(&tx, &event, RequestKind::Adopt)?,
+                "intention.unadopt" => replay_request(&tx, &event, RequestKind::Unadopt)?,
+```
+
+   **Edit 20.** Old:
+
+```rust
+/// - `intention.create`, `.ack`, `.cancel`, `.rearm`, `.adopt`: the recorded
+///   outcome is applied (`replay_create`, `replay_request`); an accepted adopt
+///   must name an open intention of its pair and writes nothing. The duplicate
+```
+
+   New:
+
+```rust
+/// - `intention.create`, `.ack`, `.cancel`, `.rearm`, `.adopt`, `.unadopt`:
+///   the recorded outcome is applied (`replay_create`, `replay_request`); an
+///   accepted adopt or unadopt must name an open intention of its pair and
+///   writes nothing. The duplicate
+```
+
+   **Edit 21.** Old:
+
+```rust
+/// What an ack, cancel, re-arm, or adopt request did (spec sections 6 and 8).
+```
+
+   New:
+
+```rust
+/// What an ack, cancel, re-arm, adopt, or unadopt request did (spec sections 6
+/// and 8).
+```
+
+   **Edit 22.** Old:
+
+```rust
+/// Why policy refused a well-formed ack, cancel, re-arm, or adopt, in the order the
+```
+
+   New:
+
+```rust
+/// Why policy refused a well-formed ack, cancel, re-arm, adopt, or unadopt, in the order the
+```
+
+   **Edit 23.** Old:
+
+```rust
+                   WHEN EXISTS (SELECT 1 FROM intention_ref r
+                                JOIN intention_outcome o ON o.event_id = r.event_id
+                                JOIN source_event a ON a.event_id = r.event_id
+                                WHERE r.intention_id = i.intention_id
+                                  AND a.principal_id = i.principal_id
+                                  AND a.audience = i.audience
+                                  AND a.kind = 'intention.adopt'
+                                  AND a.source_trust IN ('verified','observed')
+                                  AND o.outcome = 'accepted') THEN 0
+```
+
+   New:
+
+```rust
+                   WHEN (SELECT a.kind = 'intention.adopt' FROM intention_ref r
+                         JOIN intention_outcome o ON o.event_id = r.event_id
+                         JOIN source_event a ON a.event_id = r.event_id
+                         WHERE r.intention_id = i.intention_id
+                           AND a.principal_id = i.principal_id
+                           AND a.audience = i.audience
+                           AND a.kind IN ('intention.adopt','intention.unadopt')
+                           AND a.source_trust IN ('verified','observed')
+                           AND o.outcome = 'accepted'
+                         ORDER BY a.seq DESC LIMIT 1) THEN 0
+```
+
+   **Edit 24.** Old:
+
+```rust
+/// whose create request was `verified` or `observed`, or that their owner
+/// adopted (F-51.6a), first, then the other `untrusted` ones (F-51.10, owner
+/// decision D-060 item 5, issue #76); within
+```
+
+   New:
+
+```rust
+/// whose create request was `verified` or `observed`, or that their owner
+/// adopted (F-51.6a; the latest of its accepted adopts and unadopts is an
+/// adopt), first, then the other `untrusted` ones (F-51.10, owner decision
+/// D-060 item 5, issue #76); within
+```
+
+4. **Tests, second commit.** At the end of `mod tests`, after the three tests above and before the block's closing `}`, add these two tests. Copy them exactly, including the blank line before each `#[test]`. Run the suite: 184 passed (179 old, 5 new). Commit: `F-51.6a: unadopt, the latest accepted adopt or unadopt decides (commit 2 of 3)`.
+
+```rust
+    #[test]
+    fn unadopt_hides_the_text_again_until_the_next_adopt() {
+        use super::{
+            ack_intention, adopt_intention, intention_adopted, rearm_intention, unadopt_intention,
+            RequestRefusal, RequestReport,
+        };
+        let path = intention_path("unadopt");
+        let conn = open(&path).expect("open");
+        let report = intend(
+            &conn,
+            &create_event("evt_ua_u1", "pay the invoice", SourceTrust::Untrusted),
+            &IntentionCue::DueAt { due_at: "2026-01-01T00:00:00Z" },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        create_time(&conn, "evt_ua_t1", "call the vendor", "2026-11-12T00:00:00Z");
+        let report = intend(
+            &conn,
+            &create_event("evt_ua_w", "run the migration check", SourceTrust::Untrusted),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        let adopted = |id: &str| intention_adopted(&conn, "prn_abhishek", "claude-code", id).expect("adopted");
+        // Whether u1 is adopted, and which reminder heads the due page: u1
+        // ranks before the trusted t1 only while it is adopted.
+        let state = || {
+            let page = due_page(&conn, "2026-11-13T00:00:00Z");
+            (adopted("evt_ua_u1"), page.items[0].intention_id.clone())
+        };
+        let shown = (true, "evt_ua_u1".to_string());
+        let hidden = (false, "evt_ua_t1".to_string());
+        assert_eq!(state(), hidden);
+        // The model's unadopt is stored and refused.
+        let untrusted = request_event("evt_ua_x1", "intention.unadopt", SourceTrust::Untrusted);
+        assert_eq!(
+            unadopt_intention(&conn, &untrusted, "evt_ua_u1").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::Untrusted)
+        );
+        assert_eq!(state(), hidden);
+        // Unadopting a reminder never adopted, or one created trusted, is
+        // accepted and changes nothing.
+        let never = request_event("evt_ua_n1", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(unadopt_intention(&conn, &never, "evt_ua_u1").expect("unadopt"), RequestReport::Accepted);
+        let trusted = request_event("evt_ua_n2", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(unadopt_intention(&conn, &trusted, "evt_ua_t1").expect("unadopt"), RequestReport::Accepted);
+        assert_eq!(state(), hidden);
+        assert!(!adopted("evt_ua_t1"));
+        // Adopt, unadopt, adopt: the latest one decides, each time.
+        let first = request_event("evt_ua_a1", "intention.adopt", SourceTrust::Verified);
+        assert_eq!(adopt_intention(&conn, &first, "evt_ua_u1").expect("adopt"), RequestReport::Accepted);
+        assert_eq!(state(), shown);
+        let undo = request_event("evt_ua_n3", "intention.unadopt", SourceTrust::Observed);
+        assert_eq!(unadopt_intention(&conn, &undo, "evt_ua_u1").expect("unadopt"), RequestReport::Accepted);
+        assert_eq!(state(), hidden);
+        let again = request_event("evt_ua_a2", "intention.adopt", SourceTrust::Verified);
+        assert_eq!(adopt_intention(&conn, &again, "evt_ua_u1").expect("adopt"), RequestReport::Accepted);
+        assert_eq!(state(), shown);
+        // A later untrusted unadopt is refused, and hides nothing even when a
+        // hand-edited log marks it accepted.
+        let late_untrusted = request_event("evt_ua_x2", "intention.unadopt", SourceTrust::Untrusted);
+        assert_eq!(
+            unadopt_intention(&conn, &late_untrusted, "evt_ua_u1").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::Untrusted)
+        );
+        assert_eq!(state(), shown);
+        accept_as_ref(&conn, "evt_ua_x2", "evt_ua_u1");
+        assert_eq!(state(), shown);
+        // Another pair cannot unadopt, even when its row is marked accepted.
+        let other = NewSourceEvent {
+            principal_id: "prn_other",
+            ..request_event("evt_ua_other", "intention.unadopt", SourceTrust::Verified)
+        };
+        assert_eq!(
+            unadopt_intention(&conn, &other, "evt_ua_u1").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::NotFound)
+        );
+        assert_eq!(state(), shown);
+        accept_as_ref(&conn, "evt_ua_other", "evt_ua_u1");
+        assert_eq!(state(), shown);
+        // An unadopt changes no projection row, dormant or fired, and a re-arm
+        // is not an unadopt.
+        let before = projection(&conn);
+        let adopt_w = request_event("evt_ua_aw", "intention.adopt", SourceTrust::Verified);
+        assert_eq!(adopt_intention(&conn, &adopt_w, "evt_ua_w").expect("adopt"), RequestReport::Accepted);
+        let unadopt_w = request_event("evt_ua_nw", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(unadopt_intention(&conn, &unadopt_w, "evt_ua_w").expect("unadopt"), RequestReport::Accepted);
+        assert_eq!(projection(&conn), before);
+        assert!(!adopted("evt_ua_w"));
+        append_new(&conn, &cue_event("evt_ua_cue", "deploy to staging"));
+        assert_eq!(fire_state(&conn, "evt_ua_w"), fired_by("evt_ua_cue"));
+        let unadopt_fired = request_event("evt_ua_nf", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(
+            unadopt_intention(&conn, &unadopt_fired, "evt_ua_w").expect("unadopt"),
+            RequestReport::Accepted
+        );
+        assert_eq!(fire_state(&conn, "evt_ua_w"), fired_by("evt_ua_cue"));
+        let adopt_fired = request_event("evt_ua_af", "intention.adopt", SourceTrust::Verified);
+        assert_eq!(adopt_intention(&conn, &adopt_fired, "evt_ua_w").expect("adopt"), RequestReport::Accepted);
+        let rearm = request_event("evt_ua_rw", "intention.rearm", SourceTrust::Verified);
+        assert_eq!(rearm_intention(&conn, &rearm, "evt_ua_w").expect("rearm"), RequestReport::Accepted);
+        assert!(adopted("evt_ua_w"));
+        // A closed reminder, a missing id, and the wrong kind; a refused
+        // unadopt takes nothing back.
+        let ack = request_event("evt_ua_ack", "intention.ack", SourceTrust::Verified);
+        assert_eq!(ack_intention(&conn, &ack, "evt_ua_u1").expect("ack"), RequestReport::Accepted);
+        let closed = request_event("evt_ua_late", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(
+            unadopt_intention(&conn, &closed, "evt_ua_u1").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::Closed)
+        );
+        assert!(adopted("evt_ua_u1"));
+        let missing = request_event("evt_ua_missing", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(
+            unadopt_intention(&conn, &missing, "evt_ua_none").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::NotFound)
+        );
+        let events = event_count(&conn);
+        let wrong = request_event("evt_ua_wrong", "intention.adopt", SourceTrust::Verified);
+        assert!(matches!(
+            unadopt_intention(&conn, &wrong, "evt_ua_u1"),
+            Err(IntentionError::Invalid("kind: must be intention.unadopt"))
+        ));
+        assert_eq!(event_count(&conn), events);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_replays_unadopt_requests_and_keeps_the_latest_answer() {
+        use super::{adopt_intention, intention_adopted, rebuild_intentions, unadopt_intention, RebuildError, RequestReport};
+        let path = intention_path("unadopt-rebuild");
+        let conn = open(&path).expect("open");
+        for (event_id, due_at) in [("evt_ub_1", "2026-01-01T00:00:00Z"), ("evt_ub_2", "2026-01-02T00:00:00Z")] {
+            let report = intend(
+                &conn,
+                &create_event(event_id, "rotate the keys", SourceTrust::Untrusted),
+                &IntentionCue::DueAt { due_at },
+            )
+            .expect("intend");
+            assert_eq!(report, IntendReport::Created);
+        }
+        create_time(&conn, "evt_ub_t", "call the vendor", "2026-11-12T00:00:00Z");
+        create_fired(&conn, "evt_ub_w", "check the queue", "evt_ub_cue");
+        // 1: adopt, unadopt, adopt. 2: adopt, unadopt. w: unadopted after it fired.
+        for (event_id, kind, target) in [
+            ("evt_ub_a1", "intention.adopt", "evt_ub_1"),
+            ("evt_ub_a2", "intention.adopt", "evt_ub_2"),
+            ("evt_ub_n1", "intention.unadopt", "evt_ub_1"),
+            ("evt_ub_n2", "intention.unadopt", "evt_ub_2"),
+            ("evt_ub_a3", "intention.adopt", "evt_ub_1"),
+            ("evt_ub_nw", "intention.unadopt", "evt_ub_w"),
+        ] {
+            let request = request_event(event_id, kind, SourceTrust::Verified);
+            let report = if kind == "intention.adopt" {
+                adopt_intention(&conn, &request, target)
+            } else {
+                unadopt_intention(&conn, &request, target)
+            };
+            assert_eq!(report.expect("request"), RequestReport::Accepted, "{event_id}");
+        }
+        let untrusted = request_event("evt_ub_u", "intention.unadopt", SourceTrust::Untrusted);
+        assert!(matches!(
+            unadopt_intention(&conn, &untrusted, "evt_ub_1").expect("unadopt"),
+            RequestReport::Refused(_)
+        ));
+        let answers = || {
+            let adopted = |id: &str| intention_adopted(&conn, "prn_abhishek", "claude-code", id).expect("adopted");
+            let page = due_page(&conn, "2026-11-13T00:00:00Z");
+            let order: Vec<String> = page.items.iter().map(|item| item.intention_id.clone()).collect();
+            ((adopted("evt_ub_1"), adopted("evt_ub_2"), adopted("evt_ub_w")), order)
+        };
+        let live_answers = answers();
+        assert_eq!(live_answers.0, (true, false, false));
+        assert_eq!(live_answers.1, ["evt_ub_1", "evt_ub_w", "evt_ub_t", "evt_ub_2"]);
+        let live = projection(&conn);
+        spoil_projection(&conn);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(projection(&conn), live);
+        assert_eq!(answers(), live_answers);
+        // An accepted unadopt that names no open intention of its pair cannot
+        // be replayed, and the rebuild changes nothing.
+        accept_as_ref(&conn, "evt_ub_u", "evt_ub_none");
+        let result = rebuild_intentions(&conn);
+        assert!(
+            matches!(
+                &result,
+                Err(RebuildError::Unreplayable { event_id, reason })
+                    if event_id == "evt_ub_u"
+                        && *reason == "request: no open intention of its pair has that id"
+            ),
+            "{result:?}"
+        );
+        assert_eq!(projection(&conn), live);
+        let _ = std::fs::remove_file(&path);
+    }
+```
+
+   What each pins:
+   4. `unadopt_hides_the_text_again_until_the_next_adopt`: with an `untrusted` time reminder (u1), a trusted one due later (t1), and an `untrusted` word reminder (w), `intention_adopted` and the head of the due page agree after every step. An `untrusted` unadopt is refused `Untrusted` and changes nothing; an unadopt of a reminder never adopted, and of one created trusted, is accepted and changes nothing; adopt, unadopt (`observed`), adopt flips both answers each time; a later `untrusted` unadopt is refused, and hides nothing even when a hand-edited log marks it accepted (**Planner choices** 6); another pair's unadopt is `NotFound`, and hides nothing when marked accepted; an adopt and an unadopt of the dormant word reminder change no projection row; an unadopt of the fired reminder is accepted and leaves it fired by its cue; an accepted re-arm after an adopt is not an unadopt; after an ack, an unadopt is `Closed` and takes nothing back; a missing id is `NotFound`; the wrong kind is `Invalid("kind: must be intention.unadopt")` and stores nothing.
+   5. `rebuild_replays_unadopt_requests_and_keeps_the_latest_answer`: with adopt, unadopt, adopt on one reminder, adopt and unadopt on another, an unadopt of a fired word reminder, and a refused `untrusted` unadopt in the log, the rebuild gives back the live rows exactly, and `intention_adopted` (true, false, false) and the due page's order are the same before and after; an accepted unadopt that names no open intention of its pair stops the rebuild as `Unreplayable` naming it, and the rows stay as they were. The fired word reminder's unadopt comes after its cue, so the rebuild also checks that an unadopt does not count as a re-arm.
+5. **Breaks, after each code commit.** Run each break in **Breaks** alone on the first commit, and each in **Breaks on the final code** alone on the second, restoring with `git checkout -- engine/src/lib.rs` after each.
+6. **Docs, third commit, after the breaks.** The PR's number goes in one place, this ticket's **Status**, written as `PR #<F-51.6a>`. Replace it by hand (issue #114).
+   - `intentions-v1.md` §6: add two table rows after `intention.rearm`: `| `intention.adopt` | Free note | `intention_ref`: the target `intention_id` (added 2026-11-13, F-51.6a) |` and `| `intention.unadopt` | Free note | `intention_ref`: the target `intention_id` (added 2026-11-19, F-51.6a, owner decision 1 (b)) |`. After the table's **Stored refusals** list, add: `*(F-51.6a)* An accepted `intention.adopt` or `intention.unadopt` changes no projection row. Whether a reminder is adopted is read from the log: `intention_adopted` is true when, of the accepted adopts and unadopts of the same principal and audience, labelled `verified` or `observed`, that name it, the latest by `seq` is an adopt. A refused adopt or unadopt never counts. An unadopt takes an adoption back (owner decision 1 (b), 2026-11-19); a later adopt gives it again.` In §7, in the bullet F-51.10 wrote (`*(F-51.10, ...)* Reminders whose create request was ...`), after `then the `untrusted` ones;` add ` an adopted reminder ranks with the trusted ones *(F-51.6a, owner decision 2)*;`. In §8, add two bullets after the bullet that starts `- **Cancel:** allowed from`: `- **Adopt *(F-51.6a)*:** allowed from `dormant` or `fired`, with a `verified` or `observed` origin, whoever made the reminder. It changes no state; it lets the reminder's full text be shown (§11).` and `- **Unadopt *(F-51.6a, owner decision 1 (b), 2026-11-19)*:** allowed from `dormant` or `fired`, with a `verified` or `observed` origin, adopted or not. It changes no state; the reminder's text is withheld again until a later adopt (§11).` In §9, after `Each create, ack, cancel, and re-arm replays its recorded outcome;` add ` an accepted adopt or unadopt must name an open intention of its pair and writes nothing *(F-51.6a)*;`. In §10, add a row after F-51.4's: `| F-51.6a | `adopt` and `unadopt` in the engine (P10; added 2026-11-13; unadopt added 2026-11-19, owner decision 1 (b)) | An `untrusted` adopt or unadopt is stored and refused; a trusted one is accepted from `dormant` or `fired` and changes no projection row; `intention_adopted` reads from the log whether the latest accepted adopt or unadopt is an adopt; the rebuild replays both; an adopted reminder ranks with the trusted ones | opus | 0.82 |`. In §11 (text at the planning PR's head): in the sentence that ends `read from the log and never written into the projection (designed in the F-51.6a ticket, not built).`, `(designed in the F-51.6a ticket, not built)` becomes `(F-51.6a)`; the paragraph's opening `**Adopt (designed 2026-11-13, F-51.6a ticket; not built):**` becomes `**Adopt (F-51.6a):**`; and before that paragraph's sentence `F-51.4 runs before it ...` add `An accepted `intention.unadopt` takes the adoption back until a later adopt (owner decision 1 (b), 2026-11-19). `. In §7, the bullet F-51.10's docs commit wrote already ends `(F-51.6a).`; leave it.
+   - `prd/P01-intentions.md` §5: after the bullet about `rearm_intention` (or the last request bullet), add `` - `adopt_intention(conn, event, intention_id)`, `unadopt_intention(conn, event, intention_id)`, and `intention_adopted(conn, principal_id, audience, intention_id) -> bool` *(F-51.6a)*: an `intention.adopt` or `intention.unadopt` request under the trust rule of the other requests; it changes no state, and whether a reminder is adopted is read from the log (the latest accepted adopt or unadopt by `seq` decides). ``
+   - `steps.md`: in the Status paragraph at the top, `F-51.6a (`adopt` in the engine) is ready once F-51.10 merges and the owner answers its three decisions;` becomes `F-51.6a (`adopt` in the engine) is done;`. Set this ticket's **Status** to `done, PR #<F-51.6a>` with what was learned and the owner's answers to decisions 1, 2, and 3, with their date. Record the owner's answers in **Owner decisions**, and copy the second commit's edits, tests, and breaks into this ticket so that its code blocks match the files byte for byte.
+   - `../.claude/CLAUDE.md`: after the last F-51 bullet, add `- F-51.6a: `adopt_intention(conn, event, intention_id)` stores an `intention.adopt` request (an `intention_ref` row and an outcome) under the trust rule of ack, cancel, and re-arm: `untrusted` is refused, `acked` or `cancelled` is `Closed`, another pair's id is `NotFound`. It changes no state and no projection row. `unadopt_intention(conn, event, intention_id)` stores an `intention.unadopt` the same way (owner decision 1 (b), 2026-11-19); an unadopt of a reminder that is not adopted is accepted and changes nothing. `intention_adopted(conn, principal_id, audience, intention_id)` is true when, of the accepted adopts and unadopts of the same pair labelled `verified` or `observed`, the latest by `seq` is an adopt. The rebuild replays both and writes nothing. An adopted reminder ranks with the trusted ones on the due page. No table, column, or index was added.`
 
 **Acceptance:**
 - WHEN an `intention.adopt` request is `untrusted` THEN it SHALL be stored and refused `Untrusted` AND `intention_adopted` SHALL stay `false`.
@@ -11272,6 +11760,10 @@ pub fn intention_adopted(
 - WHEN the log holds accepted and refused adopts THEN `rebuild_intentions` SHALL give the live rows exactly AND `intention_adopted` SHALL give the same answers; WHEN an accepted adopt names no open intention of its pair THEN the rebuild SHALL stop with `Unreplayable` naming it AND change nothing.
 - WHEN the request is an accepted ack, cancel, or re-arm, or a refused adopt, or another pair's adopt, or an adopt labelled `untrusted` that a hand-edited log marks accepted THEN it SHALL NOT count as an adoption, in `intention_adopted` or in the due page's order.
 - (decision 2 (a)) WHEN an `untrusted`-created reminder is adopted THEN the due page SHALL rank it with the trusted ones.
+- (decision 1 (b)) WHEN an `intention.unadopt` request is `untrusted` THEN it SHALL be stored and refused `Untrusted` AND no answer SHALL change.
+- (decision 1 (b)) WHEN a `verified` or `observed` unadopt names a `dormant` or `fired` intention of its own pair THEN it SHALL be accepted AND no row of `intention` or `intention_word` SHALL change AND `intention_adopted` and the due page's rank SHALL both follow the latest accepted adopt or unadopt by `seq`; WHEN that intention is not adopted THEN the unadopt SHALL be accepted and change nothing; WHEN it is `acked` or `cancelled` THEN `Closed`; WHEN no intention of the pair has that id THEN `NotFound`; WHEN the kind is not `intention.unadopt` THEN `Invalid` and nothing stored.
+- (decision 1 (b)) WHEN an `untrusted` unadopt, another pair's unadopt, or a refused unadopt is in the log, marked accepted by a hand-edited log or not, THEN it SHALL NOT take an adoption back; WHEN an accepted ack or re-arm follows an adopt THEN the reminder SHALL stay adopted.
+- (decision 1 (b)) WHEN the log holds accepted and refused unadopts THEN `rebuild_intentions` SHALL give the live rows exactly AND `intention_adopted` and the due order SHALL be the same; WHEN an accepted unadopt names no open intention of its pair THEN the rebuild SHALL stop with `Unreplayable` naming it AND change nothing.
 - All 179 earlier tests pass unedited.
 
 **Verify:** from the repo root, on the base (179 tests). After the first commit:
@@ -11280,6 +11772,8 @@ pub fn intention_adopted(
 - `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` → prints nothing;
 - the section 19 block check against `origin/main` prints `locked-ok`;
 - `git diff origin/main --stat -- engine/src/lib.rs` → `277 insertions(+), 10 deletions(-)` (measured by applying this ticket's code blocks literally to the base; the first version said 262, and its edits 4 and 7 ended with a blank line the source lacks, PR #140 review); every deleted line is one of the **old** texts above (doc comments, F-51.10's rank line, and the rebuild bullet).
+- after the second commit: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → `184 passed; 0 failed` (the program's `0 passed` and `5 passed`, unchanged), `contract/` `7 passed`, clippy prints nothing, the block check prints `locked-ok`, and `git diff origin/main --stat -- engine/src/lib.rs` → `502 insertions(+), 10 deletions(-)` (the second commit alone: `263 insertions(+), 38 deletions(-)`);
+- measured on `main` at `ff8baca`, whose library also runs 21 `redact` and 8 `stored_form` tests: `cargo test` prints `208 passed` on the base, `211 passed` after the first commit, and `213 passed` after the second; every passed count in **Breaks** and **Breaks on the final code** is 29 higher when measured (`210 passed; 1 failed` for `181 passed; 1 failed`).
 
 **Breaks.** After the first commit, apply each alone to production code (above `#[cfg(test)]`), run `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1`, check, and restore with `git checkout -- engine/src/lib.rs`. Each must give exactly the count and the tests named. Breaks 1 to 3, 7 to 9, 11, and 12 are the FR-24 checks: each removes one condition that keeps an adoption the owner did not make from counting. Breaks 1, 3, and 11 name lines inside `intention_adopted` (26-space indent); breaks 8, 9, and 12 name lines inside `DUE_SQL` (34-space indent).
 
@@ -11300,17 +11794,48 @@ pub fn intention_adopted(
 
 Break 2 keeps `?2` and `?3` in the query on purpose: deleting them makes rusqlite refuse the call for a wrong parameter count, which fails three tests for a reason that is not the guard. Restore and rerun to 182 passed. The builder runs `cargo mutants --in-diff` on the diff and reports any mutant that survives instead of fixing it here.
 
-**Must not:** add a table, a column, or an index; add a field to `DueItem`, `DuePage`, or `IntentionRecord`; add a refusal kind; count an adopt whose label is not `verified` or `observed`; let an adopt change `state`, `fired_by_event_id`, or `intention_word`; let an adopt start the 7-day window or count as a re-arm; add an `unadopt` kind unless the owner answered decision 1 (b); build any command-line code (F-51.6b); edit, skip, reorder, or delete an existing test or helper (the block check must print `locked-ok`); add a dependency; do a global replace of a PR-number placeholder (issue #114); edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
+**Breaks on the final code** (after the second commit, owner decision 1 (b)). Run each alone on production code as above. The counts are for the ticket's base (184 after the second commit); on `main` at `ff8baca` each passed count is 29 higher (the `redact` and `stored_form` tests), and that is what was measured, each break once, on 2026-11-19. Rows 1 to 12 are the twelve breaks above, re-run with the text the second commit rewrote: inside `intention_adopted` the conditions now have a 28-space indent, and inside `DUE_SQL` a 27-space indent. Rows D1 to D13 are the second commit's own; there is no D6 (the open check is shared, row 5). Tests: (1) `adopt_is_recorded_in_the_log_and_changes_no_projection_row`, (2) `rebuild_replays_adopt_requests_and_keeps_adoption`, (3) `an_adopted_reminder_ranks_with_the_trusted_ones`, (4) `unadopt_hides_the_text_again_until_the_next_adopt`, (5) `rebuild_replays_unadopt_requests_and_keeps_the_latest_answer`.
+
+| # | Break | Expected result |
+|---|---|---|
+| 1 | In `intention_adopted`, delete `\n                            AND o.outcome = 'accepted'` (a refused adopt or unadopt counts) | `182 passed; 2 failed`: (3), (4) |
+| 2 | In `intention_adopted`, `AND a.principal_id = ?2 AND a.audience = ?3` becomes `AND (a.principal_id = ?2 OR 1) AND (a.audience = ?3 OR 1)` | `181 passed; 3 failed`: (1), (3), (4) |
+| 3 | In `intention_adopted`, delete `\n                            AND a.kind IN ('intention.adopt','intention.unadopt')` (a later ack, cancel, or re-arm reads as not adopted) | `183 passed; 1 failed`: (4). Test (2) no longer fails: its re-armed reminder was never adopted, and the latest row is now the re-arm, which reads `false` (**Planner choices** 7) |
+| 4 | In `request_intention`, delete the whole `if matches!(kind, RequestKind::Adopt \| RequestKind::Unadopt) { ... }` block | `182 passed; 2 failed`: (1), (4) |
+| 5 | In `replay_request`, replace the three lines `if !open {`, `return Err(unreplayable(...));`, `}` with `let _ = open;` (an adopt or unadopt of no open intention replays) | `182 passed; 2 failed`: (2), (5) |
+| 6 | In `rebuild_intentions`, delete the line `"intention.adopt" => replay_request(&tx, &event, RequestKind::Adopt)?,` | `182 passed; 2 failed`: (2), (5) |
+| 7 | In `DUE_SQL`, `WHEN (SELECT a.kind = 'intention.adopt' FROM intention_ref r` becomes `WHEN 0 AND (SELECT a.kind = 'intention.adopt' FROM intention_ref r` (no adopted rank) | `181 passed; 3 failed`: (3), (4), (5) |
+| 8 | In `DUE_SQL`, delete `\n                           AND o.outcome = 'accepted'` | `183 passed; 1 failed`: (3) |
+| 9 | In `DUE_SQL`, delete the two lines `AND a.principal_id = i.principal_id` and `AND a.audience = i.audience` | `182 passed; 2 failed`: (3), (4) |
+| 10 | In `next_state`, `(RequestKind::Adopt, "fired") => Ok("fired"),` becomes `(RequestKind::Adopt, "fired") => Err(RequestRefusal::NotFired),` | `182 passed; 2 failed`: (1), (4) |
+| 11 | In `intention_adopted`, delete `\n                            AND a.source_trust IN ('verified','observed')` | `182 passed; 2 failed`: (3), (4) |
+| 12 | In `DUE_SQL`, delete `\n                           AND a.source_trust IN ('verified','observed')` | `182 passed; 2 failed`: (3), (4) |
+| D1 | In `intention_adopted`, `ORDER BY a.seq DESC LIMIT 1), 0)` becomes `ORDER BY a.seq ASC LIMIT 1), 0)` (the earliest wins) | `182 passed; 2 failed`: (4), (5) |
+| D2 | In `DUE_SQL`, `ORDER BY a.seq DESC LIMIT 1) THEN 0` becomes `ORDER BY a.seq ASC LIMIT 1) THEN 0` | `182 passed; 2 failed`: (4), (5) |
+| D3 | In `intention_adopted`, `AND a.kind IN ('intention.adopt','intention.unadopt')` becomes `AND a.kind = 'intention.adopt'` (unadopts ignored) | `182 passed; 2 failed`: (4), (5) |
+| D4 | The same in `DUE_SQL` | `182 passed; 2 failed`: (4), (5) |
+| D5 | In `rebuild_intentions`, delete the line `"intention.unadopt" => replay_request(&tx, &event, RequestKind::Unadopt)?,` | `183 passed; 1 failed`: (5) |
+| D7 | In `request_intention`, `if event.source_trust == SourceTrust::Untrusted {` becomes `if event.source_trust == SourceTrust::Untrusted && kind != RequestKind::Unadopt {` (an `untrusted` unadopt is looked up and accepted) | `182 passed; 2 failed`: (4), (5) |
+| D8 | In `next_state`, `(RequestKind::Unadopt, "fired") => Ok("fired"),` becomes `(RequestKind::Unadopt, "fired") => Err(RequestRefusal::NotFired),` | `182 passed; 2 failed`: (4), (5) |
+| D9 | In `next_state`, `(RequestKind::Unadopt, _) => Ok("dormant"),` becomes `(RequestKind::Unadopt, _) => Err(RequestRefusal::NotFired),` | `182 passed; 2 failed`: (4), (5) |
+| D10 | In `request_intention`, `if matches!(kind, RequestKind::Adopt \| RequestKind::Unadopt) {` becomes `if kind == RequestKind::Adopt {` (an unadopt falls through to the projection writes) | `183 passed; 1 failed`: (4) |
+| D11 | In `intention_adopted`, `AND a.source_trust IN ('verified','observed')` becomes `AND (a.source_trust IN ('verified','observed') OR a.kind = 'intention.unadopt')` (an `untrusted` unadopt marked accepted counts; **Planner choices** 6) | `183 passed; 1 failed`: (4) |
+| D12 | The same in `DUE_SQL` | `183 passed; 1 failed`: (4) |
+| D13 | In `rebuild_intentions`, `"intention.unadopt" => replay_request(&tx, &event, RequestKind::Unadopt)?` replays it as `RequestKind::Ack` | `183 passed; 1 failed`: (5) |
+
+Restore and rerun to 184 passed (213 measured). Not a break, by design: replaying an unadopt as `RequestKind::Adopt` changes nothing (both write nothing and check the same open intention).
+
+**Must not:** add a table, a column, or an index; add a field to `DueItem`, `DuePage`, or `IntentionRecord`; add a refusal kind; count an adopt or unadopt whose label is not `verified` or `observed`; let an adopt or unadopt change `state`, `fired_by_event_id`, or `intention_word`; let an adopt or unadopt start the 7-day window or count as a re-arm (the owner answered decision 1 (b) on 2026-11-19, so the `intention.unadopt` kind is added); build any command-line code (F-51.6b); edit, skip, reorder, or delete an existing test or helper (the block check must print `locked-ok`); add a dependency; do a global replace of a PR-number placeholder (issue #114); edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
 **Patch or fix:** Fix — gives D-060 item 4's `adopt` an engine design: a recorded request, read from the log, replayed by the rebuild, refused for any `untrusted` origin.
 **Research flags** (not this step's to close):
 - **F-51.9 reads adoption itself.** Built last (after F-51.6a and F-51.6b), its `get` calls `intention_adopted` and its `list` is F-51.6b's `due_text()`, so both show an agent-made reminder's text only after the owner adopts it (spec §11). `get_intention` itself still returns the full text to any caller; the withholding lives in each adapter, not in the engine. Moving it into the engine (a quarantined read) would change `get_intention` for Light Harness too and is a separate decision.
 - **Light Harness has no adopt path.** The kind is engine-wide; no Light Harness event maps to it.
-- **Erasure (P08)** must treat an adopt request as part of a reminder's lineage.
-**Out of this step:** the commands and the terminal gate, and showing adopted text (F-51.6b); undo (decision 1 (b)); `verified`-only adoption (decision 3 (b)); the model's list and get (F-51.9, which reads `intention_adopted` itself).
+- **Erasure (P08)** must treat an adopt or unadopt request as part of a reminder's lineage.
+**Out of this step:** the commands and the terminal gate, and showing adopted text (F-51.6b; on 2026-11-19, after the PR #312 review, the owner decided that the `unadopt <id>` terminal command joins F-51.6b, whose ticket must be revised to hold it); `verified`-only adoption (decision 3 (b)); the model's list and get (F-51.9, which reads `intention_adopted` itself).
 
 ### F-51.6b — The owner's close commands: `fieldjay-coding ack | cancel | rearm | adopt <id>` (command-line part of F-51.6)
 
-**Status:** ready once F-51.4 and F-51.6a have merged (ticket filled 2026-11-13 by an Opus 5.5 planner, from the scratch copy that holds F-51.1, F-51.2, F-51.10, F-51.6a, and F-51.4 as their tickets write them; not built). The program, the four new tests, the ten breaks, and a live run on a pseudo-terminal below were run on that copy. No owner decision is open. **Read the honest limit under What the planner measured before approving: this planner, an agent with no terminal, stored a `verified` adopt through its own shell in one command line. Lower still, and with no need for this step: one `sqlite3` UPDATE on `~/.fieldjay/coding.db` makes F-51.4's own `due` print agent text. This step adds no new hole; until F-51.7's sandbox keeps the model's shell out of `~/.fieldjay`, FR-24 at the hook and every `verified` or adopted row are unproven.** *(Review fixes 2026-11-13, PR #140 reviewer B: the diff count, the docs anchors, the merge order with F-51.8b and F-51.9, the direct-SQL floor, U+2028 and U+2029 in `due`, and the live check's path. Re-run on F-51.6a's revised code.)*
+**Status:** needs a ticket revision before it is built; not ready as written. *(2026-11-19, after the PR #312 review of F-51.6a.)* (a) The owner decided that `unadopt <id>` joins this step's commands (`ack | cancel | rearm | adopt | unadopt`), but this ticket's code, tests, and breaks do not include it yet. (b) Its library counts assume 182 tests; after F-51.6a there are 184 in `mod tests` (213 measured in the library run, with the `redact` and `stored_form` tests), so a builder following it as written would stop at the count check. (c) So the ticket is revised first, and the step is ready only after that revision, once F-51.4 and F-51.6a have merged. Before that note: ready once F-51.4 and F-51.6a have merged (ticket filled 2026-11-13 by an Opus 5.5 planner, from the scratch copy that holds F-51.1, F-51.2, F-51.10, F-51.6a, and F-51.4 as their tickets write them; not built). The program, the four new tests, the ten breaks, and a live run on a pseudo-terminal below were run on that copy. No owner decision is open. **Read the honest limit under What the planner measured before approving: this planner, an agent with no terminal, stored a `verified` adopt through its own shell in one command line. Lower still, and with no need for this step: one `sqlite3` UPDATE on `~/.fieldjay/coding.db` makes F-51.4's own `due` print agent text. This step adds no new hole; until F-51.7's sandbox keeps the model's shell out of `~/.fieldjay`, FR-24 at the hook and every `verified` or adopted row are unproven.** *(Review fixes 2026-11-13, PR #140 reviewer B: the diff count, the docs anchors, the merge order with F-51.8b and F-51.9, the direct-SQL floor, U+2028 and U+2029 in `due`, and the live check's path. Re-run on F-51.6a's revised code.)*
 **PR:** one.
 **Depends on:** F-51.4 (the program it extends), F-51.6a (`adopt_intention`, `intention_adopted`; it needs F-51.10), F-51.0 (PR #138, the rules). **Merge order (set by the orchestrator, 2026-11-13):** F-51.4, then F-51.6a (after F-51.10), then this step, then F-51.8b, then F-51.9. This step replaces the whole of `fieldjay-coding.rs` and is written against F-51.4's merged file. Counts are for the base with F-51.1, F-51.2, F-51.10, F-51.6a, and F-51.4 merged: the library's 182 tests, the program's 0 unit tests, and `fieldjay_coding_due`'s 5.
 **Blocks:** F-51.8b and F-51.9, which are built after it: each re-applies its own edits to `fieldjay-coding.rs` by diff against this step's version (F-51.8b adds two `main` arms and an `event` function; F-51.9 then moves the file to `engine/src/bin/fieldjay-coding/main.rs`). F-51.7's check script may use these commands as the write it expects the sandbox to stop.
