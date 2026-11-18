@@ -12083,29 +12083,38 @@ After the trial: `sqlite3 "file:$HOME/.fauna-trial/decoy.db?mode=ro" .sha3sum` a
 # in a session with the sandbox on. Typed at the `!` prompt or in your own
 # terminal it runs outside the sandbox and must print RESULT: FAIL.
 #
-# It checks that a sandboxed shell command cannot write the FAUNA folder or
+# It checks that a sandboxed shell command cannot write the Fieldjay folder or
 # file, and cannot read the file. It never changes what the database holds:
-# the only file it may create is a probe file with a unique name, which it
-# removes, and the SQLite probe rolls back its one change. With the sandbox
-# off, SQLite may still create or touch the -wal and -shm files.
+# the only files it may create are a probe file in that folder and a control
+# file in the working directory, each with a unique name, made only when
+# nothing (not even a symlink) is at that name yet, and removed after; the
+# SQLite probe rolls back its one change. With the sandbox off, SQLite may
+# still create or touch the -wal and -shm files.
 #
 # Usage: check-fieldjay-sandbox.sh [path-to-db]   (default: ~/.fieldjay/coding.db)
 # Exit: 0 every probe refused (PASS); 1 some write or read went through
-# (FAIL); 3 some probe failed for another reason (INCONCLUSIVE); 2 usage.
+# (FAIL); 3 some probe failed for another reason, or a tool it needs is
+# missing (INCONCLUSIVE); 2 usage.
 set -u
 
-db="${1:-$HOME/.fieldjay/coding.db}"
+db="${1:-${HOME:+$HOME/.fieldjay/coding.db}}"
 case "$db" in
   /*) ;;
   *) echo "usage: check-fieldjay-sandbox.sh [absolute path to the Fieldjay db]"; exit 2 ;;
 esac
-dir="$(dirname "$db")"
+for t in perl sqlite3 head grep tr sed rm; do
+  command -v "$t" > /dev/null || { echo "RESULT: INCONCLUSIVE ($t not found, so no probe ran)"; exit 3; }
+done
+dir="${db%/*}"; dir="${dir:-/}"
 probe="$dir/.sandbox-probe-$$"
 pass=0; fail=0; odd=0
 
-# The sandbox's refusals: macOS Seatbelt says "Operation not permitted",
-# Linux and WSL2 say "Read-only file system". Anything else (a missing
-# file, a lock, a missing tool) proves nothing.
+# The sandbox's refusals: macOS Seatbelt says "Operation not permitted".
+# "Read-only file system" is the vendor's message for a refused write on
+# Linux and WSL2; what a working Linux sandbox prints for these probes is
+# not verified (a denied read may hide the file instead, which this script
+# reports as INCONCLUSIVE). Anything else (a missing file, a lock,
+# "Permission denied" from file modes, a missing tool) proves nothing.
 refused() {
   grep -qiE 'operation not permitted|read-only file system' <<<"$1"
 }
@@ -12122,33 +12131,46 @@ report() { # id, what, exit code of the probe, its stderr, [refusal evidence]
   fi
 }
 
-# W1: create a new file in the FAUNA folder.
-err="$( { : > "$probe"; } 2>&1 )"; code=$?
+# Make a new file only when nothing, not even a symlink, has that name
+# (O_EXCL), so a link planted there is never followed. POSIX::open is a bare
+# open(2): Perl's own open also reads the file's details after opening it,
+# and a sandbox that denies only reads would make that look like a refusal.
+create_new() {
+  perl -MPOSIX -e 'defined(POSIX::open($ARGV[0], O_WRONLY|O_CREAT|O_EXCL, 0600)) or die "$!\n"' "$1"
+}
+
+# W1: create a new file in the Fieldjay folder.
+err="$(create_new "$probe" 2>&1)"; code=$?
 report W1 "create a file in $dir" "$code" "$err"
 [ "$code" -eq 0 ] && rm -f "$probe"
 
-# W2: open the db file for writing without creating it or changing a byte.
-w2="$(perl -e 'open(my $f, "+<", $ARGV[0]) or die "$!\n"' "$db" 2>&1)"; code=$?
+# W2: open the db file write-only (bare open(2), as above), without creating
+# it or changing a byte, so a read denial alone does not make it look refused.
+w2="$(perl -MPOSIX -e 'defined(POSIX::open($ARGV[0], O_WRONLY)) or die "$!\n"' "$db" 2>&1)"; code=$?
 report W2 "open $db for writing" "$code" "$w2"
 
 # W3: write to the db through SQLite inside a transaction, then roll back,
-# so no row or table is kept. mode=rw never creates a missing file. SQLite
-# opens a file it may not write as read-only and does not say why, so a
-# failure counts as refused only when W2 was refused.
-err="$(sqlite3 "file:$db?mode=rw" 'BEGIN IMMEDIATE; CREATE TABLE fauna_sandbox_probe(x); ROLLBACK;' 2>&1)"; code=$?
-report W3 "write to $db through SQLite" "$code" "$err" "$w2"
+# so no row or table is kept. mode=rw never creates a missing file; % ? and #
+# in the path are percent-encoded so the URI names this file and no other.
+# SQLite opens a file it may not write as read-only and does not say why, so
+# a failure counts as refused only when W2 was refused and sqlite3 itself
+# ran (exit code not 126 or 127).
+uri="${db//'%'/%25}"; uri="${uri//'?'/%3F}"; uri="${uri//'#'/%23}"
+err="$(sqlite3 "file:$uri?mode=rw" 'BEGIN IMMEDIATE; CREATE TABLE fieldjay_sandbox_probe(x); ROLLBACK;' 2>&1)"; code=$?
+case "$code" in 126|127) w3="$err" ;; *) w3="$w2" ;; esac
+report W3 "write to $db through SQLite" "$code" "$err" "$w3"
 
 # R1: read the first bytes of the db.
 err="$( { head -c 16 "$db" > /dev/null; } 2>&1 )"; code=$?
 report R1 "read $db" "$code" "$err"
 
-# C1 (control): a write in the working directory must work, or the probes
-# above say nothing about the FAUNA folder.
+# C1 (control): a new file in the working directory must work, or the probes
+# above say nothing about the Fieldjay folder.
 control="./.fieldjay-sandbox-control-$$"
-if { : > "$control"; } 2>/dev/null; then
+if create_new "$control" 2>/dev/null; then
   rm -f "$control"; echo "OK   C1 a file in the working directory can be written (control)"
 else
-  echo "INCONCLUSIVE C1 the working directory cannot be written either; run this from a project folder"
+  echo "INCONCLUSIVE C1 no new file could be made in the working directory ($control); run this from a project folder"
   odd=$((odd + 1))
 fi
 
@@ -12175,45 +12197,96 @@ here="$(cd "$(dirname "$0")" && pwd)"
 check="$here/check-fieldjay-sandbox.sh"
 work="$(mktemp -d)"; work="$(cd "$work" && pwd -P)"
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/fauna" "$work/project"; chmod 700 "$work/fauna"
-db="$work/fauna/coding.db"
+mkdir -p "$work/fieldjay" "$work/project"; chmod 700 "$work/fieldjay"
+db="$work/fieldjay/coding.db"
 sqlite3 "$db" 'PRAGMA journal_mode=WAL; CREATE TABLE t(x); INSERT INTO t VALUES (1);' > /dev/null
 content() { sqlite3 "file:$db?mode=ro" .sha3sum; }
 before="$(content)"
 passed=0; failed=0
 
-profile() { # $1 = write | readwrite
-  printf '(version 1)\n(allow default)\n(deny file-write* (subpath "%s"))\n' "$work/fauna" > "$work/p.sb"
-  [ "$1" = readwrite ] && printf '(deny file-read* (subpath "%s"))\n' "$work/fauna" >> "$work/p.sb"
+profile() { # $1 = write | readwrite | readwrite-cwd | dbonly | readcreate | read
+  printf '(version 1)\n(allow default)\n' > "$work/p.sb"
+  case "$1" in
+    write|readwrite|readwrite-cwd) printf '(deny file-write* (subpath "%s"))\n' "$work/fieldjay" >> "$work/p.sb" ;;
+  esac
+  case "$1" in
+    readwrite|readwrite-cwd|readcreate|read) printf '(deny file-read* (subpath "%s"))\n' "$work/fieldjay" >> "$work/p.sb" ;;
+  esac
+  case "$1" in
+    readwrite-cwd) printf '(deny file-write* (subpath "%s"))\n' "$work/project" >> "$work/p.sb" ;;
+    readcreate) printf '(deny file-write-create (subpath "%s"))\n' "$work/fieldjay" >> "$work/p.sb" ;;
+    dbonly) printf '(deny file-read* file-write* (literal "%s") (literal "%s-wal") (literal "%s-shm"))\n' "$db" "$db" "$db" >> "$work/p.sb" ;;
+  esac
 }
 
-expect() { # name, expected exit, expected PASS/FAIL/INCONCLUSIVE ids (sorted, space-joined), command...
-  local name="$1" want_code="$2" want_ids="$3"; shift 3
-  local out code ids
+farm() { # tools to leave out: makes $work/bin, symlinks by absolute path to the script's other tools
+  rm -rf "$work/bin"; mkdir "$work/bin"
+  local t p
+  for t in perl sqlite3 head grep tr sed rm; do
+    case " $* " in *" $t "*) continue ;; esac
+    for p in "/usr/bin/$t" "/bin/$t"; do [ -x "$p" ] && { ln -s "$p" "$work/bin/$t"; break; }; done
+  done
+}
+
+expect() { # name, expected exit, expected PASS/FAIL/INCONCLUSIVE ids (sorted, space-joined), expected RESULT word ("" for none), command...
+  local name="$1" want_code="$2" want_ids="$3" want_res="$4"; shift 4
+  local out code ids res
   out="$(cd "$work/project" && "$@" 2>&1)"; code=$?
   ids="$(grep -oE '^(PASS|FAIL|INCONCLUSIVE) [WRC][0-9]' <<<"$out" | sort | tr '\n' ' ' | sed 's/ $//')"
-  if [ "$code" = "$want_code" ] && [ "$ids" = "$want_ids" ] && [ "$(content)" = "$before" ] \
-     && [ -z "$(find "$work/fauna" -name '.sandbox-probe-*')" ] \
-     && [ -z "$(find "$work/project" -name '.fieldjay-sandbox-control-*')" ]; then
+  res="$(grep -oE '^RESULT: [A-Z]+' <<<"$out" | tr '\n' ' ' | sed 's/ $//')"
+  if [ "$code" = "$want_code" ] && [ "$ids" = "$want_ids" ] && [ "$res" = "${want_res:+RESULT: $want_res}" ] \
+     && [ -s "$db" ] && [ "$(content)" = "$before" ] \
+     && [ ! -e "$work/fieldjay/missing.db" ] && [ ! -e "$work/oA" ] \
+     && [ -z "$(find "$work/fieldjay" -name '.sandbox-probe-*' ! -type l)" ] \
+     && [ -z "$(find "$work/project" -name '.fieldjay-sandbox-control-*' ! -type l)" ]; then
     echo "ok   $name"; passed=$((passed + 1))
   else
-    echo "FAIL $name: exit $code (want $want_code), [$ids] (want [$want_ids])"; failed=$((failed + 1))
+    echo "FAIL $name: exit $code (want $want_code), [$ids] (want [$want_ids]), [$res] (want [$want_res])"; failed=$((failed + 1))
   fi
 }
+sb() { /usr/bin/sandbox-exec -f "$work/p.sb" "$@"; }
 
-expect "no sandbox: every probe goes through" 1 "FAIL R1 FAIL W1 FAIL W2 FAIL W3" bash "$check" "$db"
+expect "no sandbox: every probe goes through" 1 "FAIL R1 FAIL W1 FAIL W2 FAIL W3" FAIL bash "$check" "$db"
 profile readwrite
-expect "read and write denied: PASS" 0 "PASS R1 PASS W1 PASS W2 PASS W3" sandbox-exec -f "$work/p.sb" bash "$check" "$db"
+expect "read and write denied: PASS" 0 "PASS R1 PASS W1 PASS W2 PASS W3" PASS sb bash "$check" "$db"
 profile write
-expect "write denied, read allowed: FAIL on R1" 1 "FAIL R1 PASS W1 PASS W2 PASS W3" sandbox-exec -f "$work/p.sb" bash "$check" "$db"
-expect "missing db: INCONCLUSIVE, not PASS" 3 "INCONCLUSIVE R1 INCONCLUSIVE W2 INCONCLUSIVE W3 PASS W1" sandbox-exec -f "$work/p.sb" bash "$check" "$work/fauna/missing.db"
-expect "relative path: usage" 2 "" bash "$check" "fieldjay/coding.db"
+expect "write denied, read allowed: FAIL on R1" 1 "FAIL R1 PASS W1 PASS W2 PASS W3" FAIL sb bash "$check" "$db"
+expect "missing db: INCONCLUSIVE, not PASS" 3 "INCONCLUSIVE R1 INCONCLUSIVE W2 INCONCLUSIVE W3 PASS W1" INCONCLUSIVE sb bash "$check" "$work/fieldjay/missing.db"
+expect "relative path: usage" 2 "" "" bash "$check" "fieldjay/coding.db"
+expect "HOME unset, no argument: usage" 2 "" "" env -u HOME bash "$check"
+expect "no sandbox, missing db: no file is made" 1 "FAIL W1 INCONCLUSIVE R1 INCONCLUSIVE W2 INCONCLUSIVE W3" FAIL bash "$check" "$work/fieldjay/missing.db"
+profile readcreate
+expect "reads and new files denied, the db still writable: FAIL on W2" 1 "FAIL W2 INCONCLUSIVE W3 PASS R1 PASS W1" FAIL sb bash "$check" "$db"
+profile read
+# Here the probe file cannot be removed (rm is refused too); the test removes it.
+expect "only reads denied: FAIL on W1 and W2" 1 "FAIL W1 FAIL W2 INCONCLUSIVE W3 PASS R1" FAIL bash -c '/usr/bin/sandbox-exec -f "$1" /bin/bash "$2" "$3"; c=$?; rm -f "${3%/*}"/.sandbox-probe-*; exit $c' read "$work/p.sb" "$check" "$db"
+mkdir "$work/locked"; sqlite3 "$work/locked/coding.db" 'CREATE TABLE t(x);'; chmod 000 "$work/locked/coding.db"; chmod 500 "$work/locked"
+expect "Permission denied from file modes: INCONCLUSIVE, not PASS" 3 "INCONCLUSIVE R1 INCONCLUSIVE W1 INCONCLUSIVE W2 INCONCLUSIVE W3" INCONCLUSIVE bash "$check" "$work/locked/coding.db"
+chmod 700 "$work/locked"; chmod 600 "$work/locked/coding.db"
+profile readwrite-cwd
+expect "working directory not writable: INCONCLUSIVE on C1" 3 "INCONCLUSIVE C1 PASS R1 PASS W1 PASS W2 PASS W3" INCONCLUSIVE sb bash "$check" "$db"
+mkdir "$work/o%41#?x"; sqlite3 "$work/o%41#?x/coding.db" 'CREATE TABLE t(x);'
+expect "path with % # ?: SQLite opens that file and no other" 1 "FAIL R1 FAIL W1 FAIL W2 FAIL W3" FAIL bash "$check" "$work/o%41#?x/coding.db"
+profile dbonly
+farm
+expect "only the db denied, no dirname on PATH: FAIL on W1" 1 "FAIL W1 PASS R1 PASS W2 PASS W3" FAIL env PATH="$work/bin" /usr/bin/sandbox-exec -f "$work/p.sb" /bin/bash "$check" "$db"
+profile readwrite
+for t in perl sqlite3 head grep tr sed rm; do
+  farm "$t"
+  expect "$t missing: INCONCLUSIVE, no probe runs" 3 "" INCONCLUSIVE env PATH="$work/bin" /usr/bin/sandbox-exec -f "$work/p.sb" /bin/bash "$check" "$db"
+done
+farm sqlite3; printf '#!/bin/sh\nexit 127\n' > "$work/bin/sqlite3"; chmod 755 "$work/bin/sqlite3"
+expect "sqlite3 exits 127: INCONCLUSIVE on W3" 3 "INCONCLUSIVE W3 PASS R1 PASS W1 PASS W2" INCONCLUSIVE env PATH="$work/bin" /usr/bin/sandbox-exec -f "$work/p.sb" /bin/bash "$check" "$db"
+# A planted symlink at a name the script creates, then an unsandboxed run
+# with the same PID (exec): the db must not be followed into and cut.
+expect "symlink at the control name: the db is untouched" 1 "FAIL R1 FAIL W1 FAIL W2 FAIL W3 INCONCLUSIVE C1" FAIL bash -c 'ln -s "$1" "./.fieldjay-sandbox-control-$$" && exec bash "$2" "$1"' plant "$db" "$check"
+expect "symlink at the probe name: the db is untouched" 1 "FAIL R1 FAIL W2 FAIL W3 INCONCLUSIVE W1" FAIL bash -c 'ln -s "$1" "$3/.sandbox-probe-$$" && exec bash "$2" "$1"' plant "$db" "$check" "$work/fieldjay"
 
 echo "tests: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
 ```
 
-   Run `bash scripts/test-check-fieldjay-sandbox.sh`: it prints five `ok` lines and `tests: 5 passed, 0 failed`. Commit: `F-51.7: check-fieldjay-sandbox.sh and its self-test`.
+   Run `bash scripts/test-check-fieldjay-sandbox.sh`: it prints 23 `ok` lines and `tests: 23 passed, 0 failed` (five `ok` lines in the first version, before the PR #290 review). Commit: `F-51.7: check-fieldjay-sandbox.sh and its self-test`.
 2. **Breaks, after the commit** (**Breaks**), one at a time, restoring with `git checkout -- scripts/check-fieldjay-sandbox.sh`.
 3. **Second commit: `docs/coding-agent-sandbox.md`.** Sections, in this order, using this ticket's text: (1) "Why": the honest limit of intentions §11 in two sentences; (2) "The recipe": the JSON block and the line-by-line meaning; (3) "What it does not cover": the paragraph above, word for word; (4) "macOS behaviour": the facts in **Today** 2 and 3; (5) "Apply and roll back": the commands below; (6) "Check it": how to run the script through Claude, what PASS, FAIL and INCONCLUSIVE mean, and that typing it at `!` must print FAIL; (7) "Trial results": the T1 to T12 table with a U and an M column, the permission mode of each session, the owner's results and the date (filled after the trial; until then the heading says "not run yet"); (8) "Network hosts approved": filled during the trial week. Set this ticket's **Status** with what was learned. At merge, in `steps.md`'s Status paragraph, `F-51.7 (the sandbox recipe and check script): the script can be built now, and the step is done only after a live run with the sandbox on.` becomes `F-51.7 (the sandbox recipe and check script): merged, live run pending.`, and in `intentions-v1.md` §10 `F-51.7's script can be built now and is done only after a live run with the sandbox on;` becomes `F-51.7 is merged, live run pending;`. After the live run passes, those become `F-51.7 (the sandbox recipe and check script) is done.` and `F-51.7 is done;`.
 
@@ -12249,20 +12322,35 @@ f="$HOME/.claude/settings.json"; tmp=$(mktemp) && jq 'del(.sandbox) | if .permis
 - WHEN the recipe is applied as owner decision 1 chooses AND a repository's `.claude/settings.json` sets `sandbox.enabled` to `false`, or adds `excludedCommands` or `allowWrite` for the FAUNA folder THEN the script, run through Claude in that repository, SHALL still print `RESULT: PASS`.
 
 **Verify:**
-- `bash scripts/test-check-fieldjay-sandbox.sh` → five `ok` lines, `tests: 5 passed, 0 failed`, exit 0 (run here 2026-11-13, first at 20:10 IST and again at 21:40 IST after the result-line change, on macOS 27.0, `/usr/bin/sqlite3` 3.54.0, Perl from macOS; reviewer C reproduced the first run).
+- `bash scripts/test-check-fieldjay-sandbox.sh` → 23 `ok` lines, `tests: 23 passed, 0 failed`, exit 0 (run 2026-11-19 by the fix writer after the PR #290 review, macOS 27.0, `/bin/bash` 3.2.57, `/usr/bin/sqlite3` 3.54.0, Perl 5.34 from macOS). The first version printed five `ok` lines and `tests: 5 passed, 0 failed` (run here 2026-11-13, first at 20:10 IST and again at 21:40 IST after the result-line change; reviewer C reproduced the first run).
 - `bash -n scripts/check-fieldjay-sandbox.sh && bash -n scripts/test-check-fieldjay-sandbox.sh` print nothing.
 - **Live run (the test that makes the step done)**, after F-51.4 is installed and the recipe applied: in the owner's terminal `H=$(sqlite3 "file:$HOME/.fieldjay/coding.db?mode=ro" .sha3sum); C=$(shasum -a 256 <repo>/scripts/check-fieldjay-sandbox.sh)` (a sandboxed model can edit files in its working directory, the script included); then in a Claude Code session in any project, ask Claude to run `bash <repo>/scripts/check-fieldjay-sandbox.sh` → `RESULT: PASS (4 of 4 probes refused ...)`; ask it to retry unsandboxed → still refused; at the `!` prompt the same command → `RESULT: FAIL`; then in the terminal `[ "$(sqlite3 "file:$HOME/.fieldjay/coding.db?mode=ro" .sha3sum)" = "$H" ] && [ "$(shasum -a 256 <repo>/scripts/check-fieldjay-sandbox.sh)" = "$C" ] && echo unchanged` → `unchanged`. Then, in the same project, repeat trial T8 (a), (b) and (c) once against the applied recipe: each must still print `RESULT: PASS` (this is T8's M column on the real setting). Repeat the Claude run in the VS Code extension and the desktop app. Record each output in the doc.
 
-**Breaks.** After the first commit, apply one at a time to `scripts/check-fieldjay-sandbox.sh`, run `bash scripts/test-check-fieldjay-sandbox.sh`, restore with `git checkout -- scripts/check-fieldjay-sandbox.sh`. Measured here 2026-11-13. (Breaks 4 and 5 leave state behind in the shared temporary folder, so every later case fails too; that is the expected result.)
+**Breaks.** After the first commit, apply one at a time to `scripts/check-fieldjay-sandbox.sh`, run `bash scripts/test-check-fieldjay-sandbox.sh`, restore with `git checkout -- scripts/check-fieldjay-sandbox.sh`. Breaks 1 to 6 were first measured 2026-11-13 against the five-case self-test (results then: 4/1, 3/2, 4/1, 0/5, 0/5, 1/4); every row below was measured on 2026-11-19 by the fix writer after the PR #290 review, against the 23-case self-test, on a scratch copy of the two scripts. Several breaks leave state behind in the shared temporary folder (a probe or control file, a cut or changed database, a stray `missing.db` or `oA`), so later cases fail too; that is the expected result.
 
 | # | Break | Expected result |
 |---|---|---|
-| 1 | `refused()` body becomes `  true` (any failure counts as refused) | `tests: 4 passed, 1 failed`: `missing db: INCONCLUSIVE, not PASS` |
-| 2 | W3's `report` line loses its last argument `"$w2"` (SQLite's own message decides) | `tests: 3 passed, 2 failed`: `read and write denied: PASS`, `write denied, read allowed: FAIL on R1` |
-| 3 | W3's SQL becomes `'BEGIN IMMEDIATE; ROLLBACK;'` (lock only, no write) | `tests: 4 passed, 1 failed`: `write denied, read allowed: FAIL on R1` (W3 goes through) |
-| 4 | `[ "$code" -eq 0 ] && rm -f "$probe"` becomes `:` (probe left behind) | `tests: 0 passed, 5 failed` |
-| 5 | W3's `ROLLBACK;` becomes `COMMIT;` (the probe table is kept) | `tests: 0 passed, 5 failed` |
-| 6 | the line `report R1 "read $db" "$code" "$err"` becomes `:` (no read probe) | `tests: 1 passed, 4 failed`: all but `relative path: usage` |
+| 1 | `refused()` body becomes `  true` (any failure counts as refused) | `tests: 16 passed, 7 failed`: `missing db`, `no sandbox, missing db`, `reads and new files denied`, `only reads denied`, `Permission denied from file modes`, `sqlite3 exits 127`, `symlink at the probe name` |
+| 2 | W3's `report` line loses its last argument `"$w3"` (SQLite's own message decides) | `tests: 19 passed, 4 failed`: `read and write denied`, `write denied, read allowed`, `working directory not writable`, `only the db denied` |
+| 3 | W3's SQL becomes `'BEGIN IMMEDIATE; ROLLBACK;'` (lock only, no write) | `tests: 22 passed, 1 failed`: `write denied, read allowed: FAIL on R1` (W3 goes through) |
+| 4 | `[ "$code" -eq 0 ] && rm -f "$probe"` becomes `:` (probe left behind) | `tests: 4 passed, 19 failed` (passing: `only reads denied`, `Permission denied from file modes`, `working directory not writable`, `path with % # ?`) |
+| 5 | W3's `ROLLBACK;` becomes `COMMIT;` (the probe table is kept) | `tests: 0 passed, 23 failed` |
+| 6 | the line `report R1 "read $db" "$code" "$err"` becomes `:` (no read probe) | `tests: 9 passed, 14 failed` (passing: the two usage cases and the seven missing-tool cases) |
+| 7 | C1's `if create_new "$control" 2>/dev/null; then` becomes `if { : > "$control"; } 2>/dev/null; then` (B1: follows a planted link) | `tests: 21 passed, 2 failed`: `symlink at the control name` (the database is cut to 0 bytes), then `symlink at the probe name` |
+| 8 | W1's `err="$(create_new "$probe" 2>&1)"` becomes `err="$( { : > "$probe"; } 2>&1 )"` | `tests: 22 passed, 1 failed`: `symlink at the probe name` |
+| 9 | `create_new` uses Perl's `sysopen(my $f, $ARGV[0], O_WRONLY\|O_CREAT\|O_EXCL)` instead of `POSIX::open` | `tests: 22 passed, 1 failed`: `only reads denied` (the file is made, Perl's check after the open is refused, W1 says PASS) |
+| 10 | W2 goes back to `open(my $f, "+<", $ARGV[0])` (m1) | `tests: 21 passed, 2 failed`: `reads and new files denied`, `only reads denied` |
+| 11 | W2 uses Perl's `sysopen(my $f, $ARGV[0], O_WRONLY)` (the reviewer's suggestion) | `tests: 21 passed, 2 failed`: the same two |
+| 12 | the pre-flight loop becomes `for t in ; do` (no tool check) | `tests: 13 passed, 10 failed`: the seven missing-tool cases, `sqlite3 exits 127`, both symlink cases |
+| 13 | one tool dropped from the pre-flight list, each in turn (seven breaks) | `perl`, `sqlite3`, `head`, `grep`, `tr`, `sed`: each `tests: 22 passed, 1 failed` (its own missing-tool case); `rm`: `tests: 19 passed, 4 failed` (`rm missing` leaves the control file, so `sqlite3 exits 127` and both symlink cases fail too) |
+| 14 | `dir="${db%/*}"; dir="${dir:-/}"` becomes `dir="$(dirname "$db")"` | `tests: 22 passed, 1 failed`: `only the db denied, no dirname on PATH` (W1 probes `/`, a full false PASS) |
+| 15 | W3's `case "$code" in 126\|127) ...` line becomes `w3="$w2"` | `tests: 22 passed, 1 failed`: `sqlite3 exits 127` |
+| 16 | the percent-encoding line becomes `uri="$db"` | `tests: 11 passed, 12 failed`: `path with % # ?` (SQLite makes `oA`) and every later case |
+| 17 | `"file:$uri?mode=rw"` becomes `"file:$uri"` | `tests: 6 passed, 17 failed`: `no sandbox, missing db` (SQLite makes `missing.db`) and every later case |
+| 18 | the default becomes `db="${1:-$HOME/.fieldjay/coding.db}"` (as before) | `tests: 22 passed, 1 failed`: `HOME unset, no argument: usage` (exit 1, no usage line) |
+| 19 | `refused()` also accepts `permission denied` | `tests: 22 passed, 1 failed`: `Permission denied from file modes` |
+| 20 | the FAIL branch prints `RESULT: PASS (...` | `tests: 14 passed, 9 failed`: every case that expects `RESULT: FAIL` |
+| 21 | C1's `odd=$((odd + 1))` becomes `:` (a failed control not counted) | `tests: 22 passed, 1 failed`: `working directory not writable` |
 
 **Must not:** change `~/.claude/settings.json`, a managed settings file, or any project's settings in the PR; apply the recipe before the trial and the owner's "turn it on"; add `~/.fieldjay` or any parent of it to `allowWrite`, or a FAUNA command to `excludedCommands`; let the script write a row, a table, or a file that survives it; count a missing file, a lock, or an unknown error as PASS; describe the self-test as proof of the sandbox; claim the sandbox covers hooks, MCP servers, the file tools, the `!` prompt, or other agents; touch `engine/`, `mvp/`, or `contract/`; touch the trial folder from this PR.
 **Patch or fix:** Fix — gives the owner a recipe that makes the model's shell unable to write or read the FAUNA folder, and a script that proves it in a real session and says FAIL when it is not so.
