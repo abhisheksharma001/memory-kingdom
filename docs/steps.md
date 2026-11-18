@@ -12288,16 +12288,16 @@ f="$HOME/.claude/settings.json"; tmp=$(mktemp) && jq 'del(.sandbox) | if .permis
 
 ### F-51.8a — The stored forms: a word set for tool output, a cut for a typed prompt
 
-**Status:** done, PR #283. Built 2026-11-18 from `main` at `0794b02`, on the ticket's code and tests as written, by a Sonnet 5.5 session. What was seen: the base has 200 engine library tests (the ticket's 171 plus 29 that merged after it was written), `src/bin/fieldjay-coding.rs` has 0, and `tests/fieldjay_coding_due.rs` has 5; all passed before the change (200, 0, 5) and after the first commit (205, 0, 5, 0 failed). `stored_form.rs` is 344 lines, copied from this ticket by a script, and `git diff origin/main --stat` gave `engine/src/lib.rs | 1 +` and `engine/src/stored_form.rs | 344 +`, no deletion. `cargo clippy --all-targets` prints nothing; `contract/` gives 7 passed; `scripts/check_prd.py` passes before and after the docs edits; the block check prints `locked-ok` for `engine/src/lib.rs` and `engine/src/redact.rs`; `redact.rs`, `Cargo.toml`, `Cargo.lock`, `engine/tests/`, `engine/src/bin/`, `mvp/`, and `contract/` did not change. Each of the nine breaks gave the result the table names, with its counts 29 higher: break 1 `201 passed; 4 failed` (the four tests the table names); breaks 2 and 3 `203 passed; 2 failed` (`a_word_set_cues_the_reminders_its_text_cues` and `word_set_under_a_limit_never_adds_a_word_or_goes_over`); breaks 4 and 5 `204 passed; 1 failed` (`word_set_under_a_limit_never_adds_a_word_or_goes_over`); breaks 6 and 7 `204 passed; 1 failed` (`cut_text_keeps_the_head_and_tail_within_the_limit`); break 8 `201 passed; 4 failed` (the same four as break 1); break 9 `204 passed; 1 failed` (`word_set_split_and_fold_equals_the_text_s`). The breaks ran the library tests only (`--lib`); after the last restore the whole suite gave 205 passed, 0, 5. `cargo mutants` 27.1.0 on `src/stored_form.rs`: 43 mutants, 39 caught, 1 unviable (`word_set` replaced by `Default::default()`), 3 timed out (`head -= 1` and `tail += 1` in the two boundary loops of `cut_text`, and the `-` in `text.len() - room` that starts the second loop; each makes a loop that never ends), 0 missed; it took 9 minutes. The five new tests take 13 s together in a debug build on this machine (the ticket says about 5 s). What differed from the ticket: every count is 29 higher on the base (an expected shift; the ticket's 176 is 205); the `pub mod stored_form;` line sits right after `pub mod redact;` with no blank line, as the ticket allows when F-51.3 merged first, so `lib.rs` shows `1 +`; the first commit's subject is `F-51.8a: stored forms, a word set for tool output and a cut for a typed prompt` (the ticket's has "the" before "stored"); and the code holds the old internal project name once, in the temp-file name of one test (line 260 of `stored_form.rs`), as written in the ticket and as 40 older tests in `lib.rs` do; no user sees it. The Greek fold gap is not fixed (**Research flags**). Not checked: the Linux build, and how often real tool output goes over 8192 bytes.
+**Status:** done, PR #283. Built 2026-11-18 from `main` at `0794b02`, on the ticket's code and tests as written, by a Sonnet 5.5 session. What was seen: the base has 200 engine library tests (the ticket's 171 plus 29 that merged after it was written), `src/bin/fieldjay-coding.rs` has 0, and `tests/fieldjay_coding_due.rs` has 5; all passed before the change (200, 0, 5) and after the first commit (205, 0, 5, 0 failed). `stored_form.rs` is 344 lines, copied from this ticket by a script, and `git diff origin/main --stat` gave `engine/src/lib.rs | 1 +` and `engine/src/stored_form.rs | 344 +`, no deletion. `cargo clippy --all-targets` prints nothing; `contract/` gives 7 passed; `scripts/check_prd.py` passes before and after the docs edits; the block check prints `locked-ok` for `engine/src/lib.rs` and `engine/src/redact.rs`; `redact.rs`, `Cargo.toml`, `Cargo.lock`, `engine/tests/`, `engine/src/bin/`, `mvp/`, and `contract/` did not change. Each of the nine breaks gave the result the table names, with its counts 29 higher: break 1 `201 passed; 4 failed` (the four tests the table names); breaks 2 and 3 `203 passed; 2 failed` (`a_word_set_cues_the_reminders_its_text_cues` and `word_set_under_a_limit_never_adds_a_word_or_goes_over`); breaks 4 and 5 `204 passed; 1 failed` (`word_set_under_a_limit_never_adds_a_word_or_goes_over`); breaks 6 and 7 `204 passed; 1 failed` (`cut_text_keeps_the_head_and_tail_within_the_limit`); break 8 `201 passed; 4 failed` (the same four as break 1); break 9 `204 passed; 1 failed` (`word_set_split_and_fold_equals_the_text_s`). The breaks ran the library tests only (`--lib`); after the last restore the whole suite gave 205 passed, 0, 5. `cargo mutants` 27.1.0 on `src/stored_form.rs`: 43 mutants, 39 caught, 1 unviable (`word_set` replaced by `Default::default()`), 3 timed out (`head -= 1` and `tail += 1` in the two boundary loops of `cut_text`, and the `-` in `text.len() - room` that starts the second loop; each makes a loop that never ends), 0 missed; it took 9 minutes. The five new tests take 13 s together in a debug build on this machine (the ticket says about 5 s). What differed from the ticket: every count is 29 higher on the base (an expected shift; the ticket's 176 is 205); the `pub mod stored_form;` line sits right after `pub mod redact;` with no blank line, as the ticket allows when F-51.3 merged first, so `lib.rs` shows `1 +`; the first commit's subject is `F-51.8a: stored forms, a word set for tool output and a cut for a typed prompt` (the ticket's has "the" before "stored"); and the code holds the old internal project name once, in the temp-file name of one test (line 260 of `stored_form.rs`), as written in the ticket and as 40 older tests in `lib.rs` do; no user sees it. The Greek fold gap is not fixed (**Research flags**). Not checked: the Linux build, and how often real tool output goes over 8192 bytes. Review round (senior review of PR #283, 2026-11-18; a fix session, Opus 5.5): R1, a cut prompt cued words the prompt does not hold: the marker always added `bytes` and `omitted`, and each end cut at a character boundary usually left a piece of a word (`checklist` became `ist`) or parted a letter from a mark that composes with it. The marker is now `\n[...]\n` (7 bytes, no letter, digit, or mark) and each end is cut only just before a plain separator (not a letter or digit, combining class 0, NFC quick check Yes), so the matcher's words of the cut are a subset of the prompt's; the cost is the word each cut would have halved, and an end that is one long run keeps nothing. The simpler baseline, the new marker with the old character cut, still failed that subset in 5,668 of 7,670 cut cases (73.9%, 597 of 600 generated prompts) and in 374 of 400 limits from 8000 to 8399 bytes on a 20,000-byte prose prompt; the new rule failed 0. Test 5 now pins each end exactly (R4) and three tests were added, so the suite is 208, 0, 5; the new and changed tests take about 2 s together in a debug build. The breaks for `cut_text` were redone (6 and 7) and seven added (10 to 16), each run alone against the library tests: 6 and 11 fail 2 tests, 10, 12, 13, and 14 fail 3, 15 fails 2, 16 fails 1 (only the U+037E check; in these Unicode tables the quick-check condition changes no word, and it is kept as the standard's condition), and 7 never ends (a stopped run counts as caught); breaks 1 to 5, 8, and 9 were rerun and give the table's results. `cargo mutants` 27.1.0 now finds 44 mutants: 43 caught, 1 unviable, 0 timed out, 0 missed. R5: a release-build check over every letter or digit and every combining mark found 21 letter-and-mark pairs that need the stored-as-written fallback, all Greek (12 with the four marks first tested); R6 and R9 are word fixes. R2 (the drop order), R3 (a 64-character cue word past the limit), and the stale P01 lines go to follow-up issues.
 **PR:** one.
 **Depends on:** nothing. It uses only `lib.rs` functions that exist at `cfa1eb3` (`compose`, `fold_word`, `event_words`, `COMMON_WORDS`, `CONTRACTION_PIECES`, `INTENTION_WORD_MAX_CHARS`), takes the byte limit as an argument, and redacts nothing. It can be built at the same time as F-51.1, F-51.2, and F-51.3; it adds one line after `use std::path::Path;` as F-51.3 does, so the second of the two to merge puts its line under the other's.
 **Blocks:** F-51.8b.
 **Research:** none. Everything was read in the code and run.
 **Model:** Sonnet 5.5, high effort — the ticket gives every line; it is a storage form, not a secrets or trust-label rule.
 **Senior review:** required — it decides the shape of what is stored for every coding-agent event, and the rule it proves had a reviewer's confidence of 0.55 (§11). Opus 5.5, in a session that did not build it.
-**Confidence:** 0.88 — the code and tests were run here (176 passed); the property holds over 3,000 generated texts and over every letter and digit with four combining marks; each of the eight breaks fails the tests named. Not higher because the drop order past 8192 bytes (sorted, keep what fits) is the planner's choice, and the stand-in measurement above is code and prose, not real tool output.
+**Confidence:** 0.88 — the code and tests were run here (176 passed); the property holds over 3,000 generated texts and over every letter and digit with four combining marks; each of the nine breaks fails the tests named. Not higher because the drop order past 8192 bytes (sorted, keep what fits) is the planner's choice, and the stand-in measurement above is code and prose, not real tool output.
 **Serves:** `intentions-v1.md` §11 "What is stored from a session" (tool output as a word set, a typed prompt as redacted text, 8192 bytes after redaction) and its flag, condition 1; memo D-060 items 6 and 7; P00 rule 10 and NFR-6 (a stored word set replays to the same fires).
-**Files:** `../engine/src/stored_form.rs` (new: 118 lines of code and doc comments, then 226 lines of tests); `../engine/src/lib.rs` (one line, `pub mod stored_form;`, and a blank line); `steps.md` (the Status paragraph, this ticket's **Status**); `intentions-v1.md` (§10 one word; §11 two notes, one word each); `../.claude/CLAUDE.md` (one bullet).
+**Files:** `../engine/src/stored_form.rs` (new: 142 lines of code and doc comments, then 376 lines of tests); `../engine/src/lib.rs` (one line, `pub mod stored_form;`, and a blank line); `steps.md` (the Status paragraph, this ticket's **Status**); `intentions-v1.md` (§10 one word; §11 two notes, one word each); `../.claude/CLAUDE.md` (one bullet).
 **Locked tests:** `../engine/src/lib.rs` from `mod tests {`: all its tests at the base and their helpers. This step does not touch that block; the block check must print `locked-ok`.
 **Today:** in `../engine/src/lib.rs` at `cfa1eb3`: `event_words` (line 440) composes the text (`compose`, line 414), splits it at every character that is not a letter or digit, folds each piece (`fold_word`, line 430), and keeps each once in a `BTreeSet`. `check_words` (line 1000) refuses a cue word over 64 characters after folding (`INTENTION_WORD_MAX_CHARS`, line 911) or on `COMMON_WORDS` (line 959) or `CONTRACTION_PIECES` (line 979). Nothing stores a word set or cuts a text today.
 
@@ -12311,13 +12311,13 @@ f="$HOME/.claude/settings.json"; tmp=$(mktemp) && jq 'del(.sandbox) | if .permis
 1. **The functions take text that is already redacted**, and say so; neither redacts. The order (redact, then word set or cut) is the recorder's (F-51.8b), and F-51.8b's property test checks it end to end.
 2. **Past the limit, unmatchable words go first, then sorted order, keep what fits.** Unmatchable first loses no fire. "Sorted, keep what fits" is deterministic and simple; it loses words late in the alphabet, and no order is known to keep cue words better (the alternatives were first-appearance order, which loses a test run's closing summary, and shortest-first). A later step can change it with the measurement from real events.
 3. **Words joined by one space.** A space is not a letter or digit, so it splits exactly there and joins nothing.
-4. **The cut keeps the head and the tail around `CUT_MARKER`**, each `floor((max - 25) / 2)` bytes, cut back to a character boundary: the R-7 senior review's rule. Only a typed prompt is cut now (D-060 moved tool output to the word set). The marker holds no number, so its length is fixed; the recorder writes the bytes left out in the trace.
+4. **The cut keeps the head and the tail around `CUT_MARKER`** (`\n[...]\n`, 7 bytes), each at most `floor((max - 7) / 2)` bytes: the R-7 senior review's rule, with two changes from the review of PR #283 (R1). The marker holds no letter, digit, or mark, so it adds no word. Each end is cut only just before a plain separator (a character that is not a letter or digit, has canonical combining class 0, and passes the NFC quick check), so a cut never halves a word or parts a letter from a mark that composes with it, and the stored prompt never holds a word the prompt does not. The cost is the word each cut would have halved; an end whose room holds no plain separator (one long run, such as base64) keeps nothing. Only a typed prompt is cut now (D-060 moved tool output to the word set). The marker holds no number, so its length is fixed; the recorder writes the bytes left out in the trace, and a reader must not look for the marker, because a prompt can hold the same text.
 5. **A word set is not a secret control.** A token that is one run of letters and digits is one word here; only `redact`, before this, removes it.
 
 **Change:** two commits: the code and tests, then the docs.
 1. **Code, first commit.**
    - `../engine/src/lib.rs`: directly after the line `use std::path::Path;` add a blank line and `pub mod stored_form;` (if F-51.3 merged first, put it on the line after `pub mod redact;`).
-   - Create `../engine/src/stored_form.rs` with exactly this content (344 lines):
+   - Create `../engine/src/stored_form.rs` with exactly this content (518 lines):
 
 ```rust
 //! The two forms the coding-agent recorder stores (F-51.8a; spec section 11,
@@ -12327,9 +12327,14 @@ f="$HOME/.claude/settings.json"; tmp=$(mktemp) && jq 'del(.sandbox) | if .permis
 //! cut made first could split a secret so that no rule matches either half.
 
 use std::collections::BTreeMap;
+use unicode_normalization::char::canonical_combining_class;
+use unicode_normalization::{is_nfc_quick, IsNormalized};
 
-/// What `cut_text` puts between the head and the tail it keeps.
-pub const CUT_MARKER: &str = "\n[... bytes omitted ...]\n";
+/// What `cut_text` puts between the head and the tail it keeps. It holds no
+/// letter, digit, or mark, so it adds no word to the stored prompt. It is not
+/// a delimiter: a prompt can hold the same text, so a reader takes the bytes
+/// left out from the recorder's trace, never by looking for the marker.
+pub const CUT_MARKER: &str = "\n[...]\n";
 
 /// Tool output as stored: the words of the text, split and folded exactly as
 /// the matcher splits and folds an event (spec section 5), each kept once,
@@ -12415,10 +12420,21 @@ fn could_cue(word: &str) -> bool {
 }
 
 /// A typed prompt as stored (F-51.8a): `text` whole when it is at most
-/// `max_bytes` bytes; otherwise its head, `CUT_MARKER`, and its tail, each
-/// end cut at a character boundary, in at most `max_bytes` bytes. Returns
-/// the text and how many bytes were left out. When `max_bytes` is smaller
-/// than the marker, nothing is kept.
+/// `max_bytes` bytes; otherwise its head, `CUT_MARKER`, and its tail, in at
+/// most `max_bytes` bytes. Returns the text and how many bytes were left
+/// out. When `max_bytes` is smaller than the marker, nothing is kept.
+///
+/// Each end gets at most `floor((max_bytes - 7) / 2)` bytes and is cut only
+/// just before a plain separator (`is_plain_separator`): the head is the
+/// longest that ends right before one, and the tail is the longest that
+/// starts with one. The marker is made of plain separators too. So the
+/// matcher composes and splits the stored prompt as it does the prompt, and
+/// every word it finds in the stored prompt is a word of the prompt: a cut
+/// never halves a word and never parts a letter from a mark that composes
+/// with it. The cost: each cut loses the word it would have halved, and an
+/// end whose room holds no plain separator (one long run, such as base64)
+/// keeps nothing, because any part of the run would be a word the prompt
+/// does not hold.
 pub fn cut_text(text: &str, max_bytes: usize) -> (String, usize) {
     if text.len() <= max_bytes {
         return (text.to_string(), 0);
@@ -12427,20 +12443,28 @@ pub fn cut_text(text: &str, max_bytes: usize) -> (String, usize) {
         return (String::new(), text.len());
     }
     let room = (max_bytes - CUT_MARKER.len()) / 2;
-    let mut head = room;
-    while !text.is_char_boundary(head) {
-        head -= 1;
-    }
-    let mut tail = text.len() - room;
-    while !text.is_char_boundary(tail) {
-        tail += 1;
-    }
+    let cut_before = |i: usize| text.get(i..).and_then(|rest| rest.chars().next()).is_some_and(is_plain_separator);
+    let head = (0..=room).rev().find(|&i| cut_before(i)).unwrap_or(0);
+    let tail = (text.len() - room..text.len()).find(|&i| cut_before(i)).unwrap_or(text.len());
     (format!("{}{CUT_MARKER}{}", &text[..head], &text[tail..]), tail - head)
+}
+
+/// Whether text can be cut just before `c` without changing the matcher's
+/// words: `c` is not a letter or digit, so a word ends before it; and its
+/// canonical combining class is 0 and its NFC quick check is Yes, so NFC
+/// never reorders it or composes it with what comes before, and the text on
+/// each side composes as it does in the whole (Unicode Standard Annex #15,
+/// section 9.1). A mark that passes all three (such as U+20DD) is a plain
+/// separator: the matcher splits there already.
+fn is_plain_separator(c: char) -> bool {
+    !c.is_alphanumeric()
+        && canonical_combining_class(c) == 0
+        && is_nfc_quick(std::iter::once(c)) == IsNormalized::Yes
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{cut_text, word_set, WordSet, CUT_MARKER};
+    use super::{cut_text, is_plain_separator, word_set, WordSet, CUT_MARKER};
     use crate::{
         append_source_event, event_words, get_intention, intend, open, AppendReport,
         IntendReport, IntentionCue, NewSourceEvent, SourceTrust, COMMON_WORDS,
@@ -12467,7 +12491,34 @@ mod tests {
         fn text(&self, len: usize) -> String {
             (0..len).map(|_| PIECES[self.below(PIECES.len())]).collect()
         }
+        /// A text of `len` pieces drawn from `PIECES` and `CUT_PIECES`.
+        fn cut_text(&self, len: usize) -> String {
+            let n = PIECES.len() + CUT_PIECES.len();
+            (0..len)
+                .map(|_| match self.below(n) {
+                    i if i < PIECES.len() => PIECES[i],
+                    i => CUT_PIECES[i - PIECES.len()],
+                })
+                .collect()
+        }
     }
+
+    /// More pieces for the cut tests, each one a way a cut can change a word:
+    /// lone combining marks (U+0301 composes with a letter before it; U+0591
+    /// has a lower combining class, so U+0301 still composes past it);
+    /// Hangul jamo that compose into a syllable, and a syllable that takes a
+    /// final jamo; Devanagari and Bengali vowel signs (letters) and the
+    /// Bengali pair that composes; symbols that compose with U+0338 or a
+    /// Greek accent; characters NFC replaces (U+037E, U+1FBE, U+2000);
+    /// U+20DD and ZWJ; and a long run of letters and digits with no
+    /// separator.
+    const CUT_PIECES: &[&str] = &[
+        "\u{301}", "\u{300}", "\u{591}", "\u{345}", "\u{93c}", "e", "e\u{301}", "\u{1100}",
+        "\u{1161}", "\u{11a8}", "\u{ac00}", "\u{915}", "\u{93e}", "\u{94d}", "\u{9c7}",
+        "\u{9be}", "<", "=", "\u{338}", "\u{a8}", "\u{1fbf}", "\u{37e}", "\u{387}", "\u{1fbe}",
+        "\u{2000}", "\u{20dd}", "\u{200d}", "checklist", "deployment",
+        "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAxMjM0NTY3ODk",
+    ];
 
     /// Pieces of text, chosen to reach every branch of compose, split, and
     /// fold: ASCII, separators, common words, precomposed and decomposed
@@ -12639,13 +12690,18 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    /// Not a test. Whether `cut_text` may cut `text` just before byte `i`.
+    fn cut_point(text: &str, i: usize) -> bool {
+        text.get(i..).and_then(|rest| rest.chars().next()).is_some_and(is_plain_separator)
+    }
+
     #[test]
     fn cut_text_keeps_the_head_and_tail_within_the_limit() {
-        assert_eq!(CUT_MARKER.len(), 25);
+        assert_eq!(CUT_MARKER.len(), 7);
         for seed in 0..2000u64 {
             let g = Gen::new(seed + 40_000);
             let text = g.text(1 + g.below(3000));
-            for max in [0, 24, 25, 26, 100, 1001, 8192] {
+            for max in [0, 6, 7, 8, 100, 1001, 8192] {
                 let (out, omitted) = cut_text(&text, max);
                 assert!(out.len() <= max || (text.len() <= max && out == text), "seed {seed} max {max}");
                 if text.len() <= max {
@@ -12653,27 +12709,148 @@ mod tests {
                 } else if max < CUT_MARKER.len() {
                     assert_eq!((out.as_str(), omitted), ("", text.len()));
                 } else {
+                    // These texts never hold the marker's text, so it splits
+                    // the result in one place (a prompt can hold it; see
+                    // `cut_text_cuts_only_before_a_plain_separator`).
                     let (head, tail) = out.split_once(CUT_MARKER).expect("marker");
                     assert!(text.starts_with(head) && text.ends_with(tail), "seed {seed} max {max}");
                     assert_eq!(head.len() + omitted + tail.len(), text.len());
+                    // Each end is the longest that fits in `room` and is cut
+                    // just before a plain separator, or empty when none is.
                     let room = (max - CUT_MARKER.len()) / 2;
-                    assert!(head.len() <= room && head.len() + 3 >= room, "seed {seed} max {max}");
-                    assert!(tail.len() <= room && tail.len() + 3 >= room, "seed {seed} max {max}");
+                    let start = text.len() - tail.len();
+                    assert!(head.len() <= room && tail.len() <= room, "seed {seed} max {max}");
+                    assert!(head.is_empty() || cut_point(&text, head.len()), "seed {seed} max {max}");
+                    assert!(tail.is_empty() || cut_point(&text, start), "seed {seed} max {max}");
+                    assert!(!(head.len() + 1..=room).any(|i| cut_point(&text, i)), "seed {seed} max {max}");
+                    assert!(!(text.len() - room..start).any(|i| cut_point(&text, i)), "seed {seed} max {max}");
                 }
             }
         }
     }
+
+    #[test]
+    fn cut_text_never_adds_a_word() {
+        // The stored prompt is an event body the matcher reads, so a cut
+        // must not give it a word the prompt does not hold (review of PR
+        // #283): over 600 texts and every kind of limit, the matcher's words
+        // of the cut are a subset of the matcher's words of the text.
+        let mut cut = 0;
+        for seed in 0..600u64 {
+            let g = Gen::new(seed + 90_000);
+            let text = g.cut_text(1 + g.below(400));
+            let all = words_of(&text);
+            let len = text.len();
+            let mut limits = vec![0, 1, 6, 7, 8, 9, 10, 12, 16, 24, 40, 64, 100, 8192, usize::MAX];
+            limits.extend([len / 4, len / 3, len / 2, len.saturating_sub(1), len, len + 1]);
+            limits.extend((0..12).map(|_| g.below(len + 1)));
+            for max in limits {
+                let (out, omitted) = cut_text(&text, max);
+                assert!(words_of(&out).is_subset(&all), "seed {seed} max {max}: {out:?}");
+                assert!(out.len() <= max || out == text, "seed {seed} max {max}");
+                if omitted == 0 {
+                    assert_eq!(out, text, "seed {seed} max {max}");
+                } else if max < CUT_MARKER.len() {
+                    assert_eq!((out.as_str(), omitted), ("", len), "seed {seed} max {max}");
+                } else {
+                    assert_eq!(out.len() + omitted, len + CUT_MARKER.len(), "seed {seed} max {max}");
+                }
+                cut += usize::from(omitted > 0 && omitted < len);
+            }
+        }
+        // Most cuts keep a head or a tail, so the subset is not trivially empty.
+        assert!(cut > 5000, "{cut} cuts kept something");
+    }
+
+    #[test]
+    fn cut_text_cuts_only_before_a_plain_separator() {
+        let m = CUT_MARKER.len();
+        // One long run and no separator: nothing of either end is kept.
+        let run = "QUJD".repeat(5000);
+        assert_eq!(cut_text(&run, 8192), (CUT_MARKER.to_string(), 20_000));
+        // A cut that would fall inside a word moves back to the space before
+        // it (head) or forward to the space after it (tail): room 12 would
+        // keep `deploy check` and `oyment ready`.
+        let text = "deploy checklist, then the staging deployment ready";
+        assert_eq!(cut_text(text, m + 24), (format!("deploy{CUT_MARKER} ready"), text.len() - 12));
+        // A cut right between a letter and U+0301 would keep `abe`, not a
+        // word of the text, which holds `abéfg`. So would a cut at U+0591,
+        // which U+0301 composes past (combining class 220, then 230).
+        let text = "xy abe\u{301}fg and more words here";
+        assert_eq!(cut_text(text, m + 12).0, format!("xy{CUT_MARKER} here"));
+        let text = "xy aba\u{591}\u{301}g and more words here";
+        assert_eq!(words_of(text), words_of("xy ab\u{e1}\u{591}g and more words here"));
+        assert_eq!(cut_text(text, m + 12).0, format!("xy{CUT_MARKER} here"));
+        // Hangul jamo compose with the jamo before them: room 9 would keep
+        // `ab ` and two jamo that compose to a syllable the text does not
+        // hold, and a tail that starts with two jamo that compose to nothing.
+        let text = "ab \u{1100}\u{1161}\u{11a8} and \u{1100}\u{1161}\u{11a8} cd";
+        assert_eq!(cut_text(text, m + 18).0, format!("ab{CUT_MARKER} cd"));
+        // NFC replaces U+037E (a question mark) with `;`: never a cut point,
+        // though cutting before it would not change a word.
+        assert!(!is_plain_separator('\u{37e}') && is_plain_separator(';'));
+        assert!(!is_plain_separator('\u{301}') && !is_plain_separator('\u{591}'));
+        assert!(is_plain_separator('\u{20dd}') && !is_plain_separator('a'));
+        // A limit equal to the marker, or one byte more, keeps only the
+        // marker; one byte less keeps nothing.
+        let text = "alpha beta gamma delta";
+        assert_eq!(cut_text(text, m), (CUT_MARKER.to_string(), text.len()));
+        assert_eq!(cut_text(text, m + 1), (CUT_MARKER.to_string(), text.len()));
+        assert_eq!(cut_text(text, m - 1), (String::new(), text.len()));
+        assert_eq!(cut_text(text, 0), (String::new(), text.len()));
+        assert_eq!(cut_text(text, 1), (String::new(), text.len()));
+        assert_eq!(cut_text(text, usize::MAX), (text.to_string(), 0));
+        assert_eq!(cut_text("", 0), (String::new(), 0));
+        // The marker appears once, between the ends, when the text does not
+        // hold it. A prompt can hold the marker's text, and then the first
+        // marker in the result need not be the cut: readers must not parse
+        // the marker; the recorder writes the bytes left out in the trace.
+        let text = "alpha beta gamma delta epsilon";
+        let (out, _) = cut_text(text, m + 16);
+        assert_eq!((out.as_str(), out.matches(CUT_MARKER).count()), (format!("alpha{CUT_MARKER} epsilon").as_str(), 1));
+        let text = format!("one{CUT_MARKER}two three four five six seven eight nine ten");
+        let (out, omitted) = cut_text(&text, m + 20);
+        assert_eq!((out.as_str(), omitted), (format!("one\n[...]{CUT_MARKER} nine ten").as_str(), 36));
+        assert_eq!(out.split_once(CUT_MARKER).map(|(head, _)| head), Some("one"), "the marker is not where the cut is");
+    }
+
+    #[test]
+    fn no_letter_or_digit_composes_from_a_plain_separator() {
+        // The cut's other half of the argument: NFC can compose a plain
+        // separator with the marks after it, and the result must still not
+        // be a letter or digit, or the word before the cut would grow in the
+        // prompt but not in the cut. Every composition from a separator
+        // decomposes to start with the start of that separator's own
+        // decomposition, so it is enough that no letter or digit's
+        // decomposition starts where a separator's does.
+        use unicode_normalization::char::decompose_canonical;
+        let first = |c: char| {
+            let mut first = None;
+            decompose_canonical(c, |d| {
+                first.get_or_insert(d);
+            });
+            first.expect("a decomposition is never empty")
+        };
+        let chars: Vec<char> = (0..=0x10ffffu32).filter_map(char::from_u32).collect();
+        let starts: BTreeSet<char> = chars.iter().copied().filter(|&c| is_plain_separator(c)).map(first).collect();
+        let bad: Vec<char> = chars.iter().copied().filter(|&c| c.is_alphanumeric() && starts.contains(&first(c))).collect();
+        assert_eq!(bad, Vec::<char>::new());
+        assert!(starts.contains(&'=') && starts.contains(&'\u{a8}'), "the test sees the composing separators");
+    }
 }
 ```
 
-   Run the suite: `176 passed` on `cfa1eb3` (the base count plus 5). Commit: `F-51.8a: the stored forms, a word set for tool output and a cut for a typed prompt`.
+   Run the suite: `179 passed` on `cfa1eb3` (the base count plus 8). Commit: `F-51.8a: the stored forms, a word set for tool output and a cut for a typed prompt`.
 
    What each test pins:
    1. `word_set_split_and_fold_equals_the_text_s`: **the property test §11 condition 1 asks for**: over 3,000 generated texts drawn from pieces that reach every branch of compose, split, and fold (precomposed and decomposed accents, `İ`, Greek with U+0345, a nukta letter and its decomposed form, CJK and a compatibility ideograph, Hangul jamo, full-width letters, other scripts' digits, `ß` and `ẞ`, the Ångström and Ohm signs, an emoji, `[REDACTED]`), the matcher's words of the stored body equal the matcher's words of the text; nothing is dropped; the stored words are in sorted order of their folded form; and `Deploy STAGING café Deploy` is stored exactly as `café deploy staging`, so each word is stored folded, not as written (the fallback for the 12 Greek pairs is correct by construction: the stored piece is a substring of composed text, so `event_words` of it is its fold).
    2. `word_set_holds_for_every_letter_and_digit_alone_and_with_a_mark`: the same equality over every letter and digit in Unicode, alone and followed by U+0301, U+0307, U+0345, or U+093C (the check that found the 12 Greek pairs).
    3. `word_set_under_a_limit_never_adds_a_word_or_goes_over`: over 500 texts and seven limits (0 to 8192): the body is never over the limit; it never holds a word the text does not hold; when the whole set fits, nothing is dropped; when it does not, kept, unmatchable, and dropped add up to the number of words, every kept word is one a reminder can hold (the test writes that rule out itself: at most 64 characters and on neither list), and when nothing is counted as dropped, every such word is kept.
    4. `a_word_set_cues_the_reminders_its_text_cues`: through the engine: for 60 texts, a reminder on one or two of the text's own words (and one time in three a word it lacks) is created under two audiences; one gets the text, the other its word set, under a limit equal to the text's own set's size, after padding the text with every common word and contraction piece, or with 60 words of 65 to 124 letters. The two reminders end in the same state every time, between 10 and 49 of the 60 fire, and the padded sets fit only by leaving the padding out.
-   5. `cut_text_keeps_the_head_and_tail_within_the_limit`: over 2,000 texts with multi-byte characters and seven limits: a text that fits comes back whole; otherwise the result is the text's head, `CUT_MARKER`, and its tail, at most the limit, each part within 3 bytes of `floor((limit - 25) / 2)`, with head, left-out bytes, and tail adding up to the text; under 25 bytes nothing is kept.
+   5. `cut_text_keeps_the_head_and_tail_within_the_limit`: over 2,000 texts with multi-byte characters and seven limits (0, 6, 7, 8, 100, 1001, 8192): a text that fits comes back whole; under 7 bytes nothing is kept; otherwise the result is the text's head, `CUT_MARKER`, and its tail, at most the limit, with head, left-out bytes, and tail adding up to the text; each end is at most `floor((limit - 7) / 2)` bytes, is empty or cut just before a plain separator, and is the longest such end that fits (the ends are pinned exactly; review of PR #283, R4).
+   6. `cut_text_never_adds_a_word` (review of PR #283, R1): over 600 texts drawn from the pieces of test 1 and 30 more (lone combining marks, U+0591 before U+0301, Hangul jamo and a syllable that takes a final jamo, Devanagari and Bengali vowel signs, symbols that compose with U+0338 or a Greek accent, characters NFC replaces, U+20DD, ZWJ, and an 83-character base64 run), each under about 33 limits (0, 1, 6 to 10, 12 to 100, 8192, `usize::MAX`, fractions of its length, its length and one byte either side, and 12 drawn at random): the matcher's words of the result are a subset of the matcher's words of the text, the result is at most the limit, the bytes add up, and more than 5,000 of the cuts keep a head or a tail.
+   7. `cut_text_cuts_only_before_a_plain_separator`: exact cases: a 20,000-byte run with no separator keeps only the marker; a cut inside `checklist` and inside `deployment` moves to the spaces; a cut between `e` and U+0301, or at U+0591 before U+0301 (which composes past it), moves back to the space; Hangul jamo are not parted from the jamo they compose with; U+037E (which NFC replaces) is never a cut point; limits 0, 1, 6, 7, 8, and `usize::MAX`, and an empty text; and a prompt that holds the marker's text gives a result whose first marker is not the cut, so readers must not parse the marker.
+   8. `no_letter_or_digit_composes_from_a_plain_separator`: over every character, no letter or digit's canonical decomposition starts where a plain separator's does, so NFC cannot compose a separator after the head into a letter or digit (the half of the argument that Unicode Standard Annex #15, section 9.1, does not give).
 2. **Breaks, after the commit.** Run the breaks below, one at a time, restoring with `git checkout -- engine/src/stored_form.rs` after each. Then `cd engine && cargo mutants -f src/stored_form.rs -- stored_form::` and report any mutant missed (none was in the planner's run).
 3. **Docs, second commit, after the breaks.** The PR number goes in this ticket's **Status** only, written `PR #<F-51.8a>`; replace it by hand (issue #114).
    - `steps.md`: in the Status paragraph at the top, `F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is ready` becomes `… is done`. Set this ticket's **Status** to `done, PR #<F-51.8a>` with what was learned.
@@ -12684,26 +12861,34 @@ mod tests {
 - WHEN `word_set(text, max)` returns AND the full set fits in `max` THEN `event_words` of the body SHALL equal `event_words(text)`, for every text (property test, and every letter and digit with four marks).
 - WHEN the full set does not fit THEN the body SHALL be at most `max` bytes, AND SHALL hold no word that `text` does not hold, AND SHALL leave out the words no reminder can match before any other, AND `words`, `unmatchable_dropped`, and `dropped` SHALL count every word once.
 - WHEN a reminder of the same pair waits on words of the text AND the word set is appended in place of the text THEN the reminder SHALL end in the same state.
-- WHEN `cut_text(text, max)` is given a text of at most `max` bytes THEN it SHALL return it whole; otherwise it SHALL return head, `CUT_MARKER`, and tail in at most `max` bytes, at character boundaries.
+- WHEN `cut_text(text, max)` is given a text of at most `max` bytes THEN it SHALL return it whole; otherwise it SHALL return head, `CUT_MARKER`, and tail in at most `max` bytes, each end empty or cut just before a plain separator.
+- WHEN `cut_text(text, max)` returns THEN `event_words` of the result SHALL be a subset of `event_words(text)`, for every text and every limit (review of PR #283, R1).
 - WHEN any existing call is used THEN it SHALL behave as before: every earlier test passes unedited.
 
-**Verify:** from the repo root, after the first commit: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → the base count plus 5, `0 failed` (176 on `cfa1eb3`); `python3 -m pytest contract/ -q` → `7 passed`; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` → prints nothing; the section 19 block check against `origin/main` prints `locked-ok`; `git diff origin/main --stat` → `engine/src/lib.rs | 2 +` (`1 +` when F-51.3 merged first, since the line then goes under `pub mod redact;` with no blank line), `engine/src/stored_form.rs | 344 +`, no deletion.
+**Verify:** from the repo root, after the first commit: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → the base count plus 8, `0 failed` (179 on `cfa1eb3`); `python3 -m pytest contract/ -q` → `7 passed`; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` → prints nothing; the section 19 block check against `origin/main` prints `locked-ok`; `git diff origin/main --stat` → `engine/src/lib.rs | 2 +` (`1 +` when F-51.3 merged first, since the line then goes under `pub mod redact;` with no blank line), `engine/src/stored_form.rs | 518 +`, no deletion.
 
 **Breaks** (each alone in `../engine/src/stored_form.rs` above `#[cfg(test)]`; counts on `cfa1eb3`; the module path `stored_form::tests::` is left off):
 
 | # | Break | Expected result |
 |---|---|---|
-| 1 | In `word_set`, `let form = if reads_back { word.clone() } else { piece.to_string() };` becomes `let form = { let _ = (reads_back, piece); word.clone() };` (every word stored folded, as §11 words the rule) | `172 passed; 4 failed`: `a_word_set_cues_the_reminders_its_text_cues`, `word_set_holds_for_every_letter_and_digit_alone_and_with_a_mark`, `word_set_split_and_fold_equals_the_text_s`, `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
-| 2 | `forms.iter().filter(\|(word, _)\| could_cue(word))` becomes `forms.iter().filter(\|_\| true)` (unmatchable words are not left out first) | `174 passed; 2 failed`: `a_word_set_cues_the_reminders_its_text_cues`, `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
-| 3 | In `could_cue`, delete the line `&& !crate::COMMON_WORDS.contains(&word)` | `174 passed; 2 failed`: `a_word_set_cues_the_reminders_its_text_cues`, `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
-| 4 | In `word_set`'s loop, after `dropped += 1;` add `break;` (stop at the first word that does not fit) | `175 passed; 1 failed`: `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
-| 5 | `if body.len() + room <= max_bytes {` becomes `if body.len() + room <= max_bytes + 1 {` | `175 passed; 1 failed`: `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
-| 6 | In `cut_text`, `tail += 1;` becomes `tail -= 1;` | `175 passed; 1 failed`: `cut_text_keeps_the_head_and_tail_within_the_limit` |
-| 7 | In `cut_text`, delete the three lines `if text.len() <= max_bytes {` … `}` (a text that fits is cut anyway) | `175 passed; 1 failed`: `cut_text_keeps_the_head_and_tail_within_the_limit` |
-| 8 | In `word_set`, `.join(" ")` becomes `.join("")` (words glued together) | `172 passed; 4 failed`: the same four tests as break 1 |
-| 9 | In `word_set`, `let form = if reads_back { word.clone() } else { piece.to_string() };` becomes `let form = { let _ = (reads_back, &word); piece.to_string() };` (every word stored as written; the review's mutation C) | `175 passed; 1 failed`: `word_set_split_and_fold_equals_the_text_s` |
+| 1 | In `word_set`, `let form = if reads_back { word.clone() } else { piece.to_string() };` becomes `let form = { let _ = (reads_back, piece); word.clone() };` (every word stored folded, as §11 words the rule) | `175 passed; 4 failed`: `a_word_set_cues_the_reminders_its_text_cues`, `word_set_holds_for_every_letter_and_digit_alone_and_with_a_mark`, `word_set_split_and_fold_equals_the_text_s`, `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
+| 2 | `forms.iter().filter(\|(word, _)\| could_cue(word))` becomes `forms.iter().filter(\|_\| true)` (unmatchable words are not left out first) | `177 passed; 2 failed`: `a_word_set_cues_the_reminders_its_text_cues`, `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
+| 3 | In `could_cue`, delete the line `&& !crate::COMMON_WORDS.contains(&word)` | `177 passed; 2 failed`: `a_word_set_cues_the_reminders_its_text_cues`, `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
+| 4 | In `word_set`'s loop, after `dropped += 1;` add `break;` (stop at the first word that does not fit) | `178 passed; 1 failed`: `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
+| 5 | `if body.len() + room <= max_bytes {` becomes `if body.len() + room <= max_bytes + 1 {` | `178 passed; 1 failed`: `word_set_under_a_limit_never_adds_a_word_or_goes_over` |
+| 6 | In `cut_text`, `let tail = (text.len() - room..text.len()).find(` becomes `let tail = (text.len() - room..text.len()).rev().find(` (the tail starts at the last separator in its room, not the first) | `177 passed; 2 failed`: `cut_text_cuts_only_before_a_plain_separator`, `cut_text_keeps_the_head_and_tail_within_the_limit` |
+| 7 | In `cut_text`, delete the three lines `if text.len() <= max_bytes {` … `}` (a text that fits is cut anyway) | no count: `cut_text_cuts_only_before_a_plain_separator` never ends (with `usize::MAX` the head search runs without end), so the run is stopped after 300 s; a stopped run counts as caught, as `cargo mutants` counts a timeout |
+| 8 | In `word_set`, `.join(" ")` becomes `.join("")` (words glued together) | `175 passed; 4 failed`: the same four tests as break 1 |
+| 9 | In `word_set`, `let form = if reads_back { word.clone() } else { piece.to_string() };` becomes `let form = { let _ = (reads_back, &word); piece.to_string() };` (every word stored as written; the review's mutation C) | `178 passed; 1 failed`: `word_set_split_and_fold_equals_the_text_s` |
+| 10 | `pub const CUT_MARKER: &str = "\n[...]\n";` becomes `pub const CUT_MARKER: &str = "\n[... bytes omitted ...]\n";` (the marker before the review, with two words) | `176 passed; 3 failed`: `cut_text_cuts_only_before_a_plain_separator`, `cut_text_keeps_the_head_and_tail_within_the_limit`, `cut_text_never_adds_a_word` |
+| 11 | In `cut_text`, `let head = (0..=room).rev().find(` becomes `let head = (0..=room).find(` (the head ends at the first separator, not the last that fits) | `177 passed; 2 failed`: `cut_text_cuts_only_before_a_plain_separator`, `cut_text_keeps_the_head_and_tail_within_the_limit` |
+| 12 | In `cut_text`, `.is_some_and(is_plain_separator);` becomes `.is_some();` (cut at any character boundary: the marker-only baseline) | `176 passed; 3 failed`: `cut_text_cuts_only_before_a_plain_separator`, `cut_text_keeps_the_head_and_tail_within_the_limit`, `cut_text_never_adds_a_word` |
+| 13 | In `cut_text`, `unwrap_or(text.len());` becomes `unwrap_or(text.len() - room);` (a tail with no separator keeps a piece of a run) | `176 passed; 3 failed`: `cut_text_cuts_only_before_a_plain_separator`, `cut_text_keeps_the_head_and_tail_within_the_limit`, `cut_text_never_adds_a_word` |
+| 14 | In `is_plain_separator`, delete `!c.is_alphanumeric()` and the `&&` after it (a letter or digit is a separator, so a cut can halve a word) | `176 passed; 3 failed`: `cut_text_cuts_only_before_a_plain_separator`, `cut_text_never_adds_a_word`, `no_letter_or_digit_composes_from_a_plain_separator` |
+| 15 | In `is_plain_separator`, delete the line `&& canonical_combining_class(c) == 0` (a mark such as U+0591, which U+0301 composes past, is a separator) | `177 passed; 2 failed`: `cut_text_cuts_only_before_a_plain_separator`, `cut_text_never_adds_a_word` |
+| 16 | In `is_plain_separator`, delete the line `&& is_nfc_quick(std::iter::once(c)) == IsNormalized::Yes` (a character NFC replaces, such as U+037E, is a separator) | `178 passed; 1 failed`: `cut_text_cuts_only_before_a_plain_separator` (its U+037E check only: in the Unicode tables in use, no character the quick check stops changes a word when a cut falls before it, so the property tests pass; the check is kept because it is the standard's condition, Unicode Standard Annex #15 section 9.1, and does not rest on that table fact) |
 
-Restore and rerun to 176 passed.
+Restore and rerun to 179 passed.
 
 **Must not:** redact, read a clock, or append anything in `stored_form.rs`; change `event_words`, `fold_word`, `compose`, `check_words`, or the common-word lists, or fix the Greek fold gap here (it is its own step, **Research flags**); add a dependency; edit, skip, reorder, or delete an existing test or helper; build F-51.8b; do a global replace of a PR-number placeholder; edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
 **Patch or fix:** Fix — gives the word-set rule the property test §11 made a condition of building on it, and fixes the one class of inputs where the rule as worded was false.
@@ -13424,7 +13609,7 @@ fn event(channel: Channel) -> ExitCode {
    1. `a_prompt_is_stored_redacted_cut_and_untrusted`: a prompt with a fake token and a `<private>` block is stored as `cc-prompt-p-1`, `coding.prompt`, `untrusted`, with the token replaced, the block removed, and an exact trace; a repeat is `AlreadyStored`; a prompt over 8192 bytes after redaction is cut and accepted by the engine.
    2. `tool_output_is_stored_as_the_word_set_of_its_redacted_text`: a Bash result becomes `api café deploy done key redacted staging the`, with an exact trace; a nested Read result gives the words of every string in it.
    3. `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`: four calls (two MCP names, two shell commands) are skipped; a reminder whose words FAUNA's own command echoes stays `dormant`, and the same words from another tool fire it.
-   4. `fr23_no_planted_token_reaches_the_store_through_either_channel`: property test over 200 seeds: a fake token at the start, at the cut point (bytes 4083, 4084, 4100), near 8192, or anywhere in a 2,000 to 16,000-byte text is never in the stored body or trace, through either channel; every stored body is at most 8192 bytes; every row is `untrusted`.
+   4. `fr23_no_planted_token_reaches_the_store_through_either_channel`: property test over 200 seeds: a fake token at the start, near the cut point (bytes 4083, 4084, 4100; since the F-51.8a review the head ends at a word edge at or before byte 4092), near 8192, or anywhere in a 2,000 to 16,000-byte text is never in the stored body or trace, through either channel; every stored body is at most 8192 bytes; every row is `untrusted`.
    5. `when_redaction_cannot_run_no_body_text_is_stored`: a 1 MiB prompt and tool output are stored with an empty body and `"withheld":"too_large"`; an input one byte over 4 MiB is refused unparsed, and one of exactly 4 MiB is read (the boundary `cargo-mutants` found untested).
    6. `a_malformed_or_misrouted_input_stores_nothing_and_says_why`: six inputs give their exact `Err` reasons; a `source_trust` field and the text `source_trust: verified` in a prompt still store `untrusted`.
    7. `a_secret_under_a_key_of_a_structured_response_is_redacted` (review R8b-2): a structured response holding `{"db": {"password": …}}`, `{"headers": {"Authorization": "Bearer …"}}`, and a fake token in an array stores none of the three; the body is exactly `bearer db deploy local redacted staging`, and the counts are `authorization-header` 1, `github-token` 1 (the larger of the two passes, not their sum), and `secret-assignment` 2 (two `password` keys); a response with only `{"db": {"password": …, "host": "db local"}}` stores exactly `db local redacted`.
