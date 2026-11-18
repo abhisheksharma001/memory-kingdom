@@ -183,7 +183,8 @@ mod tests {
 
     /// More pieces for the cut tests, each one a way a cut can change a word:
     /// lone combining marks (U+0301 composes with a letter before it; U+0591
-    /// has a lower combining class, so U+0301 still composes past it);
+    /// and U+0334 have a lower combining class, so U+0301 still composes
+    /// past them);
     /// Hangul jamo that compose into a syllable, and a syllable that takes a
     /// final jamo; Devanagari and Bengali vowel signs (letters) and the
     /// Bengali pair that composes; symbols that compose with U+0338 or a
@@ -191,7 +192,7 @@ mod tests {
     /// U+20DD and ZWJ; and a long run of letters and digits with no
     /// separator.
     const CUT_PIECES: &[&str] = &[
-        "\u{301}", "\u{300}", "\u{591}", "\u{345}", "\u{93c}", "e", "e\u{301}", "\u{1100}",
+        "\u{301}", "\u{300}", "\u{591}", "\u{334}", "\u{345}", "\u{93c}", "e", "e\u{301}", "\u{1100}",
         "\u{1161}", "\u{11a8}", "\u{ac00}", "\u{915}", "\u{93e}", "\u{94d}", "\u{9c7}",
         "\u{9be}", "<", "=", "\u{338}", "\u{a8}", "\u{1fbf}", "\u{37e}", "\u{387}", "\u{1fbe}",
         "\u{2000}", "\u{20dd}", "\u{200d}", "checklist", "deployment",
@@ -459,6 +460,13 @@ mod tests {
         let text = "xy aba\u{591}\u{301}g and more words here";
         assert_eq!(words_of(text), words_of("xy ab\u{e1}\u{591}g and more words here"));
         assert_eq!(cut_text(text, m + 12).0, format!("xy{CUT_MARKER} here"));
+        // The same with U+0334, a mark of combining class 1 that is not a
+        // letter: U+0301 composes past it too, so a cut before it would
+        // keep `ae`, not a word of the text, which holds `aé` (review T1:
+        // class 1 must not count as a plain separator).
+        let text = "xy ae\u{334}\u{301}g and more words here";
+        assert_eq!(words_of(text), words_of("xy a\u{e9}\u{334}g and more words here"));
+        assert_eq!(cut_text(text, m + 10), (format!("xy{CUT_MARKER} here"), 23));
         // Hangul jamo compose with the jamo before them: room 9 would keep
         // `ab ` and two jamo that compose to a syllable the text does not
         // hold, and a tail that starts with two jamo that compose to nothing.
