@@ -5,9 +5,14 @@
 //! cut made first could split a secret so that no rule matches either half.
 
 use std::collections::BTreeMap;
+use unicode_normalization::char::canonical_combining_class;
+use unicode_normalization::{is_nfc_quick, IsNormalized};
 
-/// What `cut_text` puts between the head and the tail it keeps.
-pub const CUT_MARKER: &str = "\n[... bytes omitted ...]\n";
+/// What `cut_text` puts between the head and the tail it keeps. It holds no
+/// letter, digit, or mark, so it adds no word to the stored prompt. It is not
+/// a delimiter: a prompt can hold the same text, so a reader takes the bytes
+/// left out from the recorder's trace, never by looking for the marker.
+pub const CUT_MARKER: &str = "\n[...]\n";
 
 /// Tool output as stored: the words of the text, split and folded exactly as
 /// the matcher splits and folds an event (spec section 5), each kept once,
@@ -93,10 +98,21 @@ fn could_cue(word: &str) -> bool {
 }
 
 /// A typed prompt as stored (F-51.8a): `text` whole when it is at most
-/// `max_bytes` bytes; otherwise its head, `CUT_MARKER`, and its tail, each
-/// end cut at a character boundary, in at most `max_bytes` bytes. Returns
-/// the text and how many bytes were left out. When `max_bytes` is smaller
-/// than the marker, nothing is kept.
+/// `max_bytes` bytes; otherwise its head, `CUT_MARKER`, and its tail, in at
+/// most `max_bytes` bytes. Returns the text and how many bytes were left
+/// out. When `max_bytes` is smaller than the marker, nothing is kept.
+///
+/// Each end gets at most `floor((max_bytes - 7) / 2)` bytes and is cut only
+/// just before a plain separator (`is_plain_separator`): the head is the
+/// longest that ends right before one, and the tail is the longest that
+/// starts with one. The marker is made of plain separators too. So the
+/// matcher composes and splits the stored prompt as it does the prompt, and
+/// every word it finds in the stored prompt is a word of the prompt: a cut
+/// never halves a word and never parts a letter from a mark that composes
+/// with it. The cost: each cut loses the word it would have halved, and an
+/// end whose room holds no plain separator (one long run, such as base64)
+/// keeps nothing, because any part of the run would be a word the prompt
+/// does not hold.
 pub fn cut_text(text: &str, max_bytes: usize) -> (String, usize) {
     if text.len() <= max_bytes {
         return (text.to_string(), 0);
@@ -105,20 +121,28 @@ pub fn cut_text(text: &str, max_bytes: usize) -> (String, usize) {
         return (String::new(), text.len());
     }
     let room = (max_bytes - CUT_MARKER.len()) / 2;
-    let mut head = room;
-    while !text.is_char_boundary(head) {
-        head -= 1;
-    }
-    let mut tail = text.len() - room;
-    while !text.is_char_boundary(tail) {
-        tail += 1;
-    }
+    let cut_before = |i: usize| text.get(i..).and_then(|rest| rest.chars().next()).is_some_and(is_plain_separator);
+    let head = (0..=room).rev().find(|&i| cut_before(i)).unwrap_or(0);
+    let tail = (text.len() - room..text.len()).find(|&i| cut_before(i)).unwrap_or(text.len());
     (format!("{}{CUT_MARKER}{}", &text[..head], &text[tail..]), tail - head)
+}
+
+/// Whether text can be cut just before `c` without changing the matcher's
+/// words: `c` is not a letter or digit, so a word ends before it; and its
+/// canonical combining class is 0 and its NFC quick check is Yes, so NFC
+/// never reorders it or composes it with what comes before, and the text on
+/// each side composes as it does in the whole (Unicode Standard Annex #15,
+/// section 9.1). A mark that passes all three (such as U+20DD) is a plain
+/// separator: the matcher splits there already.
+fn is_plain_separator(c: char) -> bool {
+    !c.is_alphanumeric()
+        && canonical_combining_class(c) == 0
+        && is_nfc_quick(std::iter::once(c)) == IsNormalized::Yes
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{cut_text, word_set, WordSet, CUT_MARKER};
+    use super::{cut_text, is_plain_separator, word_set, WordSet, CUT_MARKER};
     use crate::{
         append_source_event, event_words, get_intention, intend, open, AppendReport,
         IntendReport, IntentionCue, NewSourceEvent, SourceTrust, COMMON_WORDS,
@@ -145,7 +169,34 @@ mod tests {
         fn text(&self, len: usize) -> String {
             (0..len).map(|_| PIECES[self.below(PIECES.len())]).collect()
         }
+        /// A text of `len` pieces drawn from `PIECES` and `CUT_PIECES`.
+        fn cut_text(&self, len: usize) -> String {
+            let n = PIECES.len() + CUT_PIECES.len();
+            (0..len)
+                .map(|_| match self.below(n) {
+                    i if i < PIECES.len() => PIECES[i],
+                    i => CUT_PIECES[i - PIECES.len()],
+                })
+                .collect()
+        }
     }
+
+    /// More pieces for the cut tests, each one a way a cut can change a word:
+    /// lone combining marks (U+0301 composes with a letter before it; U+0591
+    /// has a lower combining class, so U+0301 still composes past it);
+    /// Hangul jamo that compose into a syllable, and a syllable that takes a
+    /// final jamo; Devanagari and Bengali vowel signs (letters) and the
+    /// Bengali pair that composes; symbols that compose with U+0338 or a
+    /// Greek accent; characters NFC replaces (U+037E, U+1FBE, U+2000);
+    /// U+20DD and ZWJ; and a long run of letters and digits with no
+    /// separator.
+    const CUT_PIECES: &[&str] = &[
+        "\u{301}", "\u{300}", "\u{591}", "\u{345}", "\u{93c}", "e", "e\u{301}", "\u{1100}",
+        "\u{1161}", "\u{11a8}", "\u{ac00}", "\u{915}", "\u{93e}", "\u{94d}", "\u{9c7}",
+        "\u{9be}", "<", "=", "\u{338}", "\u{a8}", "\u{1fbf}", "\u{37e}", "\u{387}", "\u{1fbe}",
+        "\u{2000}", "\u{20dd}", "\u{200d}", "checklist", "deployment",
+        "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAxMjM0NTY3ODk",
+    ];
 
     /// Pieces of text, chosen to reach every branch of compose, split, and
     /// fold: ASCII, separators, common words, precomposed and decomposed
@@ -317,13 +368,18 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    /// Not a test. Whether `cut_text` may cut `text` just before byte `i`.
+    fn cut_point(text: &str, i: usize) -> bool {
+        text.get(i..).and_then(|rest| rest.chars().next()).is_some_and(is_plain_separator)
+    }
+
     #[test]
     fn cut_text_keeps_the_head_and_tail_within_the_limit() {
-        assert_eq!(CUT_MARKER.len(), 25);
+        assert_eq!(CUT_MARKER.len(), 7);
         for seed in 0..2000u64 {
             let g = Gen::new(seed + 40_000);
             let text = g.text(1 + g.below(3000));
-            for max in [0, 24, 25, 26, 100, 1001, 8192] {
+            for max in [0, 6, 7, 8, 100, 1001, 8192] {
                 let (out, omitted) = cut_text(&text, max);
                 assert!(out.len() <= max || (text.len() <= max && out == text), "seed {seed} max {max}");
                 if text.len() <= max {
@@ -331,14 +387,132 @@ mod tests {
                 } else if max < CUT_MARKER.len() {
                     assert_eq!((out.as_str(), omitted), ("", text.len()));
                 } else {
+                    // These texts never hold the marker's text, so it splits
+                    // the result in one place (a prompt can hold it; see
+                    // `cut_text_cuts_only_before_a_plain_separator`).
                     let (head, tail) = out.split_once(CUT_MARKER).expect("marker");
                     assert!(text.starts_with(head) && text.ends_with(tail), "seed {seed} max {max}");
                     assert_eq!(head.len() + omitted + tail.len(), text.len());
+                    // Each end is the longest that fits in `room` and is cut
+                    // just before a plain separator, or empty when none is.
                     let room = (max - CUT_MARKER.len()) / 2;
-                    assert!(head.len() <= room && head.len() + 3 >= room, "seed {seed} max {max}");
-                    assert!(tail.len() <= room && tail.len() + 3 >= room, "seed {seed} max {max}");
+                    let start = text.len() - tail.len();
+                    assert!(head.len() <= room && tail.len() <= room, "seed {seed} max {max}");
+                    assert!(head.is_empty() || cut_point(&text, head.len()), "seed {seed} max {max}");
+                    assert!(tail.is_empty() || cut_point(&text, start), "seed {seed} max {max}");
+                    assert!(!(head.len() + 1..=room).any(|i| cut_point(&text, i)), "seed {seed} max {max}");
+                    assert!(!(text.len() - room..start).any(|i| cut_point(&text, i)), "seed {seed} max {max}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn cut_text_never_adds_a_word() {
+        // The stored prompt is an event body the matcher reads, so a cut
+        // must not give it a word the prompt does not hold (review of PR
+        // #283): over 600 texts and every kind of limit, the matcher's words
+        // of the cut are a subset of the matcher's words of the text.
+        let mut cut = 0;
+        for seed in 0..600u64 {
+            let g = Gen::new(seed + 90_000);
+            let text = g.cut_text(1 + g.below(400));
+            let all = words_of(&text);
+            let len = text.len();
+            let mut limits = vec![0, 1, 6, 7, 8, 9, 10, 12, 16, 24, 40, 64, 100, 8192, usize::MAX];
+            limits.extend([len / 4, len / 3, len / 2, len.saturating_sub(1), len, len + 1]);
+            limits.extend((0..12).map(|_| g.below(len + 1)));
+            for max in limits {
+                let (out, omitted) = cut_text(&text, max);
+                assert!(words_of(&out).is_subset(&all), "seed {seed} max {max}: {out:?}");
+                assert!(out.len() <= max || out == text, "seed {seed} max {max}");
+                if omitted == 0 {
+                    assert_eq!(out, text, "seed {seed} max {max}");
+                } else if max < CUT_MARKER.len() {
+                    assert_eq!((out.as_str(), omitted), ("", len), "seed {seed} max {max}");
+                } else {
+                    assert_eq!(out.len() + omitted, len + CUT_MARKER.len(), "seed {seed} max {max}");
+                }
+                cut += usize::from(omitted > 0 && omitted < len);
+            }
+        }
+        // Most cuts keep a head or a tail, so the subset is not trivially empty.
+        assert!(cut > 5000, "{cut} cuts kept something");
+    }
+
+    #[test]
+    fn cut_text_cuts_only_before_a_plain_separator() {
+        let m = CUT_MARKER.len();
+        // One long run and no separator: nothing of either end is kept.
+        let run = "QUJD".repeat(5000);
+        assert_eq!(cut_text(&run, 8192), (CUT_MARKER.to_string(), 20_000));
+        // A cut that would fall inside a word moves back to the space before
+        // it (head) or forward to the space after it (tail): room 12 would
+        // keep `deploy check` and `oyment ready`.
+        let text = "deploy checklist, then the staging deployment ready";
+        assert_eq!(cut_text(text, m + 24), (format!("deploy{CUT_MARKER} ready"), text.len() - 12));
+        // A cut right between a letter and U+0301 would keep `abe`, not a
+        // word of the text, which holds `abéfg`. So would a cut at U+0591,
+        // which U+0301 composes past (combining class 220, then 230).
+        let text = "xy abe\u{301}fg and more words here";
+        assert_eq!(cut_text(text, m + 12).0, format!("xy{CUT_MARKER} here"));
+        let text = "xy aba\u{591}\u{301}g and more words here";
+        assert_eq!(words_of(text), words_of("xy ab\u{e1}\u{591}g and more words here"));
+        assert_eq!(cut_text(text, m + 12).0, format!("xy{CUT_MARKER} here"));
+        // Hangul jamo compose with the jamo before them: room 9 would keep
+        // `ab ` and two jamo that compose to a syllable the text does not
+        // hold, and a tail that starts with two jamo that compose to nothing.
+        let text = "ab \u{1100}\u{1161}\u{11a8} and \u{1100}\u{1161}\u{11a8} cd";
+        assert_eq!(cut_text(text, m + 18).0, format!("ab{CUT_MARKER} cd"));
+        // NFC replaces U+037E (a question mark) with `;`: never a cut point,
+        // though cutting before it would not change a word.
+        assert!(!is_plain_separator('\u{37e}') && is_plain_separator(';'));
+        assert!(!is_plain_separator('\u{301}') && !is_plain_separator('\u{591}'));
+        assert!(is_plain_separator('\u{20dd}') && !is_plain_separator('a'));
+        // A limit equal to the marker, or one byte more, keeps only the
+        // marker; one byte less keeps nothing.
+        let text = "alpha beta gamma delta";
+        assert_eq!(cut_text(text, m), (CUT_MARKER.to_string(), text.len()));
+        assert_eq!(cut_text(text, m + 1), (CUT_MARKER.to_string(), text.len()));
+        assert_eq!(cut_text(text, m - 1), (String::new(), text.len()));
+        assert_eq!(cut_text(text, 0), (String::new(), text.len()));
+        assert_eq!(cut_text(text, 1), (String::new(), text.len()));
+        assert_eq!(cut_text(text, usize::MAX), (text.to_string(), 0));
+        assert_eq!(cut_text("", 0), (String::new(), 0));
+        // The marker appears once, between the ends, when the text does not
+        // hold it. A prompt can hold the marker's text, and then the first
+        // marker in the result need not be the cut: readers must not parse
+        // the marker; the recorder writes the bytes left out in the trace.
+        let text = "alpha beta gamma delta epsilon";
+        let (out, _) = cut_text(text, m + 16);
+        assert_eq!((out.as_str(), out.matches(CUT_MARKER).count()), (format!("alpha{CUT_MARKER} epsilon").as_str(), 1));
+        let text = format!("one{CUT_MARKER}two three four five six seven eight nine ten");
+        let (out, omitted) = cut_text(&text, m + 20);
+        assert_eq!((out.as_str(), omitted), (format!("one\n[...]{CUT_MARKER} nine ten").as_str(), 36));
+        assert_eq!(out.split_once(CUT_MARKER).map(|(head, _)| head), Some("one"), "the marker is not where the cut is");
+    }
+
+    #[test]
+    fn no_letter_or_digit_composes_from_a_plain_separator() {
+        // The cut's other half of the argument: NFC can compose a plain
+        // separator with the marks after it, and the result must still not
+        // be a letter or digit, or the word before the cut would grow in the
+        // prompt but not in the cut. Every composition from a separator
+        // decomposes to start with the start of that separator's own
+        // decomposition, so it is enough that no letter or digit's
+        // decomposition starts where a separator's does.
+        use unicode_normalization::char::decompose_canonical;
+        let first = |c: char| {
+            let mut first = None;
+            decompose_canonical(c, |d| {
+                first.get_or_insert(d);
+            });
+            first.expect("a decomposition is never empty")
+        };
+        let chars: Vec<char> = (0..=0x10ffffu32).filter_map(char::from_u32).collect();
+        let starts: BTreeSet<char> = chars.iter().copied().filter(|&c| is_plain_separator(c)).map(first).collect();
+        let bad: Vec<char> = chars.iter().copied().filter(|&c| c.is_alphanumeric() && starts.contains(&first(c))).collect();
+        assert_eq!(bad, Vec::<char>::new());
+        assert!(starts.contains(&'=') && starts.contains(&'\u{a8}'), "the test sees the composing separators");
     }
 }
