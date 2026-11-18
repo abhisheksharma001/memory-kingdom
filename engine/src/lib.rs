@@ -132,6 +132,7 @@ use unicode_normalization::UnicodeNormalization;
 use std::path::Path;
 
 pub mod redact;
+pub mod stored_form;
 
 /// Open a SQLite file and create the source-event table if it is absent.
 /// It also creates `intention_spec` and `intention` (F-46),
