@@ -1519,15 +1519,18 @@ fn cut_preview(text: &str, preview_bytes: usize) -> (String, bool) {
     (text[..end].to_string(), true)
 }
 
-/// The intentions of one principal and audience that are due at `now`, oldest
-/// due first, then by `intention_id`. The due time is the time cue's `due_at`,
+/// The intentions of one principal and audience that are due at `now`: those
+/// whose create request was `verified` or `observed` first, then the
+/// `untrusted` ones (F-51.10, owner decision D-060 item 5, issue #76); within
+/// each group oldest due first, then by `intention_id`. There is no separate
+/// cap for `untrusted` ones. The due time is the time cue's `due_at`,
 /// the expiry of an expired word reminder, or, for a fired one, the
 /// `occurred_at` of the event that fired it; the times are compared as text.
 /// `state` is `fired`, or `dormant` with `due_at` or `expires_at` at or before
 /// `now`. Acknowledged and cancelled intentions are never listed. A fired
 /// intention whose trigger event is not in the log, or is in it under another
 /// principal or audience, has no trigger time and no trigger trust; SQLite
-/// sorts its missing time first.
+/// sorts its missing time first within its trust group.
 const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at,
             i.fired_by_event_id, f.source_trust, i.created_occurred_at,
             i.created_trust, i.principal_id, i.audience, i.task_scope
@@ -1537,7 +1540,8 @@ const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at
        AND (i.state = 'fired'
             OR (i.state = 'dormant'
                 AND (i.due_at <= ?3 OR i.expires_at <= ?3)))
-     ORDER BY CASE WHEN i.state = 'fired' THEN f.occurred_at
+     ORDER BY CASE WHEN i.created_trust = 'untrusted' THEN 1 ELSE 0 END,
+              CASE WHEN i.state = 'fired' THEN f.occurred_at
                    WHEN i.due_at IS NOT NULL THEN i.due_at
                    ELSE i.expires_at END,
               i.intention_id";
@@ -1545,8 +1549,9 @@ const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at
 /// List what is due for `principal_id` and `audience` at the caller's `now`
 /// (spec section 7). `now` must be a real UTC time in the form
 /// `YYYY-MM-DDTHH:MM:SSZ`, otherwise the call returns `Invalid` naming `now`.
-/// The page holds at most `max_items` items, each with its text cut to
-/// `preview_bytes`, and `left_out` counts the due items that did not fit. It
+/// The page holds at most `max_items` items, trusted ones first (`DUE_SQL`),
+/// each with its text cut to `preview_bytes`, and `left_out` counts the due
+/// items that did not fit. It
 /// reads no clock and writes nothing: no event, no state. An item stays
 /// on the list on every call until it leaves `fired` or `dormant`: an
 /// accepted ack or cancel moves it (F-49).
@@ -9722,6 +9727,112 @@ mod tests {
             read_source_event(&conn, "evt_bcr_e1").expect("read").map(|body| body.len()),
             Some(8193)
         );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn due_page_lists_trusted_reminders_before_untrusted_ones() {
+        let path = intention_path("trusted-first");
+        let conn = open(&path).expect("open");
+        let untrusted_time = |event_id: &str, due_at: &str| {
+            let report = intend(
+                &conn,
+                &create_event(event_id, "pay the invoice", SourceTrust::Untrusted),
+                &IntentionCue::DueAt { due_at },
+            )
+            .expect("intend");
+            assert_eq!(report, IntendReport::Created);
+        };
+        untrusted_time("evt_tf_u1", "2026-01-01T00:00:00Z");
+        untrusted_time("evt_tf_u2", "2026-01-02T00:00:00Z");
+        // An untrusted fired reminder whose trigger is not in the log: no
+        // trigger time, so it sorted first of all before F-51.10.
+        let report = intend(
+            &conn,
+            &create_event("evt_tf_u3", "rotate the keys", SourceTrust::Untrusted),
+            &word_cue(&["invoice", "quarterly"]),
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        set_state(&conn, "evt_tf_u3", "fired");
+        // Two trusted reminders, due later than every untrusted one: verified
+        // and observed rank the same, so the older one comes first.
+        let report = intend(
+            &conn,
+            &create_event("evt_tf_t1", "call the vendor", SourceTrust::Verified),
+            &IntentionCue::DueAt { due_at: "2026-11-12T00:00:00Z" },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        create_fired(&conn, "evt_tf_t2", "run the migration check", "evt_tf_cue");
+        let page = due_page(&conn, "2026-11-13T00:00:00Z");
+        assert_eq!(
+            due_order(&page),
+            vec![
+                ("evt_tf_t2", DueReason::Fired),
+                ("evt_tf_t1", DueReason::TimeDue),
+                ("evt_tf_u3", DueReason::Fired),
+                ("evt_tf_u1", DueReason::TimeDue),
+                ("evt_tf_u2", DueReason::TimeDue),
+            ]
+        );
+        assert_eq!(page.left_out, 0);
+        // A short page keeps the trusted ones and counts the rest.
+        let page = list_due_intentions(
+            &conn,
+            "prn_abhishek",
+            "claude-code",
+            "2026-11-13T00:00:00Z",
+            2,
+            DUE_DEFAULT_PREVIEW_BYTES,
+        )
+        .expect("list");
+        assert_eq!(
+            due_order(&page),
+            vec![("evt_tf_t2", DueReason::Fired), ("evt_tf_t1", DueReason::TimeDue)]
+        );
+        assert_eq!(page.left_out, 3);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_trusted_reminder_is_not_crowded_out_by_199_untrusted_ones() {
+        use super::IntentionRefusal;
+        let path = intention_path("trusted-flood");
+        let conn = open(&path).expect("open");
+        for n in 0..199 {
+            let event_id = format!("evt_tc_u{n:03}");
+            let body = format!("check item {n}");
+            let report = intend(
+                &conn,
+                &create_event(&event_id, &body, SourceTrust::Untrusted),
+                &IntentionCue::DueAt { due_at: "2020-01-01T00:00:00Z" },
+            )
+            .expect("intend");
+            assert_eq!(report, IntendReport::Created);
+        }
+        let long = format!("call the vendor {}", "x".repeat(284));
+        assert_eq!(long.len(), 300);
+        create_time(&conn, "evt_tc_trusted", &long, "2026-11-12T00:00:00Z");
+        let page = due_page(&conn, "2026-11-13T00:00:00Z");
+        assert_eq!(page.items.len(), 5);
+        assert_eq!(page.items[0].intention_id, "evt_tc_trusted");
+        assert_eq!(page.items[0].created_trust, "observed");
+        assert!(page.items[1..].iter().all(|item| item.created_trust == "untrusted"));
+        assert_eq!(page.items[1].intention_id, "evt_tc_u000");
+        assert_eq!(page.left_out, 195);
+        // The byte budget is the same: at most 5 previews of 200 bytes.
+        assert_eq!((page.items[0].preview.len(), page.items[0].truncated), (200, true));
+        assert!(page.items.iter().map(|item| item.preview.len()).sum::<usize>() <= 1000);
+        // Not guaranteed: the cap counts untrusted reminders too, so with 200
+        // active a trusted create is refused (no sub-cap, D-060 item 5).
+        let report = intend(
+            &conn,
+            &create_event("evt_tc_late", "renew the domain", SourceTrust::Verified),
+            &IntentionCue::DueAt { due_at: "2026-11-12T00:00:00Z" },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Refused(IntentionRefusal::OverCap));
         let _ = std::fs::remove_file(&path);
     }
 }
