@@ -1522,8 +1522,9 @@ fn cut_preview(text: &str, preview_bytes: usize) -> (String, bool) {
 
 /// The intentions of one principal and audience that are due at `now`: those
 /// whose create request was `verified` or `observed`, or that their owner
-/// adopted (F-51.6a), first, then the other `untrusted` ones (F-51.10, owner
-/// decision D-060 item 5, issue #76); within
+/// adopted (F-51.6a; the latest of its accepted adopts and unadopts is an
+/// adopt), first, then the other `untrusted` ones (F-51.10, owner decision
+/// D-060 item 5, issue #76); within
 /// each group oldest due first, then by `intention_id`. There is no separate
 /// cap for `untrusted` ones. The due time is the time cue's `due_at`,
 /// the expiry of an expired word reminder, or, for a fired one, the
@@ -1543,15 +1544,16 @@ const DUE_SQL: &str = "SELECT i.intention_id, i.state, i.text, i.words, i.due_at
             OR (i.state = 'dormant'
                 AND (i.due_at <= ?3 OR i.expires_at <= ?3)))
      ORDER BY CASE WHEN i.created_trust IN ('verified','observed') THEN 0
-                   WHEN EXISTS (SELECT 1 FROM intention_ref r
-                                JOIN intention_outcome o ON o.event_id = r.event_id
-                                JOIN source_event a ON a.event_id = r.event_id
-                                WHERE r.intention_id = i.intention_id
-                                  AND a.principal_id = i.principal_id
-                                  AND a.audience = i.audience
-                                  AND a.kind = 'intention.adopt'
-                                  AND a.source_trust IN ('verified','observed')
-                                  AND o.outcome = 'accepted') THEN 0
+                   WHEN (SELECT a.kind = 'intention.adopt' FROM intention_ref r
+                         JOIN intention_outcome o ON o.event_id = r.event_id
+                         JOIN source_event a ON a.event_id = r.event_id
+                         WHERE r.intention_id = i.intention_id
+                           AND a.principal_id = i.principal_id
+                           AND a.audience = i.audience
+                           AND a.kind IN ('intention.adopt','intention.unadopt')
+                           AND a.source_trust IN ('verified','observed')
+                           AND o.outcome = 'accepted'
+                         ORDER BY a.seq DESC LIMIT 1) THEN 0
                    ELSE 1 END,
               CASE WHEN i.state = 'fired' THEN f.occurred_at
                    WHEN i.due_at IS NOT NULL THEN i.due_at
@@ -1645,7 +1647,8 @@ pub fn next_due_at(
     Ok(next)
 }
 
-/// What an ack, cancel, re-arm, or adopt request did (spec sections 6 and 8).
+/// What an ack, cancel, re-arm, adopt, or unadopt request did (spec sections 6
+/// and 8).
 ///
 /// `Accepted` means this call stored the request and changed the intention.
 /// `AlreadyStored` means the `event_id` was already this principal and
@@ -1663,7 +1666,7 @@ pub enum RequestReport {
     Refused(RequestRefusal),
 }
 
-/// Why policy refused a well-formed ack, cancel, re-arm, or adopt, in the order the
+/// Why policy refused a well-formed ack, cancel, re-arm, adopt, or unadopt, in the order the
 /// checks run. `Untrusted`: the request's `source_trust` is `untrusted`.
 /// `NotFound`: the principal and audience hold no intention with that id; an
 /// id of another pair gives the same answer. `Closed`: the intention is
@@ -1700,13 +1703,14 @@ impl RequestRefusal {
     }
 }
 
-/// The four request kinds that name an existing intention.
+/// The five request kinds that name an existing intention.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RequestKind {
     Ack,
     Cancel,
     Rearm,
     Adopt,
+    Unadopt,
 }
 
 /// The state a request moves an intention to, or why it is refused
@@ -1731,6 +1735,8 @@ fn next_state(
         (RequestKind::Rearm, _) => Err(RequestRefusal::NotFired),
         (RequestKind::Adopt, "fired") => Ok("fired"),
         (RequestKind::Adopt, _) => Ok("dormant"),
+        (RequestKind::Unadopt, "fired") => Ok("fired"),
+        (RequestKind::Unadopt, _) => Ok("dormant"),
     }
 }
 
@@ -1767,6 +1773,7 @@ fn request_intention(
         RequestKind::Cancel => ("intention.cancel", "kind: must be intention.cancel"),
         RequestKind::Rearm => ("intention.rearm", "kind: must be intention.rearm"),
         RequestKind::Adopt => ("intention.adopt", "kind: must be intention.adopt"),
+        RequestKind::Unadopt => ("intention.unadopt", "kind: must be intention.unadopt"),
     };
     if event.kind != kind_text {
         return Err(IntentionError::Invalid(kind_message));
@@ -1844,9 +1851,9 @@ fn request_intention(
         }
         Ok(accepted) => accepted,
     };
-    if kind == RequestKind::Adopt {
-        // An adoption changes no projection row: `intention_adopted` reads it
-        // from the log (F-51.6a).
+    if matches!(kind, RequestKind::Adopt | RequestKind::Unadopt) {
+        // An adoption or its undo changes no projection row:
+        // `intention_adopted` reads it from the log (F-51.6a).
         tx.execute(
             "INSERT INTO intention_outcome (event_id, outcome) VALUES (?1, 'accepted')",
             (event.event_id,),
@@ -1937,8 +1944,9 @@ pub fn rearm_intention(
 /// `observed` request; refusals as in `request_intention` (`Untrusted`,
 /// `NotFound`, `Closed`). Nothing is written to `intention` or
 /// `intention_word`: whether a reminder is adopted is read from the log by
-/// `intention_adopted`, so a rebuild cannot change it. An adoption cannot be
-/// undone; a reminder adopted by mistake is cancelled.
+/// `intention_adopted`, so a rebuild cannot change it. A later
+/// `unadopt_intention` takes the adoption back, and a later adopt gives it
+/// again.
 pub fn adopt_intention(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -1947,13 +1955,31 @@ pub fn adopt_intention(
     request_intention(conn, event, intention_id, RequestKind::Adopt)
 }
 
-/// Whether intention `intention_id` of `principal_id` and `audience` has an
-/// accepted `intention.adopt` request of that same principal and audience,
-/// labelled `verified` or `observed`, in the log (F-51.6a). A refused adopt
-/// does not count, nor does an `untrusted` one that a hand-edited log marks
-/// accepted, and another pair's id gives the same `false` as an id that does
-/// not exist. It reads only the log tables (`source_event`, `intention_ref`,
-/// `intention_outcome`) and writes nothing.
+/// Take back the adoption of intention `intention_id` with an
+/// `intention.unadopt` request (F-51.6a, owner decision 1 (b), 2026-11-19):
+/// its text is withheld again until a later adopt. Accepted from `dormant` or
+/// `fired`, adopted or not (an unadopt of a reminder that is not adopted
+/// changes nothing); the state, the cue, and the word index do not change.
+/// Needs a `verified` or `observed` request; refusals as in
+/// `request_intention` (`Untrusted`, `NotFound`, `Closed`). Nothing is
+/// written to `intention` or `intention_word`.
+pub fn unadopt_intention(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    intention_id: &str,
+) -> Result<RequestReport, IntentionError> {
+    request_intention(conn, event, intention_id, RequestKind::Unadopt)
+}
+
+/// Whether intention `intention_id` of `principal_id` and `audience` is
+/// adopted (F-51.6a): of the accepted `intention.adopt` and
+/// `intention.unadopt` requests of that same principal and audience,
+/// labelled `verified` or `observed`, that name it, the latest by `seq` is an
+/// adopt. A refused request does not count, nor does an `untrusted` one that a
+/// hand-edited log marks accepted (so it can neither adopt nor take an
+/// adoption back), and another pair's id gives the same `false` as an id that
+/// does not exist. It reads only the log tables (`source_event`,
+/// `intention_ref`, `intention_outcome`) and writes nothing.
 pub fn intention_adopted(
     conn: &Connection,
     principal_id: &str,
@@ -1961,14 +1987,15 @@ pub fn intention_adopted(
     intention_id: &str,
 ) -> Result<bool, rusqlite::Error> {
     conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM intention_ref r
-                        JOIN intention_outcome o ON o.event_id = r.event_id
-                        JOIN source_event a ON a.event_id = r.event_id
-                        WHERE r.intention_id = ?1
-                          AND a.principal_id = ?2 AND a.audience = ?3
-                          AND a.kind = 'intention.adopt'
-                          AND a.source_trust IN ('verified','observed')
-                          AND o.outcome = 'accepted')",
+        "SELECT COALESCE((SELECT a.kind = 'intention.adopt' FROM intention_ref r
+                          JOIN intention_outcome o ON o.event_id = r.event_id
+                          JOIN source_event a ON a.event_id = r.event_id
+                          WHERE r.intention_id = ?1
+                            AND a.principal_id = ?2 AND a.audience = ?3
+                            AND a.kind IN ('intention.adopt','intention.unadopt')
+                            AND a.source_trust IN ('verified','observed')
+                            AND o.outcome = 'accepted'
+                          ORDER BY a.seq DESC LIMIT 1), 0)",
         (intention_id, principal_id, audience),
         |row| row.get(0),
     )
@@ -2100,7 +2127,7 @@ fn replay_request(
         RequestKind::Ack => "acked",
         RequestKind::Cancel => "cancelled",
         RequestKind::Rearm => "dormant",
-        RequestKind::Adopt => {
+        RequestKind::Adopt | RequestKind::Unadopt => {
             let open: bool = conn.query_row(
                 "SELECT EXISTS (SELECT 1 FROM intention
                                 WHERE intention_id = ?1 AND principal_id = ?2
@@ -2136,9 +2163,10 @@ fn replay_request(
 /// from the log (spec section 9, P00 rules 8 and 10, NFR-6). One transaction
 /// empties both tables and replays every source event in `seq` order:
 ///
-/// - `intention.create`, `.ack`, `.cancel`, `.rearm`, `.adopt`: the recorded
-///   outcome is applied (`replay_create`, `replay_request`); an accepted adopt
-///   must name an open intention of its pair and writes nothing. The duplicate
+/// - `intention.create`, `.ack`, `.cancel`, `.rearm`, `.adopt`, `.unadopt`:
+///   the recorded outcome is applied (`replay_create`, `replay_request`); an
+///   accepted adopt or unadopt must name an open intention of its pair and
+///   writes nothing. The duplicate
 ///   rule, the 7-day window, the cap, the common-word list, and `next_state`
 ///   are not run again, so a later change to any of them cannot rewrite
 ///   history.
@@ -2202,6 +2230,7 @@ pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
                 "intention.cancel" => replay_request(&tx, &event, RequestKind::Cancel)?,
                 "intention.rearm" => replay_request(&tx, &event, RequestKind::Rearm)?,
                 "intention.adopt" => replay_request(&tx, &event, RequestKind::Adopt)?,
+                "intention.unadopt" => replay_request(&tx, &event, RequestKind::Unadopt)?,
                 _ if kind.starts_with("intention.") => {
                     return Err(RebuildError::Unreplayable {
                         event_id,
@@ -10101,6 +10130,202 @@ mod tests {
                 ("evt_rk_u2", DueReason::TimeDue),
             ]
         );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn unadopt_hides_the_text_again_until_the_next_adopt() {
+        use super::{
+            ack_intention, adopt_intention, intention_adopted, rearm_intention, unadopt_intention,
+            RequestRefusal, RequestReport,
+        };
+        let path = intention_path("unadopt");
+        let conn = open(&path).expect("open");
+        let report = intend(
+            &conn,
+            &create_event("evt_ua_u1", "pay the invoice", SourceTrust::Untrusted),
+            &IntentionCue::DueAt { due_at: "2026-01-01T00:00:00Z" },
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        create_time(&conn, "evt_ua_t1", "call the vendor", "2026-11-12T00:00:00Z");
+        let report = intend(
+            &conn,
+            &create_event("evt_ua_w", "run the migration check", SourceTrust::Untrusted),
+            &word_cue(&["deploy", "staging"]),
+        )
+        .expect("intend");
+        assert_eq!(report, IntendReport::Created);
+        let adopted = |id: &str| intention_adopted(&conn, "prn_abhishek", "claude-code", id).expect("adopted");
+        // Whether u1 is adopted, and which reminder heads the due page: u1
+        // ranks before the trusted t1 only while it is adopted.
+        let state = || {
+            let page = due_page(&conn, "2026-11-13T00:00:00Z");
+            (adopted("evt_ua_u1"), page.items[0].intention_id.clone())
+        };
+        let shown = (true, "evt_ua_u1".to_string());
+        let hidden = (false, "evt_ua_t1".to_string());
+        assert_eq!(state(), hidden);
+        // The model's unadopt is stored and refused.
+        let untrusted = request_event("evt_ua_x1", "intention.unadopt", SourceTrust::Untrusted);
+        assert_eq!(
+            unadopt_intention(&conn, &untrusted, "evt_ua_u1").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::Untrusted)
+        );
+        assert_eq!(state(), hidden);
+        // Unadopting a reminder never adopted, or one created trusted, is
+        // accepted and changes nothing.
+        let never = request_event("evt_ua_n1", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(unadopt_intention(&conn, &never, "evt_ua_u1").expect("unadopt"), RequestReport::Accepted);
+        let trusted = request_event("evt_ua_n2", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(unadopt_intention(&conn, &trusted, "evt_ua_t1").expect("unadopt"), RequestReport::Accepted);
+        assert_eq!(state(), hidden);
+        assert!(!adopted("evt_ua_t1"));
+        // Adopt, unadopt, adopt: the latest one decides, each time.
+        let first = request_event("evt_ua_a1", "intention.adopt", SourceTrust::Verified);
+        assert_eq!(adopt_intention(&conn, &first, "evt_ua_u1").expect("adopt"), RequestReport::Accepted);
+        assert_eq!(state(), shown);
+        let undo = request_event("evt_ua_n3", "intention.unadopt", SourceTrust::Observed);
+        assert_eq!(unadopt_intention(&conn, &undo, "evt_ua_u1").expect("unadopt"), RequestReport::Accepted);
+        assert_eq!(state(), hidden);
+        let again = request_event("evt_ua_a2", "intention.adopt", SourceTrust::Verified);
+        assert_eq!(adopt_intention(&conn, &again, "evt_ua_u1").expect("adopt"), RequestReport::Accepted);
+        assert_eq!(state(), shown);
+        // A later untrusted unadopt is refused, and hides nothing even when a
+        // hand-edited log marks it accepted.
+        let late_untrusted = request_event("evt_ua_x2", "intention.unadopt", SourceTrust::Untrusted);
+        assert_eq!(
+            unadopt_intention(&conn, &late_untrusted, "evt_ua_u1").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::Untrusted)
+        );
+        assert_eq!(state(), shown);
+        accept_as_ref(&conn, "evt_ua_x2", "evt_ua_u1");
+        assert_eq!(state(), shown);
+        // Another pair cannot unadopt, even when its row is marked accepted.
+        let other = NewSourceEvent {
+            principal_id: "prn_other",
+            ..request_event("evt_ua_other", "intention.unadopt", SourceTrust::Verified)
+        };
+        assert_eq!(
+            unadopt_intention(&conn, &other, "evt_ua_u1").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::NotFound)
+        );
+        assert_eq!(state(), shown);
+        accept_as_ref(&conn, "evt_ua_other", "evt_ua_u1");
+        assert_eq!(state(), shown);
+        // An unadopt changes no projection row, dormant or fired, and a re-arm
+        // is not an unadopt.
+        let before = projection(&conn);
+        let adopt_w = request_event("evt_ua_aw", "intention.adopt", SourceTrust::Verified);
+        assert_eq!(adopt_intention(&conn, &adopt_w, "evt_ua_w").expect("adopt"), RequestReport::Accepted);
+        let unadopt_w = request_event("evt_ua_nw", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(unadopt_intention(&conn, &unadopt_w, "evt_ua_w").expect("unadopt"), RequestReport::Accepted);
+        assert_eq!(projection(&conn), before);
+        assert!(!adopted("evt_ua_w"));
+        append_new(&conn, &cue_event("evt_ua_cue", "deploy to staging"));
+        assert_eq!(fire_state(&conn, "evt_ua_w"), fired_by("evt_ua_cue"));
+        let unadopt_fired = request_event("evt_ua_nf", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(
+            unadopt_intention(&conn, &unadopt_fired, "evt_ua_w").expect("unadopt"),
+            RequestReport::Accepted
+        );
+        assert_eq!(fire_state(&conn, "evt_ua_w"), fired_by("evt_ua_cue"));
+        let adopt_fired = request_event("evt_ua_af", "intention.adopt", SourceTrust::Verified);
+        assert_eq!(adopt_intention(&conn, &adopt_fired, "evt_ua_w").expect("adopt"), RequestReport::Accepted);
+        let rearm = request_event("evt_ua_rw", "intention.rearm", SourceTrust::Verified);
+        assert_eq!(rearm_intention(&conn, &rearm, "evt_ua_w").expect("rearm"), RequestReport::Accepted);
+        assert!(adopted("evt_ua_w"));
+        // A closed reminder, a missing id, and the wrong kind; a refused
+        // unadopt takes nothing back.
+        let ack = request_event("evt_ua_ack", "intention.ack", SourceTrust::Verified);
+        assert_eq!(ack_intention(&conn, &ack, "evt_ua_u1").expect("ack"), RequestReport::Accepted);
+        let closed = request_event("evt_ua_late", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(
+            unadopt_intention(&conn, &closed, "evt_ua_u1").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::Closed)
+        );
+        assert!(adopted("evt_ua_u1"));
+        let missing = request_event("evt_ua_missing", "intention.unadopt", SourceTrust::Verified);
+        assert_eq!(
+            unadopt_intention(&conn, &missing, "evt_ua_none").expect("unadopt"),
+            RequestReport::Refused(RequestRefusal::NotFound)
+        );
+        let events = event_count(&conn);
+        let wrong = request_event("evt_ua_wrong", "intention.adopt", SourceTrust::Verified);
+        assert!(matches!(
+            unadopt_intention(&conn, &wrong, "evt_ua_u1"),
+            Err(IntentionError::Invalid("kind: must be intention.unadopt"))
+        ));
+        assert_eq!(event_count(&conn), events);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_replays_unadopt_requests_and_keeps_the_latest_answer() {
+        use super::{adopt_intention, intention_adopted, rebuild_intentions, unadopt_intention, RebuildError, RequestReport};
+        let path = intention_path("unadopt-rebuild");
+        let conn = open(&path).expect("open");
+        for (event_id, due_at) in [("evt_ub_1", "2026-01-01T00:00:00Z"), ("evt_ub_2", "2026-01-02T00:00:00Z")] {
+            let report = intend(
+                &conn,
+                &create_event(event_id, "rotate the keys", SourceTrust::Untrusted),
+                &IntentionCue::DueAt { due_at },
+            )
+            .expect("intend");
+            assert_eq!(report, IntendReport::Created);
+        }
+        create_time(&conn, "evt_ub_t", "call the vendor", "2026-11-12T00:00:00Z");
+        create_fired(&conn, "evt_ub_w", "check the queue", "evt_ub_cue");
+        // 1: adopt, unadopt, adopt. 2: adopt, unadopt. w: unadopted after it fired.
+        for (event_id, kind, target) in [
+            ("evt_ub_a1", "intention.adopt", "evt_ub_1"),
+            ("evt_ub_a2", "intention.adopt", "evt_ub_2"),
+            ("evt_ub_n1", "intention.unadopt", "evt_ub_1"),
+            ("evt_ub_n2", "intention.unadopt", "evt_ub_2"),
+            ("evt_ub_a3", "intention.adopt", "evt_ub_1"),
+            ("evt_ub_nw", "intention.unadopt", "evt_ub_w"),
+        ] {
+            let request = request_event(event_id, kind, SourceTrust::Verified);
+            let report = if kind == "intention.adopt" {
+                adopt_intention(&conn, &request, target)
+            } else {
+                unadopt_intention(&conn, &request, target)
+            };
+            assert_eq!(report.expect("request"), RequestReport::Accepted, "{event_id}");
+        }
+        let untrusted = request_event("evt_ub_u", "intention.unadopt", SourceTrust::Untrusted);
+        assert!(matches!(
+            unadopt_intention(&conn, &untrusted, "evt_ub_1").expect("unadopt"),
+            RequestReport::Refused(_)
+        ));
+        let answers = || {
+            let adopted = |id: &str| intention_adopted(&conn, "prn_abhishek", "claude-code", id).expect("adopted");
+            let page = due_page(&conn, "2026-11-13T00:00:00Z");
+            let order: Vec<String> = page.items.iter().map(|item| item.intention_id.clone()).collect();
+            ((adopted("evt_ub_1"), adopted("evt_ub_2"), adopted("evt_ub_w")), order)
+        };
+        let live_answers = answers();
+        assert_eq!(live_answers.0, (true, false, false));
+        assert_eq!(live_answers.1, ["evt_ub_1", "evt_ub_w", "evt_ub_t", "evt_ub_2"]);
+        let live = projection(&conn);
+        spoil_projection(&conn);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(projection(&conn), live);
+        assert_eq!(answers(), live_answers);
+        // An accepted unadopt that names no open intention of its pair cannot
+        // be replayed, and the rebuild changes nothing.
+        accept_as_ref(&conn, "evt_ub_u", "evt_ub_none");
+        let result = rebuild_intentions(&conn);
+        assert!(
+            matches!(
+                &result,
+                Err(RebuildError::Unreplayable { event_id, reason })
+                    if event_id == "evt_ub_u"
+                        && *reason == "request: no open intention of its pair has that id"
+            ),
+            "{result:?}"
+        );
+        assert_eq!(projection(&conn), live);
         let _ = std::fs::remove_file(&path);
     }
 }
