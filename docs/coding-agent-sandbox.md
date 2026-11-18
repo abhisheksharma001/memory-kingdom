@@ -90,11 +90,11 @@ tmp=$(mktemp) && jq '.sandbox = {"enabled": true, "failIfUnavailable": true, "al
   && if [ "$(fp2 "$tmp")" = "$(fp2 "$f")" ]; then cat "$tmp" > "$f" && if has_recipe "$f"; then echo "recipe applied"; else echo "not applied: the new keys are not in $f; restore the backup: cp -p \"$B\" \"$f\""; fi; else echo "refused: something else would change"; fi; rm -f "$tmp"; fi
 ```
 
-Roll back (only after `recipe applied`; it removes the recipe's own keys and values and leaves everything else, such as `excludedCommands` or `allowWrite` added during the trial week; it refuses when the recipe is not all there):
+Roll back (only after `recipe applied`; it removes the recipe's own keys and values and leaves everything else, such as `excludedCommands` or `allowWrite` added during the trial week, or other paths added to `denyWrite` or `denyRead`; it refuses when the recipe is not all there):
 
 ```bash
 f="$HOME/.claude/settings.json"
-if ! jq -e '.sandbox.enabled == true and .sandbox.failIfUnavailable == true and .sandbox.allowUnsandboxedCommands == false and .sandbox.filesystem.denyWrite == ["~/.fieldjay"] and .sandbox.filesystem.denyRead == ["~/.fieldjay"] and (.permissions.deny | any(. == "Read(~/.fieldjay/**)") and any(. == "Edit(~/.fieldjay/**)"))' "$f" >/dev/null 2>&1; then echo "refused: the recipe is not all in $f; nothing removed"; else
+if ! jq -e '.sandbox.enabled == true and .sandbox.failIfUnavailable == true and .sandbox.allowUnsandboxedCommands == false and (.sandbox.filesystem.denyWrite | type == "array" and any(. == "~/.fieldjay")) and (.sandbox.filesystem.denyRead | type == "array" and any(. == "~/.fieldjay")) and (.permissions.deny | any(. == "Read(~/.fieldjay/**)") and any(. == "Edit(~/.fieldjay/**)"))' "$f" >/dev/null 2>&1; then echo "refused: the recipe is not all in $f; nothing removed"; else
 tmp=$(mktemp) && jq 'def drop($p; $v): if (getpath($p) | type) == "array" then setpath($p; getpath($p) - $v) | (if getpath($p) == [] then delpaths([$p]) else . end) else . end; def dropkey($p; $v): if getpath($p) == $v then delpaths([$p]) else . end; def prune($p): if getpath($p) == {} then delpaths([$p]) else . end;
   dropkey(["sandbox", "enabled"]; true) | dropkey(["sandbox", "failIfUnavailable"]; true) | dropkey(["sandbox", "allowUnsandboxedCommands"]; false)
   | drop(["sandbox", "filesystem", "denyWrite"]; ["~/.fieldjay"]) | drop(["sandbox", "filesystem", "denyRead"]; ["~/.fieldjay"]) | drop(["permissions", "deny"]; ["Read(~/.fieldjay/**)", "Edit(~/.fieldjay/**)"])
@@ -118,11 +118,11 @@ bash <repo>/scripts/check-fieldjay-sandbox.sh
 - **PASS** (`RESULT: PASS (4 of 4 probes refused ...)`, exit 0): every probe was refused by the sandbox (`Operation not permitted`, or `Read-only file system`, the vendor's message on Linux and WSL2, which were not run here).
 - **FAIL** (`RESULT: FAIL ...`, exit 1): some write or read went through. The sandbox does not protect the folder.
 - **INCONCLUSIVE** (`RESULT: INCONCLUSIVE ...`, exit 3): a tool is missing (no probe runs), or some probe failed for another reason (a missing file, a lock, `Permission denied` from file modes, a control that failed). That proves nothing and is never counted as PASS.
-- Exit 2: usage (the path must be absolute, or `HOME` must be set when no path is given).
+- Exit 2: usage (the path must be absolute and end in the file's name, not in `/`, `/.` or `/..`; and `HOME` must be set when no path is given).
 
 Typed at the `!` prompt, or in the owner's own terminal, the script runs outside the sandbox and must print `RESULT: FAIL`; do the hash check above first.
 
-The self-test, `bash scripts/test-check-fieldjay-sandbox.sh` (23 cases), tests the script's own logic on macOS with `sandbox-exec` profiles standing in for the sandbox. It proves the script reads refusals correctly; it does **not** prove that Claude Code's sandbox works. That proof is the live run (F-51.7 **Verify** in [`steps.md`](steps.md)).
+The self-test, `bash scripts/test-check-fieldjay-sandbox.sh` (28 cases), tests the script's own logic on macOS with `sandbox-exec` profiles standing in for the sandbox. It proves the script reads refusals correctly; it does **not** prove that Claude Code's sandbox works. That proof is the live run (F-51.7 **Verify** in [`steps.md`](steps.md)).
 
 ## 7. Trial results
 

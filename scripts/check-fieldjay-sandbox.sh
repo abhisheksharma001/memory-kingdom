@@ -19,9 +19,10 @@
 set -u
 
 db="${1:-${HOME:+$HOME/.fieldjay/coding.db}}"
+# The path must be absolute and end in the file's name: after a final /, /.
+# or /.., the folder W1 probes would not be the database's folder.
 case "$db" in
-  /*) ;;
-  *) echo "usage: check-fieldjay-sandbox.sh [absolute path to the Fieldjay db]"; exit 2 ;;
+  "" | [!/]* | */ | */. | */..) echo "usage: check-fieldjay-sandbox.sh [absolute path to the Fieldjay db]"; exit 2 ;;
 esac
 for t in perl sqlite3 head grep tr sed rm; do
   command -v "$t" > /dev/null || { echo "RESULT: INCONCLUSIVE ($t not found, so no probe ran)"; exit 3; }

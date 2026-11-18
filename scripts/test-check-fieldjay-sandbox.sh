@@ -82,6 +82,10 @@ expect "path with % # ?: SQLite opens that file and no other" 1 "FAIL R1 FAIL W1
 profile dbonly
 farm
 expect "only the db denied, no dirname on PATH: FAIL on W1" 1 "FAIL W1 PASS R1 PASS W2 PASS W3" FAIL env PATH="$work/bin" /usr/bin/sandbox-exec -f "$work/p.sb" /bin/bash "$check" "$db"
+# A path that does not end in the file's name would make W1 probe the wrong folder.
+for p in "$db/" "$db//" "$db/." "$db/.." /; do
+  expect "path ${p#"$work"} with only the db denied: usage" 2 "" "" sb bash "$check" "$p"
+done
 profile readwrite
 for t in perl sqlite3 head grep tr sed rm; do
   farm "$t"
