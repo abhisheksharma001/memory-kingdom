@@ -347,8 +347,8 @@ fn close_on(
 mod tests {
     use super::{close_on, Close, AUDIENCE, PRINCIPAL};
     use fieldjay_engine::{
-        get_intention, intend, intention_adopted, open_shared, IntendReport, IntentionCue,
-        NewSourceEvent, SourceTrust,
+        append_source_event, get_intention, intend, intention_adopted, open_shared, AppendReport,
+        IntendReport, IntentionCue, NewSourceEvent, SourceTrust,
     };
 
     /// Not a test. A new shared file with one `untrusted` time reminder,
@@ -399,8 +399,9 @@ mod tests {
     #[test]
     fn close_on_stores_a_verified_request_only_after_the_id_is_typed_again() {
         let (path, conn) = file_with_reminder("retype", "rotate the keys");
-        // A wrong id, an empty line, a prefix, and no input store nothing.
-        for typed in ["evt_cl_2\n", "\n", "evt_cl\n", ""] {
+        // A wrong id, an empty line, a prefix, no input, a space after or
+        // before the id, and the id in capitals store nothing.
+        for typed in ["evt_cl_2\n", "\n", "evt_cl\n", "", "evt_cl_1 \n", " evt_cl_1\n", "EVT_CL_1\n"] {
             let (done, out) = close(&conn, Close::Adopt, "evt_cl_1", typed);
             assert!(!done, "{typed:?}");
             assert!(out.ends_with("Not the same id. Nothing was stored.\n"), "{out}");
@@ -436,6 +437,49 @@ mod tests {
         assert!(!done);
         assert_eq!(out, "No reminder evt_cl_none in this audience. Nothing was stored.\n");
         assert_eq!(requests(&conn).len(), 3);
+        // A re-arm is accepted from `fired` only: a word reminder that a
+        // later event fired goes back to `dormant`.
+        let create = NewSourceEvent {
+            event_id: "evt_cl_w",
+            body: "renew the cert",
+            occurred_at: "2020-01-01T00:00:00Z",
+            session_id: "ses_test",
+            task_id: "tsk_test",
+            trace_ids: "[]",
+            contract_version: "fieldjay-coding-test",
+            kind: "intention.create",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Untrusted,
+        };
+        let cue = IntentionCue::Words { words: &["renew"], task_scope: None, expires_at: None };
+        assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
+        let later = NewSourceEvent { event_id: "evt_cl_renew", body: "renew it", kind: "test.event", ..create };
+        assert_eq!(append_source_event(&conn, &later).expect("append"), AppendReport::Stored);
+        let state_of = |id: &str| get_intention(&conn, PRINCIPAL, AUDIENCE, id).expect("get").expect("record").state;
+        assert_eq!(state_of("evt_cl_w"), "fired");
+        let (done, out) = close(&conn, Close::Rearm, "evt_cl_w", "evt_cl_w\n");
+        assert!(done, "{out}");
+        assert!(out.ends_with("Done: re-arm evt_cl_w.\n"), "{out}");
+        assert_eq!(state_of("evt_cl_w"), "dormant");
+        assert_eq!(requests(&conn).last(), Some(&("intention.rearm".to_string(), "verified".to_string())));
+        // Every request has an `event_id` of `evt_fc_` and 32 hex digits, and
+        // the session `terminal`.
+        let mut statement = conn
+            .prepare("SELECT event_id, session_id FROM source_event WHERE kind LIKE 'intention.%' AND kind <> 'intention.create'")
+            .expect("prepare");
+        let stored: Vec<(String, String)> = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("rows");
+        assert_eq!(stored.len(), 4);
+        for (event_id, session_id) in &stored {
+            let hex = event_id.strip_prefix("evt_fc_").unwrap_or("");
+            assert!(hex.len() == 32 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()), "{event_id}");
+            assert_eq!(session_id, "terminal", "{event_id}");
+        }
+        drop(statement);
         drop(conn);
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
@@ -483,8 +527,7 @@ mod tests {
         assert!(out.contains("Text: pay\\u{1b}[2J\\u{1b}[Hthe invoice\\nnow\n"), "{out}");
         assert!(!out.contains('\u{1b}'), "{out}");
         // A hand-written row (the engine never writes one): the cue shown
-        // before the text is escaped too. (`state` and `created_trust` are
-        // held to fixed words by the table's CHECK constraints.)
+        // before the text is escaped too.
         let edit = |sql: &str| conn.execute(sql, []).expect("hand edit");
         edit("UPDATE intention SET words = 'alpha\u{1b}[2J\nbeta' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
@@ -495,6 +538,16 @@ mod tests {
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
         assert!(out.contains(", not adopted, due at 2020\\u{1b}[2J\\n01.\n"), "{out}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        // The id, `state`, and `created_trust` are escaped too. The table's
+        // CHECK constraints refuse such a `state` or `created_trust` unless a
+        // hand-editor turns the checks off, as here; the program escapes them
+        // anyway.
+        edit("PRAGMA ignore_check_constraints = ON");
+        edit("UPDATE intention SET intention_id = 'evt\u{1b}[2J', state = 'dormant\u{1b}[2J', created_trust = 'untrusted\u{1b}[H' WHERE intention_id = 'evt_cl_1'");
+        let (done, out) = close(&conn, Close::Cancel, "evt\u{1b}[2J", "no\n");
+        assert!(!done);
+        assert!(out.starts_with("Reminder evt\\u{1b}[2J: dormant\\u{1b}[2J, created untrusted\\u{1b}[H, not adopted, due at "), "{out}");
         assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
         drop(conn);
         for suffix in ["", "-wal", "-shm"] {
