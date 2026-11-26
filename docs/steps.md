@@ -11835,16 +11835,16 @@ Restore and rerun to 184 passed (213 measured). Not a break, by design: replayin
 
 ### F-51.6b — The owner's close commands: `fieldjay-coding ack | cancel | rearm | adopt | unadopt <id>` (command-line part of F-51.6)
 
-**Status:** done, PR #337. Built on 2026-11-26 by an Opus 5.5 builder on `main` at `6e747ff`, with this ticket's two code blocks copied byte for byte (checked by extracting them again by script and comparing with `cmp`). Senior review pending. What was learned, each run by the builder: the library run `213 passed`, the program's unit tests `3 passed`, `fieldjay_coding_close` `2 passed`, `fieldjay_coding_due` `5 passed`, doc-tests `0 passed`; `python3 -m pytest contract/ -q` `7 passed`; clippy `--all-targets` prints nothing; the locked files are unchanged; the diff is 351 insertions and 15 deletions in the program and a new 116-line test file, nothing else. Each of the sixteen breaks failed exactly the tests named in **Breaks**, with the library `213 passed` in every one; breaks 8 and 12 fail through the engine's own kind check (`close_on` returns `Invalid("kind: must be intention.ack")` or `intention.adopt`), not through an assertion. The two mutant commands gave `43 mutants tested: 1 missed, 41 caught, 1 unviable` and `29 mutants tested: 1 missed, 28 caught`, each exit 2; the one miss is `src/bin/fieldjay-coding.rs:234:41: replace && with || in close`, the terminal check, as expected. A builder-run check on a scratch `HOME` (not the owner's check: no real terminal): the five commands run from a shell with no terminal each exit 1 with one stderr line and make no `.fieldjay`; under `script -q /dev/null`, with the id fed by a delayed pipe, `adopt evt_live_1` printed `Done: adopt evt_live_1.` and `due` then showed `agent-made, adopted; text: rotate the keys`; `unadopt evt_live_1` showed `adopted` in the header, printed `Done: unadopt evt_live_1.`, and `due` went back to `agent-made, not adopted`; the log held one `verified` `intention.adopt` and one `verified` `intention.unadopt`, session `terminal`, both `accepted`. That again measures the honest limit: an agent with no terminal wrote both `verified` rows. **The owner's live check (step 4) in a real terminal has not been run yet; it is the owner's to run and to record here.** Owner decision 1 was answered on 2026-11-26: (a), `agent-made, adopted; text: <preview>` (memo D-065), the wording the code already uses, so no owner decision is open. **The honest limit still holds: an agent with no terminal can store a `verified` adopt or unadopt through its own shell, one command line each, and one `sqlite3` UPDATE on `~/.fieldjay/coding.db` makes F-51.4's own `due` print agent text. This step adds no new hole; until F-51.7's sandbox keeps the model's shell out of `~/.fieldjay`, FR-24 at the hook and every `verified` or adopted row are unproven.** History: filled 2026-11-13 by an Opus 5.5 planner; review fixes 2026-11-13 (PR #140 reviewer B); marked not ready as written on 2026-11-19 after the PR #312 review (no `unadopt`, and counts of 182); revised 2026-11-25 by an Opus 5.5 planner (issues #318, #319, and #322: `unadopt`, the adopted state in the terminal header, the `due` label from `intention_adopted`, every count re-measured); fix round 2026-11-26 (PR #323 review MINORs 1 to 3: the mutants commands, every header field escaped, F-51.9's `unadopt` lines).
+**Status:** done, PR #337. Built on 2026-11-26 by an Opus 5.5 builder on `main` at `6e747ff`, with this ticket's two code blocks copied byte for byte (checked by extracting them again by script and comparing with `cmp`). Senior review pending. What was learned, each run by the builder: the library run `213 passed`, the program's unit tests `3 passed`, `fieldjay_coding_close` `2 passed`, `fieldjay_coding_due` `5 passed`, doc-tests `0 passed`; `python3 -m pytest contract/ -q` `7 passed`; clippy `--all-targets` prints nothing; the locked files are unchanged; the diff is 351 insertions and 15 deletions in the program and a new 116-line test file, nothing else. Each of the sixteen breaks failed exactly the tests named in **Breaks**, with the library `213 passed` in every one; breaks 8 and 12 fail through the engine's own kind check (`close_on` returns `Invalid("kind: must be intention.ack")` or `intention.adopt`), not through an assertion. The two mutant commands gave `43 mutants tested: 1 missed, 41 caught, 1 unviable` and `29 mutants tested: 1 missed, 28 caught`, each exit 2; the one miss is `src/bin/fieldjay-coding.rs:234:41: replace && with || in close`, the terminal check, as expected. A builder-run check on a scratch `HOME` (not the owner's check: no real terminal): the five commands run from a shell with no terminal each exit 1 with one stderr line and make no `.fieldjay`; under `script -q /dev/null`, with the id fed by a delayed pipe, `adopt evt_live_1` printed `Done: adopt evt_live_1.` and `due` then showed `agent-made, adopted; text: rotate the keys`; `unadopt evt_live_1` showed `adopted` in the header, printed `Done: unadopt evt_live_1.`, and `due` went back to `agent-made, not adopted`; the log held one `verified` `intention.adopt` and one `verified` `intention.unadopt`, session `terminal`, both `accepted`. That again measures the honest limit: an agent with no terminal wrote both `verified` rows. **The owner's live check (step 4) in a real terminal has not been run yet; it is the owner's to run and to record here.** Owner decision 1 was answered on 2026-11-26: (a), `agent-made, adopted; text: <preview>` (memo D-065), the wording the code already uses, so no owner decision is open. **The honest limit still holds: an agent with no terminal can store a `verified` adopt or unadopt through its own shell, one command line each, and one `sqlite3` UPDATE on `~/.fieldjay/coding.db` makes F-51.4's own `due` print agent text. This step adds no new hole; until F-51.7's sandbox keeps the model's shell out of `~/.fieldjay`, FR-24 at the hook and every `verified` or adopted row are unproven.** *(Tests follow-up, 2026-11-27, PR #353, issues #331 and #338; tests only, the code outside `mod tests` byte-identical:)* the three unit tests now also refuse the id typed with a space after or before it or in capitals, check every stored request's `event_id` (`evt_fc_` and 32 hex digits) and session `terminal`, send one accepted `rearm` through `close_on`, and escape a hand-written id, `state`, and `created_trust` (CHECK constraints turned off), so breaks 17 to 24 were added and all twenty-four re-run, with the counts unchanged (`3 passed`), while issue #338's breaks 17 and 18, the two halves of the terminal check, stay open (**Breaks**, the paragraph after the table). History: filled 2026-11-13 by an Opus 5.5 planner; review fixes 2026-11-13 (PR #140 reviewer B); marked not ready as written on 2026-11-19 after the PR #312 review (no `unadopt`, and counts of 182); revised 2026-11-25 by an Opus 5.5 planner (issues #318, #319, and #322: `unadopt`, the adopted state in the terminal header, the `due` label from `intention_adopted`, every count re-measured); fix round 2026-11-26 (PR #323 review MINORs 1 to 3: the mutants commands, every header field escaped, F-51.9's `unadopt` lines).
 **PR:** one.
 **Depends on:** F-51.4 (the program it extends; merged, PR #259), F-51.6a (`adopt_intention`, `unadopt_intention`, `intention_adopted`; merged, PR #312), F-51.0 (PR #138, the rules). All three are on `main`. **Merge order (set by the orchestrator, 2026-11-13):** F-51.4, then F-51.6a (after F-51.10), then this step, then F-51.8b, then F-51.9. This step replaces the whole of `fieldjay-coding.rs` and is written against `main`'s file at `f0ccc06` (F-51.4's, with the public name in its first line). Counts are for `main` at `f0ccc06`: the library run's 213 tests (184 in `lib.rs` `mod tests`), the program's 0 unit tests, and `fieldjay_coding_due`'s 5.
 **Blocks:** F-51.8b and F-51.9, which are built after it: each re-applies its own edits to `fieldjay-coding.rs` by diff against this step's version (F-51.8b adds a `use` line, three `main` arms, and an `event` function; F-51.9 then moves the file to `engine/src/bin/fieldjay-coding/main.rs` and adds five lines). Their anchors (`use std::io::{BufRead, IsTerminal, Read, Write};`, `["due"] => due(),`, `fn due() -> ExitCode`, `/// The owner's principal and the coding audience (spec section 3).`) are all in the version below; their counts of this step's unit tests were updated from 2 to 3 on 2026-11-25. F-51.7's check script may use these commands as the write it expects the sandbox to stop.
 **Research:** the vendor's hooks page, read live 2026-11-13 (command hooks run with no controlling terminal). `script(1)` on macOS was run, not read, on 2026-11-13, and again on 2026-11-25 and 2026-11-26 with this version (**What the planner measured**). Nothing else.
 **Model:** Opus 5.5, high effort — it is the trust-label gate (P10's row in `prd/index.md`; spec §11's table gives F-51.6 to Opus 5.5).
 **Senior review:** required — it is the only channel that writes `verified` in the coding audience, and P10 asks for one on every PR. Opus 5.5, in a session that did not build it. Grok second opinion only if the owner approves it as billed (P10 lists F-51 for one; not approved as of 2026-11-13).
-**Confidence:** 0.80 — run here on `f0ccc06`: 213 library tests, 3 unit tests, 2 + 5 program tests pass, clippy clean, each of the sixteen breaks fails exactly the tests named, and a real pseudo-terminal run stored one `verified` adopt and one `verified` unadopt that `due` then showed. Not higher: the terminal check cannot be tested positively without a pseudo-terminal crate (the success path is tested below the check, and the check itself only negatively; break table note), and the gate is weaker than "speed bump" suggests (**What the planner measured**). The adopted label's wording is no longer open: the owner chose (a) on 2026-11-26 (memo D-065, **Owner decision** 1).
+**Confidence:** 0.80 — run here on `f0ccc06`: 213 library tests, 3 unit tests, 2 + 5 program tests pass, clippy clean, each of the sixteen breaks (all twenty-four again after the tests follow-up of 2026-11-27, run on `78182af`) fails exactly the tests named, and a real pseudo-terminal run stored one `verified` adopt and one `verified` unadopt that `due` then showed. Not higher: the terminal check cannot be tested positively without a pseudo-terminal crate (the success path is tested below the check, and the check itself only negatively; break table note), and the gate is weaker than "speed bump" suggests (**What the planner measured**). The adopted label's wording is no longer open: the owner chose (a) on 2026-11-26 (memo D-065, **Owner decision** 1).
 **Serves:** memo D-060 items 1 and 4, and memo D-064 (the `unadopt` command joins this step); spec §8 (only a `verified` or `observed` origin closes, adopts, or unadopts) and §11 (surface: the owner closes from a terminal, `verified`, a real terminal and a retyped id, no flag sets a label; honest limit); PRD FR-21 (control operations stay off the model's tools) and FR-24 (adopted text shown; unadopted or taken-back text withheld; break 7 fails the F-51.4 test too).
-**Files:** `../engine/src/bin/fieldjay-coding.rs` (replaced by the version below: 351 insertions, 15 deletions against `main`'s at `f0ccc06`); `../engine/tests/fieldjay_coding_close.rs` (new, 116 lines); `intentions-v1.md` (§10 one row and one sentence, §11 three sentences); `steps.md` (the top Status line and this ticket's **Status**); `../.claude/CLAUDE.md` (one bullet).
+**Files:** `../engine/src/bin/fieldjay-coding.rs` (replaced by the version below: 351 insertions, 15 deletions against `main`'s at `f0ccc06` when built; 404 insertions and 15 deletions since the tests follow-up of 2026-11-27, PR #353); `../engine/tests/fieldjay_coding_close.rs` (new, 116 lines); `intentions-v1.md` (§10 one row and one sentence, §11 three sentences); `steps.md` (the top Status line and this ticket's **Status**); `../.claude/CLAUDE.md` (one bullet).
 **Locked tests:** all library tests (213 in the library run on the base: 184 in `../engine/src/lib.rs` `mod tests`, 21 in `../engine/src/redact.rs`, 8 in `../engine/src/stored_form.rs`); `../engine/tests/fieldjay_coding_due.rs` (F-51.4's five tests): this step must not change that file (`git diff origin/main -- engine/tests/fieldjay_coding_due.rs` prints nothing). It edits no library file, so the `lib.rs` block check is not touched. F-51.4's usage test checks only that stderr starts with `usage: fieldjay-coding ` and is one line, so the longer usage line here passes it.
 **Today:** on `main` at `f0ccc06`, read in the code and run on the scratch copy.
 1. `fieldjay-coding` takes only `due`; every other shape of the command is a usage error (exit 2).
@@ -11880,7 +11880,7 @@ The honest limit, measured: the terminal check and the retyped id stop a model t
 7. **`unadopt` of a reminder that is not adopted** is sent like any other: the header shows `not adopted` before the id is typed again; after the retype the engine stores one `verified` `intention.unadopt`, accepts it, and changes nothing; the program prints `Done: unadopt <id>.` and exits 0. The program does not skip the request or invent a refusal: a new refusal kind is on F-51.6a's Must-not list, the header has already told the owner, and the log keeps what the owner did. The same holds for an `adopt` of a reminder that is already adopted.
 
 **Change:** two commits: the program and tests, then the docs.
-1. **Program, first commit.** Replace the whole of `../engine/src/bin/fieldjay-coding.rs` with exactly this content. Against `main`'s file at `f0ccc06` the diff is 351 lines added and 15 removed, all in the module comment, the imports, `main`'s usage arm, `due_text`'s last line, `render`, `render_item`, and `one_line`, plus the new code and unit tests at the end.
+1. **Program, first commit.** Replace the whole of `../engine/src/bin/fieldjay-coding.rs` with exactly this content. Against `main`'s file at `f0ccc06` the diff is 351 lines added and 15 removed when built (404 and 15 since the tests follow-up of 2026-11-27, PR #353, which only adds lines to the tests module), all in the module comment, the imports, `main`'s usage arm, `due_text`'s last line, `render`, `render_item`, and `one_line`, plus the new code and unit tests at the end.
 
 ```rust
 //! `fieldjay-coding`, the coding agent's Fieldjay command (F-51.4; spec section 11).
@@ -12232,8 +12232,8 @@ fn close_on(
 mod tests {
     use super::{close_on, Close, AUDIENCE, PRINCIPAL};
     use fieldjay_engine::{
-        get_intention, intend, intention_adopted, open_shared, IntendReport, IntentionCue,
-        NewSourceEvent, SourceTrust,
+        append_source_event, get_intention, intend, intention_adopted, open_shared, AppendReport,
+        IntendReport, IntentionCue, NewSourceEvent, SourceTrust,
     };
 
     /// Not a test. A new shared file with one `untrusted` time reminder,
@@ -12284,8 +12284,9 @@ mod tests {
     #[test]
     fn close_on_stores_a_verified_request_only_after_the_id_is_typed_again() {
         let (path, conn) = file_with_reminder("retype", "rotate the keys");
-        // A wrong id, an empty line, a prefix, and no input store nothing.
-        for typed in ["evt_cl_2\n", "\n", "evt_cl\n", ""] {
+        // A wrong id, an empty line, a prefix, no input, a space after or
+        // before the id, and the id in capitals store nothing.
+        for typed in ["evt_cl_2\n", "\n", "evt_cl\n", "", "evt_cl_1 \n", " evt_cl_1\n", "EVT_CL_1\n"] {
             let (done, out) = close(&conn, Close::Adopt, "evt_cl_1", typed);
             assert!(!done, "{typed:?}");
             assert!(out.ends_with("Not the same id. Nothing was stored.\n"), "{out}");
@@ -12321,6 +12322,49 @@ mod tests {
         assert!(!done);
         assert_eq!(out, "No reminder evt_cl_none in this audience. Nothing was stored.\n");
         assert_eq!(requests(&conn).len(), 3);
+        // A re-arm is accepted from `fired` only: a word reminder that a
+        // later event fired goes back to `dormant`.
+        let create = NewSourceEvent {
+            event_id: "evt_cl_w",
+            body: "renew the cert",
+            occurred_at: "2020-01-01T00:00:00Z",
+            session_id: "ses_test",
+            task_id: "tsk_test",
+            trace_ids: "[]",
+            contract_version: "fieldjay-coding-test",
+            kind: "intention.create",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Untrusted,
+        };
+        let cue = IntentionCue::Words { words: &["renew"], task_scope: None, expires_at: None };
+        assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
+        let later = NewSourceEvent { event_id: "evt_cl_renew", body: "renew it", kind: "test.event", ..create };
+        assert_eq!(append_source_event(&conn, &later).expect("append"), AppendReport::Stored);
+        let state_of = |id: &str| get_intention(&conn, PRINCIPAL, AUDIENCE, id).expect("get").expect("record").state;
+        assert_eq!(state_of("evt_cl_w"), "fired");
+        let (done, out) = close(&conn, Close::Rearm, "evt_cl_w", "evt_cl_w\n");
+        assert!(done, "{out}");
+        assert!(out.ends_with("Done: re-arm evt_cl_w.\n"), "{out}");
+        assert_eq!(state_of("evt_cl_w"), "dormant");
+        assert_eq!(requests(&conn).last(), Some(&("intention.rearm".to_string(), "verified".to_string())));
+        // Every request has an `event_id` of `evt_fc_` and 32 hex digits, and
+        // the session `terminal`.
+        let mut statement = conn
+            .prepare("SELECT event_id, session_id FROM source_event WHERE kind LIKE 'intention.%' AND kind <> 'intention.create'")
+            .expect("prepare");
+        let stored: Vec<(String, String)> = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("rows");
+        assert_eq!(stored.len(), 4);
+        for (event_id, session_id) in &stored {
+            let hex = event_id.strip_prefix("evt_fc_").unwrap_or("");
+            assert!(hex.len() == 32 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()), "{event_id}");
+            assert_eq!(session_id, "terminal", "{event_id}");
+        }
+        drop(statement);
         drop(conn);
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
@@ -12368,8 +12412,7 @@ mod tests {
         assert!(out.contains("Text: pay\\u{1b}[2J\\u{1b}[Hthe invoice\\nnow\n"), "{out}");
         assert!(!out.contains('\u{1b}'), "{out}");
         // A hand-written row (the engine never writes one): the cue shown
-        // before the text is escaped too. (`state` and `created_trust` are
-        // held to fixed words by the table's CHECK constraints.)
+        // before the text is escaped too.
         let edit = |sql: &str| conn.execute(sql, []).expect("hand edit");
         edit("UPDATE intention SET words = 'alpha\u{1b}[2J\nbeta' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
@@ -12380,6 +12423,16 @@ mod tests {
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
         assert!(out.contains(", not adopted, due at 2020\\u{1b}[2J\\n01.\n"), "{out}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        // The id, `state`, and `created_trust` are escaped too. The table's
+        // CHECK constraints refuse such a `state` or `created_trust` unless a
+        // hand-editor turns the checks off, as here; the program escapes them
+        // anyway.
+        edit("PRAGMA ignore_check_constraints = ON");
+        edit("UPDATE intention SET intention_id = 'evt\u{1b}[2J', state = 'dormant\u{1b}[2J', created_trust = 'untrusted\u{1b}[H' WHERE intention_id = 'evt_cl_1'");
+        let (done, out) = close(&conn, Close::Cancel, "evt\u{1b}[2J", "no\n");
+        assert!(!done);
+        assert!(out.starts_with("Reminder evt\\u{1b}[2J: dormant\\u{1b}[2J, created untrusted\\u{1b}[H, not adopted, due at "), "{out}");
         assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
         drop(conn);
         for suffix in ["", "-wal", "-shm"] {
@@ -12511,9 +12564,9 @@ fn due_shows_the_text_of_an_adopted_reminder_only() {
 ```
 
    What each pins:
-   1. `tests::close_on_stores_a_verified_request_only_after_the_id_is_typed_again` (unit test, below the terminal check): a wrong id, an empty line, a prefix, and no input store nothing; the header says `not adopted`; the exact id stores one `intention.adopt` labelled `verified` and the reminder reads as adopted; an ack typed with `\r\n` is accepted; a cancel of the acked reminder is refused `Closed` by the engine and stored as a refusal; an unknown id prints one line and stores nothing.
+   1. `tests::close_on_stores_a_verified_request_only_after_the_id_is_typed_again` (unit test, below the terminal check): a wrong id, an empty line, a prefix, no input, the id with a space after or before it, and the id in capitals store nothing; the header says `not adopted`; the exact id stores one `intention.adopt` labelled `verified` and the reminder reads as adopted; an ack typed with `\r\n` is accepted; a cancel of the acked reminder is refused `Closed` by the engine and stored as a refusal; an unknown id prints one line and stores nothing; a `rearm` of a word reminder fired by a later event is accepted and makes it `dormant` again; every one of the four requests has an `event_id` of `evt_fc_` and 32 hex digits and the session `terminal`. *(Tests follow-up, 2026-11-27.)*
    2. `tests::close_on_unadopt_takes_an_adoption_back_and_changes_nothing_when_not_adopted`: an `unadopt` of a reminder never adopted shows `not adopted`, stores one `verified` `intention.unadopt`, prints `Done: unadopt evt_cl_1.`, and leaves it not adopted; after an adopt the header shows `adopted`, and a second `unadopt` makes it not adopted again; three `verified` requests in that order.
-   3. `tests::close_on_shows_every_field_with_control_characters_escaped`: a text holding escape sequences and a line break is shown escaped, with no raw escape character in the output; then hand-written `words` (`alpha`, ESC `[2J`, a line break, `beta`) and, with no words, a hand-written `due_at` holding the same bytes are shown escaped in the header, with no raw ESC and no extra line.
+   3. `tests::close_on_shows_every_field_with_control_characters_escaped`: a text holding escape sequences and a line break is shown escaped, with no raw escape character in the output; then hand-written `words` (`alpha`, ESC `[2J`, a line break, `beta`) and, with no words, a hand-written `due_at` holding the same bytes are shown escaped in the header, with no raw ESC and no extra line; then, with `PRAGMA ignore_check_constraints = ON` (the CHECK constraints refuse such values unless a hand-editor turns the checks off; the program escapes them anyway), an id, a `state`, and a `created_trust` holding ESC are shown escaped too *(tests follow-up, 2026-11-27, issue #331)*.
    4. `close_commands_refuse_without_a_terminal_and_store_nothing`: all five commands with no terminal exit 1 with the one-line refusal and make no folder or file; a `--trust` flag, an extra argument, and a missing id are usage errors, for `unadopt` as for the others.
    5. `due_shows_the_text_of_an_adopted_reminder_only`: after an accepted `verified` adopt, a refused `untrusted` one, and an adopt taken back by a `verified` unadopt, `due` shows the first as `agent-made, adopted; text: rotate the keys` (its stored text holds U+2028 and U+2029, printed as spaces), and the second and the third as `agent-made, not adopted`, with none of their text; no U+2028 or U+2029 reaches the output.
 3. **Breaks, after the commit.** Run each break in **Breaks** alone, restoring with `git checkout -- engine/src/bin/fieldjay-coding.rs` after each.
@@ -12552,9 +12605,9 @@ fn due_shows_the_text_of_an_adopted_reminder_only() {
 - `python3 -m pytest contract/ -q` → `7 passed`;
 - `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` → prints nothing;
 - `git diff origin/main -- engine/tests/fieldjay_coding_due.rs engine/src/lib.rs engine/src/redact.rs engine/src/stored_form.rs engine/Cargo.toml engine/Cargo.lock` → prints nothing;
-- `git diff origin/main --stat` → `engine/src/bin/fieldjay-coding.rs` 351 insertions and 15 deletions, `engine/tests/fieldjay_coding_close.rs` 116 lines, nothing else.
+- `git diff origin/main --stat` → `engine/src/bin/fieldjay-coding.rs` 351 insertions and 15 deletions, `engine/tests/fieldjay_coding_close.rs` 116 lines, nothing else (when built on `f0ccc06`; the same program diff against `f0ccc06` is 404 insertions and 15 deletions since the tests follow-up of 2026-11-27, PR #353).
 
-**Breaks.** After the first commit, apply each alone to `../engine/src/bin/fieldjay-coding.rs`, run `cargo test --manifest-path engine/Cargo.toml --no-fail-fast`, check, and restore with `git checkout -- engine/src/bin/fieldjay-coding.rs`. `--no-fail-fast` matters: without it Cargo stops at the first failing target and hides the rest. The library's 213 pass in every break, and every target not named passes in full. Measured by the planner on 2026-11-26 on the fix round's code, each break alone on the scratch copy.
+**Breaks.** After the first commit, apply each alone to `../engine/src/bin/fieldjay-coding.rs`, run `cargo test --manifest-path engine/Cargo.toml --no-fail-fast`, check, and restore with `git checkout -- engine/src/bin/fieldjay-coding.rs`. `--no-fail-fast` matters: without it Cargo stops at the first failing target and hides the rest. The library's 213 pass in every break, and every target not named passes in full. Measured by the planner on 2026-11-26 on the fix round's code, each break alone on the scratch copy. Rows 17 to 24 were added by the tests follow-up (2026-11-27, issues #331 and #338), which ran all twenty-four again, each alone, on its tests: every row gave the result below.
 
 | # | Break | Expected result |
 |---|---|---|
@@ -12574,15 +12627,23 @@ fn due_shows_the_text_of_an_adopted_reminder_only() {
 | 14 | In `render_item`, `String::from("agent-made, adopted")` becomes `format!("created {}", item.created_trust)` (the adopted label lost, **Owner decision** 1) | `fieldjay_coding_close`: `1 passed; 1 failed`: `due_shows_the_text_of_an_adopted_reminder_only` |
 | 15 | In `close_on`, `format!("cue words: {}", words.escape_debug())` becomes `format!("cue words: {words}")` (the cue words printed raw) | unit tests `2 passed; 1 failed`: `tests::close_on_shows_every_field_with_control_characters_escaped` |
 | 16 | In `close_on`, `due_at.as_deref().unwrap_or("-").escape_debug())` becomes `due_at.as_deref().unwrap_or("-"))` (the due time printed raw) | unit tests `2 passed; 1 failed`: `tests::close_on_shows_every_field_with_control_characters_escaped` |
+| 17 | In `close_on`, `if typed.trim_end_matches(['\n', '\r']) != id {` becomes `if typed.trim_end_matches(['\n', '\r', ' ']) != id {` (a retype with trailing spaces passes) | unit tests `2 passed; 1 failed`: `tests::close_on_stores_a_verified_request_only_after_the_id_is_typed_again` |
+| 18 | The same line becomes `if !typed.trim().eq_ignore_ascii_case(id) {` (any case, and white space around the id, pass) | unit tests `2 passed; 1 failed`: `tests::close_on_stores_a_verified_request_only_after_the_id_is_typed_again` |
+| 19 | In `close_on`, `record.state.escape_debug(),` becomes `record.state,` (the state printed raw; issue #331) | unit tests `2 passed; 1 failed`: `tests::close_on_shows_every_field_with_control_characters_escaped` |
+| 20 | In `close_on`, `record.created_trust.escape_debug(),` becomes `record.created_trust,` (the creator's label printed raw; issue #331) | unit tests `2 passed; 1 failed`: `tests::close_on_shows_every_field_with_control_characters_escaped` |
+| 21 | In `close_on`, `record.intention_id.escape_debug(),` becomes `record.intention_id,` (the header's id printed raw) | unit tests `2 passed; 1 failed`: `tests::close_on_shows_every_field_with_control_characters_escaped` |
+| 22 | In `close_on`, `String::from("evt_fc_")` becomes `String::from("evt_fx_")` (the request's `event_id` prefix that **Acceptance** names) | unit tests `2 passed; 1 failed`: `tests::close_on_stores_a_verified_request_only_after_the_id_is_typed_again` |
+| 23 | In `close_on`, `session_id: "terminal",` becomes `session_id: "shell",` (**Planner choices** 4) | unit tests `2 passed; 1 failed`: `tests::close_on_stores_a_verified_request_only_after_the_id_is_typed_again` |
+| 24 | In `close_on`, `Close::Rearm => rearm_intention,` becomes `Close::Rearm => cancel_intention,` (the build warns that the `rearm_intention` import is unused) | unit tests `2 passed; 1 failed`: `tests::close_on_stores_a_verified_request_only_after_the_id_is_typed_again`, through the engine's kind check (`close_on` returns `Invalid("kind: must be intention.cancel")`), not through an assertion |
 
-What no test here can catch: `&&` changed to `||` in the terminal check (the tests have neither a terminal input nor a terminal output, so both forms refuse). The owner's live check (step 4) covers the positive path; a pseudo-terminal crate would need the owner's go. Restore and rerun to the counts in **Verify**. Then run both mutant commands below and report any mutant that survives other than this one, instead of fixing it here. The two mutant commands run from the repo root, after the first commit (cargo-mutants needs `engine/Cargo.toml`, so each enters `engine/`; the diff must be `--relative`, because a diff whose paths start with `engine/` matches no file there and cargo-mutants then prints `INFO No mutants to filter` and passes without testing anything; `--in-diff` needs the file as its value):
+What no test here can catch: `&&` changed to `||` in the terminal check (the tests have neither a terminal input nor a terminal output, so both forms refuse), and, for the same reason, either half of that check deleted alone, the two halves of that miss (issue #338's breaks 17 and 18, not this table's rows 17 and 18: `if !(std::io::stdin().is_terminal()) {` with the standard output check gone, and `if !(std::io::stdout().is_terminal()) {` with the standard input check gone; each passes every test, run again by the tests follow-up on 2026-11-27). The owner's live check (step 4) covers the positive path; a test of any of the three needs a pseudo-terminal crate, which needs the owner's go. Restore and rerun to the counts in **Verify**. Then run both mutant commands below and report any mutant that survives other than this one, instead of fixing it here. The two mutant commands run from the repo root, after the first commit (cargo-mutants needs `engine/Cargo.toml`, so each enters `engine/`; the diff must be `--relative`, because a diff whose paths start with `engine/` matches no file there and cargo-mutants then prints `INFO No mutants to filter` and passes without testing anything; `--in-diff` needs the file as its value):
 
    ```
    (cd engine && cargo mutants -f src/bin/fieldjay-coding.rs -- --bin fieldjay-coding --test fieldjay_coding_close --test fieldjay_coding_due)
    (cd engine && git diff --relative origin/main > "$TMPDIR/f516b.diff" && cargo mutants --in-diff "$TMPDIR/f516b.diff" -- --bin fieldjay-coding --test fieldjay_coding_close --test fieldjay_coding_due)
    ```
 
-   Expected, as measured by the planner on 2026-11-26 (cargo-mutants 27.1.0): the first prints `43 mutants tested ...: 1 missed, 41 caught, 1 unviable`, the second `29 mutants tested ...: 1 missed, 28 caught`, and each exits 2 because of that one: `src/bin/fieldjay-coding.rs:234:41: replace && with || in close`, the terminal check above. Any other missed mutant is reported, not fixed here.
+   Expected, as measured by the planner on 2026-11-26 (cargo-mutants 27.1.0): the first prints `43 mutants tested ...: 1 missed, 41 caught, 1 unviable`, the second `29 mutants tested ...: 1 missed, 28 caught`, and each exits 2 because of that one: `src/bin/fieldjay-coding.rs:234:41: replace && with || in close`, the terminal check above. Any other missed mutant is reported, not fixed here. *(Tests follow-up, 2026-11-27:)* both were run again on its tests, with `${TMPDIR:-/tmp}`, and gave the same two results and the same one miss at the same place (the tests sit below `close`, so its line numbers did not move); the second needs its diff taken against `f0ccc06` (`git diff --relative f0ccc06`), because against today's `main` the diff holds only tests and cargo-mutants prints `INFO No mutants to filter` and exits 0 having tested nothing.
 
 **Must not:** merge after F-51.8b or F-51.9 (if either has merged first, stop and report: replacing the file would drop their code); add a flag, an environment variable, or any input that sets `source_trust`, the principal, the audience, or the file; label a request anything but `verified`; send a request before the id is typed back exactly; give `unadopt` (or any command) a gate, an order of checks, or a retype different from the others; turn an `unadopt` of a reminder that is not adopted into a refusal, in the program or in the engine (a new refusal kind is on F-51.6a's Must-not list); print a reminder's text, or any other field, unescaped to the terminal; open or create the file before the terminal check passes; print a close command from `due`; change `../engine/tests/fieldjay_coding_due.rs`, `../engine/src/lib.rs`, any other library file, or `Cargo.toml`; fix issues #313 to #317, #320, or #321 here; add a dependency (a pseudo-terminal or argument-parser crate needs the owner's go); add `create` or `list` (F-51.9); install a hook (F-51.5); edit `../mvp/` or `../contract/`. If a count, a test result, or a break result differs from this ticket, stop and report it.
 **Patch or fix:** Fix — gives the owner the only `verified` path in the coding audience, with the gate spec §11 asks for, makes `adopt` visible at session start and `unadopt` able to take it back, and removes the wrong label of issue #322 by reading the same `intention_adopted` that ranks the item.
