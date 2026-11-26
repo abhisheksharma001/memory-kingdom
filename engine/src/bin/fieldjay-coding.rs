@@ -20,13 +20,30 @@
 //! stderr, and exits 2. On a session start Claude Code shows that line to the
 //! user only, and a session-start hook cannot block (vendor hooks page, read
 //! live 2026-11-13). Exit 0 would hide the line from the user too.
+//!
+//! `fieldjay-coding ack|cancel|rearm|adopt|unadopt <id>` are the owner's close
+//! commands (F-51.6b). Each is refused, and writes nothing, unless standard
+//! input and standard output are both a terminal; it then shows the reminder
+//! and whether it is adopted, asks the owner to type its id again, and only
+//! then stores the request, always labelled `verified`. No flag sets a label. Without Claude Code's sandbox
+//! this is a speed bump, not a boundary: a model can run the command under a
+//! pseudo-terminal (for example `script`) and type the id itself (spec
+//! section 11, honest limit). Lower still, one `sqlite3` UPDATE on the file
+//! makes `due` print agent text; that needs no command here, so these
+//! commands add no new hole. Until the sandbox keeps the model's shell out of
+//! `~/.fieldjay` (F-51.7), no `verified` or adopted row is proven. After `adopt`,
+//! `due` shows an agent-made reminder's text, marked "agent-made, adopted";
+//! after a later `unadopt` it withholds the text again. An `unadopt` of a
+//! reminder that is not adopted is accepted and changes nothing (F-51.6a).
 
 use fieldjay_engine::{
-    list_due_intentions, open_shared, DueItem, DuePage, DueReason, DUE_DEFAULT_MAX_ITEMS,
+    ack_intention, adopt_intention, cancel_intention, get_intention, intention_adopted,
+    list_due_intentions, open_shared, rearm_intention, unadopt_intention, DueItem, DuePage,
+    DueReason, NewSourceEvent, RequestReport, SourceTrust, DUE_DEFAULT_MAX_ITEMS,
     DUE_DEFAULT_PREVIEW_BYTES,
 };
 use rusqlite::Connection;
-use std::io::Write;
+use std::io::{BufRead, IsTerminal, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::process::ExitCode;
 
@@ -41,8 +58,13 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["due"] => due(),
+        ["ack", id] => close(Close::Ack, id),
+        ["cancel", id] => close(Close::Cancel, id),
+        ["rearm", id] => close(Close::Rearm, id),
+        ["adopt", id] => close(Close::Adopt, id),
+        ["unadopt", id] => close(Close::Unadopt, id),
         _ => {
-            eprintln!("usage: fieldjay-coding due");
+            eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id>");
             ExitCode::from(2)
         }
     }
@@ -77,7 +99,14 @@ fn due_text() -> Result<String, String> {
         DUE_DEFAULT_PREVIEW_BYTES,
     )
     .map_err(|error| format!("{error:?}"))?;
-    Ok(render(&page))
+    let mut adopted = Vec::new();
+    for item in &page.items {
+        adopted.push(
+            intention_adopted(&conn, PRINCIPAL, AUDIENCE, &item.intention_id)
+                .map_err(|error| error.to_string())?,
+        );
+    }
+    Ok(render(&page, &adopted))
 }
 
 /// Open `$HOME/.fieldjay/coding.db` with `open_shared`. The folder and the file
@@ -104,8 +133,9 @@ fn open_coding_file() -> Result<Connection, String> {
 }
 
 /// The page as plain text: a header line, one line per item, and a footer
-/// line. An empty page is the empty string.
-fn render(page: &DuePage) -> String {
+/// line. An empty page is the empty string. `adopted[n]` says whether item
+/// `n` was adopted.
+fn render(page: &DuePage, adopted: &[bool]) -> String {
     if page.items.is_empty() {
         return String::new();
     }
@@ -114,16 +144,17 @@ fn render(page: &DuePage) -> String {
         text.push_str(&format!(", {} more not shown", page.left_out));
     }
     text.push_str(".\n");
-    for item in &page.items {
-        text.push_str(&render_item(item));
+    for (item, adopted) in page.items.iter().zip(adopted) {
+        text.push_str(&render_item(item, *adopted));
         text.push('\n');
     }
     text.push_str("Only the owner closes a reminder, from a terminal outside this session.\n");
     text
 }
 
-/// One item on one line. The text of an agent-made item is never read here.
-fn render_item(item: &DueItem) -> String {
+/// One item on one line. The text of an agent-made item that was not adopted
+/// is never read here.
+fn render_item(item: &DueItem, adopted: bool) -> String {
     let reason = match (item.reason, item.fired_by_trust.as_deref()) {
         (DueReason::Fired, Some("untrusted")) => "fired by untrusted text",
         (DueReason::Fired, _) => "fired",
@@ -136,10 +167,15 @@ fn render_item(item: &DueItem) -> String {
         (None, None) => String::from("no cue"),
     };
     let mut line = format!("- {}: {reason}; {cue}; ", shown_id(&item.intention_id));
-    if item.created_trust == "untrusted" {
+    if item.created_trust == "untrusted" && !adopted {
         line.push_str("agent-made, not adopted");
     } else {
-        line.push_str(&format!("created {}; text: {}", item.created_trust, one_line(&item.preview)));
+        let made = if item.created_trust == "untrusted" {
+            String::from("agent-made, adopted")
+        } else {
+            format!("created {}", item.created_trust)
+        };
+        line.push_str(&format!("{made}; text: {}", one_line(&item.preview)));
         if item.truncated {
             line.push_str(" [cut]");
         }
@@ -159,10 +195,310 @@ fn shown_id(id: &str) -> &str {
     }
 }
 
-/// `text` with every control character (a line break included) replaced by a
-/// space, so an item stays on its line.
+/// `text` with every control character (a line break included) and the line
+/// and paragraph separators U+2028 and U+2029 replaced by a space, so an item
+/// stays on its line even for a reader that splits lines on those separators.
 fn one_line(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c })
         .collect()
+}
+
+/// The owner's five close commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Close {
+    Ack,
+    Cancel,
+    Rearm,
+    Adopt,
+    Unadopt,
+}
+
+impl Close {
+    /// The verb shown to the owner, and the request kind stored.
+    fn names(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Ack => ("acknowledge", "intention.ack"),
+            Self::Cancel => ("cancel", "intention.cancel"),
+            Self::Rearm => ("re-arm", "intention.rearm"),
+            Self::Adopt => ("adopt", "intention.adopt"),
+            Self::Unadopt => ("unadopt", "intention.unadopt"),
+        }
+    }
+}
+
+/// `fieldjay-coding <close> <id>`: refused, writing nothing, unless standard
+/// input and standard output are both a terminal. Exit 0 when the engine
+/// accepted the request, 1 otherwise.
+fn close(kind: Close, id: &str) -> ExitCode {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
+        eprintln!(
+            "fieldjay-coding: {} needs a terminal for its input and its output; nothing was stored",
+            kind.names().0
+        );
+        return ExitCode::from(1);
+    }
+    let conn = match open_coding_file() {
+        Ok(conn) => conn,
+        Err(error) => {
+            eprintln!("fieldjay-coding: {error}; nothing was stored");
+            return ExitCode::from(1);
+        }
+    };
+    let mut input = std::io::stdin().lock();
+    match close_on(&conn, kind, id, &mut input, &mut std::io::stdout()) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(error) => {
+            eprintln!("fieldjay-coding: {error}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Show reminder `id` (every field escaped) and whether it is adopted, ask
+/// for its id again on `input`, and send one `verified` request. `Ok(true)` when the engine
+/// accepted it. Writes nothing when the id is unknown or not typed again
+/// exactly.
+fn close_on(
+    conn: &Connection,
+    kind: Close,
+    id: &str,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) -> Result<bool, String> {
+    let (verb, request_kind) = kind.names();
+    let shown = |error: std::io::Error| error.to_string();
+    let Some(record) = get_intention(conn, PRINCIPAL, AUDIENCE, id).map_err(|e| e.to_string())? else {
+        writeln!(out, "No reminder {} in this audience. Nothing was stored.", id.escape_debug())
+            .map_err(shown)?;
+        return Ok(false);
+    };
+    let cue = match (&record.words, &record.due_at) {
+        (Some(words), _) => format!("cue words: {}", words.escape_debug()),
+        (_, due_at) => format!("due at {}", due_at.as_deref().unwrap_or("-").escape_debug()),
+    };
+    let adopted = if intention_adopted(conn, PRINCIPAL, AUDIENCE, id).map_err(|e| e.to_string())? {
+        "adopted"
+    } else {
+        "not adopted"
+    };
+    writeln!(
+        out,
+        "Reminder {}: {}, created {}, {adopted}, {cue}.\nText: {}",
+        record.intention_id.escape_debug(),
+        record.state.escape_debug(),
+        record.created_trust.escape_debug(),
+        record.text.escape_debug()
+    )
+    .map_err(shown)?;
+    write!(out, "To {verb} it, type its id again: ").map_err(shown)?;
+    out.flush().map_err(shown)?;
+    let mut typed = String::new();
+    input.read_line(&mut typed).map_err(shown)?;
+    if typed.trim_end_matches(['\n', '\r']) != id {
+        writeln!(out, "Not the same id. Nothing was stored.").map_err(shown)?;
+        return Ok(false);
+    }
+    let now: String = conn
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    let mut random = [0u8; 16];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut file| file.read_exact(&mut random))
+        .map_err(shown)?;
+    let event_id: String = std::iter::once(String::from("evt_fc_"))
+        .chain(random.iter().map(|byte| format!("{byte:02x}")))
+        .collect();
+    let event = NewSourceEvent {
+        event_id: &event_id,
+        body: "",
+        occurred_at: &now,
+        session_id: "terminal",
+        task_id: "",
+        trace_ids: "[]",
+        contract_version: "fieldjay-coding-0.1",
+        kind: request_kind,
+        principal_id: PRINCIPAL,
+        audience: AUDIENCE,
+        source_trust: SourceTrust::Verified,
+    };
+    let call = match kind {
+        Close::Ack => ack_intention,
+        Close::Cancel => cancel_intention,
+        Close::Rearm => rearm_intention,
+        Close::Adopt => adopt_intention,
+        Close::Unadopt => unadopt_intention,
+    };
+    let report = call(conn, &event, id).map_err(|error| format!("{error:?}"))?;
+    match report {
+        RequestReport::Accepted | RequestReport::AlreadyStored => {
+            writeln!(out, "Done: {verb} {}.", id.escape_debug()).map_err(shown)?;
+            Ok(true)
+        }
+        RequestReport::Refused(refusal) => {
+            writeln!(out, "Refused ({refusal:?}). The reminder is unchanged.").map_err(shown)?;
+            Ok(false)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{close_on, Close, AUDIENCE, PRINCIPAL};
+    use fieldjay_engine::{
+        get_intention, intend, intention_adopted, open_shared, IntendReport, IntentionCue,
+        NewSourceEvent, SourceTrust,
+    };
+
+    /// Not a test. A new shared file with one `untrusted` time reminder,
+    /// `evt_cl_1`, due in 2020, whose text is `text`.
+    fn file_with_reminder(name: &str, text: &str) -> (std::path::PathBuf, rusqlite::Connection) {
+        let path = std::env::temp_dir().join(format!("fieldjay-coding-close-{name}-{}.db", std::process::id()));
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+        let conn = open_shared(&path, 2000).expect("open_shared");
+        let create = NewSourceEvent {
+            event_id: "evt_cl_1",
+            body: text,
+            occurred_at: "2020-01-01T00:00:00Z",
+            session_id: "ses_test",
+            task_id: "tsk_test",
+            trace_ids: "[]",
+            contract_version: "fieldjay-coding-test",
+            kind: "intention.create",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Untrusted,
+        };
+        let cue = IntentionCue::DueAt { due_at: "2020-01-02T00:00:00Z" };
+        assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
+        (path, conn)
+    }
+
+    /// Not a test. Runs `close_on` with `typed` as the owner's input, and
+    /// returns its answer and what it printed.
+    fn close(conn: &rusqlite::Connection, kind: Close, id: &str, typed: &str) -> (bool, String) {
+        let mut out = Vec::new();
+        let done = close_on(conn, kind, id, &mut typed.as_bytes(), &mut out).expect("close_on");
+        (done, String::from_utf8(out).expect("utf-8"))
+    }
+
+    fn requests(conn: &rusqlite::Connection) -> Vec<(String, String)> {
+        let mut statement = conn
+            .prepare("SELECT kind, source_trust FROM source_event WHERE kind <> 'intention.create' ORDER BY seq")
+            .expect("prepare");
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("rows")
+    }
+
+    #[test]
+    fn close_on_stores_a_verified_request_only_after_the_id_is_typed_again() {
+        let (path, conn) = file_with_reminder("retype", "rotate the keys");
+        // A wrong id, an empty line, a prefix, and no input store nothing.
+        for typed in ["evt_cl_2\n", "\n", "evt_cl\n", ""] {
+            let (done, out) = close(&conn, Close::Adopt, "evt_cl_1", typed);
+            assert!(!done, "{typed:?}");
+            assert!(out.ends_with("Not the same id. Nothing was stored.\n"), "{out}");
+        }
+        assert!(requests(&conn).is_empty());
+        // The id typed again: one `verified` adopt is stored and accepted.
+        let (done, out) = close(&conn, Close::Adopt, "evt_cl_1", "evt_cl_1\n");
+        assert!(done, "{out}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, due at 2020-01-02T00:00:00Z.\nText: rotate the keys\nTo adopt it, type its id again: "), "{out}");
+        assert!(out.ends_with("Done: adopt evt_cl_1.\n"), "{out}");
+        assert_eq!(requests(&conn), [("intention.adopt".to_string(), "verified".to_string())]);
+        assert!(intention_adopted(&conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("adopted"));
+        // Ack, then a second ack is refused by the engine and changes nothing.
+        let (done, _) = close(&conn, Close::Ack, "evt_cl_1", "evt_cl_1\r\n");
+        assert!(done);
+        let state = |conn: &rusqlite::Connection| {
+            get_intention(conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("get").expect("record").state
+        };
+        assert_eq!(state(&conn), "acked");
+        let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "evt_cl_1\n");
+        assert!(!done);
+        assert!(out.ends_with("Refused (Closed). The reminder is unchanged.\n"), "{out}");
+        assert_eq!(
+            requests(&conn),
+            [
+                ("intention.adopt".to_string(), "verified".to_string()),
+                ("intention.ack".to_string(), "verified".to_string()),
+                ("intention.cancel".to_string(), "verified".to_string()),
+            ]
+        );
+        // An unknown id stores nothing.
+        let (done, out) = close(&conn, Close::Rearm, "evt_cl_none", "evt_cl_none\n");
+        assert!(!done);
+        assert_eq!(out, "No reminder evt_cl_none in this audience. Nothing was stored.\n");
+        assert_eq!(requests(&conn).len(), 3);
+        drop(conn);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    #[test]
+    fn close_on_unadopt_takes_an_adoption_back_and_changes_nothing_when_not_adopted() {
+        let (path, conn) = file_with_reminder("unadopt", "rotate the keys");
+        // Never adopted: shown as not adopted; the engine accepts the
+        // unadopt, stores it, and nothing changes.
+        let (done, out) = close(&conn, Close::Unadopt, "evt_cl_1", "evt_cl_1\n");
+        assert!(done, "{out}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, due at 2020-01-02T00:00:00Z.\nText: rotate the keys\nTo unadopt it, type its id again: "), "{out}");
+        assert!(out.ends_with("Done: unadopt evt_cl_1.\n"), "{out}");
+        assert!(!intention_adopted(&conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("adopted"));
+        // Adopted, then taken back: shown as adopted, and no longer adopted after.
+        let (done, _) = close(&conn, Close::Adopt, "evt_cl_1", "evt_cl_1\n");
+        assert!(done);
+        assert!(intention_adopted(&conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("adopted"));
+        let (done, out) = close(&conn, Close::Unadopt, "evt_cl_1", "evt_cl_1\n");
+        assert!(done, "{out}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, adopted, due at "), "{out}");
+        assert!(!intention_adopted(&conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("adopted"));
+        assert_eq!(
+            requests(&conn),
+            [
+                ("intention.unadopt".to_string(), "verified".to_string()),
+                ("intention.adopt".to_string(), "verified".to_string()),
+                ("intention.unadopt".to_string(), "verified".to_string()),
+            ]
+        );
+        drop(conn);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    #[test]
+    fn close_on_shows_every_field_with_control_characters_escaped() {
+        let text = "pay\u{1b}[2J\u{1b}[Hthe invoice\nnow";
+        let (path, conn) = file_with_reminder("escape", text);
+        let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
+        assert!(!done);
+        assert!(out.contains("Text: pay\\u{1b}[2J\\u{1b}[Hthe invoice\\nnow\n"), "{out}");
+        assert!(!out.contains('\u{1b}'), "{out}");
+        // A hand-written row (the engine never writes one): the cue shown
+        // before the text is escaped too. (`state` and `created_trust` are
+        // held to fixed words by the table's CHECK constraints.)
+        let edit = |sql: &str| conn.execute(sql, []).expect("hand edit");
+        edit("UPDATE intention SET words = 'alpha\u{1b}[2J\nbeta' WHERE intention_id = 'evt_cl_1'");
+        let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
+        assert!(!done);
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, cue words: alpha\\u{1b}[2J\\nbeta.\n"), "{out}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        edit("UPDATE intention SET words = NULL, due_at = '2020\u{1b}[2J\n01' WHERE intention_id = 'evt_cl_1'");
+        let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
+        assert!(!done);
+        assert!(out.contains(", not adopted, due at 2020\\u{1b}[2J\\n01.\n"), "{out}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        drop(conn);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
 }
