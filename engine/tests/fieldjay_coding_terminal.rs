@@ -1,0 +1,161 @@
+//! The terminal check of the owner's close commands (F-51.6b), run under the
+//! system `script` command, which gives the program a real pseudo-terminal
+//! with no crate and no unsafe code (F-51.6c). `script` must be on `PATH`
+//! (BSD `script` on macOS, util-linux `script` on Linux); without it these
+//! tests fail, they do not skip. Each test has its own `HOME`.
+
+use fieldjay_engine::{
+    get_intention, intend, open_shared, IntendReport, IntentionCue, NewSourceEvent, SourceTrust,
+};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// How long one run may take before `script` is killed and the test fails. A
+/// run takes well under a second; this only stops a hang.
+const DEADLINE: Duration = Duration::from_secs(20);
+
+/// The end of the terminal check's refusal line.
+const REFUSAL: &str = "needs a terminal for its input and its output; nothing was stored\n";
+
+fn home(name: &str) -> PathBuf {
+    let home = std::env::temp_dir().join(format!("fieldjay-coding-terminal-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).expect("home");
+    home
+}
+
+/// `script` running `/bin/sh -c line` on a new pseudo-terminal, its record
+/// thrown away in `/dev/null`: util-linux's form on Linux (`-e`: exit with the
+/// command's status, where without it `script` exits 0), BSD's otherwise.
+fn script(line: &str) -> Command {
+    let mut command = Command::new("script");
+    if cfg!(target_os = "linux") {
+        command.args(["-qec", line, "/dev/null"]);
+    } else {
+        command.args(["-q", "/dev/null", "/bin/sh", "-c", line]);
+    }
+    command
+}
+
+/// Runs `line` under `script` with this `HOME` and the program's path in
+/// `$PROGRAM`, types `typed` and a line break once the id prompt is on the
+/// terminal, and returns the exit code and what the terminal showed, with
+/// carriage returns removed. Kills `script` and fails after `DEADLINE`.
+fn on_terminal(home: &Path, line: &str, typed: Option<&str>) -> (Option<i32>, String) {
+    let mut child = script(line)
+        .env("HOME", home)
+        .env("SHELL", "/bin/sh")
+        .env("PROGRAM", env!("CARGO_BIN_EXE_fieldjay-coding"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("run the system `script` command (BSD on macOS, util-linux on Linux)");
+    // Kept open until `script` exits: at its end `script` sends the program an
+    // end of file.
+    let mut keyboard = child.stdin.take().expect("stdin");
+    let mut screen = child.stdout.take().expect("stdout");
+    let (send, receive) = mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut chunk = [0u8; 4096];
+        while let Ok(read @ 1..) = screen.read(&mut chunk) {
+            let _ = send.send(chunk[..read].to_vec());
+        }
+    });
+    let start = Instant::now();
+    let mut shown = Vec::new();
+    let mut typed = typed;
+    let status = loop {
+        if let Ok(bytes) = receive.recv_timeout(Duration::from_millis(10)) {
+            shown.extend(bytes);
+        }
+        if let Some(id) = typed {
+            if String::from_utf8_lossy(&shown).contains("type its id again: ") {
+                let _ = keyboard.write_all(format!("{id}\n").as_bytes());
+                typed = None;
+            }
+        }
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            break status;
+        }
+        if start.elapsed() > DEADLINE {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("no exit after {DEADLINE:?}; the terminal showed {:?}", String::from_utf8_lossy(&shown));
+        }
+    };
+    drop(keyboard);
+    reader.join().expect("reader");
+    shown.extend(receive.try_iter().flatten());
+    (status.code(), String::from_utf8_lossy(&shown).replace('\r', ""))
+}
+
+#[test]
+fn a_close_command_refuses_when_its_output_is_not_a_terminal() {
+    let home = home("output-file");
+    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" adopt evt_any > "$HOME/stdout""#, None);
+    assert_eq!(code, Some(1), "{shown}");
+    assert!(shown.contains(&format!("fieldjay-coding: adopt {REFUSAL}")), "{shown}");
+    assert_eq!(std::fs::read(home.join("stdout")).expect("stdout"), b"");
+    // Refused before the file is opened: no folder, no file.
+    assert!(!home.join(".fieldjay").exists());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_close_command_refuses_when_its_input_is_not_a_terminal() {
+    let home = home("input-null");
+    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" adopt evt_any < /dev/null"#, None);
+    assert_eq!(code, Some(1), "{shown}");
+    assert!(shown.contains(&format!("fieldjay-coding: adopt {REFUSAL}")), "{shown}");
+    assert!(!home.join(".fieldjay").exists());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again() {
+    let home = home("both-ends");
+    std::fs::create_dir_all(home.join(".fieldjay")).expect("folder");
+    let conn = open_shared(&home.join(".fieldjay/coding.db"), 2000).expect("open_shared");
+    let create = NewSourceEvent {
+        event_id: "evt_ct_1",
+        body: "rotate the keys",
+        occurred_at: "2020-01-01T00:00:00Z",
+        session_id: "ses_test",
+        task_id: "tsk_test",
+        trace_ids: "[]",
+        contract_version: "fieldjay-coding-test",
+        kind: "intention.create",
+        principal_id: "prn_abhishek",
+        audience: "claude-code",
+        source_trust: SourceTrust::Untrusted,
+    };
+    let cue = IntentionCue::DueAt { due_at: "2020-01-02T00:00:00Z" };
+    assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
+    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" ack evt_ct_1"#, Some("evt_ct_1"));
+    assert_eq!(code, Some(0), "{shown}");
+    assert!(
+        shown.starts_with(
+            "Reminder evt_ct_1: dormant, created untrusted, not adopted, due at 2020-01-02T00:00:00Z.\nText: rotate the keys\nTo acknowledge it, type its id again: "
+        ),
+        "{shown}"
+    );
+    assert!(shown.ends_with("Done: acknowledge evt_ct_1.\n"), "{shown}");
+    let mut statement = conn
+        .prepare("SELECT event_id, kind, source_trust, session_id FROM source_event WHERE kind <> 'intention.create'")
+        .expect("prepare");
+    let requests: Vec<(String, String, String, String)> = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    let (event_id, kind, trust, session) = &requests[0];
+    assert!(event_id.starts_with("evt_fc_"), "{event_id}");
+    assert_eq!((kind.as_str(), trust.as_str(), session.as_str()), ("intention.ack", "verified", "terminal"));
+    let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_ct_1").expect("get").expect("record");
+    assert_eq!(record.state, "acked");
+    let _ = std::fs::remove_dir_all(&home);
+}
