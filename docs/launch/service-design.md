@@ -350,7 +350,7 @@ Rule for every message: say what happened, say that nothing was harmed, say the 
 | Cue word is too common | "'the' is too common to be a cue, because it would fire on almost every message. Pick a more specific word." |
 | The same reminder already exists | "You already have this reminder (id <id>). Nothing new was saved." |
 | 200 open reminders reached | "You have 200 open reminders, which is the limit. Close some from your terminal with `fieldjay-coding ack <id>` first." |
-| A close command run by the agent, or not in a terminal device | "fieldjay-coding: acknowledge needs a terminal for its input and its output; nothing was stored" *(the program prints the command's own word in place of `acknowledge`: `acknowledge`, `cancel`, `re-arm`, `adopt` or `unadopt`)* |
+| A close command whose input or output is not a terminal device (for example one the agent runs in its own shell; this does not stop one run under `script`, see [`intentions-v1.md`](../intentions-v1.md) §11, honest limit) | "fieldjay-coding: acknowledge needs a terminal for its input and its output; nothing was stored" *(the program prints the command's own word in place of `acknowledge`: `acknowledge`, `cancel`, `re-arm`, `adopt` or `unadopt`)* |
 | The retyped id does not match | "The id you typed does not match. Nothing was changed." |
 | `doctor` finds a missing hook | "recorder hooks: missing. Word cues will not fire. Run the connect command again." |
 
