@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 fn home(name: &str) -> PathBuf {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-close-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir(&home).expect("home");
     home
 }
 

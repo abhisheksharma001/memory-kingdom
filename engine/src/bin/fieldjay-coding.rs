@@ -399,9 +399,10 @@ mod tests {
     #[test]
     fn close_on_stores_a_verified_request_only_after_the_id_is_typed_again() {
         let (path, conn) = file_with_reminder("retype", "rotate the keys");
-        // A wrong id, an empty line, a prefix, no input, a space after or
-        // before the id, and the id in capitals store nothing.
-        for typed in ["evt_cl_2\n", "\n", "evt_cl\n", "", "evt_cl_1 \n", " evt_cl_1\n", "EVT_CL_1\n"] {
+        // A wrong id, an empty line, a prefix, no input, a space or a tab
+        // after the id, a space before it, and the id in capitals store
+        // nothing.
+        for typed in ["evt_cl_2\n", "\n", "evt_cl\n", "", "evt_cl_1 \n", "evt_cl_1\t\n", " evt_cl_1\n", "EVT_CL_1\n"] {
             let (done, out) = close(&conn, Close::Adopt, "evt_cl_1", typed);
             assert!(!done, "{typed:?}");
             assert!(out.ends_with("Not the same id. Nothing was stored.\n"), "{out}");
@@ -463,21 +464,27 @@ mod tests {
         assert!(out.ends_with("Done: re-arm evt_cl_w.\n"), "{out}");
         assert_eq!(state_of("evt_cl_w"), "dormant");
         assert_eq!(requests(&conn).last(), Some(&("intention.rearm".to_string(), "verified".to_string())));
-        // Every request has an `event_id` of `evt_fc_` and 32 hex digits, and
-        // the session `terminal`.
+        // Every request has an `event_id` of `evt_fc_` and 32 lower-case hex
+        // digits, the session `terminal`, an empty body and task, the trace
+        // text `[]`, and the contract version `fieldjay-coding-0.1`.
         let mut statement = conn
-            .prepare("SELECT event_id, session_id FROM source_event WHERE kind LIKE 'intention.%' AND kind <> 'intention.create'")
+            .prepare("SELECT event_id, session_id, body, task_id, trace_ids, contract_version FROM source_event WHERE kind LIKE 'intention.%' AND kind <> 'intention.create'")
             .expect("prepare");
-        let stored: Vec<(String, String)> = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        let stored: Vec<(String, String, String, String, String, String)> = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))
             .expect("query")
             .collect::<Result<_, _>>()
             .expect("rows");
         assert_eq!(stored.len(), 4);
-        for (event_id, session_id) in &stored {
+        for (event_id, session_id, body, task_id, trace_ids, contract_version) in &stored {
             let hex = event_id.strip_prefix("evt_fc_").unwrap_or("");
-            assert!(hex.len() == 32 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()), "{event_id}");
+            assert!(hex.len() == 32 && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')), "{event_id}");
             assert_eq!(session_id, "terminal", "{event_id}");
+            assert_eq!(
+                (body.as_str(), task_id.as_str(), trace_ids.as_str(), contract_version.as_str()),
+                ("", "", "[]", "fieldjay-coding-0.1"),
+                "{event_id}"
+            );
         }
         drop(statement);
         drop(conn);
@@ -520,25 +527,51 @@ mod tests {
 
     #[test]
     fn close_on_shows_every_field_with_control_characters_escaped() {
-        let text = "pay\u{1b}[2J\u{1b}[Hthe invoice\nnow";
+        let text = "pay\u{1b}[2J\u{1b}[Hthe invoice\nnow, café";
         let (path, conn) = file_with_reminder("escape", text);
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
-        assert!(out.contains("Text: pay\\u{1b}[2J\\u{1b}[Hthe invoice\\nnow\n"), "{out}");
-        assert!(!out.contains('\u{1b}'), "{out}");
+        assert!(out.contains("Text: pay\\u{1b}[2J\\u{1b}[Hthe invoice\\nnow, café\n"), "{out:?}");
+        assert!(!out.contains('\u{1b}'), "{out:?}");
+        // The id the owner typed on the command line is escaped where the
+        // program repeats it: for an unknown id (the "No reminder" line), and
+        // for a reminder whose id holds an escape sequence and that is
+        // accepted (the "Done" line).
+        let (done, out) = close(&conn, Close::Ack, "evt\u{1b}[2J_x", "no\n");
+        assert!(!done);
+        assert_eq!(out, "No reminder evt\\u{1b}[2J_x in this audience. Nothing was stored.\n");
+        let create = NewSourceEvent {
+            event_id: "evt\u{1b}[2J_d",
+            body: "second reminder",
+            occurred_at: "2020-01-01T00:00:00Z",
+            session_id: "ses_test",
+            task_id: "tsk_test",
+            trace_ids: "[]",
+            contract_version: "fieldjay-coding-test",
+            kind: "intention.create",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Untrusted,
+        };
+        let cue = IntentionCue::DueAt { due_at: "2020-01-03T00:00:00Z" };
+        assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
+        let (done, out) = close(&conn, Close::Ack, "evt\u{1b}[2J_d", "evt\u{1b}[2J_d\n");
+        assert!(done, "{out:?}");
+        assert!(out.ends_with("Done: acknowledge evt\\u{1b}[2J_d.\n"), "{out:?}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         // A hand-written row (the engine never writes one): the cue shown
         // before the text is escaped too.
         let edit = |sql: &str| conn.execute(sql, []).expect("hand edit");
         edit("UPDATE intention SET words = 'alpha\u{1b}[2J\nbeta' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
-        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, cue words: alpha\\u{1b}[2J\\nbeta.\n"), "{out}");
-        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, cue words: alpha\\u{1b}[2J\\nbeta.\n"), "{out:?}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         edit("UPDATE intention SET words = NULL, due_at = '2020\u{1b}[2J\n01' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
-        assert!(out.contains(", not adopted, due at 2020\\u{1b}[2J\\n01.\n"), "{out}");
-        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        assert!(out.contains(", not adopted, due at 2020\\u{1b}[2J\\n01.\n"), "{out:?}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         // The id, `state`, and `created_trust` are escaped too. The table's
         // CHECK constraints refuse such a `state` or `created_trust` unless a
         // hand-editor turns the checks off, as here; the program escapes them
@@ -547,8 +580,8 @@ mod tests {
         edit("UPDATE intention SET intention_id = 'evt\u{1b}[2J', state = 'dormant\u{1b}[2J', created_trust = 'untrusted\u{1b}[H' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt\u{1b}[2J", "no\n");
         assert!(!done);
-        assert!(out.starts_with("Reminder evt\\u{1b}[2J: dormant\\u{1b}[2J, created untrusted\\u{1b}[H, not adopted, due at "), "{out}");
-        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        assert!(out.starts_with("Reminder evt\\u{1b}[2J: dormant\\u{1b}[2J, created untrusted\\u{1b}[H, not adopted, due at "), "{out:?}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         drop(conn);
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));

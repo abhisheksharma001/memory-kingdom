@@ -23,8 +23,33 @@ const REFUSAL: &str = "needs a terminal for its input and its output; nothing wa
 fn home(name: &str) -> PathBuf {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-terminal-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir(&home).expect("home");
     home
+}
+
+/// Not a test. A new `HOME` whose coding file holds one `untrusted` time
+/// reminder, `evt_ct_1`, due in 2020, whose text is `rotate the keys`; the
+/// file is returned open.
+fn home_with_reminder(name: &str) -> (PathBuf, rusqlite::Connection) {
+    let home = home(name);
+    std::fs::create_dir_all(home.join(".fieldjay")).expect("folder");
+    let conn = open_shared(&home.join(".fieldjay/coding.db"), 2000).expect("open_shared");
+    let create = NewSourceEvent {
+        event_id: "evt_ct_1",
+        body: "rotate the keys",
+        occurred_at: "2020-01-01T00:00:00Z",
+        session_id: "ses_test",
+        task_id: "tsk_test",
+        trace_ids: "[]",
+        contract_version: "fieldjay-coding-test",
+        kind: "intention.create",
+        principal_id: "prn_abhishek",
+        audience: "claude-code",
+        source_trust: SourceTrust::Untrusted,
+    };
+    let cue = IntentionCue::DueAt { due_at: "2020-01-02T00:00:00Z" };
+    assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
+    (home, conn)
 }
 
 /// `script` running `/bin/sh -c line` on a new pseudo-terminal, its record
@@ -96,8 +121,8 @@ fn on_terminal(home: &Path, line: &str, typed: Option<&str>) -> (Option<i32>, St
 fn a_close_command_refuses_when_its_output_is_not_a_terminal() {
     let home = home("output-file");
     let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" adopt evt_any > "$HOME/stdout""#, None);
-    assert_eq!(code, Some(1), "{shown}");
-    assert!(shown.contains(&format!("fieldjay-coding: adopt {REFUSAL}")), "{shown}");
+    assert_eq!(code, Some(1), "{shown:?}");
+    assert!(shown.contains(&format!("fieldjay-coding: adopt {REFUSAL}")), "{shown:?}");
     assert_eq!(std::fs::read(home.join("stdout")).expect("stdout"), b"");
     // Refused before the file is opened: no folder, no file.
     assert!(!home.join(".fieldjay").exists());
@@ -108,41 +133,24 @@ fn a_close_command_refuses_when_its_output_is_not_a_terminal() {
 fn a_close_command_refuses_when_its_input_is_not_a_terminal() {
     let home = home("input-null");
     let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" adopt evt_any < /dev/null"#, None);
-    assert_eq!(code, Some(1), "{shown}");
-    assert!(shown.contains(&format!("fieldjay-coding: adopt {REFUSAL}")), "{shown}");
+    assert_eq!(code, Some(1), "{shown:?}");
+    assert!(shown.contains(&format!("fieldjay-coding: adopt {REFUSAL}")), "{shown:?}");
     assert!(!home.join(".fieldjay").exists());
     let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
 fn ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again() {
-    let home = home("both-ends");
-    std::fs::create_dir_all(home.join(".fieldjay")).expect("folder");
-    let conn = open_shared(&home.join(".fieldjay/coding.db"), 2000).expect("open_shared");
-    let create = NewSourceEvent {
-        event_id: "evt_ct_1",
-        body: "rotate the keys",
-        occurred_at: "2020-01-01T00:00:00Z",
-        session_id: "ses_test",
-        task_id: "tsk_test",
-        trace_ids: "[]",
-        contract_version: "fieldjay-coding-test",
-        kind: "intention.create",
-        principal_id: "prn_abhishek",
-        audience: "claude-code",
-        source_trust: SourceTrust::Untrusted,
-    };
-    let cue = IntentionCue::DueAt { due_at: "2020-01-02T00:00:00Z" };
-    assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
-    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" ack evt_ct_1"#, Some("evt_ct_1"));
-    assert_eq!(code, Some(0), "{shown}");
+    let (home, conn) = home_with_reminder("both-ends");
+    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" ack evt_ct_1 2> "$HOME/stderr""#, Some("evt_ct_1"));
+    assert_eq!(code, Some(0), "{shown:?}");
     assert!(
         shown.starts_with(
             "Reminder evt_ct_1: dormant, created untrusted, not adopted, due at 2020-01-02T00:00:00Z.\nText: rotate the keys\nTo acknowledge it, type its id again: "
         ),
-        "{shown}"
+        "{shown:?}"
     );
-    assert!(shown.ends_with("Done: acknowledge evt_ct_1.\n"), "{shown}");
+    assert!(shown.ends_with("Done: acknowledge evt_ct_1.\n"), "{shown:?}");
     let mut statement = conn
         .prepare("SELECT event_id, kind, source_trust, session_id FROM source_event WHERE kind <> 'intention.create'")
         .expect("prepare");
@@ -157,5 +165,19 @@ fn ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again() {
     assert_eq!((kind.as_str(), trust.as_str(), session.as_str()), ("intention.ack", "verified", "terminal"));
     let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_ct_1").expect("get").expect("record");
     assert_eq!(record.state, "acked");
+    // Everything went to the terminal's output: nothing to standard error.
+    assert_eq!(std::fs::read(home.join("stderr")).expect("stderr"), b"");
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn ack_on_a_terminal_stores_nothing_when_another_id_is_typed() {
+    let (home, conn) = home_with_reminder("wrong-id");
+    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" ack evt_ct_1"#, Some("evt_ct_2"));
+    assert_eq!(code, Some(1), "{shown:?}");
+    assert!(shown.ends_with("Not the same id. Nothing was stored.\n"), "{shown:?}");
+    // Only the create is in the log.
+    let rows: i64 = conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("count");
+    assert_eq!(rows, 1);
     let _ = std::fs::remove_dir_all(&home);
 }
