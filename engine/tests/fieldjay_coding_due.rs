@@ -13,7 +13,7 @@ use std::process::{Command, Output};
 fn home(name: &str) -> PathBuf {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir(&home).expect("home");
     home
 }
 
@@ -154,7 +154,7 @@ fn due_withholds_agent_made_text_and_prints_no_close_command() {
     assert_eq!(events(&conn), before);
     let text = String::from_utf8(output.stdout).expect("utf-8");
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 7, "{text}");
+    assert_eq!(lines.len(), 7, "{text:?}");
     assert_eq!(lines[0], "Fieldjay: 5 reminder(s) due for this coding agent.");
     assert!(lines.contains(
         &"- (id not shown: not 1 to 64 letters, digits, _ or -): expired without its cue; cue words: quarterly audit; agent-made, not adopted"
@@ -163,7 +163,7 @@ fn due_withholds_agent_made_text_and_prints_no_close_command() {
     let cut = format!("renew the domain {}", "y".repeat(183));
     assert!(lines.contains(
         &format!("- evt_cd_observed: due; due at 2020-01-04T00:00:00Z; created observed; text: {cut} [cut]").as_str()
-    ), "{text}");
+    ), "{text:?}");
     assert!(lines.contains(&"- evt_cd_agent_time: due; due at 2020-01-01T00:00:00Z; agent-made, not adopted"));
     assert!(lines.contains(
         &"- evt_cd_agent_words: fired by untrusted text; cue words: deploy staging; agent-made, not adopted"
@@ -172,7 +172,7 @@ fn due_withholds_agent_made_text_and_prints_no_close_command() {
         &"- evt_cd_owner: due; due at 2020-01-02T00:00:00Z; created verified; text: call the vendor about the invoice"
     ));
     for hidden in ["MARKER", "IGNORE", "fieldjay-coding", "cancel", "rearm", "re-arm", "ack "] {
-        assert!(!text.contains(hidden), "{hidden} in {text}");
+        assert!(!text.contains(hidden), "{hidden} in {text:?}");
     }
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -232,7 +232,7 @@ fn due_output_stays_under_the_hook_cap_at_its_largest() {
     let output = run(&home, &["due"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let text = String::from_utf8(output.stdout).expect("utf-8");
-    assert_eq!(text.lines().count(), 7, "{text}");
+    assert_eq!(text.lines().count(), 7, "{text:?}");
     assert!(text.starts_with("Fieldjay: 5 reminder(s) due for this coding agent, 2 more not shown.\n"));
     let chars = text.chars().count();
     println!("largest page: {chars} characters");
