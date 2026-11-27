@@ -12416,8 +12416,8 @@ mod tests {
         let (path, conn) = file_with_reminder("escape", text);
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
-        assert!(out.contains("Text: pay\\u{1b}[2J\\u{1b}[Hthe invoice\\nnow, café\n"), "{out}");
-        assert!(!out.contains('\u{1b}'), "{out}");
+        assert!(out.contains("Text: pay\\u{1b}[2J\\u{1b}[Hthe invoice\\nnow, café\n"), "{out:?}");
+        assert!(!out.contains('\u{1b}'), "{out:?}");
         // The id the owner typed on the command line is escaped where the
         // program repeats it: for an unknown id (the "No reminder" line), and
         // for a reminder whose id holds an escape sequence and that is
@@ -12450,13 +12450,13 @@ mod tests {
         edit("UPDATE intention SET words = 'alpha\u{1b}[2J\nbeta' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
-        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, cue words: alpha\\u{1b}[2J\\nbeta.\n"), "{out}");
-        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, cue words: alpha\\u{1b}[2J\\nbeta.\n"), "{out:?}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         edit("UPDATE intention SET words = NULL, due_at = '2020\u{1b}[2J\n01' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
-        assert!(out.contains(", not adopted, due at 2020\\u{1b}[2J\\n01.\n"), "{out}");
-        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        assert!(out.contains(", not adopted, due at 2020\\u{1b}[2J\\n01.\n"), "{out:?}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         // The id, `state`, and `created_trust` are escaped too. The table's
         // CHECK constraints refuse such a `state` or `created_trust` unless a
         // hand-editor turns the checks off, as here; the program escapes them
@@ -12465,8 +12465,8 @@ mod tests {
         edit("UPDATE intention SET intention_id = 'evt\u{1b}[2J', state = 'dormant\u{1b}[2J', created_trust = 'untrusted\u{1b}[H' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt\u{1b}[2J", "no\n");
         assert!(!done);
-        assert!(out.starts_with("Reminder evt\\u{1b}[2J: dormant\\u{1b}[2J, created untrusted\\u{1b}[H, not adopted, due at "), "{out}");
-        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out}");
+        assert!(out.starts_with("Reminder evt\\u{1b}[2J: dormant\\u{1b}[2J, created untrusted\\u{1b}[H, not adopted, due at "), "{out:?}");
+        assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         drop(conn);
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
