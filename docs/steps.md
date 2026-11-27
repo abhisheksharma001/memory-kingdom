@@ -12656,7 +12656,7 @@ What no test here can catch: `&&` changed to `||` in the terminal check (the tes
 
 ### F-51.6c — A test of the close commands' terminal check under the system `script` command (issue #338's breaks 17 and 18, and the `&&` mutant)
 
-**Status:** ready to build; ticket only (no test code in the repo yet), senior review of this ticket pending. Filled 2026-11-27 by an Opus 5.5 planner from `main` at `e9b772f` (F-51.6b and its tests follow-up, PR #353, merged). The test file below, its six breaks, F-51.6b's twenty-four breaks, both mutant commands, and the flakiness runs were run on scratch clones of `e9b772f` outside the repo (rustc 1.98.0, cargo-mutants 27.1.0, macOS 27.0, BSD `script` of this Mac); nothing was built in `engine/`. **Not run:** this test on Linux. util-linux `script`'s form and exit status were read in its source at tag `v2.42.4` and then run, with a shell command in place of the program, on util-linux 2.38.1 in a local Debian bookworm container with no network (**Research**); the Rust test itself was not run there. Owner choice 2026-11-27: "Try the script test in its own PR" (memo O-053).
+**Status:** ready to build; ticket only (no test code in the repo yet), senior review of this ticket done in PR #364 (approve with minors, 0.85; the minors are fixed in this ticket). Filled 2026-11-27 by an Opus 5.5 planner from `main` at `e9b772f` (F-51.6b and its tests follow-up, PR #353, merged). The test file below, its six breaks, F-51.6b's twenty-four breaks, both mutant commands, and the flakiness runs were run on scratch clones of `e9b772f` outside the repo (rustc 1.98.0, cargo-mutants 27.1.0, macOS 27.0, BSD `script` of this Mac); nothing was built in `engine/`. **Not run:** this test on Linux. util-linux `script`'s form and exit status were read in its source at tag `v2.42.4` and then run, with a shell command in place of the program, on util-linux 2.38.1 in a local Debian bookworm container with no network (**Research**); the Rust test itself was not run there. Owner choice 2026-11-27: "Try the script test in its own PR" (memo O-053).
 **PR:** one (the build). This ticket is its own docs-only PR before it.
 **Depends on:** F-51.6b (merged: PR #337, tests follow-up PR #353, `main` at `e9b772f`). Nothing else.
 **Blocks:** nothing. F-51.8b and F-51.9 do not touch the new file, and no anchor of theirs is changed by this step (**Change** 3 lists the F-51.6b text it edits; none of it is quoted by F-51.8b or F-51.9, checked by search on `e9b772f`). Order with them is free. If F-51.9 merges first, the program moves to `../engine/src/bin/fieldjay-coding/main.rs` (proposed in F-51.9): the binary keeps its name, so `CARGO_BIN_EXE_fieldjay-coding` and the test need no change, but the **Breaks** below then apply to `main.rs` and restore it with `git checkout -- engine/src/bin/fieldjay-coding/main.rs`.
@@ -12690,7 +12690,7 @@ What no test here can catch: `&&` changed to `||` in the terminal check (the tes
 **Planner choices** (open to the senior reviewer's objection):
 1. **The platform rule** (**Needs the owner** 1). `cfg!(target_os = "linux")` picks util-linux's form, `script -qec <line> /dev/null`, with `SHELL=/bin/sh` set because `-c` runs the line with `$SHELL -c`; `-e` is needed there, because without it `script` exits 0 whatever the program did. Every other system gets the BSD form, `script -q /dev/null /bin/sh -c <line>` (run here on macOS; on any other system not checked). Both run the same `/bin/sh` line, so the line needs no quoting: the program's path and `HOME` reach it as `$PROGRAM` and `$HOME`. `script` not found: `spawn` fails and the test fails with `run the system `script` command (BSD on macOS, util-linux on Linux)`; a `script` that does not take that form fails the test with its exit code and what the terminal showed (`script`'s own usage line goes to the test's standard error). No branch skips: a skip that passes is a decoy, and a red test tells the developer to install `script` (on Debian it is in `bsdutils`, an Essential package, so it is normally there; other distributions not checked). Windows: the package's program and its other tests do not build there today (**Today** 5); nothing changes.
 2. **Typing the id waits for the prompt, and the pipe stays open.** The test writes the id and one line break into `script`'s standard input only after `type its id again: ` has appeared in `script`'s output, and closes that pipe only after `script` has exited. The pseudo-terminal echoes the id and turns the program's `\n` into `\r\n`; the typed line arrives as the id and `\n` (or `\r` and `\n`), which the program's `typed.trim_end_matches(['\n', '\r'])` accepts. No `sleep`: the loop waits on the output in 10 ms steps, bounded by the deadline. (Typing at once also worked 5 of 5 times with the pipe open, but waiting for the prompt costs nothing and does not rely on the terminal keeping input that arrives before the program reads.)
-3. **No hang, ever.** One deadline per run, 20 s, with the standard library only: `try_wait` in the loop, then `kill`, `wait`, and a failure that prints what the terminal showed. A run takes about 0.06 s and at most 0.54 s under a load average of 49 (37 times less than the deadline); a hung run is caught in 20 s and leaves no process (measured). A reader thread moves `script`'s output into a channel so the loop never blocks on a read.
+3. **No hang, ever.** One deadline per run, 20 s, with the standard library only: `try_wait` in the loop, then `kill`, `wait`, and a failure that prints what the terminal showed. A run takes about 0.06 s and at most 0.54 s under a load average of 49 (37 times less than the deadline); a hung run is caught in 20 s and leaves no process (measured: the program dies of the hang-up when `script` is killed; a program that ignored SIGHUP would be left running). A reader thread moves `script`'s output into a channel so the loop never blocks on a read.
 4. **Each refusal test pins the reason.** Standard output to a file (input a terminal), and standard input from `/dev/null` (output a terminal), each in an empty `HOME`: exit 1, the gate's own line on the terminal (the program writes it to standard error, which `script` shows), and no `.fieldjay` folder (the gate comes before the file is opened). The output test also checks that the file got nothing. Under issue #338's breaks 17 and 18 (**Breaks** rows 1 and 2) the broken program exits 1 too, so the exit code alone catches nothing (**Today** 3). One command, `adopt`, for both: the gate is one function for all five commands, and the unit tests cover each kind below it; `adopt` is the one an agent most wants (it makes `due` print agent text).
 5. **One positive path, `ack`.** An untrusted reminder due in 2020 is made in a scratch `HOME` with the engine's `intend` (as `fieldjay_coding_close.rs` does), `ack` runs with both ends a terminal, the id is typed, and the test checks: exit 0; the header, the text, and the prompt at the start of the output; `Done: acknowledge evt_ct_1.` at its end; exactly one request stored, `intention.ack`, `verified`, session `terminal`, `event_id` starting `evt_fc_`; the reminder `acked`. `ack` because its result is a state the test can read. A second positive path (`adopt`) would run the same gate and the same `close_on`, which the unit tests already cover for every kind, so it adds no break it catches; not added. The echo of the typed id is not compared (it depends on the terminal's echo setting, `-E` on Linux).
 6. **Output hygiene.** The only normalisation is removing `\r`. The program prints no escape sequence on these paths (measured: the raw bytes above), and the test compares only the lines it needs (`contains` for the refusal line, `starts_with` and `ends_with` for the positive path), never the whole screen.
@@ -12873,28 +12873,198 @@ fn ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again() {
    2. `a_close_command_refuses_when_its_input_is_not_a_terminal`: output a terminal, input `/dev/null`: exit 1, the gate's line, no `.fieldjay`. Catches issue #338's break 18 (the input check dropped), the `&&` mutant, and the input check reading standard error instead.
    3. `ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again`: both ends a terminal, the id typed after the prompt: exit 0, the header and the prompt, `Done: acknowledge evt_ct_1.`, one `intention.ack` request labelled `verified`, session `terminal`, `event_id` starting `evt_fc_`, the reminder `acked`. Catches a gate that refuses a real terminal (break 6 below); it is the automated form of the positive half of the owner's live check, not a replacement for it (the owner's own terminal, **What no test here can catch**).
 2. **Breaks, after the commit.** Run each break in **Breaks** alone, then F-51.6b's twenty-four, restoring with `git checkout -- engine/src/bin/fieldjay-coding.rs` after each; then the mutant commands in **Mutants**; delete any `engine/mutants.out*` folder.
-3. **Docs, second commit.** The PR's number goes in this ticket's **Status** and in the F-51.6b lines below, written as `PR #<F-51.6c>`; replace it by hand (issue #114). Each "find" is on `e9b772f` and occurs exactly once in the F-51.6b section (from `### F-51.6b` to `### F-51.6c`) unless the row says otherwise, checked by count; this ticket quotes them too, so search that section only, and read `\|` in this table as `|`. Row 13 is in the top Status line and row 14 in this ticket. If one is missing, stop and report.
+3. **Docs, second commit.** The PR's number goes in this ticket's **Status** and in the F-51.6b lines below, written as `PR #<F-51.6c>`; replace it by hand (issue #114). Each edit is a row of the table below and, where it quotes text, one or two fenced blocks after the table (a **Find** block: the text as it stands on `e9b772f`; a **Replace** block: what it becomes; an **Append** block: text added at the end of a cell). Each block is one line: copy it exactly, without the fence and without any indentation; nothing in it is escaped. A Find occurs exactly once in the F-51.6b section (from `### F-51.6b` to `### F-51.6c`), checked by count, unless its row says otherwise; this ticket quotes them too, so search that section only. Row 13 is in the top Status line, row 14 in this ticket's **Status** line, row 15 in `../.claude/CLAUDE.md`. If one is missing, stop and report.
 
-   | # | Where (line on `e9b772f`) | Find | Replace with |
-   |---|---|---|---|
-   | 1 | F-51.6b **Status** (11838) | `while issue #338's breaks 17 and 18, the two halves of the terminal check, stay open (**Breaks**, the paragraph after the table).` | `while issue #338's breaks 17 and 18, the two halves of the terminal check, stayed open until F-51.6c (PR #<F-51.6c>), whose test runs the program under the system `script` command and catches both and the `&&` mutant (the paragraph after **Breaks**).` |
-   | 2 | F-51.6b **Confidence** (11845) | `Not higher: the terminal check cannot be tested positively without a pseudo-terminal crate (the success path is tested below the check, and the check itself only negatively; break table note), and` | `Not higher: the terminal check was tested only with no terminal until F-51.6c (PR #<F-51.6c>) tested it both ways under the system `script` command, with no crate, and` |
-   | 3 | F-51.6b **Verify** (12604) | `` `tests/fieldjay_coding_due.rs` `5 passed`, doc-tests `0 passed`; `` | `` `tests/fieldjay_coding_due.rs` `5 passed`, `tests/fieldjay_coding_terminal.rs` `3 passed` (since F-51.6c), doc-tests `0 passed`; `` |
-   | 4 | F-51.6b **Breaks** intro (12610) | `The library's 213 pass in every break, and every target not named passes in full.` | `The library's 213 pass in every break, and every target not named passes in full. Since F-51.6c, `fieldjay_coding_terminal` runs too; rows 1, 2, 22, and 23 name its failures, and it passes in full in every other row (measured 2026-11-27).` |
-   | 5 | F-51.6b **Breaks** row 1 (12614) | the end of the row's Expected result | add at the end of that cell (before the row's last pipe) `; and, since F-51.6c, `fieldjay_coding_terminal` `1 passed; 2 failed`: `a_close_command_refuses_when_its_output_is_not_a_terminal`, `a_close_command_refuses_when_its_input_is_not_a_terminal`` |
-   | 6 | F-51.6b **Breaks** row 2 (12615) | the same | add at the end of that cell (before the row's last pipe) `; and, since F-51.6c, `fieldjay_coding_terminal` `2 passed; 1 failed`: `ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again`` |
-   | 7 | F-51.6b **Breaks** row 22 (12635) | the same | the same text as row 6 of this table |
-   | 8 | F-51.6b **Breaks** row 23 (12636) | the same | the same text as row 6 of this table |
-   | 9 | F-51.6b, the paragraph after **Breaks** (12639) | from `What no test here can catch: ` up to and including `a test of any of the three needs a pseudo-terminal crate, which needs the owner's go.` | `What no test here can catch, since F-51.6c (PR #<F-51.6c>): nothing in the terminal check. `&&` changed to `\|\|`, and either half of the check deleted alone (issue #338's breaks 17 and 18, not this table's rows 17 and 18), each fail `../engine/tests/fieldjay_coding_terminal.rs`, which runs the program under the system `script` command with one end a terminal and the other not (F-51.6c **Breaks**). The owner's live check (step 4) still covers the owner's own terminal.` |
-   | 9b | F-51.6b, the same paragraph (12639) | `Then run both mutant commands below and report any mutant that survives other than this one, instead of fixing it here.` | `Then run both mutant commands below (with `--test fieldjay_coding_terminal`, row 10) and report any mutant that survives, instead of fixing it here.` |
-   | 10 | F-51.6b, the two mutant commands (12642 and 12643; two occurrences, replace both) | `-- --bin fieldjay-coding --test fieldjay_coding_close --test fieldjay_coding_due)` | `-- --bin fieldjay-coding --test fieldjay_coding_close --test fieldjay_coding_due --test fieldjay_coding_terminal)` |
-   | 11 | F-51.6b, the expected mutant results (12646) | `and each exits 2 because of that one: `src/bin/fieldjay-coding.rs:234:41: replace && with \|\| in close`, the terminal check above.` | `and each exits 2 because of that one: `src/bin/fieldjay-coding.rs:234:41: replace && with \|\| in close`, the terminal check above. *(F-51.6c, 2026-11-27:)* with `--test fieldjay_coding_terminal` added, as the commands now read, they print `43 mutants tested ...: 42 caught, 1 unviable` and `29 mutants tested ...: 29 caught`, each exit 0, and `234:41` is caught (F-51.6c **Mutants**).` |
-   | 12 | F-51.6b **Research flags** (12653) | `- **A pseudo-terminal test.** The positive terminal path has no automated test. A dev-dependency (for example a pty crate) would test it, and needs the owner's go.` | `- **A pseudo-terminal test.** Closed by F-51.6c (PR #<F-51.6c>): the system `script` command gives the program a terminal with no dependency; both halves of the check and the positive path are tested.` |
-   | 13 | top Status paragraph (line 3) | `F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is ready to build.` | `F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #<F-51.6c>).` |
-   | 14 | this ticket's **Status** | `ready to build; ticket only (no test code in the repo yet), senior review of this ticket pending.` | `done, PR #<F-51.6c>.` followed by what was learned (the counts, the breaks, the mutant numbers, any difference from this ticket) |
+   | # | Where (line on `e9b772f`) | What to do |
+   |---|---|---|
+   | 1 | F-51.6b **Status** (11838) | replace Find 1 by Replace 1 |
+   | 2 | F-51.6b **Confidence** (11845) | replace Find 2 by Replace 2 |
+   | 3 | F-51.6b **Verify** (12604) | replace Find 3 by Replace 3 |
+   | 4 | F-51.6b **Breaks** intro (12610) | replace Find 4 by Replace 4 |
+   | 5 | F-51.6b **Breaks** row 1 (12614) | at the end of that row's Expected-result cell, before the row's last pipe, add Append 5 |
+   | 6 | F-51.6b **Breaks** row 2 (12615) | at the end of that row's Expected-result cell, before the row's last pipe, add Append 6 |
+   | 7 | F-51.6b **Breaks** row 22 (12635) | at the end of that row's Expected-result cell, before the row's last pipe, add Append 6 again |
+   | 8 | F-51.6b **Breaks** row 23 (12636) | at the end of that row's Expected-result cell, before the row's last pipe, add Append 6 again |
+   | 9 | F-51.6b, the paragraph after **Breaks** (12639) | replace Find 9 by Replace 9 |
+   | 9b | F-51.6b, the same paragraph (12639) | replace Find 9b by Replace 9b |
+   | 10 | F-51.6b, the two mutant commands (12642 and 12643; two occurrences, replace both) | replace Find 10 by Replace 10, in both places |
+   | 10b | F-51.6b, the second mutant command (12643) | replace Find 10b by Replace 10b (this makes the second command diff against `f0ccc06`, as **Mutants** below says; without it the command tests nothing) |
+   | 11 | F-51.6b, the expected mutant results (12646) | replace Find 11 by Replace 11 |
+   | 12 | F-51.6b **Research flags** (12653) | replace Find 12 by Replace 12 |
+   | 13 | top Status paragraph (line 3) | replace Find 13 by Replace 13 |
+   | 14 | this ticket's **Status** line (row 14's own Find block below quotes it too, so replace only the one in **Status**) | replace Find 14 by Replace 14, then add after it what was learned (the counts, the breaks, the mutant numbers, any difference from this ticket) |
+   | 15 | `../.claude/CLAUDE.md`, the `- F-51.6b:` bullet | replace Find 15 by Replace 15 |
 
    Left as they are, on purpose (history, or still true): F-51.6b **Status**'s counts (what its builder measured), its **Files**, **Locked tests**, and **Acceptance** (no count there; the new file is not F-51.6b's), its **Change** 2 and the "What each pins" list (they describe F-51.6b's own tests), and its **Change** 4 (the owner's live check stays the owner's).
-   - `../.claude/CLAUDE.md`: in the `- F-51.6b:` bullet, after `Without the sandbox this is a speed bump: a model can run the command under `script` (measured).` add ` F-51.6c: a test runs the commands under the system `script` command (BSD form on macOS, util-linux's on Linux; no crate) and fails if either half of the terminal check is dropped or the check becomes an "or"; the gate still accepts any terminal.`
+
+**Row 1, Find** (F-51.6b **Status** (11838)):
+
+```text
+while issue #338's breaks 17 and 18, the two halves of the terminal check, stay open (**Breaks**, the paragraph after the table).
+```
+
+**Row 1, Replace:**
+
+```text
+while issue #338's breaks 17 and 18, the two halves of the terminal check, stayed open until F-51.6c (PR #<F-51.6c>), whose test runs the program under the system `script` command and catches both and the `&&` mutant (the paragraph after **Breaks**).
+```
+
+**Row 2, Find** (F-51.6b **Confidence** (11845)):
+
+```text
+Not higher: the terminal check cannot be tested positively without a pseudo-terminal crate (the success path is tested below the check, and the check itself only negatively; break table note), and
+```
+
+**Row 2, Replace:**
+
+```text
+Not higher: the terminal check was tested only with no terminal until F-51.6c (PR #<F-51.6c>) tested it both ways under the system `script` command, with no crate, and
+```
+
+**Row 3, Find** (F-51.6b **Verify** (12604)):
+
+```text
+`tests/fieldjay_coding_due.rs` `5 passed`, doc-tests `0 passed`;
+```
+
+**Row 3, Replace:**
+
+```text
+`tests/fieldjay_coding_due.rs` `5 passed`, `tests/fieldjay_coding_terminal.rs` `3 passed` (since F-51.6c), doc-tests `0 passed`;
+```
+
+**Row 4, Find** (F-51.6b **Breaks** intro (12610)):
+
+```text
+The library's 213 pass in every break, and every target not named passes in full.
+```
+
+**Row 4, Replace:**
+
+```text
+The library's 213 pass in every break, and every target not named passes in full. Since F-51.6c, `fieldjay_coding_terminal` runs too; rows 1, 2, 22, and 23 name its failures, and it passes in full in every other row (measured 2026-11-27).
+```
+
+**Row 5, Append** (F-51.6b **Breaks** row 1 (12614)):
+
+```text
+; and, since F-51.6c, `fieldjay_coding_terminal` `1 passed; 2 failed`: `a_close_command_refuses_when_its_output_is_not_a_terminal`, `a_close_command_refuses_when_its_input_is_not_a_terminal`
+```
+
+**Row 6, Append** (F-51.6b **Breaks** row 2 (12615)):
+
+```text
+; and, since F-51.6c, `fieldjay_coding_terminal` `2 passed; 1 failed`: `ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again`
+```
+
+**Row 9, Find** (F-51.6b, the paragraph after **Breaks** (12639)):
+
+```text
+What no test here can catch: `&&` changed to `||` in the terminal check (the tests have neither a terminal input nor a terminal output, so both forms refuse), and, for the same reason, either half of that check deleted alone, the two halves of that miss (issue #338's breaks 17 and 18, not this table's rows 17 and 18: `if !(std::io::stdin().is_terminal()) {` with the standard output check gone, and `if !(std::io::stdout().is_terminal()) {` with the standard input check gone; each passes every test, run again by the tests follow-up on 2026-11-27). The owner's live check (step 4) covers the positive path; a test of any of the three needs a pseudo-terminal crate, which needs the owner's go.
+```
+
+**Row 9, Replace:**
+
+```text
+What no test here can catch, since F-51.6c (PR #<F-51.6c>): nothing in the terminal check. `&&` changed to `||`, and either half of the check deleted alone (issue #338's breaks 17 and 18, not this table's rows 17 and 18), each fail `../engine/tests/fieldjay_coding_terminal.rs`, which runs the program under the system `script` command with one end a terminal and the other not (F-51.6c **Breaks**). The owner's live check (step 4) still covers the owner's own terminal. The check still accepts any terminal device, `script` included, until F-51.7's sandbox.
+```
+
+**Row 9b, Find** (F-51.6b, the same paragraph (12639)):
+
+```text
+Then run both mutant commands below and report any mutant that survives other than this one, instead of fixing it here.
+```
+
+**Row 9b, Replace:**
+
+```text
+Then run both mutant commands below (with `--test fieldjay_coding_terminal`, row 10) and report any mutant that survives, instead of fixing it here.
+```
+
+**Row 10, Find** (F-51.6b, the two mutant commands (12642 and 12643; two occurrences, replace both); occurs twice, replace both):
+
+```text
+-- --bin fieldjay-coding --test fieldjay_coding_close --test fieldjay_coding_due)
+```
+
+**Row 10, Replace:**
+
+```text
+-- --bin fieldjay-coding --test fieldjay_coding_close --test fieldjay_coding_due --test fieldjay_coding_terminal)
+```
+
+**Row 10b, Find** (F-51.6b, the second mutant command (12643)):
+
+```text
+git diff --relative origin/main > "$TMPDIR/f516b.diff" && cargo mutants --in-diff "$TMPDIR/f516b.diff"
+```
+
+**Row 10b, Replace:**
+
+```text
+git diff --relative f0ccc06 > "${TMPDIR:-/tmp}/f516b.diff" && cargo mutants --in-diff "${TMPDIR:-/tmp}/f516b.diff"
+```
+
+**Row 11, Find** (F-51.6b, the expected mutant results (12646)):
+
+```text
+and each exits 2 because of that one: `src/bin/fieldjay-coding.rs:234:41: replace && with || in close`, the terminal check above.
+```
+
+**Row 11, Replace:**
+
+```text
+and each exits 2 because of that one: `src/bin/fieldjay-coding.rs:234:41: replace && with || in close`, the terminal check above. *(F-51.6c, 2026-11-27:)* with `--test fieldjay_coding_terminal` added, as the commands now read, they print `43 mutants tested ...: 42 caught, 1 unviable` and `29 mutants tested ...: 29 caught`, each exit 0, and `234:41` is caught (F-51.6c **Mutants**).
+```
+
+**Row 12, Find** (F-51.6b **Research flags** (12653)):
+
+```text
+- **A pseudo-terminal test.** The positive terminal path has no automated test. A dev-dependency (for example a pty crate) would test it, and needs the owner's go.
+```
+
+**Row 12, Replace:**
+
+```text
+- **A pseudo-terminal test.** Closed by F-51.6c (PR #<F-51.6c>): the system `script` command gives the program a terminal with no dependency; both halves of the check and the positive path are tested.
+```
+
+**Row 13, Find** (top Status paragraph (line 3)):
+
+```text
+F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is ready to build.
+```
+
+**Row 13, Replace:**
+
+```text
+F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #<F-51.6c>).
+```
+
+**Row 14, Find** (this ticket's **Status** line (row 14's own Find block below quotes it too, so replace only the one in **Status**)):
+
+```text
+ready to build; ticket only (no test code in the repo yet), senior review of this ticket done in PR #364 (approve with minors, 0.85; the minors are fixed in this ticket).
+```
+
+**Row 14, Replace:**
+
+```text
+done, PR #<F-51.6c>.
+```
+
+**Row 15, Find** (`../.claude/CLAUDE.md`, the `- F-51.6b:` bullet):
+
+```text
+Without the sandbox this is a speed bump: a model can run the command under `script` (measured).
+```
+
+**Row 15, Replace:**
+
+```text
+Without the sandbox this is a speed bump: a model can run the command under `script` (measured). F-51.6c: a test runs the commands under the system `script` command (BSD form on macOS, util-linux's on Linux; no crate) and fails if either half of the terminal check is dropped or the check becomes an "or"; the gate still accepts any terminal.
+```
+
 4. **Owner's live check:** none new. F-51.6b's step 4 (memo O-051) is unchanged and still the owner's.
 
 **Acceptance:**
@@ -12928,7 +13098,7 @@ fn ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again() {
 
 **F-51.6b's twenty-four breaks, with this file added** (run 2026-11-27, each alone, `cargo test --no-fail-fast`, on the scratch clone of `e9b772f` with the new file): each of the twenty-four gave exactly F-51.6b's **Expected result** for the targets it names, the library `213 passed` and `fieldjay_coding_due` in full except where named, and `fieldjay_coding_terminal` `3 passed` in every row but four: row 1 (no terminal check) `1 passed; 2 failed` (both refusal tests: one end a terminal is let through); row 2 (`Observed`) and rows 22 (`evt_fx_`) and 23 (session `shell`) `2 passed; 1 failed` (`ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again`, which checks the label, the prefix, and the session of the stored request). Those four rows fail more than before, never less; **Change** 3 rows 4 to 8 write that into F-51.6b's table. No break that another test is meant to catch passes because of this file, and the file fails under no break that does not touch the gate or the stored request.
 
-**Mutants** (cargo-mutants 27.1.0, run 2026-11-27 on the scratch clone with the new file; from `engine/`; each `-o` to a scratch folder): F-51.6b's two commands with `--test fieldjay_coding_terminal` added (as **Change** 3 row 10 makes them read):
+**Mutants** (cargo-mutants 27.1.0, run 2026-11-27 on the scratch clone with the new file; from `engine/`; each `-o` to a scratch folder): F-51.6b's two commands with `--test fieldjay_coding_terminal` added (as **Change** 3 rows 10 and 10b make them read):
 
    ```
    (cd engine && cargo mutants -f src/bin/fieldjay-coding.rs -- --bin fieldjay-coding --test fieldjay_coding_close --test fieldjay_coding_due --test fieldjay_coding_terminal)
