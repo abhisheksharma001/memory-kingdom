@@ -194,7 +194,7 @@ The Light Harness sidecar (D3) stays blocked by R-4. Intentions do not require i
 
 ## 11. Coding-agent surface (R-7 answered 2026-11-13)
 
-Which of these steps are built is in the F-51 paragraph below the table in §10 and on each step's ticket in [`steps.md`](steps.md), on its **Status** line. This section replaces the three-line plan of 2026-11-07, which gave the agent a local tool to "create, list, acknowledge, and cancel". The answer to R-7 ([`research.md`](research.md)) and the owner's decisions of 2026-11-13 (memo decision D-060) changed it. A name of a program, command or file below is a proposal until its step's ticket says done.
+Not all of this section is built. Which of these steps are built is in the F-51 paragraph below the table in §10 and on each step's ticket in [`steps.md`](steps.md), on its **Status** line. This section replaces the three-line plan of 2026-11-07, which gave the agent a local tool to "create, list, acknowledge, and cancel". The answer to R-7 ([`research.md`](research.md)) and the owner's decisions of 2026-11-13 (memo decision D-060) changed it. A name of a program, command or file below is a proposal until its step's ticket says done.
 
 **Surface.**
 

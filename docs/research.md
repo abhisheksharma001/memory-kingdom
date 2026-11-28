@@ -153,7 +153,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Confidence:** 0.50 (low) — the hook and tool mechanics are known in outline only, and no design for trust labelling of model-initiated calls exists.
 **Review:** higher model on the trust-labelling decision.
 **Serves:** Success 1 for the coding-agent consumer without letting injected text cancel or acknowledge real reminders.
-**Status:** answered 2026-11-13 for the F-51 design, with the owner's decisions of the same day (memo decision D-060). One lookup stays open as R-7a (below). Nothing is built.
+**Status:** answered 2026-11-13 for the F-51 design, with the owner's decisions of the same day (memo decision D-060). One lookup stays open as R-7a (below). Nothing is built. *Update 2026-11-28 (issue #383):* "Nothing is built" was true on 2026-11-13. The F-51 steps built since then are marked on each ticket's **Status** line in [`steps.md`](steps.md).
 **Answer:** the label comes from the channel a call arrives on, never from an argument, an environment variable, or text. The design is in [`intentions-v1.md`](intentions-v1.md) §11; the short form:
 
 - **Labels.** Every call the model makes, through any tool, is `untrusted`, and so is every tool-output event. A typed prompt is also `untrusted` until R-7a finds a way to tell it apart. The owner's own terminal command is `verified`, and only when it runs on a terminal device and the owner retypes the reminder's id; no flag can set a label. *Correction 2026-11-28 (issue #348, wording):* this bullet said "a real terminal"; the check is `is_terminal()` on standard input and output, so any terminal device passes (see [`intentions-v1.md`](intentions-v1.md) §11, honest limit).
