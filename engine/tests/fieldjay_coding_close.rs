@@ -47,10 +47,10 @@ fn close_commands_refuse_without_a_terminal_and_store_nothing() {
     let home = home("no-terminal");
     for command in ["ack", "cancel", "rearm", "adopt", "unadopt"] {
         let output = run(&home, &[command, "evt_any"]);
-        assert_eq!(output.status.code(), Some(1), "{command}");
-        assert!(output.stdout.is_empty(), "{command}");
+        assert_eq!(output.status.code(), Some(1), "{command:?}");
+        assert!(output.stdout.is_empty(), "{command:?}");
         let stderr = String::from_utf8(output.stderr).expect("utf-8");
-        assert!(stderr.ends_with("needs a terminal for its input and its output; nothing was stored\n"), "{stderr}");
+        assert!(stderr.ends_with("needs a terminal for its input and its output; nothing was stored\n"), "{stderr:?}");
     }
     // Nothing was made: not the folder, not the file.
     assert!(!home.join(".fieldjay").exists());
@@ -108,9 +108,9 @@ fn due_shows_the_text_of_an_adopted_reminder_only() {
             "- evt_cc_refused: due; due at 2020-01-02T00:00:00Z; agent-made, not adopted",
             "- evt_cc_taken_back: due; due at 2020-01-03T00:00:00Z; agent-made, not adopted",
         ],
-        "{text}"
+        "{text:?}"
     );
-    assert!(!text.contains("MARKER"), "{text}");
+    assert!(!text.contains("MARKER"), "{text:?}");
     assert!(!text.contains(['\u{2028}', '\u{2029}']), "{text:?}");
     let _ = std::fs::remove_dir_all(&home);
 }
