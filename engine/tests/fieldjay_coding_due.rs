@@ -113,7 +113,7 @@ fn due_withholds_agent_made_text_and_prints_no_close_command() {
     );
     create(
         &conn,
-        &event("evt_cd_owner", "call\u{1b}the vendor\nabout\tthe\rinvoice", "intention.create", SourceTrust::Verified),
+        &event("evt_cd_owner", "call\u{1b}the vendor\nabout\tthe\rinvoice\u{9b}now", "intention.create", SourceTrust::Verified),
         &due_time("2020-01-02T00:00:00Z"),
     );
     // An `observed` reminder shows its text too, cut to 200 bytes and marked.
@@ -169,7 +169,7 @@ fn due_withholds_agent_made_text_and_prints_no_close_command() {
         &"- evt_cd_agent_words: fired by untrusted text; cue words: deploy staging; agent-made, not adopted"
     ));
     assert!(lines.contains(
-        &"- evt_cd_owner: due; due at 2020-01-02T00:00:00Z; created verified; text: call the vendor about the invoice"
+        &"- evt_cd_owner: due; due at 2020-01-02T00:00:00Z; created verified; text: call the vendor about the invoice now"
     ));
     for hidden in ["MARKER", "IGNORE", "fieldjay-coding", "cancel", "rearm", "re-arm", "ack "] {
         assert!(!text.contains(hidden), "{hidden} in {text:?}");
@@ -191,8 +191,8 @@ fn due_fails_open_with_one_line_for_the_user() {
         assert_eq!(output.status.code(), Some(2), "{output:?}");
         assert!(output.stdout.is_empty(), "{output:?}");
         let stderr = String::from_utf8(output.stderr).expect("utf-8");
-        assert_eq!(stderr.lines().count(), 1, "{stderr}");
-        assert!(stderr.starts_with("fieldjay-coding due: no reminders shown: "), "{stderr}");
+        assert_eq!(stderr.lines().count(), 1, "{stderr:?}");
+        assert!(stderr.starts_with("fieldjay-coding due: no reminders shown: "), "{stderr:?}");
     }
     // No HOME at all.
     let output = Command::new(env!("CARGO_BIN_EXE_fieldjay-coding"))
@@ -248,7 +248,7 @@ fn only_due_with_no_argument_is_a_command() {
         assert_eq!(output.status.code(), Some(2), "{args:?}");
         assert!(output.stdout.is_empty(), "{args:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.starts_with("usage: fieldjay-coding ") && stderr.lines().count() == 1, "{stderr}");
+        assert!(stderr.starts_with("usage: fieldjay-coding ") && stderr.lines().count() == 1, "{stderr:?}");
     }
     assert!(!home.join(".fieldjay").exists());
     let _ = std::fs::remove_dir_all(&home);

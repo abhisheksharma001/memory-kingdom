@@ -405,14 +405,14 @@ mod tests {
         for typed in ["evt_cl_2\n", "\n", "evt_cl\n", "", "evt_cl_1 \n", "evt_cl_1\t\n", " evt_cl_1\n", "EVT_CL_1\n"] {
             let (done, out) = close(&conn, Close::Adopt, "evt_cl_1", typed);
             assert!(!done, "{typed:?}");
-            assert!(out.ends_with("Not the same id. Nothing was stored.\n"), "{out}");
+            assert!(out.ends_with("Not the same id. Nothing was stored.\n"), "{out:?}");
         }
         assert!(requests(&conn).is_empty());
         // The id typed again: one `verified` adopt is stored and accepted.
         let (done, out) = close(&conn, Close::Adopt, "evt_cl_1", "evt_cl_1\n");
-        assert!(done, "{out}");
-        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, due at 2020-01-02T00:00:00Z.\nText: rotate the keys\nTo adopt it, type its id again: "), "{out}");
-        assert!(out.ends_with("Done: adopt evt_cl_1.\n"), "{out}");
+        assert!(done, "{out:?}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, due at 2020-01-02T00:00:00Z.\nText: rotate the keys\nTo adopt it, type its id again: "), "{out:?}");
+        assert!(out.ends_with("Done: adopt evt_cl_1.\n"), "{out:?}");
         assert_eq!(requests(&conn), [("intention.adopt".to_string(), "verified".to_string())]);
         assert!(intention_adopted(&conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("adopted"));
         // Ack, then a second ack is refused by the engine and changes nothing.
@@ -424,7 +424,7 @@ mod tests {
         assert_eq!(state(&conn), "acked");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "evt_cl_1\n");
         assert!(!done);
-        assert!(out.ends_with("Refused (Closed). The reminder is unchanged.\n"), "{out}");
+        assert!(out.ends_with("Refused (Closed). The reminder is unchanged.\n"), "{out:?}");
         assert_eq!(
             requests(&conn),
             [
@@ -460,8 +460,8 @@ mod tests {
         let state_of = |id: &str| get_intention(&conn, PRINCIPAL, AUDIENCE, id).expect("get").expect("record").state;
         assert_eq!(state_of("evt_cl_w"), "fired");
         let (done, out) = close(&conn, Close::Rearm, "evt_cl_w", "evt_cl_w\n");
-        assert!(done, "{out}");
-        assert!(out.ends_with("Done: re-arm evt_cl_w.\n"), "{out}");
+        assert!(done, "{out:?}");
+        assert!(out.ends_with("Done: re-arm evt_cl_w.\n"), "{out:?}");
         assert_eq!(state_of("evt_cl_w"), "dormant");
         assert_eq!(requests(&conn).last(), Some(&("intention.rearm".to_string(), "verified".to_string())));
         // Every request has an `event_id` of `evt_fc_` and 32 lower-case hex
@@ -478,12 +478,12 @@ mod tests {
         assert_eq!(stored.len(), 4);
         for (event_id, session_id, body, task_id, trace_ids, contract_version) in &stored {
             let hex = event_id.strip_prefix("evt_fc_").unwrap_or("");
-            assert!(hex.len() == 32 && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')), "{event_id}");
-            assert_eq!(session_id, "terminal", "{event_id}");
+            assert!(hex.len() == 32 && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')), "{event_id:?}");
+            assert_eq!(session_id, "terminal", "{event_id:?}");
             assert_eq!(
                 (body.as_str(), task_id.as_str(), trace_ids.as_str(), contract_version.as_str()),
                 ("", "", "[]", "fieldjay-coding-0.1"),
-                "{event_id}"
+                "{event_id:?}"
             );
         }
         drop(statement);
@@ -499,17 +499,17 @@ mod tests {
         // Never adopted: shown as not adopted; the engine accepts the
         // unadopt, stores it, and nothing changes.
         let (done, out) = close(&conn, Close::Unadopt, "evt_cl_1", "evt_cl_1\n");
-        assert!(done, "{out}");
-        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, due at 2020-01-02T00:00:00Z.\nText: rotate the keys\nTo unadopt it, type its id again: "), "{out}");
-        assert!(out.ends_with("Done: unadopt evt_cl_1.\n"), "{out}");
+        assert!(done, "{out:?}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, due at 2020-01-02T00:00:00Z.\nText: rotate the keys\nTo unadopt it, type its id again: "), "{out:?}");
+        assert!(out.ends_with("Done: unadopt evt_cl_1.\n"), "{out:?}");
         assert!(!intention_adopted(&conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("adopted"));
         // Adopted, then taken back: shown as adopted, and no longer adopted after.
         let (done, _) = close(&conn, Close::Adopt, "evt_cl_1", "evt_cl_1\n");
         assert!(done);
         assert!(intention_adopted(&conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("adopted"));
         let (done, out) = close(&conn, Close::Unadopt, "evt_cl_1", "evt_cl_1\n");
-        assert!(done, "{out}");
-        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, adopted, due at "), "{out}");
+        assert!(done, "{out:?}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, adopted, due at "), "{out:?}");
         assert!(!intention_adopted(&conn, PRINCIPAL, AUDIENCE, "evt_cl_1").expect("adopted"));
         assert_eq!(
             requests(&conn),
@@ -560,12 +560,12 @@ mod tests {
         assert!(out.ends_with("Done: acknowledge evt\\u{1b}[2J_d.\n"), "{out:?}");
         assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         // A hand-written row (the engine never writes one): the cue shown
-        // before the text is escaped too.
+        // before the text is escaped too, and its non-ASCII character is not.
         let edit = |sql: &str| conn.execute(sql, []).expect("hand edit");
-        edit("UPDATE intention SET words = 'alpha\u{1b}[2J\nbeta' WHERE intention_id = 'evt_cl_1'");
+        edit("UPDATE intention SET words = 'alpha\u{1b}[2J\nbéta' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");
         assert!(!done);
-        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, cue words: alpha\\u{1b}[2J\\nbeta.\n"), "{out:?}");
+        assert!(out.starts_with("Reminder evt_cl_1: dormant, created untrusted, not adopted, cue words: alpha\\u{1b}[2J\\nbéta.\n"), "{out:?}");
         assert!(!out.contains('\u{1b}') && out.lines().count() == 3, "{out:?}");
         edit("UPDATE intention SET words = NULL, due_at = '2020\u{1b}[2J\n01' WHERE intention_id = 'evt_cl_1'");
         let (done, out) = close(&conn, Close::Cancel, "evt_cl_1", "no\n");

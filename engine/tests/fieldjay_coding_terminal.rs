@@ -2,10 +2,12 @@
 //! system `script` command, which gives the program a real pseudo-terminal
 //! with no crate and no unsafe code (F-51.6c). `script` must be on `PATH`
 //! (BSD `script` on macOS, util-linux `script` on Linux); without it these
-//! tests fail, they do not skip. Each test has its own `HOME`.
+//! tests fail, they do not skip. Each test has its own `HOME`. The same runs
+//! pin what each command stores on that terminal and how a failed one exits.
 
 use fieldjay_engine::{
-    get_intention, intend, open_shared, IntendReport, IntentionCue, NewSourceEvent, SourceTrust,
+    append_source_event, get_intention, intend, open_shared, AppendReport, IntendReport,
+    IntentionCue, NewSourceEvent, SourceTrust,
 };
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -161,7 +163,7 @@ fn ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again() {
         .expect("rows");
     assert_eq!(requests.len(), 1, "{requests:?}");
     let (event_id, kind, trust, session) = &requests[0];
-    assert!(event_id.starts_with("evt_fc_"), "{event_id}");
+    assert!(event_id.starts_with("evt_fc_"), "{event_id:?}");
     assert_eq!((kind.as_str(), trust.as_str(), session.as_str()), ("intention.ack", "verified", "terminal"));
     let record = get_intention(&conn, "prn_abhishek", "claude-code", "evt_ct_1").expect("get").expect("record");
     assert_eq!(record.state, "acked");
@@ -180,4 +182,92 @@ fn ack_on_a_terminal_stores_nothing_when_another_id_is_typed() {
     let rows: i64 = conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("count");
     assert_eq!(rows, 1);
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Not a test. This file's clock, written as the program writes `occurred_at`.
+fn clock(conn: &rusqlite::Connection) -> String {
+    conn.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0)).expect("clock")
+}
+
+#[test]
+fn unadopt_rearm_and_cancel_on_a_terminal_each_store_their_own_request() {
+    let (home, conn) = home_with_reminder("each-command");
+    // A re-arm is accepted from `fired` only: a word reminder that a later
+    // event has fired.
+    let create = NewSourceEvent {
+        event_id: "evt_ct_w",
+        body: "renew the cert",
+        occurred_at: "2020-01-01T00:00:00Z",
+        session_id: "ses_test",
+        task_id: "tsk_test",
+        trace_ids: "[]",
+        contract_version: "fieldjay-coding-test",
+        kind: "intention.create",
+        principal_id: "prn_abhishek",
+        audience: "claude-code",
+        source_trust: SourceTrust::Untrusted,
+    };
+    let cue = IntentionCue::Words { words: &["renew"], task_scope: None, expires_at: None };
+    assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
+    let later = NewSourceEvent { event_id: "evt_ct_fire", body: "renew it", kind: "test.event", ..create };
+    assert_eq!(append_source_event(&conn, &later).expect("append"), AppendReport::Stored);
+    let before = clock(&conn);
+    for (command, id, verb) in
+        [("unadopt", "evt_ct_1", "unadopt"), ("rearm", "evt_ct_w", "re-arm"), ("cancel", "evt_ct_1", "cancel")]
+    {
+        let (code, shown) = on_terminal(&home, &format!(r#"exec "$PROGRAM" {command} {id}"#), Some(id));
+        assert_eq!(code, Some(0), "{command:?}: {shown:?}");
+        assert!(shown.ends_with(&format!("Done: {verb} {id}.\n")), "{command:?}: {shown:?}");
+    }
+    // The engine refuses a close of a closed reminder: exit 1.
+    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" ack evt_ct_1"#, Some("evt_ct_1"));
+    assert_eq!(code, Some(1), "{shown:?}");
+    assert!(shown.ends_with("Refused (Closed). The reminder is unchanged.\n"), "{shown:?}");
+    let after = clock(&conn);
+    let mut statement = conn
+        .prepare("SELECT kind, source_trust, occurred_at FROM source_event WHERE kind LIKE 'intention.%' AND kind <> 'intention.create' ORDER BY seq")
+        .expect("prepare");
+    let requests: Vec<(String, String, String)> = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    let stored: Vec<(&str, &str)> = requests.iter().map(|(kind, trust, _)| (kind.as_str(), trust.as_str())).collect();
+    assert_eq!(
+        stored,
+        [
+            ("intention.unadopt", "verified"),
+            ("intention.rearm", "verified"),
+            ("intention.cancel", "verified"),
+            ("intention.ack", "verified"),
+        ]
+    );
+    // Each request carries the time it was made.
+    for (kind, _, occurred_at) in &requests {
+        assert!(before <= *occurred_at && *occurred_at <= after, "{kind:?}: {occurred_at:?}");
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_close_command_that_fails_after_the_terminal_check_exits_1() {
+    // The coding file cannot be opened: `.fieldjay` is a plain file.
+    let unopenable = home("unopenable");
+    std::fs::write(unopenable.join(".fieldjay"), "not a folder").expect("write");
+    let (code, shown) = on_terminal(&unopenable, r#"exec "$PROGRAM" ack evt_ct_1"#, None);
+    assert_eq!(code, Some(1), "{shown:?}");
+    assert!(shown.contains(".fieldjay: ") && shown.ends_with("; nothing was stored\n"), "{shown:?}");
+    // The request cannot be written: a trigger refuses the row.
+    let (unwritable, conn) = home_with_reminder("unwritable");
+    conn.execute_batch(
+        "CREATE TRIGGER no_ack BEFORE INSERT ON source_event WHEN NEW.kind = 'intention.ack' BEGIN SELECT RAISE(ABORT, 'no write'); END",
+    )
+    .expect("trigger");
+    let (code, shown) = on_terminal(&unwritable, r#"exec "$PROGRAM" ack evt_ct_1"#, Some("evt_ct_1"));
+    assert_eq!(code, Some(1), "{shown:?}");
+    assert!(shown.contains("no write") && !shown.contains("Done: "), "{shown:?}");
+    let rows: i64 = conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("count");
+    assert_eq!(rows, 1);
+    let _ = std::fs::remove_dir_all(&unopenable);
+    let _ = std::fs::remove_dir_all(&unwritable);
 }
