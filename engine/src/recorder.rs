@@ -7,7 +7,7 @@
 //! `untrusted` and appended. `prepare` reads no clock and no file; `record`
 //! only appends.
 
-use crate::redact::{redact, Redacted};
+use crate::redact::{redact, Redacted, REDACTED};
 use crate::stored_form::{cut_text, word_set};
 use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
@@ -89,7 +89,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
             }
             let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
             let mut leaves = Vec::new();
-            collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), None, &mut leaves);
+            collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
             let redacted = redact_response(&leaves);
@@ -125,61 +125,94 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     Ok(Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() })
 }
 
-/// Every string in `value`, with the nearest object key above it, in the
-/// order serde_json keeps an object (sorted by key).
-fn collect_strings<'a>(value: &'a Value, key: Option<&'a str>, out: &mut Vec<(Option<&'a str>, &'a str)>) {
+/// What the object keys above a string say about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Under {
+    /// No key above it names a secret.
+    Plain,
+    /// A key above it is an `Authorization` header's name.
+    Authorization,
+    /// A key above it is a secret's name (`password`, `api_key`).
+    Secret,
+}
+
+/// What a string under the key `name` is, when `name` is itself under
+/// `parent`. `redact`'s own rules say which names count, asked once for each
+/// key, so a long key costs one scan and not one for each string under it. A
+/// name `redact` cannot scan counts as a secret's.
+fn under(name: &str, parent: Under) -> Under {
+    let finds = |text: String, rule: &str| match redact(&text) {
+        Redacted::Withheld(_) => true,
+        Redacted::Text { counts, .. } => counts.iter().any(|(id, _)| *id == rule),
+    };
+    if parent == Under::Secret || finds(format!("{name}=\"x\""), "secret-assignment") {
+        Under::Secret
+    } else if parent == Under::Authorization || finds(format!("{name}: Bearer x"), "authorization-header") {
+        Under::Authorization
+    } else {
+        Under::Plain
+    }
+}
+
+/// Every string in `value`, with what the keys above it say, in the order
+/// serde_json keeps an object (sorted by key).
+fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a str)>) {
     match value {
-        Value::String(text) => out.push((key, text)),
-        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, key, out)),
-        Value::Object(map) => map.iter().for_each(|(name, item)| collect_strings(item, Some(name), out)),
+        Value::String(text) => out.push((above, text)),
+        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, above, out)),
+        Value::Object(map) => map.iter().for_each(|(name, item)| collect_strings(item, under(name, above), out)),
         _ => {}
     }
 }
 
 /// Redact a tool's response twice and keep only the words both passes keep
-/// (review rounds 1 and 2 of PR #140):
-/// - pass A redacts each string with its nearest key in front (`key: value`)
-///   and takes the key off again unless redaction changed it, so
-///   `"password": "..."` in a structured response is seen as it is in text;
+/// (review rounds 1 and 2 of PR #140; PR #404):
 /// - pass B redacts all the strings joined by line breaks, so a secret split
 ///   across strings (a PEM key returned as an array of lines, or a `<private>`
-///   block that opens in one string and closes in the next) is seen whole.
+///   block that opens in one string and closes in the next) is seen whole;
+/// - pass A redacts each string with what the keys above it say: the whole of
+///   a string under a secret's name is removed, whatever it holds and however
+///   deep it is, and a string under an `Authorization` key is read with that
+///   name in front.
 ///
 /// The text returned holds pass A's words that pass B also holds, plus the
 /// word `redacted` of the marker; a word that either pass removed is gone.
 /// Its word set is the stored body, so the returned text is meant for
 /// `word_set` only. Each rule's count is the larger of the two passes'. If
-/// either pass is withheld, the response is: pass B withholds a response
-/// whose strings, joined, are over `REDACT_SCAN_MAX_BYTES`, and pass A one
-/// string that is over it with its key in front.
-fn redact_response(leaves: &[(Option<&str>, &str)]) -> Redacted {
-    let mut parts = Vec::with_capacity(leaves.len());
-    let mut counts: Vec<(&'static str, usize)> = Vec::new();
-    for (key, value) in leaves {
-        let prefix = key.map(|key| format!("{key}: ")).unwrap_or_default();
-        match redact(&format!("{prefix}{value}")) {
-            Redacted::Withheld(reason) => return Redacted::Withheld(reason),
-            Redacted::Text { text, counts: found } => {
-                parts.push(match text.strip_prefix(&prefix) {
-                    Some(rest) => rest.to_string(),
-                    None => text,
-                });
-                for (id, n) in found {
-                    match counts.iter_mut().find(|(seen, _)| *seen == id) {
-                        Some(entry) => entry.1 += n,
-                        None => counts.push((id, n)),
-                    }
-                }
-            }
-        }
-    }
+/// either pass is withheld, the response is: pass B, which runs first,
+/// withholds a response whose strings, joined, are over
+/// `REDACT_SCAN_MAX_BYTES`.
+fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
+    const HEADER: &str = "Authorization: ";
     let joined: Vec<&str> = leaves.iter().map(|(_, value)| *value).collect();
     let (whole, whole_counts) = match redact(&joined.join("\n")) {
         Redacted::Withheld(reason) => return Redacted::Withheld(reason),
         Redacted::Text { text, counts } => (text, counts),
     };
+    let mut parts = Vec::with_capacity(leaves.len());
+    let mut counts: Vec<(&'static str, usize)> = Vec::new();
+    for (above, value) in leaves {
+        let (part, found) = match above {
+            Under::Secret if value.is_empty() => continue,
+            Under::Secret => (REDACTED.to_string(), vec![("secret-assignment", 1)]),
+            Under::Plain | Under::Authorization => {
+                let prefix = if *above == Under::Authorization { HEADER } else { "" };
+                match redact(&format!("{prefix}{value}")) {
+                    Redacted::Withheld(reason) => return Redacted::Withheld(reason),
+                    Redacted::Text { text, counts } => (text.strip_prefix(prefix).unwrap_or(&text).to_string(), counts),
+                }
+            }
+        };
+        parts.push(part);
+        for (id, n) in found {
+            match counts.iter_mut().find(|(seen, _)| *seen == id) {
+                Some(entry) => entry.1 += n,
+                None => counts.push((id, n)),
+            }
+        }
+    }
     keep_larger(&mut counts, whole_counts);
-    let marker = crate::event_words(crate::redact::REDACTED);
+    let marker = crate::event_words(REDACTED);
     let kept_by_whole = crate::event_words(&whole);
     let both: Vec<String> = word_set(&parts.join("\n"), usize::MAX)
         .body
