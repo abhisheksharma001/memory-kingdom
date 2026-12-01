@@ -1,6 +1,6 @@
 # Prior art: classical Indian knowledge methods — can they propose rules for FAUNA?
 
-Status: reference notes, written 2026-12-01; Parts D, E, and F added the same day. Not a design, not a dependency, and not a decision. Raised by the owner's question on 2026-12-01: can the classical methods studied for the owner's separate Shastra Leads project (outside this repository) give FAUNA anything, in the stages still to come and in the engine as built? No research flag id is allocated here; the planner allocates one if the owner wants this pursued. Nothing in `../../engine/` was changed.
+Status: reference notes, written 2026-12-01; Parts D, E, F, and G added the same day. Not a design, not a dependency, and not a decision. Raised by the owner's question on 2026-12-01: can the classical methods studied for the owner's separate Shastra Leads project (outside this repository) give FAUNA anything, in the stages still to come and in the engine as built? No research flag id is allocated here; the planner allocates one if the owner wants this pursued. Nothing in `../../engine/` was changed.
 
 ## Sources
 
@@ -39,6 +39,13 @@ Every web source below was read on 2026-12-01 from a cached index copy; the copy
   - The inseparable tie and the separable one, and the list of seven categories: [a study of Nyāya-Vaiśeṣika](https://wisdomlib.org/hinduism/essay/nyaya-vaisheshika-critical-and-historical-study/d/doc1455994.html) (copy 2026-07-03) and [a 2024 journal article](https://anantaajournal.com/archives/2024/vol10issue1/PartA/9-5-44-994.pdf) (copy 2026-11-14).
   - A person as a stream of events, and the two kinds of truth: [Stanford Encyclopedia of Philosophy, "Buddha"](https://plato.stanford.edu/entries/buddha) (copy 2026-11-19).
   - The sentence as the unit of meaning: [Internet Encyclopedia of Philosophy, "Bhartrihari"](https://iep.utm.edu/bhartrihari) (copy 2026-11-19) and [Britannica, on the linguistic philosophies](https://britannica.com/topic/Indian-philosophy/The-linguistic-philosophies-Bhartrihari-and-Mandana-Mishra) (copy 2026-11-03), which also records that a rival school rejected the idea.
+- For Part G (added the same day):
+  - The book's contents and arguments: [Stanford Encyclopedia of Philosophy, "Gaṅgeśa"](https://plato.stanford.edu/entries/gangesa/), by Stephen Phillips, who made the only complete English translation. Read **live** on 2026-12-01; the page gives its last substantive revision as 2024-06-04. Sections 1 to 3.1 were read as page text. Sections 3.2 to 7 were read as a tool's summaries of the live page, not as the page text, so a quotation from them may not be exact.
+  - The section list of that translation (*Jewel of Reflection on the Truth about Epistemology*, 3 volumes, 2020): [a bookseller's copy of the publisher's table of contents](https://fishpond.com/Books/Jewel-of-Reflection-on-Truth-about-Epistemology-Gangesa-Stephen-Phillips-Translated-by/9781350066533) (stored copy 2026-08-16, read 2026-12-01).
+  - Size and dating: [Wikipedia, "Tattvachintamani"](https://en.wikipedia.org/wiki/Tattvacint%C4%81ma%E1%B9%87i), read live on 2026-12-01. **It disagrees with itself:** one sentence gives about 1325, another the 12th century. The Stanford article gives the first half of the 14th century. Both are reported.
+  - A mark that is in a thing, and a pointer that only helps find it: [a 1992 journal article on word meaning in Nyāya](https://link.springer.com/article/10.1007/bf00157340) (extract of a copy dated 2026-10-24) and [a paper on verbal roots in Navya-Nyāya](http://archive.org/download/indologicataurinensia_202204/volumes/vol41_42/IT_41_42_10_WADA.pdf) (extract of a copy dated 2026-11-08).
+  - Gaṅgeśa's definition of knowledge and why it leaves memory out: [a 2025 paper on knowing in Nyāya](https://philarchive.org/archive/SYLOTPv1) (extract of a copy dated 2026-05-10).
+  - The modern projects named in the owner's notes: [arXiv 2604.04937](https://arxiv.org/abs/2604.04937), read live on 2026-12-01, and four GitHub repositories read through the GitHub API on 2026-12-01.
 - FAUNA's own state was read from `main` at `b69a8b6` on 2026-12-01: [`../../PRD.md`](../../PRD.md) §1, §4.0 and §6, [`../intentions-v1.md`](../intentions-v1.md) §5, §7, §8 and §11, [`../mechanisms/README.md`](../mechanisms/README.md), [`../mechanisms/species-roster.md`](../mechanisms/species-roster.md), [`../prd/index.md`](../prd/index.md), and the public function list of `../../engine/src/lib.rs`. The full PRD, the tickets in [`../steps.md`](../steps.md), and the engine code were **not** read in full, so "not found" below means "not found in those parts".
 
 **Not checked by anyone qualified.** The pairings of a classical idea with a FAUNA rule are the writer's own (Claude, 2026-12-01). No Sanskrit scholar has reviewed them.
@@ -251,6 +258,66 @@ A smaller item: the Vaiśeṣika school listed seven kinds of thing a statement 
 
 Proofs of a creator, the relation of the soul to the absolute, the grades of souls, the subtle body, sacred diagrams, and the paths to liberation. These have a meaning, and it is about a person's freedom, not about keeping records. Tying them to a storage rule would be decoration. A classical name can make a rule sound more settled than it is (see Risks).
 
+## Part G — Gaṅgeśa's *Tattvacintāmaṇi* (added the same day)
+
+The owner asked for this one book in detail. It is the work that later Nyāya ("the logic school") is built on, written in Mithilā in the first half of the 14th century. Its name means roughly "the jewel of thought about truth". It has four chapters, one for each way of knowing a thing: seeing it, working it out, learning a name by likeness, and being told. One source puts the book at about 300 pages and the commentaries on it at about a million.
+
+**What was read, and what was not.** The Stanford Encyclopedia article by the book's translator, and the section list of the translation. **The book itself was not read.** Twelve sections are marked "title only" in the table: nothing but the title was read. For the others, only the article's short account was read.
+
+In n8n terms: the book is a manual for four input nodes and for the error branch of each. Most of its length goes to the error branches.
+
+### The whole book, by section
+
+Section names are the translator's.
+
+| Chapter | Sections | What it settles, in plain words | For FAUNA |
+|---|---|---|---|
+| 1. Perception: knowledge in general | Auspicious Performance; Knowing Veridicality; Production of Veridical Awareness; Defining Veridical Awareness; Perceptual Presentation of Something as Other Than What It Is | What knowledge is: "awareness of something there where it is". A report is trusted until something defeats it, and is checked only when it is doubted. A mistake happens when an old impression is woken and fused into what is seen now. | E2 and G3; F1, first row |
+| 1. Perception: seeing | Defining Perception; Sensory Connection; Inherence; Non-Cognition; Absence; Apperception; Indeterminate Perception; Qualifiers versus Indirect Indicators; Determinate Perception | What seeing is. How an absence is known. Looking back at one's own earlier thought. A first sight that has no label yet. A mark that is in a thing, against a pointer that only helps find it. | B1 and E1; G2; G6 |
+| 1. Perception: old physics | The Connection of the Sense Object and Light; The Perceptibility of Air; The Fiery Character of Gold; The Atomicity of the "Internal Organ" | Title only, not read. | Nothing expected |
+| 2. Inference: the rule | Inferential Knowledge; Non-Sharing of a Location; Prima Facie Views of Pervasion; The Right View of Pervasion; Universal Absence; Pervasion among Particulars; A Quatrad of Entailments; The Method of Grasping Pervasion; Hypothetical Reasoning; The Uniformity of Pervasion; The Sensory Relation Characteristic of Universals; The *upādhi* | When "wherever A, there B" may be asserted. Twenty-four definitions are rejected before one is kept. Such a rule is learned from many sightings, from the cases with and the cases without, and from "what if it were not so" reasoning. A hidden condition breaks it. | B2; G1; G4 |
+| 2. Inference: using it | What It Is To Be an Inferential Subject; Reflection; The Causal Status of the Inferential Mark; Positive-only Inference; Negative-only Inference; Implication; The Components | When an inference is called for at all: not where the thing is already settled and nobody asks again. The five-step statement. Postulation, treated here inside inference. | A3; B3; E6 |
+| 2. Inference: how it fails | The "Pseudo-Prover"; Deviation (the Common, the Unexampled, the Inconclusive); the Contradictory; Counterinference; the "Unestablished"; the "Defeated"; Showing Inference Failure | Five ways a reason fails. This part drew the most commentary of all. | E5 |
+| 2. Inference: three worked cases | Inference to the Lord; "Power"; Locatable Power; Causality; "Liberation" | A proof of a creator and of liberation, used as long worked examples. Title and a summary only. | Nothing (F-c) |
+| 3. Analogy | One short chapter | Learning what a word names. Someone is told "a *gavaya* is like a cow", later meets one, and knows "this is what the word names". | Same shape as a reminder: a description now, a match later. A name only. |
+| 4. Testimony: understanding | Denial of Testimony as a Knowledge Source; Mutual Expectation; Semantic Fit; Contiguity; Intention | Why being told is its own way of knowing. Four things a sentence needs before it can be understood. | The trust rule already built; G5 |
+| 4. Testimony: Veda and duty | The Non-Eternality of Words; Parts of the Veda as Lost or Hidden; Injunction; *Apūrva* | Title only, not read. | Not judged |
+| 4. Testimony: words | Reference to the Universal, parts one and two (the second, on indirect meaning, is the longest section of the book); Compounds; Verbal Endings; Verbal Roots; Verbal Prefixes; A Quatrad of Knowledge Sources | What a word points at. One rule for indirect meaning in place of an endless list of meanings. Sanskrit grammar (title only). Why there are four ways of knowing and no more. | Grammar: nothing. The rest: names only, below. |
+
+### G-a. Already the same
+
+| FAUNA rule | In the book | Note |
+|---|---|---|
+| The recorder skips the engine's own output; a repeat is not evidence | Knowledge is "fresh news". A memory replays an earlier awareness, so it is not a way of knowing. | The same match as the first row of the page's first table, now from Gaṅgeśa's own definition. |
+| A simpler rival must be beaten before a rule is kept ([`../mechanisms/README.md`](../mechanisms/README.md), cross-cutting rule 6) | Two of the ten kinds of "what if not" reasoning are economy and its lack | Same idea. |
+| Each rule is tried against a named baseline | Twenty-four definitions of one term are rejected, each by a counter-case, before one is kept | Same method. |
+| The table of event kinds is closed; a new kind must be declared (redo plan, rule 7) | The last section argues that there are four ways of knowing and that other proposed ones reduce to these | A name only. |
+| The cue-width count is preferred to a growing list of common words (A1) | Indirect meaning is one rule, because listing every meaning would never end | A name only. |
+
+### G-b. Seven candidates
+
+| # | Idea in the book | Stage, PRD | Candidate (proposed) | Plain baseline | Verdict |
+|---|---|---|---|---|---|
+| G1 | **The hidden condition, with an exact test.** A condition U spoils the rule "A, so B" when U is present in every case of B and absent from at least one case of A. (Fire does not always give smoke. Wet fuel is in every smoky fire and missing from some fires.) | P05 | B2 says one counter-case blocks promotion. This gives a second outcome. If a recorded field (task scope, repository, audience) is present in every success and absent from the counter-case, the rule is promoted scoped to that field. No model is needed: it is a comparison of stored fields. | B2 as written; and "never promote" | **Candidate. The strongest in Part G.** Risk: with few episodes many fields match by accident, so it needs a floor on the counts. |
+| G2 | **Looking at one's own thought is sure about what the thought said, not about whether it was true.** That look also names the kind of source, which tells one what to check. | Built part (the proposed explain command); P10 | Explain states what the engine matched and which channel wrote the record. It never states that the reminder's text is true, and its output says so. The table of kinds (redo plan, rule 7) gains one column: what to check for this kind. | Explain with no such line | **Note on A3.** No new command. |
+| G3 | **Trust by default, check on doubt.** The default is "unless there is a defeater". Checking is a separate, later act. It is done by naming the source or by an action that worked. A doubt ends where the doubter's own regular action contradicts it. | P04, P05, P07 | Gaṅgeśa's own answer to E2, as a third rule. A record stands. A doubt is itself a stored event (a defeater, or a question). Only a doubted record is checked. A check is one of two events: source named, or a verified outcome that used the record. A record that verified outcomes already rest on is not re-checked. | The two rules of E2 | **Candidate rival for the P05 proof test.** It differs from E2's mixed rule: that one splits by trust label, this one by whether a doubt was recorded. |
+| G4 | **Four circular supports:** a thing resting on itself, two things resting on each other, a ring, and a chain with no end. | P05, P04 | One property test: the support of every derived record ends in events that are not derived, and no record is in its own support. If a support link may only point to an earlier sequence number, this holds by construction and the test only states it. | Source links with no such test | **Small.** Read P05 when it is written. |
+| G5 | **Four things a sentence needs to be understood:** nothing left hanging, parts that fit ("watering with fire" does not), parts kept together, and the speaker's intent where a word has two meanings. | P11 | A seventh kind of mistake beside the six of F1: stored correctly, fired correctly, and not understandable by the reader ("fix that after this"). Two of the four are already served: a cut text is marked, and task scope is stored. No check at create is proposed; finding a dangling reference needs a model. | Six kinds | **Candidate for the evaluation set only.** |
+| G6 | **A mark in the thing, and a pointer to it.** "The house with the crow on it" finds the house. The crow may be gone tomorrow and the house is the same house. | P01, P10 | Cue words and the context at creation are pointers. Storage already keeps cue words apart from the text. What is shown at fire time from the moment of creation is labelled as "at creation". | No label | **Supports step 10 of the redo plan.** No new step. |
+| G7 | **Fresh news, or a replay.** A memory gives nothing new. | P05 | An event whose text repeats what the engine itself served earlier is marked as an echo of that record and does not count as agreement from a second channel. (An agent reads a reminder, writes it into a file, and a tool later prints the file.) | E3's count per channel | **Candidate.** Not checked: whether the engine records what it served. |
+
+### What Part G changes in earlier rows
+
+- **E5, marked addition.** The Stanford article gives Gaṅgeśa's own five: deviation (three kinds), the contradictory, the counter-inference, the unestablished (three kinds), and the defeated. The disagreement recorded under Sources is between this list and an older one.
+- **E6, marked addition.** The section on postulation sits inside the inference chapter. That supports the caution already in E6: this school does not count postulation as a way of knowing of its own.
+- **Not changed:** the redo plan and the PRD index. No step or row moves.
+
+### The modern projects in the owner's notes, checked live
+
+- The paper (arXiv 2604.04937, one author, submitted 2026-02-14) fine-tunes two small models on 55 logic problems set out in six steps. It calls the method "2,500-year-old"; the Stanford article dates Gaṅgeśa to the 14th century.
+- On 2026-12-01 the four repositories had 1, 0, 0, and 16 stars. The newest push was 2026-05-02.
+- All of them shape how a model reasons. None is about memory, and FAUNA v1 calls no model. **Nothing is taken from them.**
+
 ## Looked at and not proposed
 
 - **Fuller recitation patterns** (forward-back-forward and denser ones). They multiply the same cross-check as D2 at much higher cost. Nothing is proposed beyond D1 to D3.
@@ -262,6 +329,7 @@ Proofs of a creator, the relation of the soul to the absolute, the grades of sou
 - **Not needed now.** No built or ticketed step depends on anything here.
 - **Nothing before the launch decision** the owner set for 2026-12-10 (memo O-046). The F-51 build line is untouched.
 - **If the owner wants any of it:** A1 and A3 first, because they serve the daily-use counts of gate 2; D1 with D3 next, because the check reads only what is already built; the Hindi fixture when O-036 is planned; D2 only inside R-12's decision; B1, B2, and D5 when P07 and P05 are written. Part E adds nothing to this order for the built engine: E1 folds into the explain command and into B1; E2, E3, and E5 go with B2 into the P05 proof test; E4 and E6 wait for P04; E7 and E8 wait for P12 and P09. From Part F: F1 goes to P11 when the evaluation harness is planned; F2 goes with D1 and D5; F3 waits for P08.
+- **Part G adds nothing to this order for the built engine.** G2 and G6 are notes on the proposed explain command and on step 10 of the redo plan. G1, G3, G4, and G7 wait for P05. G5 waits for P11.
 - **Owner decisions this raises (proposed):**
   1. May a non-biological source propose a rival rule at all, or does FAUNA stay biology-only?
   2. Whether A1 is worth a ticket, and what the warning limit would be.
