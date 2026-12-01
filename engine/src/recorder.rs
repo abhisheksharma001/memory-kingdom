@@ -479,7 +479,119 @@ mod tests {
     }
 
     #[test]
-    fn a_long_key_is_scanned_once_and_an_unscannable_one_counts_as_a_secret_s() {
+    fn a_block_split_over_strings_in_any_order_keeps_only_the_marker() {
+        // Senior review of PR #404, finding 1: an object's strings were joined
+        // in the order of its keys, so a block's middle could come before its
+        // start and was stored.
+        let dashes = "-".repeat(5);
+        let name = ["PRIVATE", "KEY"].join(" ");
+        let begin = format!("{dashes}BEGIN {name}{dashes}");
+        let end = format!("{dashes}END {name}{dashes}");
+        let g = Gen::new(31);
+        let lines: Vec<String> = (0..9).map(|_| g.text(ALNUM, 64)).collect();
+        let body = lines.join("\n");
+        let all: Vec<String> = std::iter::once(begin.clone()).chain(lines).chain([end.clone()]).collect();
+        let numbered = |prefix: &str| -> serde_json::Value {
+            all.iter().enumerate().map(|(i, line)| (format!("{prefix}{}", i + 1), json!(line))).collect::<serde_json::Map<_, _>>().into()
+        };
+        for response in [
+            json!({"header": begin, "body": body, "footer": end}),
+            json!({"pem": {"type_header": begin, "base64": body}}),
+            json!({"stdout": format!("{begin}\nqz1"), "stderr": format!("qz2\n{end}")}),
+            json!({"password": begin, "body": body, "n": "deploy"}),
+            json!({begin.as_str(): body, "n": "deploy"}),
+            json!({begin.as_str(): 1, "a": body}),
+            numbered(""),
+            numbered("line"),
+            json!(all),
+        ] {
+            let (stored, counts) = stored(response);
+            assert_eq!(stored, "redacted", "{stored:?}");
+            assert!(counts["pem-private-key"] == 1 || counts == json!({}), "{counts}");
+        }
+        for response in [
+            json!({"open": "<private>", "middle": "hiddenmiddle", "close": "</private>"}),
+            json!({"1": "<private>", "2": "hiddentwo", "10": "</private>", "11": "deploy"}),
+            json!({"<private>": "hidden", "n": "deploy"}),
+            json!({"<private>password": "S3cretValueXyz99"}),
+            json!({"password<private>": "S3cretValueXyz99"}),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "redacted", "{shown}");
+        }
+        // A block that is whole in one string, or is all there is, leaves the
+        // other words.
+        assert_eq!(stored(json!({"a": "deploy <private>x</private> ok", "b": "staging"})).0, "deploy ok staging");
+        assert_eq!(stored(json!({"a": format!("deploy {begin}\n{body}\n{end}"), "b": "staging"})).0, "deploy redacted staging");
+        assert_eq!(stored(json!({"stdout": "deploy <private>x", "stderr": ""})).0, "deploy");
+    }
+
+    #[test]
+    fn a_secret_under_its_name_is_not_kept_from_another_string() {
+        // Senior review of PR #404, finding 2.
+        assert_eq!(
+            stored(json!({"password": "hunter2hunter2 staging", "note": "deploy hunter2hunter2 Staging"})).0,
+            "deploy redacted"
+        );
+    }
+
+    #[test]
+    fn the_key_rules_are_the_redactor_s_and_each_pass_is_needed() {
+        // Senior review of PR #404, finding 6.
+        for name in ["API-KEY", "client_secret", "token", "credentials", "passphrase", "PrivateKey", "accessKey"] {
+            assert_eq!(stored(json!({name: "two words", "n": "deploy"})).0, "deploy redacted", "{name}");
+        }
+        for name in ["authorization", "Proxy-Authorization"] {
+            assert_eq!(stored(json!({name: "Bearer abc123def456"})).0, "bearer redacted", "{name}");
+        }
+        // Only the joined strings hold this header.
+        assert_eq!(
+            stored(json!(["'Authorization',", "'Bearer abc123def456'", "deploy"])),
+            ("authorization bearer deploy".to_string(), json!({"authorization-header": 1}))
+        );
+        // Joined by a line break, these are not an assignment.
+        assert_eq!(stored(json!(["password:", "deploy"])).0, "deploy password");
+        // A string that fits joined and not under its `Authorization` key.
+        let input = json!({"session_id": "s", "tool_use_id": "t", "hook_event_name": "PostToolUse",
+            "tool_name": "x", "tool_input": {}, "tool_response": {"Authorization": "a".repeat(1 << 20)}});
+        let Ok(Prepared::Event { body, trace, .. }) = prepare(input.to_string().as_bytes(), Channel::Tool) else { panic!() };
+        assert_eq!(body, "");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&trace).expect("trace")["withheld"], "too_large");
+    }
+
+    #[test]
+    fn every_column_is_the_one_the_input_and_the_caller_gave() {
+        // Senior review of PR #404, findings 4 and 5.
+        let path = rec_path("columns");
+        let conn = open(&path).expect("open");
+        let prepared = prepare(&tool_input("t-col", "Read", "", "deploy"), Channel::Tool).expect("prepare");
+        record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record");
+        let columns = "event_id, body, occurred_at, session_id, task_id, trace_ids, contract_version, kind, principal_id, audience, source_trust";
+        let row: Vec<String> = conn
+            .query_row(&format!("SELECT {columns} FROM source_event"), [], |row| (0..11).map(|i| row.get(i)).collect())
+            .expect("row");
+        let trace = r#"{"dropped":0,"hook":"PostToolUse","redactions":{},"text_bytes":7,"tool":"Read","unmatchable_dropped":0,"words":1}"#;
+        assert_eq!(
+            row,
+            ["cc-tool-t-col", "deploy", "2026-11-13T10:00:00Z", "ses_1", "/w/proj", trace, "fieldjay-coding-0.1",
+             "coding.tool_output", "prn_o", "coding", "untrusted"]
+        );
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+        // A tool's name that is long, not plain, or a listed secret is not kept.
+        let g = Gen::new(41);
+        let (long, longest) = ("k".repeat(129), "k".repeat(128));
+        for (tool, kept) in [
+            (fake_token(&g).as_str(), "other"), (long.as_str(), "other"), ("", "other"), ("a b", "other"), ("caf\u{e9}", "other"),
+            (longest.as_str(), longest.as_str()), ("mcp__db-2__Query", "mcp__db-2__Query"),
+        ] {
+            let Ok(Prepared::Event { trace, .. }) = prepare(&tool_input("t", tool, "", "deploy"), Channel::Tool) else { panic!() };
+            assert_eq!(serde_json::from_str::<serde_json::Value>(&trace).expect("trace")["tool"], kept, "{tool:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker() {
         // Review before PR #404: the whole key was scanned again for each
         // string under it, so this response took minutes.
         let started = std::time::Instant::now();
@@ -487,7 +599,7 @@ mod tests {
         assert_eq!(stored(json!({long.as_str(): vec!["deploy"; 2000]})), ("deploy".to_string(), json!({})));
         assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
         let over = "k".repeat((1 << 20) + 1);
-        assert_eq!(stored(json!({over.as_str(): "staging", "n": "deploy"})), ("deploy redacted".to_string(), json!({"secret-assignment": 1})));
+        assert_eq!(stored(json!({over.as_str(): "staging", "n": "deploy"})), ("redacted".to_string(), json!({})));
     }
 
     #[test]
@@ -523,12 +635,13 @@ mod tests {
                 "{id}"
             );
         }
-        // A `<private>` block that opens in one string and closes in the next.
+        // A `<private>` block that opens in one string and closes in the next:
+        // nothing but the marker is kept (senior review of PR #404).
         let input = json!({"session_id": "s", "tool_use_id": "t-private", "hook_event_name": "PostToolUse",
             "tool_name": "Bash", "tool_input": {"command": "cat"},
             "tool_response": {"a": "deploy <private>hidden1", "b": "hidden2</private> staging"}});
         let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
-        assert_eq!(body_of(&prepared), "deploy staging");
+        assert_eq!(body_of(&prepared), "redacted");
     }
 
     #[test]
@@ -545,10 +658,13 @@ mod tests {
             ("mcp__fieldjay__get", ""),
             ("Bash", "fieldjay-coding list"),
             ("Bash", "cd x && ~/.cargo/bin/fieldjay-coding get 12"),
+            ("Bash", "./fieldjay-coding_dev list"),
         ] {
             let prepared = prepare(&tool_input("t", tool, command, "deploy staging"), Channel::Tool);
             assert!(matches!(prepared, Ok(Prepared::Skip("own_tool" | "own_command"))), "{tool} {command}: {prepared:?}");
         }
+        let near = prepare(&tool_input("t", "x_mcp__fieldjay__y", "", "deploy"), Channel::Tool);
+        assert!(matches!(near, Ok(Prepared::Event { .. })), "{near:?}");
         // The reminder's own words echoed by FAUNA leave it dormant; the same
         // words from any other tool fire it.
         let path = rec_path("self-cue");
