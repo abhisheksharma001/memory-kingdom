@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is ready; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5, and F-51.8d (memo D-079). F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -13727,6 +13727,7 @@ tmp=$(mktemp) && jq 'def drop($p; $v): if (getpath($p) | type) == "array" then s
 |---|---|---|---|---|
 | F-51.8a | The two stored forms, as pure engine functions: the word set for tool output and the cut for a typed prompt, **with the property test §11 condition 1 asks for** | one code PR | builder | property tests, breaks |
 | F-51.8b | The recorder: `fieldjay-coding event prompt\|tool` reads one hook input, skips FAUNA's own calls, redacts, stores one `untrusted` event | one code PR | builder | unit tests, breaks, a hand run of the program |
+| F-51.8d (added 2026-12-02; before F-51.8c) | The recorder loses no event to a lone surrogate or a new file, and says why it stored nothing | one code PR | builder | unit tests, a test file that runs the program, breaks |
 | F-51.8c | The two hook entries in `~/.claude/settings.json` | no code PR; a register PR for the result | the owner | a live check in a throwaway project |
 
 **Where the word-set property test lives: in F-51.8a**, the first PR, so the rule is proved before the recorder (F-51.8b) builds on it. It is not in F-51.3: the word set is not a secret control (§11, "the word set is not a secret control") and F-51.3 does not need it.
@@ -15438,11 +15439,873 @@ Restore and rerun to the full count.
 - **Limits found by the senior review, not changed:** an `Authorization` value whose scheme and credential are separate strings (`{"scheme": "Bearer", "parameter": "…"}`); a tool named `mcp__plugin_fieldjay_fieldjay__…` or `mcp__fieldjay` alone, or a command in capitals, is not skipped; a number such as `1e400` or nesting over about 125 refuses the whole input; empty ids are accepted; the hooks page (read 2026-12-01) says a failed call's `tool_response` is the error text, which planner choice 4 says is never recorded (low confidence, for F-51.8c). An open `<private>` or a private key's first line in any string, even quoted source code, costs all of that result's words when another string is not empty; a complete `<private>` block in a key does too. Every word of a string under a secret-like name (`secret_name`, `token_type`), and every word pass A removed from a string altogether, is dropped from the other strings: `{"secret_name": "deploy staging prod", "log": "deploy to staging ok"}` stores `ok redacted to`. One string of 1,048,575 or 1,048,576 bytes is withheld, since pass A adds two bytes to it.
 **Out of this step:** the hooks (F-51.8c); the typed-prompt label (R-7a, then an owner decision); a create path for the model (F-51.9); personal data in prompts; recording `PostToolUseFailure`.
 
+### F-51.8d — The recorder loses no event to a lone surrogate or a new file, and says why it stored nothing
+
+**Status:** ready once this ticket has merged; it waits for no other step. Ticket written 2026-12-02 by an Opus 5.5 planner from `main` at `99b842a`. The owner's answers: issues #405 to #408 are one step of their own that merges before F-51.8c (2026-12-01, memo D-079); #416 and #419 join it, and the four issues that only change tests (#410, #411, #412, #418) become a tests step after it (2026-12-02). Nothing here is built on `main`: the code, the tests, and the numbers below were run on a scratch copy of `99b842a`, every program run with a scratch `HOME` and fake values.
+**PR:** one, three commits (**Change**).
+**Depends on:** F-51.8b (merged, PR #404).
+**Blocks:** F-51.8c (memo D-079: the hooks are turned on after this), and through it F-51.9.
+**Research:** none. No time-varying fact is used beyond F-51.8b's hook page reading of 2026-12-01 (exit codes, standard output, time limits).
+**Model:** Opus 5.5, high effort — it changes what the program that handles secrets reads. A session on another model stops and says so.
+**Senior review:** required — secrets handling (section 14a): inputs that were refused whole are now read. Opus 5.5 in a session that did not build it. Also, from F-51.8b: a fresh agent attacks the built code **before** the PR opens, because that step's own tests passed while secrets leaked.
+**Confidence:** 0.88 — every gap was reproduced on the built program first, the patch and tests below were run whole, all 52 breaks fail, and the counts are from runs. Not higher: macOS only, and whether Claude Code sends a lone surrogate or starts hooks together on a new file was not seen.
+**Serves:** `intentions-v1.md` §11 "What is stored from a session"; PRD FR-23 (no part of an input in an error), FR-24 (the label stays fixed); issues #405, #406, #407, #408, #416, #419.
+**Files:** `../engine/src/recorder.rs`, `../engine/src/bin/fieldjay-coding.rs`, `../engine/tests/fieldjay_coding_event.rs` (new, 306 lines), `steps.md`, `intentions-v1.md` (§10), `../.claude/CLAUDE.md` (the F-51.8b bullet).
+**Locked tests:** `../engine/src/recorder.rs` from `mod tests {` and `../engine/src/bin/fieldjay-coding.rs` from `mod tests {`: the new tests go at the end of each block, and the section 19 block check prints `locked-ok` for both (run on the scratch copy: it does). `../engine/src/lib.rs`, `../engine/src/redact.rs`, `../engine/src/stored_form.rs`, and the three files in `../engine/tests/` do not change: `git diff --name-only origin/main -- engine/src/lib.rs engine/src/redact.rs engine/src/stored_form.rs engine/tests/fieldjay_coding_close.rs engine/tests/fieldjay_coding_due.rs engine/tests/fieldjay_coding_terminal.rs` prints nothing.
+
+**Today, measured on the release build of `99b842a`** (and what the patch below gives):
+
+| Input or state | Today | With the patch |
+|---|---|---|
+| A lone UTF-16 surrogate in a tool result, in a key, or in a prompt (`"deploy staging \ud83d"`; a lone low; a high before a letter; a high before a pair) | exit 1, `input: not a JSON object; nothing stored` | stored; the lone one reads as U+FFFD. A valid pair and an escaped backslash (`\\ud83d`) are stored as before |
+| 16 programs at once on a home with no file | 6 and 1 of 960, then 68 of 4,000 exit 1 and store nothing | 0 of 4,000, twice, and 0 of 960, three times |
+| 16 programs at once on a file that exists | 0 of 960 | 0 of 4,000, and 0 of 960 |
+| `1e400`; nesting 130 deep | `input: not a JSON object` | `input: a number is out of range`; `input: nested too deeply` (still nothing stored; 120 deep is stored) |
+| An empty `prompt_id` or `tool_use_id` | stored as `cc-prompt-` or `cc-tool-` | exit 1, `prompt_id: empty`, `tool_use_id: empty` |
+| No `HOME`; a home that cannot be written; `.fieldjay` is a file; `coding.db` is a folder; `coding.db` is not a database; a trigger that refuses the row | `the event could not be stored`, for each | `HOME is not set`; `the folder or the file cannot be made or written` (three times); `the file is not a usable database`; `the file refused the event` |
+| A write lock held: file in WAL mode / not in WAL mode | the same line after 2.1 s / 0.01 s | `the file is busy` after 2.1 s / 1.0 s |
+| An exclusive lock held on a file not in WAL mode | the same line after 5.2 s | `the file is busy` after 5.2 s: not changed, and over F-51.8c's 5 s limit (**Research flags**) |
+| Standard error closed | exit 101 (a panic in `eprintln!`) | exit 1 |
+| `fieldjay-coding evnt prompt` | exit 2, a usage line without `event` | exit 2, the line names `event prompt\|tool` |
+| 4 MB of lone surrogates; 4 MB of letters; 30,000 letters | refused in 29 ms; 38 ms; 18.9 ms | stored in 82 ms; 84 ms; 18.5 ms (slowest of 5) |
+
+On the unfixed code the three new library tests and seven of the ten new program tests fail; the other three (`a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently`, `a_skipped_call_makes_no_file`, `programs_started_at_once_on_a_new_file_each_store_their_event`) pass: two pin today's behaviour, and the race test catches today's race only by chance (issue #406's rate), so `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time` is the test that always catches it.
+
+**Planner choices** (open to the senior reviewer's objection):
+1. **A lone surrogate becomes `\ufffd` in the bytes, before parsing** (issue #405's fix). It reads exactly as the same input with `\ufffd` written there, which is accepted today; the length does not change. Removing the escape instead would join the words around it and lose cues. The cost: a secret that is cut in its middle by a lone surrogate (`Bearer \ud83dabc…`, a token with one inside, the key `pass\ud83dword`) is now stored in pieces, as it is today with any other odd character there (measured: the same words for `\ud83d` and `\ufffd`); today the whole input is refused. A secret **next to** one is redacted (test). Two keys that differ only in their lone surrogates become one key, and the parser keeps the last.
+2. **Only the open is tried again, and only while the file is busy:** every 10 ms, no new try once 1 s has passed. `open_shared` is not changed (F-51.1's text tells the caller to call again). The write itself already waits 2 s.
+3. **Only `event` retries.** `due` and the close commands share the gap (a first run at the same moment as another), but each is shown to the owner, who runs it again.
+4. **Fixed reasons, never SQLite's or the system's own text:** SQLite's message can hold text from the file (a trigger's message, a table's name), and the file is one the model can write today.
+5. **`open_coding_file()` keeps its name and its `String` error**, because F-51.9's copy-exact `mcp.rs` calls it with `.and_then`; the typed error is in the new `coding_file()`. `due` and the close commands print the same lines as before. F-51.9's two anchors in `main` are unchanged.
+6. **One `catch_unwind` around the whole of `event`**, instead of around `prepare` alone. No input is known that panics, so the test calls `caught` itself.
+7. **A huge number or deep nesting still stores nothing;** only the reason is true now. Reading them needs a `serde_json` feature (`arbitrary_precision`, `unbounded_depth`), which is not authorised.
+8. **`session_id` may still be empty;** issue #416 names the two ids that make an event id.
+
+**Change:**
+1. **Commit 1, the failing tests.** Add `../engine/tests/fieldjay_coding_event.rs` with exactly the content of **The test file** below, and only the part of **The patch** that adds the three tests at the end of `recorder.rs`. Run them; the ten named above fail. (The two new unit tests of the program name functions commit 2 adds, so they go there.)
+2. **Commit 2, the code:** the rest of the patch. `git apply` takes the whole block (checked: on `99b842a` it gives the files the numbers here come from); where commit 1 already holds a part, apply the rest by hand and compare with the whole.
+3. **Commit 3, the docs:** this ticket's **Status** with what was learned; in the Status paragraph of `steps.md`, `F-51.8d (the recorder's lost events and reasons) is ready` becomes `F-51.8d (the recorder's lost events and reasons) is done`; the same phrase in `intentions-v1.md` §10; one sentence at the end of F-51.8b's **Status**, dated, saying that its blocks are the files of PR #404 and that F-51.8d changed them after; the F-51.8b bullet in `../.claude/CLAUDE.md` gains `; a lone surrogate reads as U+FFFD, and a failure says why (F-51.8d)`. If a phrase is missing, stop and report.
+
+**The patch** (blank context lines are written without their space, which `git apply` takes):
+
+```diff
+diff --git a/engine/src/bin/fieldjay-coding.rs b/engine/src/bin/fieldjay-coding.rs
+--- a/engine/src/bin/fieldjay-coding.rs
++++ b/engine/src/bin/fieldjay-coding.rs
+@@ -36,16 +36,24 @@
+ //! after a later `unadopt` it withholds the text again. An `unadopt` of a
+ //! reminder that is not adopted is accepted and changes nothing (F-51.6a).
++//!
++//! `fieldjay-coding event prompt|tool` is the recorder (F-51.8b): it reads one
++//! hook input on standard input and stores at most one event, always labelled
++//! `untrusted`. It prints nothing on stdout. It exits 0 when the event is
++//! stored, was stored before, or is skipped; on any error it exits 1 with one
++//! line on stderr that holds a fixed reason and no part of the input, never
++//! exit 2.
+
+ use fieldjay_engine::{
+     ack_intention, adopt_intention, cancel_intention, get_intention, intention_adopted,
+-    list_due_intentions, open_shared, rearm_intention, unadopt_intention, DueItem, DuePage,
+-    DueReason, NewSourceEvent, RequestReport, SourceTrust, DUE_DEFAULT_MAX_ITEMS,
+-    DUE_DEFAULT_PREVIEW_BYTES,
++    list_due_intentions, open_shared, rearm_intention, unadopt_intention, AppendError, DueItem,
++    DuePage, DueReason, NewSourceEvent, OpenSharedError, RequestReport, SourceTrust,
++    DUE_DEFAULT_MAX_ITEMS, DUE_DEFAULT_PREVIEW_BYTES,
+ };
+-use rusqlite::Connection;
++use rusqlite::{Connection, ErrorCode};
+ use fieldjay_engine::recorder::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
+ use std::io::{BufRead, IsTerminal, Read, Write};
+ use std::os::unix::fs::PermissionsExt;
+ use std::process::ExitCode;
++use std::time::{Duration, Instant};
+
+ /// The owner's principal and the coding audience (spec section 3).
+@@ -55,4 +63,9 @@ const AUDIENCE: &str = "claude-code";
+ /// WAL file does not wait for a writer (F-51.1).
+ const BUSY_MS: u32 = 2000;
++/// `event` opens the file again while it is busy, with this pause, until this
++/// long after the first try: the first switch of a new file to WAL does not
++/// wait (F-51.1).
++const OPEN_PAUSE: Duration = Duration::from_millis(10);
++const OPEN_TRIES_FOR: Duration = Duration::from_millis(1000);
+
+ fn main() -> ExitCode {
+@@ -73,5 +86,5 @@ fn main() -> ExitCode {
+         ["unadopt", id] => close(Close::Unadopt, id),
+         _ => {
+-            eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id>");
++            eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
+             ExitCode::from(2)
+         }
+@@ -100,39 +113,71 @@ fn due() -> ExitCode {
+ /// `UserPromptSubmit` that would block the owner's prompt.
+ fn event(channel: Channel) -> ExitCode {
+-    let mut input = Vec::new();
+-    let limit = HOOK_INPUT_MAX_BYTES as u64 + 1;
+-    if std::io::stdin().take(limit).read_to_end(&mut input).is_err() {
+-        eprintln!("fieldjay-coding: could not read the hook input; nothing stored");
+-        return ExitCode::from(1);
+-    }
+     // A panic must not print any part of the input.
+     std::panic::set_hook(Box::new(|_| {}));
+-    let prepared = match std::panic::catch_unwind(|| prepare(&input, channel)) {
+-        Ok(Ok(prepared)) => prepared,
+-        Ok(Err(reason)) => {
+-            eprintln!("fieldjay-coding: {reason}; nothing stored");
+-            return ExitCode::from(1);
+-        }
+-        Err(_) => {
+-            eprintln!("fieldjay-coding: the recorder failed; nothing stored");
+-            return ExitCode::from(1);
++    match caught(|| record_input(channel)) {
++        Ok(()) => ExitCode::SUCCESS,
++        Err(reason) => {
++            // Not `eprintln!`: it panics when stderr is closed.
++            let _ = writeln!(std::io::stderr(), "fieldjay-coding: {reason}; nothing stored");
++            ExitCode::from(1)
+         }
+-    };
++    }
++}
++
++/// `work`'s result; a panic in it becomes a fixed reason.
++fn caught(work: impl FnOnce() -> Result<(), &'static str>) -> Result<(), &'static str> {
++    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or(Err("the recorder failed"))
++}
++
++/// Read one hook input on stdin and store at most one event. `Err` is a fixed
++/// reason that holds no part of the input; nothing is stored then.
++fn record_input(channel: Channel) -> Result<(), &'static str> {
++    let mut input = Vec::new();
++    let limit = HOOK_INPUT_MAX_BYTES as u64 + 1;
++    std::io::stdin().take(limit).read_to_end(&mut input).map_err(|_| "could not read the hook input")?;
++    let prepared = prepare(&input, channel)?;
+     if matches!(prepared, Prepared::Skip(_)) {
+-        return ExitCode::SUCCESS;
++        return Ok(());
+     }
+-    let stored = (|| {
+-        let conn = open_coding_file()?;
+-        let now: String = conn
+-            .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0))
+-            .map_err(|e| e.to_string())?;
+-        record(&conn, &prepared, PRINCIPAL, AUDIENCE, &now).map_err(|e| format!("{e:?}"))
+-    })();
+-    match stored {
+-        Ok(_) => ExitCode::SUCCESS,
+-        Err(_) => {
+-            eprintln!("fieldjay-coding: the event could not be stored");
+-            ExitCode::from(1)
++    let conn = open_while_busy()?;
++    let now: String = conn
++        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0))
++        .map_err(|error| sql_reason(&error))?;
++    match record(&conn, &prepared, PRINCIPAL, AUDIENCE, &now) {
++        Ok(_) => Ok(()),
++        Err(AppendError::Invalid(reason)) => Err(reason),
++        Err(AppendError::Sql(error)) => Err(sql_reason(&error)),
++    }
++}
++
++/// `coding_file`, called again while the file is busy, for at most
++/// `OPEN_TRIES_FOR`.
++fn open_while_busy() -> Result<Connection, &'static str> {
++    let started = Instant::now();
++    loop {
++        let reason = match coding_file() {
++            Ok(conn) => return Ok(conn),
++            Err(error) => error.reason(),
++        };
++        if reason != BUSY || started.elapsed() >= OPEN_TRIES_FOR {
++            return Err(reason);
+         }
++        std::thread::sleep(OPEN_PAUSE);
++    }
++}
++
++/// The reason of a file another process is writing to.
++const BUSY: &str = "the file is busy";
++
++/// Why SQLite failed, as a fixed reason: its own text can hold text from the
++/// file.
++fn sql_reason(error: &rusqlite::Error) -> &'static str {
++    match error.sqlite_error_code() {
++        Some(ErrorCode::DatabaseBusy) => BUSY,
++        Some(ErrorCode::DiskFull) => "the disk is full",
++        Some(ErrorCode::ReadOnly) => "the file cannot be written",
++        Some(ErrorCode::CannotOpen) => "the file cannot be opened",
++        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => "the file is not a usable database",
++        _ => "the file refused the event",
+     }
+ }
+@@ -162,15 +207,49 @@ fn due_text() -> Result<String, String> {
+ }
+
++/// Why the coding file could not be opened.
++enum OpenError {
++    Home,
++    Files(std::path::PathBuf, std::io::Error),
++    Shared(std::path::PathBuf, OpenSharedError),
++}
++
++impl std::fmt::Display for OpenError {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        match self {
++            Self::Home => write!(f, "HOME is not set"),
++            Self::Files(dir, error) => write!(f, "{}: {error}", dir.display()),
++            Self::Shared(path, error) => write!(f, "{}: {error:?}", path.display()),
++        }
++    }
++}
++
++impl OpenError {
++    /// The same, as a fixed reason with no path in it.
++    fn reason(&self) -> &'static str {
++        match self {
++            Self::Home => "HOME is not set",
++            Self::Files(..) => "the folder or the file cannot be made or written",
++            Self::Shared(_, OpenSharedError::Sql(error)) => sql_reason(error),
++            Self::Shared(..) => "the file cannot be shared",
++        }
++    }
++}
++
++/// `coding_file`, with the error as a line of text.
++fn open_coding_file() -> Result<Connection, String> {
++    coding_file().map_err(|error| error.to_string())
++}
++
+ /// Open `$HOME/.fieldjay/coding.db` with `open_shared`. The folder and the file
+ /// are made if they are missing, and set to 0700 and 0600 on every run,
+ /// before SQLite opens the file, so its `-wal` and `-shm` files are 0600
+ /// too.
+-fn open_coding_file() -> Result<Connection, String> {
++fn coding_file() -> Result<Connection, OpenError> {
+     let home = std::env::var_os("HOME")
+         .filter(|home| !home.is_empty())
+-        .ok_or("HOME is not set")?;
++        .ok_or(OpenError::Home)?;
+     let dir = std::path::Path::new(&home).join(".fieldjay");
+     let path = dir.join("coding.db");
+-    let shown = |error: std::io::Error| format!("{}: {error}", dir.display());
++    let shown = |error: std::io::Error| OpenError::Files(dir.clone(), error);
+     std::fs::create_dir_all(&dir).map_err(shown)?;
+     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).map_err(shown)?;
+@@ -182,5 +261,5 @@ fn open_coding_file() -> Result<Connection, String> {
+         .map_err(shown)?;
+     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(shown)?;
+-    open_shared(&path, BUSY_MS).map_err(|error| format!("{}: {error:?}", path.display()))
++    open_shared(&path, BUSY_MS).map_err(|error| OpenError::Shared(path, error))
+ }
+
+@@ -640,3 +719,36 @@ mod tests {
+         }
+     }
++
++    #[test]
++    fn a_panic_while_recording_becomes_a_fixed_reason() {
++        use super::caught;
++        assert_eq!(caught(|| panic!("text of the input")), Err("the recorder failed"));
++        assert_eq!(caught(|| Err("prompt: missing")), Err("prompt: missing"));
++        assert_eq!(caught(|| Ok(())), Ok(()));
++    }
++
++    #[test]
++    fn every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text() {
++        use super::{sql_reason, OpenError, OpenSharedError};
++        for (code, reason) in [
++            (5, "the file is busy"),
++            (5 | (1 << 8), "the file is busy"),
++            (13, "the disk is full"),
++            (8, "the file cannot be written"),
++            (14, "the file cannot be opened"),
++            (26, "the file is not a usable database"),
++            (11, "the file is not a usable database"),
++            (19, "the file refused the event"),
++        ] {
++            let error = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), Some("text of the file".to_string()));
++            assert_eq!(sql_reason(&error), reason, "{code}");
++            assert_eq!(OpenError::Shared("f".into(), OpenSharedError::Sql(error)).reason(), reason, "{code}");
++        }
++        assert_eq!(sql_reason(&rusqlite::Error::QueryReturnedNoRows), "the file refused the event");
++        let error = OpenError::Shared("f".into(), OpenSharedError::NotWal("memory".into()));
++        assert_eq!(error.reason(), "the file cannot be shared");
++        // The line `due` and the close commands show names the file and the error.
++        assert_eq!(error.to_string(), "f: NotWal(\"memory\")");
++        assert_eq!(OpenError::Home.to_string(), "HOME is not set");
++    }
+ }
+diff --git a/engine/src/recorder.rs b/engine/src/recorder.rs
+--- a/engine/src/recorder.rs
++++ b/engine/src/recorder.rs
+@@ -62,5 +62,5 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
+         return Err("input: over 4 MiB");
+     }
+-    let hook: Value = serde_json::from_slice(input).map_err(|_| "input: not a JSON object")?;
++    let hook: Value = serde_json::from_slice(&whole_escapes(input)).map_err(|error| parse_reason(&error))?;
+     let field = |name: &str| hook.get(name).and_then(Value::as_str);
+     let (expected, kind) = match channel {
+@@ -76,4 +76,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
+         Channel::Prompt => {
+             let id = field("prompt_id").ok_or("prompt_id: missing")?;
++            if id.is_empty() {
++                return Err("prompt_id: empty");
++            }
+             let text = field("prompt").ok_or("prompt: missing")?;
+             (format!("cc-prompt-{id}"), text.len(), redact(text), json!({ "hook": expected }))
+@@ -89,4 +92,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
+             }
+             let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
++            if id.is_empty() {
++                return Err("tool_use_id: empty");
++            }
+             let mut leaves = Vec::new();
+             collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
+@@ -126,4 +132,42 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
+ }
+
++/// `input` with every lone UTF-16 surrogate escape (one of `\ud800` to
++/// `\udfff` without its other half) written as `\ufffd`. `serde_json` refuses
++/// a text that holds a lone one; a string cut in the middle of an emoji can.
++/// Nothing else changes, and the length stays the same.
++fn whole_escapes(input: &[u8]) -> Vec<u8> {
++    let surrogate = |at: usize| -> Option<u16> {
++        let digits = input.get(at..at + 6)?.strip_prefix(b"\\u")?;
++        let unit = u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
++        (0xd800..=0xdfff).contains(&unit).then_some(unit)
++    };
++    let mut whole = input.to_vec();
++    let mut at = 0;
++    while at < input.len() {
++        at += match (input[at], surrogate(at)) {
++            (b'\\', None) => 2,
++            (_, None) => 1,
++            (_, Some(unit)) if unit < 0xdc00 && surrogate(at + 6).is_some_and(|next| next >= 0xdc00) => 12,
++            (_, Some(_)) => {
++                whole[at + 2..at + 6].copy_from_slice(b"fffd");
++                6
++            }
++        };
++    }
++    whole
++}
++
++/// Why `serde_json` refused the input, as one of three fixed reasons.
++fn parse_reason(error: &serde_json::Error) -> &'static str {
++    let text = error.to_string();
++    if text.starts_with("number out of range") {
++        "input: a number is out of range"
++    } else if text.starts_with("recursion limit exceeded") {
++        "input: nested too deeply"
++    } else {
++        "input: not a JSON object"
++    }
++}
++
+ /// The tool's name for the trace, or `other` when it is not a short plain name
+ /// or holds a format on `redact`'s list.
+@@ -839,3 +883,103 @@ mod tests {
+         let _ = std::fs::remove_file(&path);
+     }
++
++    /// Not a test. One string as a JSON text of the UTF-16 units `units`, each
++    /// written as an escape.
++    fn escaped(units: &[u16]) -> String {
++        units.iter().map(|unit| format!("\\u{unit:04x}")).collect()
++    }
++
++    /// Not a test. A tool input whose result is the JSON text `response`.
++    fn raw_tool_input(response: &str) -> Vec<u8> {
++        format!(
++            r#"{{"session_id":"s","tool_use_id":"t","cwd":"/w","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"ls"}},"tool_response":{response}}}"#
++        )
++        .into_bytes()
++    }
++
++    #[test]
++    fn a_lone_surrogate_is_read_as_the_replacement_character() {
++        // Every mix of lone and paired units, and escapes that only look like
++        // one, reads as the standard library reads the same units.
++        let pieces: [&[u16]; 9] = [
++            &[0xd83d],
++            &[0xde00],
++            &[0xd800],
++            &[0xdbff],
++            &[0xdc00],
++            &[0xdfff],
++            &[0xd83d, 0xde00],
++            &[0x61],
++            &[0x5c, 0x75, 0x64, 0x38, 0x33, 0x64],
++        ];
++        for seed in 0..500 {
++            let g = Gen::new(seed + 900);
++            let units: Vec<u16> = (0..g.below(8)).flat_map(|_| pieces[g.below(pieces.len())].to_vec()).collect();
++            let mut text = String::new();
++            for unit in &units {
++                // A backslash and the letters after it are written plainly.
++                match unit {
++                    0x5c => text.push_str("\\\\"),
++                    0x20..=0x7e => text.push(*unit as u8 as char),
++                    _ => text.push_str(&if g.below(2) == 0 { escaped(&[*unit]) } else { escaped(&[*unit]).to_uppercase().replace("\\U", "\\u") }),
++                }
++            }
++            let input = format!(
++                r#"{{"session_id":"s","prompt_id":"p","hook_event_name":"UserPromptSubmit","prompt":"{text}"}}"#
++            );
++            let prepared = prepare(input.as_bytes(), Channel::Prompt).expect("prepare");
++            assert_eq!(body_of(&prepared), String::from_utf16_lossy(&units), "{input:?}");
++        }
++        // Anywhere in the input, not only in the prompt.
++        for response in [
++            r#"{"stdout":"deploy \ud83d"}"#,
++            r#"{"st\ude00":"deploy"}"#,
++            r#"["\ud83d","deploy"]"#,
++        ] {
++            let prepared = prepare(&raw_tool_input(response), Channel::Tool).expect("prepare");
++            assert_eq!(body_of(&prepared), "deploy", "{response:?}");
++        }
++        // Broken escapes and a text that is cut stay refused.
++        for response in [r#""\ud83""#, r#""\ud8zz""#, r#""\ud83d"#, "\\ud83d"] {
++            assert_eq!(prepare(&raw_tool_input(response), Channel::Tool), Err("input: not a JSON object"), "{response:?}");
++        }
++    }
++
++    #[test]
++    fn a_secret_next_to_a_lone_surrogate_is_redacted() {
++        for seed in 0..100 {
++            let token = fake_token(&Gen::new(seed + 1500));
++            let secrets = [
++                format!(r#""deploy \ud83d{token}""#),
++                format!(r#""deploy {token}\ude00""#),
++                format!(r#"{{"stdout":"deploy","password":"\ud83d{token} x\ude00"}}"#),
++                format!(r#"{{"stdout":"deploy","password\ud83d":"{token}"}}"#),
++            ];
++            for response in secrets {
++                let prepared = prepare(&raw_tool_input(&response), Channel::Tool).expect("prepare");
++                let stored = format!("{prepared:?}").to_lowercase();
++                let token = token.to_lowercase();
++                assert!((0..=token.len() - 8).all(|at| !stored.contains(&token[at..at + 8])), "{response:?} {stored:?}");
++                assert!(body_of(&prepared).contains("deploy"), "{response:?}");
++            }
++        }
++    }
++
++    #[test]
++    fn a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason() {
++        let nested = |depth: usize| raw_tool_input(&format!("{}\"deploy\"{}", "[".repeat(depth), "]".repeat(depth)));
++        assert!(prepare(&nested(100), Channel::Tool).is_ok());
++        for (channel, input, reason) in [
++            (Channel::Tool, raw_tool_input(r#"{"n":1e400,"stdout":"deploy"}"#), "input: a number is out of range"),
++            (Channel::Tool, nested(200), "input: nested too deeply"),
++            (Channel::Tool, raw_tool_input(r#"{"n":1e,"stdout":"deploy"}"#), "input: not a JSON object"),
++            (Channel::Tool, tool_input("", "Bash", "ls", "deploy"), "tool_use_id: empty"),
++            (Channel::Prompt, prompt_input("", "deploy"), "prompt_id: empty"),
++        ] {
++            assert_eq!(prepare(&input, channel), Err(reason));
++        }
++        // One character is an id.
++        assert!(prepare(&tool_input("t", "Bash", "ls", "deploy"), Channel::Tool).is_ok());
++        assert!(prepare(&prompt_input("p", "deploy"), Channel::Prompt).is_ok());
++    }
+ }
+```
+
+**The test file**, `../engine/tests/fieldjay_coding_event.rs`:
+
+```rust
+//! Runs the `fieldjay-coding` program as Claude Code's `UserPromptSubmit` and
+//! `PostToolUse` hooks do (F-51.8b, F-51.8d). Each test has its own `HOME`.
+//! Standard output must stay empty and the exit code must be 0 or 1 in every
+//! run: on `UserPromptSubmit`, standard output reaches the model and exit 2
+//! blocks the prompt.
+
+use fieldjay_engine::{open, open_shared};
+use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// A word of every input: it must never reach standard error.
+const MARK: &str = "zebrafinch";
+
+/// A new, empty `HOME` for one test.
+fn home(name: &str) -> PathBuf {
+    let home = std::env::temp_dir().join(format!("fieldjay-coding-event-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir(&home).expect("home");
+    home
+}
+
+fn prompt(id: &str) -> String {
+    format!(r#"{{"session_id":"ses_{MARK}","prompt_id":"{id}","cwd":"/w/proj","hook_event_name":"UserPromptSubmit","prompt":"Deploy {MARK}"}}"#)
+}
+
+fn tool(id: &str) -> String {
+    format!(
+        r#"{{"session_id":"ses_{MARK}","tool_use_id":"{id}","cwd":"/w/proj","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"ls"}},"tool_response":{{"stdout":"Deploy {MARK}"}}}}"#
+    )
+}
+
+/// The program with `args` and this `HOME`, or none, started.
+fn start(home: Option<&Path>, args: &[&str], stdin: Stdio, stderr: Stdio) -> Child {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_fieldjay-coding"));
+    match home {
+        Some(home) => command.env("HOME", home),
+        None => command.env_remove("HOME"),
+    };
+    command.args(args).stdin(stdin).stdout(Stdio::piped()).stderr(stderr).spawn().expect("start")
+}
+
+/// Runs the program on `input`: its exit code and standard error. Standard
+/// output must be empty.
+fn run(home: Option<&Path>, args: &[&str], input: &[u8]) -> (Option<i32>, String) {
+    let mut child = start(home, args, Stdio::piped(), Stdio::piped());
+    // A program that does not read its input closes the pipe.
+    let _ = child.stdin.take().expect("stdin").write_all(input);
+    let output = child.wait_with_output().expect("wait");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = String::from_utf8(output.stderr).expect("utf-8");
+    assert!(!stderr.contains(MARK), "{stderr:?}");
+    (output.status.code(), stderr)
+}
+
+fn refused(reason: &str) -> (Option<i32>, String) {
+    (Some(1), format!("fieldjay-coding: {reason}; nothing stored\n"))
+}
+
+const STORED: (Option<i32>, String) = (Some(0), String::new());
+
+fn file(home: &Path) -> PathBuf {
+    home.join(".fieldjay/coding.db")
+}
+
+/// The ids of the stored events, in order.
+fn ids(home: &Path) -> Vec<String> {
+    let conn = open_shared(&file(home), 2000).expect("open_shared");
+    let mut rows = conn.prepare("SELECT event_id FROM source_event ORDER BY event_id").expect("prepare");
+    let ids = rows.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("ids");
+    ids
+}
+
+fn mode(path: &Path) -> u32 {
+    std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777
+}
+
+#[test]
+fn a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently() {
+    let home = home("stored");
+    for _ in 0..2 {
+        assert_eq!(run(Some(&home), &["event", "prompt"], prompt("p1").as_bytes()), STORED);
+        assert_eq!(run(Some(&home), &["event", "tool"], tool("t1").as_bytes()), STORED);
+    }
+    let conn = open_shared(&file(&home), 2000).expect("open_shared");
+    let mut rows = conn
+        .prepare(
+            "SELECT event_id, kind, body, session_id, task_id, principal_id, audience, source_trust
+             FROM source_event ORDER BY seq",
+        )
+        .expect("prepare");
+    let rows: Vec<Vec<String>> = rows
+        .query_map([], |row| (0..8).map(|n| row.get(n)).collect())
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    let session = format!("ses_{MARK}");
+    let row = |id: &str, kind: &str, body: &str| {
+        [id, kind, body, &session, "/w/proj", "prn_abhishek", "claude-code", "untrusted"].map(String::from).to_vec()
+    };
+    assert_eq!(
+        rows,
+        [
+            row("cc-prompt-p1", "coding.prompt", "Deploy zebrafinch"),
+            row("cc-tool-t1", "coding.tool_output", "deploy zebrafinch"),
+        ]
+    );
+    // The time is the program's clock, in UTC, not the input's.
+    let close: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM source_event WHERE occurred_at GLOB '????-??-??T??:??:??Z'
+             AND abs(unixepoch(occurred_at) - unixepoch('now')) < 120",
+            [],
+            |row| row.get(0),
+        )
+        .expect("time");
+    assert_eq!(close, 2);
+    assert_eq!(mode(&home.join(".fieldjay")), 0o700);
+    assert_eq!(mode(&file(&home)), 0o600);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_skipped_call_makes_no_file() {
+    let home = home("skip");
+    let own_command = tool("t1").replace("\"ls\"", "\"fieldjay-coding due\"");
+    let own_tool = tool("t2").replace("\"Bash\"", "\"mcp__fieldjay__list\"");
+    for input in [own_command, own_tool] {
+        assert_eq!(run(Some(&home), &["event", "tool"], input.as_bytes()), STORED);
+    }
+    assert!(!home.join(".fieldjay").exists());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_refused_input_exits_1_with_its_reason_and_makes_no_file() {
+    let home = home("refused");
+    let mut long = prompt("p1").into_bytes();
+    long.resize((4 << 20) + 1, b' ');
+    let cases: [(&str, Vec<u8>, &str); 7] = [
+        ("prompt", Vec::new(), "input: not a JSON object"),
+        ("tool", MARK.as_bytes().to_vec(), "input: not a JSON object"),
+        ("prompt", long.clone(), "input: over 4 MiB"),
+        ("prompt", tool("t1").into_bytes(), "hook_event_name: not the hook this command records"),
+        ("tool", prompt("p1").into_bytes(), "hook_event_name: not the hook this command records"),
+        ("prompt", prompt("").into_bytes(), "prompt_id: empty"),
+        ("tool", tool("").into_bytes(), "tool_use_id: empty"),
+    ];
+    for (channel, input, reason) in cases {
+        assert_eq!(run(Some(&home), &["event", channel], &input), refused(reason));
+    }
+    // A standard input that cannot be read: a folder.
+    for channel in ["prompt", "tool"] {
+        let folder = std::fs::File::open(&home).expect("folder");
+        let output = start(Some(&home), &["event", channel], folder.into(), Stdio::piped()).wait_with_output().expect("wait");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        assert_eq!((output.status.code(), String::from_utf8_lossy(&output.stderr).into_owned()), refused("could not read the hook input"));
+    }
+    assert!(!home.join(".fieldjay").exists());
+    // At the limit it is stored.
+    long.pop();
+    assert_eq!(run(Some(&home), &["event", "prompt"], &long), STORED);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error() {
+    let home = home("usage");
+    for args in [&["event"][..], &["event", "prompts"], &["event", "prompt", "x"], &["event", "tool", ""]] {
+        let usage = String::from("usage: fieldjay-coding event prompt|tool\n");
+        assert_eq!(run(Some(&home), args, prompt("p1").as_bytes()), (Some(1), usage), "{args:?}");
+    }
+    let usage = "usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool\n";
+    assert_eq!(run(Some(&home), &["evnt", "prompt"], b""), (Some(2), usage.to_string()));
+    assert!(!home.join(".fieldjay").exists());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_file_that_cannot_be_used_exits_1_with_its_reason() {
+    let input = prompt("p1");
+    // Only a busy file is opened again: every other reason comes at once.
+    let event = |home: Option<&Path>| {
+        let started = Instant::now();
+        let result = run(home, &["event", "prompt"], input.as_bytes());
+        assert!(started.elapsed() < Duration::from_millis(900), "{result:?} {:?}", started.elapsed());
+        result
+    };
+    assert_eq!(event(None), refused("HOME is not set"));
+    assert_eq!(event(Some(Path::new(""))), refused("HOME is not set"));
+    let home = home("unusable");
+    let files = "the folder or the file cannot be made or written";
+    // The folder is a file; the file is a folder.
+    std::fs::write(home.join(".fieldjay"), "").expect("write");
+    assert_eq!(event(Some(&home)), refused(files));
+    std::fs::remove_file(home.join(".fieldjay")).expect("remove");
+    std::fs::create_dir_all(file(&home)).expect("folder");
+    assert_eq!(event(Some(&home)), refused(files));
+    std::fs::remove_dir(file(&home)).expect("remove");
+    // Not a database.
+    std::fs::write(file(&home), MARK.repeat(400)).expect("write");
+    assert_eq!(event(Some(&home)), refused("the file is not a usable database"));
+    std::fs::remove_file(file(&home)).expect("remove");
+    // A write the file itself refuses; its own text is not shown.
+    let conn = open_shared(&file(&home), 2000).expect("open_shared");
+    conn.execute_batch(&format!(
+        "CREATE TRIGGER refuse BEFORE INSERT ON source_event BEGIN SELECT RAISE(ABORT, '{MARK}'); END;"
+    ))
+    .expect("trigger");
+    assert_eq!(event(Some(&home)), refused("the file refused the event"));
+    conn.execute_batch("DROP TRIGGER refuse;").expect("drop");
+    assert_eq!(ids(&home), Vec::<String>::new());
+    assert_eq!(event(Some(&home)), STORED);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_write_lock_held_too_long_is_the_busy_reason() {
+    let home = home("locked");
+    std::fs::create_dir(home.join(".fieldjay")).expect("folder");
+    let conn = open_shared(&file(&home), 2000).expect("open_shared");
+    conn.execute_batch("BEGIN IMMEDIATE;").expect("lock");
+    let started = Instant::now();
+    assert_eq!(run(Some(&home), &["event", "tool"], tool("t1").as_bytes()), refused("the file is busy"));
+    // Well inside the 5 s of the hook (F-51.8c).
+    assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+    conn.execute_batch("ROLLBACK;").expect("unlock");
+    assert_eq!(run(Some(&home), &["event", "tool"], tool("t1").as_bytes()), STORED);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time() {
+    // A file not yet in WAL mode whose write lock is held: the switch to WAL
+    // fails at once, as it can when several programs start on a new file.
+    for (name, held, expected) in [
+        ("again", Duration::from_millis(300), STORED),
+        ("bounded", Duration::from_secs(60), refused("the file is busy")),
+    ] {
+        let home = home(name);
+        std::fs::create_dir(home.join(".fieldjay")).expect("folder");
+        let conn = open(&file(&home)).expect("open");
+        conn.execute_batch("BEGIN IMMEDIATE;").expect("lock");
+        let started = Instant::now();
+        let mut child = start(Some(&home), &["event", "tool"], Stdio::piped(), Stdio::piped());
+        child.stdin.take().expect("stdin").write_all(tool("t1").as_bytes()).expect("write");
+        while started.elapsed() < held && child.try_wait().expect("wait").is_none() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let waited = started.elapsed();
+        conn.execute_batch("ROLLBACK;").expect("unlock");
+        drop(conn);
+        let output = child.wait_with_output().expect("wait");
+        let result = (output.status.code(), String::from_utf8_lossy(&output.stderr).into_owned());
+        assert!(output.stdout.is_empty(), "{name} {output:?}");
+        assert_eq!(result, expected, "{name}");
+        match name {
+            "again" => assert!(waited >= held, "{waited:?}"),
+            _ => assert!((Duration::from_millis(900)..Duration::from_secs(4)).contains(&waited), "{waited:?}"),
+        }
+        let stored: &[&str] = if expected == STORED { &["cc-tool-t1"] } else { &[] };
+        assert_eq!(ids(&home), stored, "{name}");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+}
+
+#[test]
+fn programs_started_at_once_on_a_new_file_each_store_their_event() {
+    for round in 0..10 {
+        let home = home("race");
+        let mut children: Vec<Child> =
+            (0..16).map(|_| start(Some(&home), &["event", "tool"], Stdio::piped(), Stdio::piped())).collect();
+        for (n, child) in children.iter_mut().enumerate() {
+            child.stdin.take().expect("stdin").write_all(tool(&format!("{n:02}")).as_bytes()).expect("write");
+        }
+        for child in children {
+            let output = child.wait_with_output().expect("wait");
+            assert!(output.status.success() && output.stdout.is_empty() && output.stderr.is_empty(), "{round} {output:?}");
+        }
+        assert_eq!(ids(&home), (0..16).map(|n| format!("cc-tool-{n:02}")).collect::<Vec<_>>(), "{round}");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+}
+
+#[test]
+fn a_closed_standard_error_still_exits_1() {
+    let home = home("stderr");
+    let mut child = start(Some(&home), &["event", "prompt"], Stdio::piped(), Stdio::piped());
+    drop(child.stderr.take());
+    drop(child.stdin.take());
+    let mut stdout = Vec::new();
+    child.stdout.take().expect("stdout").read_to_end(&mut stdout).expect("read");
+    assert_eq!((child.wait().expect("wait").code(), stdout), (Some(1), Vec::new()));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_lone_surrogate_does_not_lose_the_event() {
+    let home = home("surrogate");
+    let input = tool("t1").replace("Deploy", r"Deploy \ud83d");
+    assert_eq!(run(Some(&home), &["event", "tool"], input.as_bytes()), STORED);
+    assert_eq!(ids(&home), ["cc-tool-t1"]);
+    let _ = std::fs::remove_dir_all(&home);
+}
+```
+
+**Acceptance:**
+- WHEN a hook input holds a lone UTF-16 surrogate escape anywhere THEN it SHALL be read as the same input with U+FFFD there, AND every other input SHALL be read as before.
+- WHEN a listed secret stands next to a lone surrogate THEN the stored body and trace SHALL hold no 8 characters in a row of it.
+- WHEN 16 programs start at once on a home with no file THEN each SHALL store its event.
+- WHEN the file is busy while it is opened THEN `event` SHALL try again for about 1 s and no longer, AND any other failure SHALL end at once.
+- WHEN nothing is stored because of an error THEN the program SHALL exit 1 with one line on stderr that holds a fixed reason and no part of the input, the file's text, or a path.
+- WHEN `event` is the first argument THEN standard output SHALL stay empty AND the exit code SHALL be 0 or 1, also when standard error is closed or a part of the program panics.
+- WHEN `prompt_id` or `tool_use_id` is empty THEN nothing SHALL be stored.
+- WHEN `due` or a close command cannot open the file THEN it SHALL print what it printed before.
+
+**Verify:** `cargo test --manifest-path engine/Cargo.toml` → library 231 (228 + 3), program unit 5 (3 + 2), close 2, due 5, event 10 (new), terminal 6, doc-tests 0, `0 failed`; clippy `--all-targets` prints nothing; `python3 -m pytest contract/ -q` → `7 passed`; `python3 scripts/check_prd.py` → ok; the block checks and the `git diff --name-only` above; the event tests 30 times on the default threads and 10 times on one (planner: 40 runs, 0 failed); mutation testing on the changed functions (`cargo mutants` 27.1.0 on the functions this step adds or changes, all targets: 57 mutants, 52 caught, 1 caught by its time limit (an endless loop, `+=` to `*=` in `whole_escapes`), 4 unviable, 0 missed); the 52 breaks; the **Today** table again on the release build with a scratch `HOME`, with 250 rounds of 16 programs on a new file and on an old one → 0 failed.
+
+**Breaks** (each alone on the built code, every one fails; `recorder` is `--lib recorder::`, 18 tests; `unit` the program's 5; the others the test files; a target not named passes; ⏎ marks a line break, runs of spaces are written as one, and the module path is left off):
+
+| # | File | Break | Failing targets | Failing tests |
+|---|---|---|---|---|
+| 1 | `recorder.rs` | lone surrogates not replaced: `serde_json::from_slice(&whole_escapes(input))` becomes `serde_json::from_slice(input)` | recorder `16 passed; 2 failed`; event `9 passed; 1 failed` | `a_lone_surrogate_does_not_lose_the_event`, `a_lone_surrogate_is_read_as_the_replacement_character`, `a_secret_next_to_a_lone_surrogate_is_redacted` |
+| 2 | `recorder.rs` | a high with its low replaced too: `surrogate(at + 6).is_some_and(\|next\| next >= 0xdc00) => 12` becomes `false => 12` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 3 | `recorder.rs` | any surrogate after a high counts as its low: `is_some_and(\|next\| next >= 0xdc00)` becomes `is_some()` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 4 | `recorder.rs` | a low starts a pair: `(_, Some(unit)) if unit < 0xdc00 && surrogate` becomes `(_, Some(unit)) if unit < 0xe000 && surrogate` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 5 | `recorder.rs` | an escaped backslash is not skipped: `(b'\\', None) => 2,` becomes `(b'\\', None) => 1,` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 6 | `recorder.rs` | range starts late: `(0xd800..=0xdfff).contains(&unit)` becomes `(0xd801..=0xdfff).contains(&unit)` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 7 | `recorder.rs` | range ends early: `(0xd800..=0xdfff).contains(&unit)` becomes `(0xd800..=0xdffe).contains(&unit)` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 8 | `recorder.rs` | first low missed: `is_some_and(\|next\| next >= 0xdc00)` becomes `is_some_and(\|next\| next > 0xdc00)` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 9 | `recorder.rs` | replaced by a letter: `copy_from_slice(b"fffd")` becomes `copy_from_slice(b"0061")` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 10 | `recorder.rs` | pair skipped by six: `next >= 0xdc00) => 12` becomes `next >= 0xdc00) => 6` | recorder `17 passed; 1 failed` | `a_lone_surrogate_is_read_as_the_replacement_character` |
+| 11 | `recorder.rs` | number reason gone: `text.starts_with("number out of range")` becomes `text.starts_with("number is out of range")` | recorder `17 passed; 1 failed` | `a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason` |
+| 12 | `recorder.rs` | nesting reason gone: `text.starts_with("recursion limit exceeded")` becomes `text.starts_with("recursion limit was exceeded")` | recorder `17 passed; 1 failed` | `a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason` |
+| 13 | `recorder.rs` | empty prompt id accepted: `return Err("prompt_id: empty");` becomes `let _ = "prompt_id: empty";` | recorder `17 passed; 1 failed`; event `9 passed; 1 failed` | `a_refused_input_exits_1_with_its_reason_and_makes_no_file`, `a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason` |
+| 14 | `recorder.rs` | empty tool id accepted: `return Err("tool_use_id: empty");` becomes `let _ = "tool_use_id: empty";` | recorder `17 passed; 1 failed`; event `9 passed; 1 failed` | `a_refused_input_exits_1_with_its_reason_and_makes_no_file`, `a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason` |
+| 15 | program | event exits 2: `{reason}; nothing stored"); ⏎  ExitCode::from(1)` becomes `{reason}; nothing stored"); ⏎  ExitCode::from(2)` | event `5 passed; 5 failed` | `a_closed_standard_error_still_exits_1`, `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time`, `a_file_that_cannot_be_used_exits_1_with_its_reason`, `a_refused_input_exits_1_with_its_reason_and_makes_no_file`, `a_write_lock_held_too_long_is_the_busy_reason` |
+| 16 | program | event error on stdout: `writeln!(std::io::stderr(), "fieldjay-coding: {reason}` becomes `writeln!(std::io::stdout(), "fieldjay-coding: {reason}` | event `5 passed; 5 failed` | `a_closed_standard_error_still_exits_1`, `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time`, `a_file_that_cannot_be_used_exits_1_with_its_reason`, `a_refused_input_exits_1_with_its_reason_and_makes_no_file`, `a_write_lock_held_too_long_is_the_busy_reason` |
+| 17 | program | eprintln again: `let _ = writeln!(std::io::stderr(), "fieldjay-coding: {reason}; nothing stored");` becomes `eprintln!("fieldjay-coding: {reason}; nothing stored");` | event `9 passed; 1 failed` | `a_closed_standard_error_still_exits_1` |
+| 18 | program | event failure exits 0: `{reason}; nothing stored"); ⏎  ExitCode::from(1)` becomes `{reason}; nothing stored"); ⏎  ExitCode::SUCCESS` | event `5 passed; 5 failed` | `a_closed_standard_error_still_exits_1`, `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time`, `a_file_that_cannot_be_used_exits_1_with_its_reason`, `a_refused_input_exits_1_with_its_reason_and_makes_no_file`, `a_write_lock_held_too_long_is_the_busy_reason` |
+| 19 | program | success prints: `Ok(()) => ExitCode::SUCCESS, ⏎  Err(reason)` becomes `Ok(()) => { println!("stored"); ExitCode::SUCCESS } ⏎  Err(reason)` | event `2 passed; 8 failed` | `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time`, `a_file_that_cannot_be_used_exits_1_with_its_reason`, `a_lone_surrogate_does_not_lose_the_event`, `a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently`, `a_refused_input_exits_1_with_its_reason_and_makes_no_file`, `a_skipped_call_makes_no_file`, `a_write_lock_held_too_long_is_the_busy_reason`, `programs_started_at_once_on_a_new_file_each_store_their_event` |
+| 20 | program | wrong event argument exits 2: `eprintln!("usage: fieldjay-coding event prompt\|tool"); ⏎  ExitCode::from(1)` becomes `eprintln!("usage: fieldjay-coding event prompt\|tool"); ⏎  ExitCode::from(2)` | event `9 passed; 1 failed` | `a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error` |
+| 21 | program | wrong event argument on stdout: `eprintln!("usage: fieldjay-coding event prompt\|tool");` becomes `println!("usage: fieldjay-coding event prompt\|tool");` | event `9 passed; 1 failed` | `a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error` |
+| 22 | program | usage line without event: `\| fieldjay-coding event prompt\|tool` becomes nothing | event `9 passed; 1 failed` | `a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error` |
+| 23 | program | prompt arm reads a tool: `["event", "prompt"] => event(Channel::Prompt)` becomes `["event", "prompt"] => event(Channel::Tool)` | event `7 passed; 3 failed` | `a_file_that_cannot_be_used_exits_1_with_its_reason`, `a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently`, `a_refused_input_exits_1_with_its_reason_and_makes_no_file` |
+| 24 | program | tool arm reads a prompt: `["event", "tool"] => event(Channel::Tool)` becomes `["event", "tool"] => event(Channel::Prompt)` | event `3 passed; 7 failed` | `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time`, `a_lone_surrogate_does_not_lose_the_event`, `a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently`, `a_refused_input_exits_1_with_its_reason_and_makes_no_file`, `a_skipped_call_makes_no_file`, `a_write_lock_held_too_long_is_the_busy_reason`, `programs_started_at_once_on_a_new_file_each_store_their_event` |
+| 25 | program | panic not caught: `std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or(Err("the recorder failed"))` becomes `work()` | unit `4 passed; 1 failed` | `a_panic_while_recording_becomes_a_fixed_reason` |
+| 26 | program | panic is success: `unwrap_or(Err("the recorder failed"))` becomes `unwrap_or(Ok(()))` | unit `4 passed; 1 failed` | `a_panic_while_recording_becomes_a_fixed_reason` |
+| 27 | program | limit one lower: `HOOK_INPUT_MAX_BYTES as u64 + 1` becomes `HOOK_INPUT_MAX_BYTES as u64 - 1` | event `9 passed; 1 failed` | `a_refused_input_exits_1_with_its_reason_and_makes_no_file` |
+| 28 | program | limit not one over: `HOOK_INPUT_MAX_BYTES as u64 + 1` becomes `HOOK_INPUT_MAX_BYTES as u64` | event `9 passed; 1 failed` | `a_refused_input_exits_1_with_its_reason_and_makes_no_file` |
+| 29 | program | a skip opens the file: `if matches!(prepared, Prepared::Skip(_)) { ⏎  return Ok(()); ⏎  } ⏎  let conn = open_while_busy()?;` becomes `let conn = open_while_busy()?;` | event `9 passed; 1 failed` | `a_skipped_call_makes_no_file` |
+| 30 | program | file opened before the input is read: `let prepared = prepare(&input, channel)?;` becomes `let _ = open_while_busy(); ⏎  let prepared = prepare(&input, channel)?;` | event `8 passed; 2 failed` | `a_refused_input_exits_1_with_its_reason_and_makes_no_file`, `a_skipped_call_makes_no_file` |
+| 31 | program | not opened again: `if reason != BUSY \|\| started` becomes `if reason == BUSY \|\| started` | event `7 passed; 3 failed` | `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time`, `a_file_that_cannot_be_used_exits_1_with_its_reason`, `programs_started_at_once_on_a_new_file_each_store_their_event` |
+| 32 | program | every failure opened again: `if reason != BUSY \|\| started` becomes `if started` | event `9 passed; 1 failed` | `a_file_that_cannot_be_used_exits_1_with_its_reason` |
+| 33 | program | opened again forever: `if reason != BUSY \|\| started.elapsed() >= OPEN_TRIES_FOR {` becomes `if reason != BUSY {` | event `9 passed; 1 failed` | `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time` |
+| 34 | program | no time to open again: `Duration::from_millis(1000)` becomes `Duration::from_millis(1)` | event `9 passed; 1 failed` | `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time` |
+| 35 | program | ten seconds to open again: `Duration::from_millis(1000)` becomes `Duration::from_millis(10_000)` | event `9 passed; 1 failed` | `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time` |
+| 36 | program | busy wait 20 s: `const BUSY_MS: u32 = 2000;` becomes `const BUSY_MS: u32 = 20_000;` | event `9 passed; 1 failed` | `a_write_lock_held_too_long_is_the_busy_reason` |
+| 37 | program | busy reason: `Some(ErrorCode::DatabaseBusy) => BUSY,` becomes nothing | unit `4 passed; 1 failed`; event `8 passed; 2 failed` | `a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time`, `a_write_lock_held_too_long_is_the_busy_reason`, `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+| 38 | program | full reason: `Some(ErrorCode::DiskFull) => "the disk is full",` becomes nothing | unit `4 passed; 1 failed` | `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+| 39 | program | read-only reason: `Some(ErrorCode::ReadOnly) => "the file cannot be written",` becomes nothing | unit `4 passed; 1 failed` | `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+| 40 | program | cannot-open reason: `Some(ErrorCode::CannotOpen) => "the file cannot be opened",` becomes nothing | unit `4 passed; 1 failed` | `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+| 41 | program | not a database reason: `Some(ErrorCode::NotADatabase \| ErrorCode::DatabaseCorrupt)` becomes `Some(ErrorCode::DatabaseCorrupt)` | unit `4 passed; 1 failed`; event `9 passed; 1 failed` | `a_file_that_cannot_be_used_exits_1_with_its_reason`, `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+| 42 | program | corrupt reason: `Some(ErrorCode::NotADatabase \| ErrorCode::DatabaseCorrupt)` becomes `Some(ErrorCode::NotADatabase)` | unit `4 passed; 1 failed` | `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+| 43 | program | home reason: `Self::Home => "HOME is not set", ⏎  Self::Files(..)` becomes `Self::Home => "no home", ⏎  Self::Files(..)` | event `9 passed; 1 failed` | `a_file_that_cannot_be_used_exits_1_with_its_reason` |
+| 44 | program | files reason: `the folder or the file cannot be made or written` becomes `the folder cannot be made` | event `9 passed; 1 failed` | `a_file_that_cannot_be_used_exits_1_with_its_reason` |
+| 45 | program | not-shared reason: `Self::Shared(..) => "the file cannot be shared"` becomes `Self::Shared(..) => "the file cannot be opened"` | unit `4 passed; 1 failed` | `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+| 46 | program | principal: `record(&conn, &prepared, PRINCIPAL, AUDIENCE, &now)` becomes `record(&conn, &prepared, AUDIENCE, PRINCIPAL, &now)` | event `9 passed; 1 failed` | `a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently` |
+| 47 | program | fixed time: `record(&conn, &prepared, PRINCIPAL, AUDIENCE, &now)` becomes `record(&conn, &prepared, PRINCIPAL, AUDIENCE, "2026-11-13T10:00:00Z")` | event `9 passed; 1 failed` | `a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently` |
+| 48 | program | sqlite text shown: `match error.sqlite_error_code() { ⏎  Some(ErrorCode::DatabaseBusy) => BUSY,` becomes `match error.sqlite_error_code() { ⏎  _ if error.to_string().contains("zebra") => Box::leak(error.to_string().into_boxed_str()), ⏎  Some(ErrorCode::DatabaseBusy) => BUSY,` | event `9 passed; 1 failed` | `a_file_that_cannot_be_used_exits_1_with_its_reason` |
+| 49 | program | read failure is a panic: `.map_err(\|_\| "could not read the hook input")?;` becomes `.expect("read");` | event `9 passed; 1 failed` | `a_refused_input_exits_1_with_its_reason_and_makes_no_file` |
+| 50 | program | due error text changed: `Self::Files(dir, error) => write!(f, "{}: {error}", dir.display())` becomes `Self::Files(_, error) => write!(f, "{error}")` | terminal `5 passed; 1 failed` | `a_close_command_that_fails_after_the_terminal_check_exits_1` |
+| 51 | program | due home error text changed: `Self::Home => write!(f, "HOME is not set")` becomes `Self::Home => write!(f, "no home")` | unit `4 passed; 1 failed` | `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+| 52 | program | due open error text changed: `Self::Shared(path, error) => write!(f, "{}: {error:?}", path.display())` becomes `Self::Shared(path, _) => write!(f, "{}", path.display())` | unit `4 passed; 1 failed` | `every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text` |
+
+Restore and rerun to the full count.
+
+**Must not:** change `open_shared`, `lib.rs`, `redact.rs`, `stored_form.rs`, or any existing test; add a dependency or a feature of one; print anything on stdout, exit 2 from an `event` arm, or put any part of the input, the file's text, or SQLite's message in an error; retry the write, or an open that failed for another reason than busy; change the redaction, the skip rules, or the label; install a hook or edit `~/.claude/settings.json`; touch `~/.fieldjay`; run a program without a scratch `HOME`. If a count, a test, or a break differs from this ticket, stop and report it.
+**Patch or fix:** Fix — the events are no longer lost, and the missing checks and reasons are added.
+**Research flags:**
+- **An exclusive lock on a file not in WAL mode** makes `open` wait 5.2 s, over the 5 s hook limit of F-51.8c (unchanged, measured). Only another tool that locks the file that way can cause it; `fieldjay-coding` puts the file in WAL mode on its first run.
+- **Whether Claude Code sends lone surrogates** (low confidence): not seen; F-51.8c's live check cannot force one.
+- **Linux:** not run.
+**Out of this step:** the tests-only issues #410, #411, #412, #418 (a step after it); #413 and #414 (text); #415 (F-51.9); #417 (F-51.8c); the non-UTF-8 argument panic of #376 and `due`'s first-run race.
+
 ### F-51.8c — The owner installs the two recorder hooks and checks them live
 
-**Status:** ready once F-51.8b has merged and its program is installed where F-51.5 installed `fieldjay-coding`. The owner gave the go for hook edits in `~/.claude/settings.json` on 2026-11-13; this step is the owner's to apply. Nothing here was applied by the planner: the two scripts below were run only on synthetic settings files in a scratch `HOME` (**What the planner measured**). Revised 2026-11-13 after the senior review of PR #140 (reviewer A) and again after the round-2 review (reviewer D; **Review fixes** below).
+**Status:** ready once F-51.8b and F-51.8d (added 2026-12-02; memo D-079) have merged and the program is installed where F-51.5 installed `fieldjay-coding`. The owner gave the go for hook edits in `~/.claude/settings.json` on 2026-11-13; this step is the owner's to apply. Nothing here was applied by the planner: the two scripts below were run only on synthetic settings files in a scratch `HOME` (**What the planner measured**). Revised 2026-11-13 after the senior review of PR #140 (reviewer A) and again after the round-2 review (reviewer D; **Review fixes** below).
 **PR:** no code PR. One docs PR afterwards records the live result in this ticket's **Status**, flips `F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5` in the Status paragraph of `steps.md` to `F-51.8c (the owner installs its hooks) is done`, and flips `F-51.8c is the owner's hook install after it.` in `intentions-v1.md` §10 to `F-51.8c (the owner's hook install) is done.` (if either phrase is missing, stop and report).
-**Depends on:** F-51.8b merged and installed; F-51.5 done (its install path, and its live check that hooks run in each client the owner uses).
+**Depends on:** F-51.8b merged and installed; F-51.8d merged and in the installed program (added 2026-12-02; memo D-079); F-51.5 done (its install path, and its live check that hooks run in each client the owner uses).
 **Blocks:** F-51.9 (its create path writes into a file the recorder also writes) and the first real-week measurements (refused events, withheld events, dropped words).
 **Research:** latest: the builder re-reads the hooks page on the day for `UserPromptSubmit` and `PostToolUse` input, the shell form of a command hook, and the `onFailure`, `timeout`, and `async` fields. Read live 2026-11-13 (by the planner and by the reviewer): a command hook without `args` runs in shell form (`sh -c` on macOS); on `UserPromptSubmit` exit 2 blocks the prompt and any other non-zero exit is a non-blocking notice; a Bash command that exits non-zero fires `PostToolUseFailure`, not `PostToolUse`; `"*"` matches every tool.
 **Model:** Sonnet 5.5 prepares the commands with the owner; the owner applies them.
@@ -15662,7 +16525,7 @@ PY
 
 **Status:** ready once (1) F-51.4, F-51.6a, F-51.6b and F-51.8b have merged (the merge order below), (2) the owner has decided after the F-51.7 trial whether the sandbox stays on (memo D-060 item 2), and (3) the date is **2026-11-20 or later** (the 7-day release-age cooldown of the newest crate this adds; **Dependencies**). Ticket filled 2026-11-13 by an Opus 5.5 planner; revised the same evening after the PR #140 review (reviewer C): the code now uses F-51.4's real names (`PRINCIPAL` = `prn_abhishek`, `AUDIENCE` = `claude-code`, `open_coding_file()`, the clock through SQLite's `strftime`, a slice-pattern arm returning `ExitCode`), reads no environment variable but `HOME` (through `open_coding_file`), shows adopted text through F-51.6a's `intention_adopted` (copy-exact, no longer optional), pins `tokio =1.53.3` (1.53.1 is affected by RUSTSEC-2026-0386), and was rebuilt and re-broken on a scratch copy that holds every step it lands after. **Variant B (MCP, sandbox on) is fully specified and was run**; variant A (a shell command, sandbox off) is an outline (**Variant A**). The senior review's "waits on decision 8" is a mis-reference (its decision 8 is "reprint due items on every prompt"); the condition it meant is its decision 2, the sandbox, which §11 writes as "the outcome of F-51.7".
 **PR:** one, for the chosen variant only, three commits: the move, the code and tests, the docs.
-**Depends on:** F-51.1 (`open_shared`); F-51.4 (the `fieldjay-coding` program, `PRINCIPAL`, `AUDIENCE`, `open_coding_file`, `shown_id`, `one_line`); F-51.6a (`intention_adopted`, `adopt_intention`); F-51.6b (the program's `due_text` and its "agent-made, adopted" wording); F-51.8b (the last edit to the program before this one); the owner's sandbox decision after the F-51.7 trial; for variant B the owner's go for an MCP dependency (given 2026-11-13; **Dependencies** gives its real size so the go is informed).
+**Depends on:** F-51.1 (`open_shared`); F-51.4 (the `fieldjay-coding` program, `PRINCIPAL`, `AUDIENCE`, `open_coding_file`, `shown_id`, `one_line`); F-51.6a (`intention_adopted`, `adopt_intention`); F-51.6b (the program's `due_text` and its "agent-made, adopted" wording); F-51.8b, and after it F-51.8d (the last edit to the program before this one; it keeps `open_coding_file()` and both anchors); the owner's sandbox decision after the F-51.7 trial; for variant B the owner's go for an MCP dependency (given 2026-11-13; **Dependencies** gives its real size so the go is informed).
 **Merge order for `engine/src/bin/fieldjay-coding.rs`** (decided by the orchestrator, 2026-11-13): F-51.4 creates it; F-51.6a changes only the library; F-51.6b replaces the whole file (built on F-51.4); F-51.8b adds its `use` line, its `event` function and two arms; **F-51.9 lands last**. It does not replace the file: commit 1 is `git mv engine/src/bin/fieldjay-coding.rs engine/src/bin/fieldjay-coding/main.rs` with no content change, and commit 2 adds five lines to `main.rs` at two anchors that exist in every version (**Change** step 2), so it keeps every arm F-51.6b and F-51.8b put there. If a later step must replace `main.rs` whole, it re-adds those five lines. Found while building the scratch copy: F-51.8b's ticket tells the builder to add `use std::io::Read;`, which F-51.6b's file already imports through `use std::io::{BufRead, IsTerminal, Read, Write};`; added twice it fails to compile (E0252). The scratch copy keeps one; F-51.8b's ticket should say "add it unless already imported" (**p3-notes**).
 **Blocks:** nothing in F-51. F-51.8b's recorder already skips this server's tools by name: `mcp__fieldjay__create`, `mcp__fieldjay__list`, `mcp__fieldjay__get` (server name `fieldjay`).
 **Research:** latest, done and dated (live 2026-11-13, 19:55 to 21:30 IST): crates.io API for `rmcp` (3.10.0 published 2026-11-12T22:15Z, 3.9.0 on 2026-11-05; first published 2025-03-16; licence Apache-2.0; `rust_version` 1.88; repository `https://github.com/modelcontextprotocol/rust-sdk/`, the MCP project's own organisation; 48,893,488 downloads in all, 3,027,347 in the 7 days to 2026-11-13; registry page `https://crates.io/crates/rmcp`); the `rmcp` 3.10.0 source (`ProtocolVersion::LATEST` is `2026-07-28`, `V_2025_11_25` the last version with `initialize`; server stdio behind feature `transport-io`; `#[tool(annotations(...))]`; `#[tool_handler(name = ...)]`); OSV (`https://api.osv.dev`, RUSTSEC-2026-0386, published 2026-10-13: tokio `>=1.52.0, <1.53.3` affected; an OSV batch query over all 77 added versions found no other hit); `https://code.claude.com/docs/en/mcp.md` and `permissions.md` (registration, scopes and their order, `mcp__<server>__<tool>` rules, `readOnlyHint`, the v1 and v2 client runtimes, the stdio stop sequence). The repository sets no `rust-version`; the toolchain is rustc 1.98.0, above rmcp's 1.88 and tokio 1.53.3's 1.71.
