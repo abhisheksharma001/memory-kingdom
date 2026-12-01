@@ -536,6 +536,8 @@ mod tests {
             json!({"pem": {"type_header": begin, "base64": body}}),
             json!({"stdout": format!("{begin}\nqz1"), "stderr": format!("qz2\n{end}")}),
             json!({"password": begin, "body": body, "n": "deploy"}),
+            json!({"password": begin, "body": body}),
+            json!({"Authorization": begin, "Aa": body}),
             json!({begin.as_str(): body, "n": "deploy"}),
             json!({begin.as_str(): 1, "a": body}),
             numbered(""),
@@ -550,6 +552,7 @@ mod tests {
             json!({"open": "<private>", "middle": "hiddenmiddle", "close": "</private>"}),
             json!({"1": "<private>", "2": "hiddentwo", "10": "</private>", "11": "deploy"}),
             json!({"<private>": "hidden", "n": "deploy"}),
+            json!({"password": {"<private>": "x"}, "n": "deploy"}),
             json!({"<private>password": "S3cretValueXyz99"}),
             json!({"password<private>": "S3cretValueXyz99"}),
         ] {
@@ -570,6 +573,14 @@ mod tests {
             stored(json!({"password": "hunter2hunter2 staging", "note": "deploy hunter2hunter2 Staging"})).0,
             "deploy redacted"
         );
+        assert_eq!(stored(json!({"password": "HUNTER2HUNTER2", "note": "HUNTER2HUNTER2 deploy"})).0, "deploy redacted");
+        // Re-review, finding 1: one pass sees the first copy, the other the
+        // second.
+        assert_eq!(
+            stored(json!({"a": ["'Authorization',", "'Bearer abc123def456ghi'"],
+                          "headers": {"Authorization": "Bearer abc123def456ghi"}})).0,
+            "authorization bearer redacted"
+        );
     }
 
     #[test]
@@ -581,6 +592,10 @@ mod tests {
         for name in ["authorization", "Proxy-Authorization"] {
             assert_eq!(stored(json!({name: "Bearer abc123def456"})).0, "bearer redacted", "{name}");
         }
+        assert_eq!(stored(json!({"Authorization": "Bearer abc123def456, x9"})).0, "bearer redacted x9");
+        let mut many = vec!["alpha"; 5000];
+        many.push("omega");
+        assert_eq!(stored(json!(many)).0, "alpha omega");
         // Only the joined strings hold this header.
         assert_eq!(
             stored(json!(["'Authorization',", "'Bearer abc123def456'", "deploy"])),
@@ -619,7 +634,7 @@ mod tests {
         let g = Gen::new(41);
         let (long, longest) = ("k".repeat(129), "k".repeat(128));
         for (tool, kept) in [
-            (fake_token(&g).as_str(), "other"), (long.as_str(), "other"), ("", "other"), ("a b", "other"), ("caf\u{e9}", "other"),
+            (fake_token(&g).as_str(), "other"), (format!("sk-{}-{}", "ant", g.text(ALNUM, 24)).as_str(), "other"), (long.as_str(), "other"), ("", "other"), ("a b", "other"), ("caf\u{e9}", "other"),
             (longest.as_str(), longest.as_str()), ("mcp__db-2__Query", "mcp__db-2__Query"),
         ] {
             let Ok(Prepared::Event { trace, .. }) = prepare(&tool_input("t", tool, "", "deploy"), Channel::Tool) else { panic!() };
