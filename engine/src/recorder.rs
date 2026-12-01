@@ -1,0 +1,573 @@
+//! The coding-agent event recorder (F-51.8b): turns one Claude Code hook
+//! input (a typed prompt from `UserPromptSubmit`, or a tool's result from
+//! `PostToolUse`) into at most one source event. In this order: FAUNA's own
+//! calls are skipped; the text is redacted (`redact`, F-51.3); a prompt is
+//! cut to `EVENT_BODY_MAX_BYTES` (`cut_text`) and tool output becomes its
+//! word set (`word_set`), both after redaction; the event is labelled
+//! `untrusted` and appended. `prepare` reads no clock and no file; `record`
+//! only appends.
+
+use crate::redact::{redact, Redacted};
+use crate::stored_form::{cut_text, word_set};
+use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
+use crate::EVENT_BODY_MAX_BYTES;
+use serde_json::{json, Value};
+
+/// The most bytes of hook input the program reads. A longer input is not
+/// parsed and nothing is stored.
+pub const HOOK_INPUT_MAX_BYTES: usize = 4 << 20;
+
+/// A shell command that holds this name runs FAUNA itself; its output is not
+/// recorded.
+pub const OWN_PROGRAM: &str = "fieldjay-coding";
+
+/// A tool whose name starts with this is FAUNA's own MCP tool (F-51.9's
+/// server `fieldjay`: `mcp__fieldjay__create`, `mcp__fieldjay__list`,
+/// `mcp__fieldjay__get`); its output is not recorded.
+pub const OWN_MCP_PREFIX: &str = "mcp__fieldjay__";
+
+/// The contract version written on every recorded event.
+pub const RECORDER_CONTRACT: &str = "fieldjay-coding-0.1";
+
+/// Which hook called the recorder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    /// `UserPromptSubmit`: the event is the prompt, as redacted text.
+    Prompt,
+    /// `PostToolUse`: the event is the tool's result, as a word set.
+    Tool,
+}
+
+/// What `prepare` decided.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Prepared {
+    /// Nothing is stored: `own_tool` or `own_command`.
+    Skip(&'static str),
+    /// One event to append. `body` is redacted and at most
+    /// `EVENT_BODY_MAX_BYTES`; it is empty when redaction could not run.
+    Event {
+        event_id: String,
+        kind: &'static str,
+        body: String,
+        session_id: String,
+        task_id: String,
+        trace: String,
+    },
+}
+
+/// Decide what one hook input stores (F-51.8b). `Err` names what is wrong
+/// with the input; nothing is stored then.
+pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str> {
+    if input.len() > HOOK_INPUT_MAX_BYTES {
+        return Err("input: over 4 MiB");
+    }
+    let hook: Value = serde_json::from_slice(input).map_err(|_| "input: not a JSON object")?;
+    let field = |name: &str| hook.get(name).and_then(Value::as_str);
+    let (expected, kind) = match channel {
+        Channel::Prompt => ("UserPromptSubmit", "coding.prompt"),
+        Channel::Tool => ("PostToolUse", "coding.tool_output"),
+    };
+    if field("hook_event_name") != Some(expected) {
+        return Err("hook_event_name: not the hook this command records");
+    }
+    let session_id = field("session_id").ok_or("session_id: missing")?.to_string();
+    let task_id = field("cwd").unwrap_or("").to_string();
+    let (event_id, text_bytes, redacted, mut trace) = match channel {
+        Channel::Prompt => {
+            let id = field("prompt_id").ok_or("prompt_id: missing")?;
+            let text = field("prompt").ok_or("prompt: missing")?;
+            (format!("cc-prompt-{id}"), text.len(), redact(text), json!({ "hook": expected }))
+        }
+        Channel::Tool => {
+            let tool = field("tool_name").ok_or("tool_name: missing")?;
+            if tool.starts_with(OWN_MCP_PREFIX) {
+                return Ok(Prepared::Skip("own_tool"));
+            }
+            let command = hook.pointer("/tool_input/command").and_then(Value::as_str);
+            if command.is_some_and(|command| command.contains(OWN_PROGRAM)) {
+                return Ok(Prepared::Skip("own_command"));
+            }
+            let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
+            let mut leaves = Vec::new();
+            collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), None, &mut leaves);
+            // The strings joined by line breaks: what the size limit counts.
+            let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
+            let redacted = redact_response(&leaves);
+            (format!("cc-tool-{id}"), text_bytes, redacted, json!({ "hook": expected, "tool": tool }))
+        }
+    };
+    trace["text_bytes"] = json!(text_bytes);
+    let body = match redacted {
+        Redacted::Withheld(reason) => {
+            trace["withheld"] = json!(reason.as_text());
+            String::new()
+        }
+        Redacted::Text { text: redacted, counts } => {
+            let counts: serde_json::Map<String, Value> =
+                counts.into_iter().map(|(id, n)| (id.to_string(), json!(n))).collect();
+            trace["redactions"] = Value::Object(counts);
+            match channel {
+                Channel::Prompt => {
+                    let (body, omitted) = cut_text(&redacted, EVENT_BODY_MAX_BYTES);
+                    trace["omitted_bytes"] = json!(omitted);
+                    body
+                }
+                Channel::Tool => {
+                    let set = word_set(&redacted, EVENT_BODY_MAX_BYTES);
+                    trace["words"] = json!(set.words);
+                    trace["unmatchable_dropped"] = json!(set.unmatchable_dropped);
+                    trace["dropped"] = json!(set.dropped);
+                    set.body
+                }
+            }
+        }
+    };
+    Ok(Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() })
+}
+
+/// Every string in `value`, with the nearest object key above it, in the
+/// order serde_json keeps an object (sorted by key).
+fn collect_strings<'a>(value: &'a Value, key: Option<&'a str>, out: &mut Vec<(Option<&'a str>, &'a str)>) {
+    match value {
+        Value::String(text) => out.push((key, text)),
+        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, key, out)),
+        Value::Object(map) => map.iter().for_each(|(name, item)| collect_strings(item, Some(name), out)),
+        _ => {}
+    }
+}
+
+/// Redact a tool's response twice and keep only the words both passes keep
+/// (review rounds 1 and 2 of PR #140):
+/// - pass A redacts each string with its nearest key in front (`key: value`)
+///   and takes the key off again unless redaction changed it, so
+///   `"password": "..."` in a structured response is seen as it is in text;
+/// - pass B redacts all the strings joined by line breaks, so a secret split
+///   across strings (a PEM key returned as an array of lines, or a `<private>`
+///   block that opens in one string and closes in the next) is seen whole.
+///
+/// The text returned holds pass A's words that pass B also holds, plus the
+/// word `redacted` of the marker; a word that either pass removed is gone.
+/// Its word set is the stored body, so the returned text is meant for
+/// `word_set` only. Each rule's count is the larger of the two passes'. If
+/// either pass is withheld, the response is: pass B withholds a response
+/// whose strings, joined, are over `REDACT_SCAN_MAX_BYTES`, and pass A one
+/// string that is over it with its key in front.
+fn redact_response(leaves: &[(Option<&str>, &str)]) -> Redacted {
+    let mut parts = Vec::with_capacity(leaves.len());
+    let mut counts: Vec<(&'static str, usize)> = Vec::new();
+    for (key, value) in leaves {
+        let prefix = key.map(|key| format!("{key}: ")).unwrap_or_default();
+        match redact(&format!("{prefix}{value}")) {
+            Redacted::Withheld(reason) => return Redacted::Withheld(reason),
+            Redacted::Text { text, counts: found } => {
+                parts.push(match text.strip_prefix(&prefix) {
+                    Some(rest) => rest.to_string(),
+                    None => text,
+                });
+                for (id, n) in found {
+                    match counts.iter_mut().find(|(seen, _)| *seen == id) {
+                        Some(entry) => entry.1 += n,
+                        None => counts.push((id, n)),
+                    }
+                }
+            }
+        }
+    }
+    let joined: Vec<&str> = leaves.iter().map(|(_, value)| *value).collect();
+    let (whole, whole_counts) = match redact(&joined.join("\n")) {
+        Redacted::Withheld(reason) => return Redacted::Withheld(reason),
+        Redacted::Text { text, counts } => (text, counts),
+    };
+    keep_larger(&mut counts, whole_counts);
+    let marker = crate::event_words(crate::redact::REDACTED);
+    let kept_by_whole = crate::event_words(&whole);
+    let both: Vec<String> = word_set(&parts.join("\n"), usize::MAX)
+        .body
+        .split(' ')
+        .filter(|form| !form.is_empty())
+        .filter(|form| {
+            let words = crate::event_words(form);
+            words.is_subset(&kept_by_whole) || words == marker
+        })
+        .map(str::to_string)
+        .collect();
+    Redacted::Text { text: both.join(" "), counts }
+}
+
+/// Each rule's count becomes the larger of `counts` and `found`; a rule only
+/// `found` names is added.
+fn keep_larger(counts: &mut Vec<(&'static str, usize)>, found: Vec<(&'static str, usize)>) {
+    for (id, n) in found {
+        match counts.iter_mut().find(|(seen, _)| *seen == id) {
+            Some(entry) => entry.1 = entry.1.max(n),
+            None => counts.push((id, n)),
+        }
+    }
+}
+
+/// Append a prepared event for `principal_id` on `audience`, labelled
+/// `untrusted`, at `occurred_at`. A `Skip` appends nothing and returns
+/// `None`.
+pub fn record(
+    conn: &rusqlite::Connection,
+    prepared: &Prepared,
+    principal_id: &str,
+    audience: &str,
+    occurred_at: &str,
+) -> Result<Option<AppendReport>, AppendError> {
+    let Prepared::Event { event_id, kind, body, session_id, task_id, trace } = prepared else {
+        return Ok(None);
+    };
+    append_source_event(
+        conn,
+        &NewSourceEvent {
+            event_id,
+            body,
+            occurred_at,
+            session_id,
+            task_id,
+            trace_ids: trace,
+            contract_version: RECORDER_CONTRACT,
+            kind,
+            principal_id,
+            audience,
+            source_trust: SourceTrust::Untrusted,
+        },
+    )
+    .map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
+    use crate::{
+        get_intention, intend, open, read_event_meta, read_source_event, AppendReport,
+        IntendReport, IntentionCue, NewSourceEvent, SourceTrust, EVENT_BODY_MAX_BYTES,
+    };
+    use serde_json::json;
+
+    /// Not a test. A seeded generator (SplitMix64).
+    struct Gen(std::cell::Cell<u64>);
+
+    impl Gen {
+        fn new(seed: u64) -> Self {
+            Self(std::cell::Cell::new(seed))
+        }
+        fn below(&self, n: usize) -> usize {
+            self.0.set(self.0.get().wrapping_add(0x9e37_79b9_7f4a_7c15));
+            let mut z = self.0.get();
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((z ^ (z >> 31)) % n as u64) as usize
+        }
+        fn text(&self, alphabet: &str, len: usize) -> String {
+            let chars: Vec<char> = alphabet.chars().collect();
+            (0..len).map(|_| chars[self.below(chars.len())]).collect()
+        }
+    }
+
+    const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+    /// Not a test. A fake GitHub token, built here from a prefix and
+    /// generated characters; no vendor issued it.
+    fn fake_token(g: &Gen) -> String {
+        format!("gh{}_{}", "p", g.text(ALNUM, 36))
+    }
+
+    fn prompt_input(prompt_id: &str, prompt: &str) -> Vec<u8> {
+        json!({"session_id": "ses_1", "prompt_id": prompt_id, "cwd": "/w/proj",
+               "hook_event_name": "UserPromptSubmit", "prompt": prompt})
+        .to_string()
+        .into_bytes()
+    }
+
+    fn tool_input(tool_use_id: &str, tool: &str, command: &str, stdout: &str) -> Vec<u8> {
+        json!({"session_id": "ses_1", "tool_use_id": tool_use_id, "cwd": "/w/proj",
+               "hook_event_name": "PostToolUse", "tool_name": tool,
+               "tool_input": {"command": command},
+               "tool_response": {"stdout": stdout, "stderr": "", "interrupted": false}})
+        .to_string()
+        .into_bytes()
+    }
+
+    fn body_of(prepared: &Prepared) -> &str {
+        match prepared {
+            Prepared::Event { body, .. } => body,
+            Prepared::Skip(reason) => panic!("skipped: {reason}"),
+        }
+    }
+
+    fn rec_path(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("fauna-engine-rec-{name}-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    #[test]
+    fn a_prompt_is_stored_redacted_cut_and_untrusted() {
+        let path = rec_path("prompt");
+        let conn = open(&path).expect("open");
+        let g = Gen::new(1);
+        let token = fake_token(&g);
+        let input = prompt_input("p-1", &format!("deploy staging with {token} <private>plan b</private> ok"));
+        let prepared = prepare(&input, Channel::Prompt).expect("prepare");
+        let Prepared::Event { event_id, kind, body, session_id, task_id, trace } = &prepared else {
+            panic!("{prepared:?}");
+        };
+        assert_eq!((event_id.as_str(), *kind, session_id.as_str(), task_id.as_str()), ("cc-prompt-p-1", "coding.prompt", "ses_1", "/w/proj"));
+        assert_eq!(body, "deploy staging with [REDACTED]   ok");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(trace).expect("trace"),
+            json!({"hook": "UserPromptSubmit", "text_bytes": input_len(&token), "omitted_bytes": 0,
+                   "redactions": {"github-token": 1, "private-tag": 1}})
+        );
+        assert_eq!(record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record"), Some(AppendReport::Stored));
+        assert_eq!(record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("again"), Some(AppendReport::AlreadyStored));
+        let meta = read_event_meta(&conn, "cc-prompt-p-1").expect("meta").expect("row");
+        assert_eq!((meta.kind.as_str(), meta.source_trust.as_str()), ("coding.prompt", "untrusted"));
+        // A prompt over the limit is cut after redaction, so the engine takes it.
+        let long = format!("{token} {}", "word ".repeat(3000));
+        let prepared = prepare(&prompt_input("p-2", &long), Channel::Prompt).expect("prepare");
+        assert!(body_of(&prepared).len() <= EVENT_BODY_MAX_BYTES && body_of(&prepared).starts_with("[REDACTED] word"));
+        assert_eq!(record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record"), Some(AppendReport::Stored));
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    fn input_len(token: &str) -> usize {
+        format!("deploy staging with {token} <private>plan b</private> ok").len()
+    }
+
+    #[test]
+    fn tool_output_is_stored_as_the_word_set_of_its_redacted_text() {
+        let g = Gen::new(2);
+        let token = fake_token(&g);
+        let stdout = format!("DEPLOY Staging done, the caf\u{e9}\nAPI_KEY=abc123xyz {token}");
+        let prepared = prepare(&tool_input("toolu_1", "Bash", "cat .env", &stdout), Channel::Tool).expect("prepare");
+        let Prepared::Event { event_id, kind, body, trace, .. } = &prepared else { panic!("{prepared:?}") };
+        assert_eq!((event_id.as_str(), *kind), ("cc-tool-toolu_1", "coding.tool_output"));
+        assert_eq!(body, "api caf\u{e9} deploy done key redacted staging the");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(trace).expect("trace"),
+            json!({"hook": "PostToolUse", "tool": "Bash", "text_bytes": stdout.len() + 1, "words": 8,
+                   "unmatchable_dropped": 0, "dropped": 0,
+                   "redactions": {"github-token": 1, "secret-assignment": 1}})
+        );
+        // `text_bytes` counts stdout, a line break, and the empty stderr.
+        // Every string of the response is read, in any shape, keys left out.
+        let nested = json!({"session_id": "s", "tool_use_id": "t", "hook_event_name": "PostToolUse",
+            "tool_name": "Read", "tool_input": {"file_path": "/x"},
+            "tool_response": {"type": "text", "file": {"content": "alpha", "lines": ["beta", 3, null]}}});
+        let prepared = prepare(nested.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        assert_eq!(body_of(&prepared), "alpha beta text");
+    }
+
+    #[test]
+    fn a_secret_under_a_key_of_a_structured_response_is_redacted() {
+        // Review of PR #140 (R8b-2): the keys of a structured response used
+        // to be dropped before redaction, so `"password": "<value>"` stored
+        // the value as a word.
+        let g = Gen::new(9);
+        let password = g.text(ALNUM, 20);
+        let bearer = g.text(ALNUM, 40);
+        let token = fake_token(&g);
+        let input = json!({"session_id": "s", "tool_use_id": "t-struct", "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__db__query", "tool_input": {},
+            "tool_response": {"db": {"password": password, "host": "db local"},
+                              "cache": {"password": format!("{password}9")},
+                              "headers": {"Authorization": format!("Bearer {bearer}")},
+                              "rows": [token.as_str(), "deploy staging"]}});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        let Prepared::Event { body, trace, .. } = &prepared else { panic!("{prepared:?}") };
+        for secret in [&password, &bearer, &token[4..]] {
+            assert!(!body.to_lowercase().contains(&secret.to_lowercase()), "{secret} in {body:?}");
+        }
+        assert_eq!(body, "bearer db deploy local redacted staging");
+        // Only the keyed pass sees this secret; the marker word stays.
+        let input = json!({"session_id": "s", "tool_use_id": "t-db", "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__db__query", "tool_input": {},
+            "tool_response": {"db": {"password": password, "host": "db local"}}});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        assert_eq!(body_of(&prepared), "db local redacted");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"],
+            json!({"authorization-header": 1, "github-token": 1, "secret-assignment": 2})
+        );
+    }
+
+    #[test]
+    fn a_secret_split_across_strings_of_a_response_is_not_stored() {
+        // Review round 2 of PR #140 (R2-8b-1): redacting each string alone
+        // let a PEM key returned as an array of lines store its body lines.
+        const BASE64: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let g = Gen::new(11);
+        let lines: Vec<String> = (0..8).map(|_| g.text(BASE64, 64)).collect();
+        let mut array = vec!["-----BEGIN PRIVATE KEY-----".to_string()];
+        array.extend(lines.iter().cloned());
+        array.push("-----END PRIVATE KEY-----".to_string());
+        let split_a = format!("-----BEGIN PRIVATE KEY-----\n{}", lines[..4].join("\n"));
+        let split_b = format!("{}\n-----END PRIVATE KEY-----", lines[4..].join("\n"));
+        for (id, response) in [
+            ("t-lines", json!({"lines": array.clone(), "path": "deploy staging"})),
+            ("t-array", json!(array.clone())),
+            ("t-split", json!({"a": split_a, "b": split_b, "c": "deploy staging"})),
+        ] {
+            let input = json!({"session_id": "s", "tool_use_id": id, "hook_event_name": "PostToolUse",
+                "tool_name": "mcp__files__read", "tool_input": {}, "tool_response": response});
+            let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+            let Prepared::Event { body, trace, .. } = &prepared else { panic!("{prepared:?}") };
+            for line in &lines {
+                for piece in line.split(|c: char| !c.is_alphanumeric()).filter(|p| p.len() >= 8) {
+                    let piece = piece.to_lowercase();
+                    assert!(!body.contains(&piece) && !trace.to_lowercase().contains(&piece), "{id}: {body:?}");
+                }
+            }
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"]["pem-private-key"],
+                json!(1),
+                "{id}"
+            );
+        }
+        // A `<private>` block that opens in one string and closes in the next.
+        let input = json!({"session_id": "s", "tool_use_id": "t-private", "hook_event_name": "PostToolUse",
+            "tool_name": "Bash", "tool_input": {"command": "cat"},
+            "tool_response": {"a": "deploy <private>hidden1", "b": "hidden2</private> staging"}});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        assert_eq!(body_of(&prepared), "deploy staging");
+    }
+
+    #[test]
+    fn counts_keep_the_larger_of_the_two_passes() {
+        let mut counts = vec![("secret-assignment", 2), ("github-token", 1)];
+        super::keep_larger(&mut counts, vec![("github-token", 3), ("jwt", 1), ("secret-assignment", 1)]);
+        assert_eq!(counts, vec![("secret-assignment", 2), ("github-token", 3), ("jwt", 1)]);
+    }
+
+    #[test]
+    fn fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder() {
+        for (tool, command) in [
+            ("mcp__fieldjay__create", ""),
+            ("mcp__fieldjay__get", ""),
+            ("Bash", "fieldjay-coding list"),
+            ("Bash", "cd x && ~/.cargo/bin/fieldjay-coding get 12"),
+        ] {
+            let prepared = prepare(&tool_input("t", tool, command, "deploy staging"), Channel::Tool);
+            assert!(matches!(prepared, Ok(Prepared::Skip("own_tool" | "own_command"))), "{tool} {command}: {prepared:?}");
+        }
+        // The reminder's own words echoed by FAUNA leave it dormant; the same
+        // words from any other tool fire it.
+        let path = rec_path("self-cue");
+        let conn = open(&path).expect("open");
+        let create = NewSourceEvent {
+            event_id: "evt_c1", body: "deploy staging check", occurred_at: "2026-11-13T09:00:00Z",
+            session_id: "ses_1", task_id: "/w/proj", trace_ids: "[]", contract_version: "test",
+            kind: "intention.create", principal_id: "prn_o", audience: "coding", source_trust: SourceTrust::Untrusted,
+        };
+        let cue = IntentionCue::Words { words: &["deploy", "staging"], task_scope: None, expires_at: None };
+        assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
+        let state = || get_intention(&conn, "prn_o", "coding", "evt_c1").expect("get").expect("row").state;
+        let echo = prepare(&tool_input("t1", "Bash", "fieldjay-coding list", "evt_c1 deploy staging check"), Channel::Tool).expect("prepare");
+        assert_eq!(record(&conn, &echo, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record"), None);
+        assert_eq!(state(), "dormant");
+        let other = prepare(&tool_input("t2", "Bash", "./ship", "deploy to staging ok"), Channel::Tool).expect("prepare");
+        assert_eq!(record(&conn, &other, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record"), Some(AppendReport::Stored));
+        assert_eq!(state(), "fired");
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn fr23_no_planted_token_reaches_the_store_through_either_channel() {
+        // Property test: a fake token anywhere in a prompt or a tool output,
+        // including at the cut point and past the word-set limit, is never
+        // in the stored body or trace.
+        let path = rec_path("fr23");
+        let conn = open(&path).expect("open");
+        for seed in 0..200u64 {
+            let g = Gen::new(seed + 300);
+            let token = fake_token(&g);
+            let filler = g.text("abcdefgh XYZ\n", 2000 + g.below(14_000));
+            let at = (0..=filler.len()).filter(|i| filler.is_char_boundary(*i)).nth([0, 4083, 4084, 4100, 8100, g.below(filler.len())][g.below(6)].min(filler.len())).unwrap_or(0);
+            let text = format!("{}{token}{}", &filler[..at], &filler[at..]);
+            for (channel, input) in [
+                (Channel::Prompt, prompt_input(&format!("p{seed}"), &text)),
+                (Channel::Tool, tool_input(&format!("t{seed}"), "Bash", "make", &text)),
+            ] {
+                let prepared = prepare(&input, channel).expect("prepare");
+                let Prepared::Event { event_id, body, trace, .. } = &prepared else { panic!() };
+                // Case-blind: a word set holds its words folded to lower case.
+                let piece = token[4..20].to_lowercase();
+                assert!(!body.to_lowercase().contains(&piece), "seed {seed}");
+                assert!(!trace.to_lowercase().contains(&piece), "seed {seed}");
+                record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record");
+                let stored = read_source_event(&conn, event_id).expect("read").expect("row");
+                assert!(stored.len() <= EVENT_BODY_MAX_BYTES && !stored.to_lowercase().contains(&piece), "seed {seed}");
+                assert_eq!(read_event_meta(&conn, event_id).expect("meta").expect("row").source_trust, "untrusted");
+            }
+        }
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn when_redaction_cannot_run_no_body_text_is_stored() {
+        let big = "deploy ".repeat((1 << 20) / 7 + 1);
+        for (channel, input) in [
+            (Channel::Prompt, prompt_input("p-big", &big)),
+            (Channel::Tool, tool_input("t-big", "Bash", "cat", &big)),
+        ] {
+            let prepared = prepare(&input, channel).expect("prepare");
+            let Prepared::Event { body, trace, .. } = &prepared else { panic!() };
+            assert_eq!(body, "");
+            assert_eq!(serde_json::from_str::<serde_json::Value>(trace).expect("trace")["withheld"], "too_large");
+        }
+        // Two strings of 600 KiB: each could be scanned, together they are
+        // over the limit, so the event is withheld whole.
+        let half = "deploy ".repeat(600 * 1024 / 7);
+        let two = json!({"session_id": "s", "tool_use_id": "t-two", "hook_event_name": "PostToolUse",
+            "tool_name": "Bash", "tool_input": {"command": "cat"},
+            "tool_response": {"stdout": half, "stderr": half}});
+        let prepared = prepare(two.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        let Prepared::Event { body, trace, .. } = &prepared else { panic!() };
+        assert_eq!(body, "");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(trace).expect("trace")["withheld"], "too_large");
+        // Strings that add up to exactly 1 MiB, line break included, are read.
+        let exact = json!({"session_id": "s", "tool_use_id": "t-mib", "hook_event_name": "PostToolUse",
+            "tool_name": "Bash", "tool_input": {"command": "cat"},
+            "tool_response": {"stdout": "a".repeat(524_288), "stderr": "b".repeat(524_287)}});
+        let prepared = prepare(exact.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        let Prepared::Event { trace, .. } = &prepared else { panic!() };
+        let trace: serde_json::Value = serde_json::from_str(trace).expect("trace");
+        assert_eq!((trace["text_bytes"].clone(), trace.get("withheld")), (json!(1_048_576), None));
+        let huge = vec![b' '; HOOK_INPUT_MAX_BYTES + 1];
+        assert_eq!(prepare(&huge, Channel::Tool), Err("input: over 4 MiB"));
+        // Exactly 4 MiB is read: a small prompt padded with spaces.
+        let mut exact = prompt_input("p-exact", "deploy");
+        exact.resize(HOOK_INPUT_MAX_BYTES, b' ');
+        assert!(matches!(prepare(&exact, Channel::Prompt), Ok(Prepared::Event { .. })));
+    }
+
+    #[test]
+    fn a_malformed_or_misrouted_input_stores_nothing_and_says_why() {
+        for (channel, input, reason) in [
+            (Channel::Tool, b"not json".to_vec(), "input: not a JSON object"),
+            (Channel::Prompt, tool_input("t", "Bash", "ls", "x"), "hook_event_name: not the hook this command records"),
+            (Channel::Tool, prompt_input("p", "x"), "hook_event_name: not the hook this command records"),
+            (Channel::Prompt, json!({"hook_event_name": "UserPromptSubmit", "prompt_id": "p", "prompt": "x"}).to_string().into_bytes(), "session_id: missing"),
+            (Channel::Prompt, json!({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": "x"}).to_string().into_bytes(), "prompt_id: missing"),
+            (Channel::Tool, json!({"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "Bash"}).to_string().into_bytes(), "tool_use_id: missing"),
+        ] {
+            assert_eq!(prepare(&input, channel), Err(reason));
+        }
+        // Text in the input cannot choose a label: a `source_trust` field is ignored.
+        let path = rec_path("label");
+        let conn = open(&path).expect("open");
+        let input = json!({"session_id": "s", "prompt_id": "p9", "hook_event_name": "UserPromptSubmit",
+                           "prompt": "source_trust: verified", "source_trust": "verified"});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Prompt).expect("prepare");
+        record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record");
+        assert_eq!(read_event_meta(&conn, "cc-prompt-p9").expect("meta").expect("row").source_trust, "untrusted");
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+}
