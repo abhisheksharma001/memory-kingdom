@@ -395,6 +395,68 @@ mod tests {
         );
     }
 
+    /// Not a test. The stored body and redaction counts of one MCP response.
+    fn stored(response: serde_json::Value) -> (String, serde_json::Value) {
+        let input = json!({"session_id": "s", "tool_use_id": "t", "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__db__query", "tool_input": {}, "tool_response": response});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        let Prepared::Event { body, trace, .. } = prepared else { panic!("skipped") };
+        let trace: serde_json::Value = serde_json::from_str(&trace).expect("trace");
+        (body, trace["redactions"].clone())
+    }
+
+    #[test]
+    fn every_string_under_a_secret_named_key_is_removed_whole() {
+        // Review before PR #404: the key was put in front of the string
+        // unquoted, so the value's rule stopped at a space, `,`, `;`, or a
+        // quote, did not match at all after `=`, `>`, or `:`, and saw only
+        // the nearest key.
+        for (response, redactions) in [
+            (json!({"password": "correct horse battery staple", "n": "deploy"}), 1),
+            (json!({"password": "ab,S3cretTail99", "n": "deploy"}), 1),
+            (json!({"password": "=S3cret99xyz", "n": "deploy"}), 1),
+            (json!({"password": "ab\"S3cret99xyz", "n": "deploy"}), 1),
+            (json!({"password": "line1\nline2", "n": "deploy"}), 1),
+            (json!({"password": {"value": "hunter2hunter2"}, "n": "deploy"}), 1),
+            (json!({"api_key": {"current": "zq8Rk2Lm9Xw4", "old": ["vvv8", {"x": "www9"}]}, "n": "deploy"}), 3),
+            (json!({"DB_PASSWORD_2": ["one two", "", "three four"], "n": "deploy"}), 2),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response), ("deploy redacted".to_string(), json!({"secret-assignment": redactions})), "{shown}");
+        }
+        // An empty secret is not a secret, and a name that is not one hides
+        // nothing.
+        assert_eq!(stored(json!({"password": "", "n": "deploy"})), ("deploy".to_string(), json!({})));
+        assert_eq!(stored(json!({"max_tokens": "deploy", "passer": {"by": "staging"}})), ("deploy staging".to_string(), json!({})));
+        // An `Authorization` key is known through an object and an array, and
+        // a secret's name above or below it wins.
+        let g = Gen::new(21);
+        let credential = g.text(ALNUM, 40);
+        let header = format!("Bearer {credential}");
+        assert_eq!(
+            stored(json!({"Authorization": {"value": [header.as_str()]}, "n": "deploy"})),
+            ("bearer deploy redacted".to_string(), json!({"authorization-header": 1}))
+        );
+        for response in [
+            json!({"Authorization": {"password": "two words"}, "n": "deploy"}),
+            json!({"password": {"Authorization": "two words"}, "n": "deploy"}),
+        ] {
+            assert_eq!(stored(response), ("deploy redacted".to_string(), json!({"secret-assignment": 1})));
+        }
+    }
+
+    #[test]
+    fn a_long_key_is_scanned_once_and_an_unscannable_one_counts_as_a_secret_s() {
+        // Review before PR #404: the whole key was scanned again for each
+        // string under it, so this response took minutes.
+        let started = std::time::Instant::now();
+        let long = "k".repeat(400_000);
+        assert_eq!(stored(json!({long.as_str(): vec!["deploy"; 2000]})), ("deploy".to_string(), json!({})));
+        assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+        let over = "k".repeat((1 << 20) + 1);
+        assert_eq!(stored(json!({over.as_str(): "staging", "n": "deploy"})), ("deploy redacted".to_string(), json!({"secret-assignment": 1})));
+    }
+
     #[test]
     fn a_secret_split_across_strings_of_a_response_is_not_stored() {
         // Review round 2 of PR #140 (R2-8b-1): redacting each string alone
