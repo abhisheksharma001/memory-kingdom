@@ -196,18 +196,21 @@ fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a
 ///   and withholds a response whose strings, joined, are over
 ///   `REDACT_SCAN_MAX_BYTES`;
 /// - pass A redacts each string alone, with `Authorization: ` in front under
-///   such a key, and withholds the response when a string is too long for
-///   that.
+///   such a key, and a string under a secret's name is removed whole. What
+///   it adds to a string (the name in front, two bytes after) counts toward
+///   that limit, so a string a few bytes under it is withheld as well.
 ///
-/// When a `<private>` block or a private key starts in one string and does
-/// not end in it, and another string is not empty, or a key holds the start
-/// of one or is too long to scan, nothing but the marker is kept: which string comes next is not
-/// known, since an object's keys were sorted. Otherwise a word is kept when
-/// each pass keeps it in some place and no string under a secret's name holds
-/// it, and the marker's word `redacted` is kept when pass A kept it.
+/// Nothing but the marker is kept when a `<private>` block or a private key
+/// is still open at the end of a string and another string is not empty
+/// (which string comes next is not known, since an object's keys were
+/// sorted), or when a key holds a `<private>` tag or a private key's first
+/// line, or is too long to scan. Otherwise a word is kept when each pass
+/// keeps it in some place and pass A took it out of no string altogether;
+/// the marker's word `redacted` is kept when pass A kept it.
 ///
 /// The returned text is meant for `word_set` only. Each rule's count is the
-/// larger of the two passes'; a string under a secret's name counts once.
+/// larger of the two passes'; pass A counts a string under a secret's name
+/// once.
 fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
     // On a line of its own after each string: it stays unless a block that
     // the string opened was still open at its end.
@@ -219,23 +222,25 @@ fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
     };
     let mut parts = Vec::with_capacity(leaves.len());
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
-    let mut secret_words = std::collections::BTreeSet::new();
+    let mut removed_words = std::collections::BTreeSet::new();
     let several = leaves.iter().filter(|(_, value)| !value.is_empty()).count() > 1;
     let mut split = leaves.iter().any(|(above, _)| *above == Under::Block);
     for (above, value) in leaves {
         let prefix = if *above == Under::Authorization { "Authorization: " } else { "" };
-        let (part, mut found) = match redact(&format!("{prefix}{value}{STILL_OPEN_PROBE}")) {
+        let (mut part, mut found) = match redact(&format!("{prefix}{value}{STILL_OPEN_PROBE}")) {
             Redacted::Withheld(reason) => return Redacted::Withheld(reason),
             Redacted::Text { text, counts } => (text, counts),
         };
         split |= several && !part.ends_with(STILL_OPEN_PROBE);
         if *above == Under::Secret && !value.is_empty() {
-            secret_words.extend(crate::event_words(value));
-            parts.push(REDACTED.to_string());
+            part = REDACTED.to_string();
             found = vec![("secret-assignment", 1)];
-        } else {
-            parts.push(part);
         }
+        if !found.is_empty() {
+            let kept = crate::event_words(&part);
+            removed_words.extend(crate::event_words(value).into_iter().filter(|word| !kept.contains(word)));
+        }
+        parts.push(part);
         for (id, n) in found {
             match counts.iter_mut().find(|(seen, _)| *seen == id) {
                 Some(entry) => entry.1 += n,
@@ -255,7 +260,7 @@ fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
         .filter(|form| !form.is_empty())
         .filter(|form| {
             let words = crate::event_words(form);
-            (words.is_subset(&kept_by_whole) && words.is_disjoint(&secret_words)) || words == marker
+            (words.is_subset(&kept_by_whole) && words.is_disjoint(&removed_words)) || words == marker
         })
         .map(str::to_string)
         .collect();
