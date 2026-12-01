@@ -232,8 +232,7 @@ fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
         if *above == Under::Secret && !value.is_empty() {
             secret_words.extend(crate::event_words(value));
             parts.push(REDACTED.to_string());
-            found.retain(|(id, _)| *id != "secret-assignment");
-            found.push(("secret-assignment", 1));
+            found = vec![("secret-assignment", 1)];
         } else {
             parts.push(part);
         }
@@ -484,6 +483,8 @@ mod tests {
             (json!({"password": "correct horse battery staple", "n": "deploy"}), 1),
             (json!({"password": "ab,S3cretTail99", "n": "deploy"}), 1),
             (json!({"password": "=S3cret99xyz", "n": "deploy"}), 1),
+            (json!({"password": "api_key=one2 secret=three4", "n": "deploy"}), 2),
+            (json!({"password": "api_key=one2 four", "n": ["deploy", {"token": "five six"}]}), 2),
             (json!({"password": "ab\"S3cret99xyz", "n": "deploy"}), 1),
             (json!({"password": "line1\nline2", "n": "deploy"}), 1),
             (json!({"password": {"value": "hunter2hunter2"}, "n": "deploy"}), 1),
