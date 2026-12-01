@@ -175,7 +175,7 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 **Still open:**
 
 - **R-7a (lookup, proposed id, no PR).** Log the full hook input for a typed prompt, a `/loop` iteration, a scheduled task, a background subagent's report, a message from another session, a `!` shell command, and `initialUserMessage`, and record any field that tells a typed prompt from the rest. Until it finds one, a typed prompt stays `untrusted`. It needs a temporary logging hook in the owner's settings, so it needs the owner's go. One lead, not checked: the hooks page lists a separate `UserPromptExpansion` event for a command the user typed (low confidence, 0.4, that it helps).
-- **Owner's go still needed** for: the Grok second opinion on F-51 if it is billed; the `serde_json` dependency (F-51.8b); F-51.6a's three decisions; and turning the sandbox on after the trial. Given on 2026-11-13: the `regex` and MCP dependencies, and the hooks of R-7a, F-51.5, and F-51.8c.
+- **Owner's go still needed** for: the Grok second opinion on F-51 if it is billed; the `serde_json` dependency (F-51.8b; *given 2026-12-01, memo D-078*); F-51.6a's three decisions; and turning the sandbox on after the trial. Given on 2026-11-13: the `regex` and MCP dependencies, and the hooks of R-7a, F-51.5, and F-51.8c.
 - **To revisit on the word-set rule:** intentions §11 names the points.
 
 ## R-8 — How does the brain remember to do things later, and does FAUNA's reminder design match?
