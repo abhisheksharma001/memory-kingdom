@@ -219,6 +219,8 @@ n8n analogy: today each node saves its finished output and throws away its input
 
 ### 9.5 The split, stated by character property and not by language
 
+**Dropped by the owner, 2026-12-02, later the same day** ("hindi split we can skip ... we are going to be taking that risk"). The five rules and the fixture list below are kept as the record of what was proposed and probed; they are not in the order of work. Text rules version 2 is now [section 9.10](#910-text-rules-version-2-is-english-matching-it-replaces-section-95). The paragraph on scripts written without spaces still holds.
+
 Proposed as version 2 of the text rules. No new library: `char::is_alphanumeric` is in the standard library, and the test for a combining mark is in the crate the engine already uses.
 
 1. A letter or a digit is a word character, as today.
@@ -239,7 +241,7 @@ Proposed as version 2 of the text rules. No new library: `char::is_alphanumeric`
 |---|---|---|---|---|
 | 3 | `intention_spec.words` | UPDATE | UPDATE | Keep the cue words as given, after they pass the same redaction as other stored text. |
 | 4 | Compose, split, and fold | UPDATE | UPDATE | One module and one version (rule 11). The recorder's calls move with it, so this step carries the secret-handling review even though no behaviour changes. |
-| 5 | The split rule itself | REDO | REDO, later | Section 9.5. It can come after the first outside install once row 21 exists. |
+| 5 | The split rule itself | REDO | **KEEP as built** (the owner, 2026-12-02) | The split for other scripts is dropped. Section 9.5 is kept as the record, and section 9.10 states the limit. |
 | 11 | `rebuild_intentions` | KEEP | **UPDATE** | It replays recorded fires and makes keys again from the cue words as given (rules 9 and 10). |
 | 12 | `check` command | ADD | ADD, wider | The replay compared with the live rows; each key made again and compared; store time against sequence; SQLite's own integrity check; the lists of rule 13. It states its limit: an edit that also changes the log is not seen. |
 | 14 | `explain` command | ADD | ADD, wider | It also lists a stored event that would fire a reminder under today's rules and has no recorded fire. That is a candidate for the "missed" count of [`../PRD.md`](../PRD.md) §4.0, gate 2. |
@@ -250,12 +252,15 @@ Proposed as version 2 of the text rules. No new library: `char::is_alphanumeric`
 | 24 | Owner settings: the command, and blocked cue words | — | **ADD** | Rule 14. A terminal command that stores a setting request in the log, a read-only command that prints the settings, and the owner's blocked words beside the built-in list. |
 | 25 | Owner settings: limits | — | **ADD** | Rule 14. Each limit can be lowered, and raised again only to the built-in value. |
 | 26 | Owner settings: four switches | — | **ADD** | Rule 14. Record tool output, record typed prompts, the agent may create reminders, show due reminders to the agent. Off, and back on. |
+| 27 | Code-name pieces in the words of an event | — | **ADD** | Section 9.10. Text rules version 2. The whole word is kept; its pieces are added. |
+| 28 | Plural forms | — | **ADD** | Section 9.10. Text rules version 2. Singular forms are added to the words of an event. The cue word's key does not change. |
+| 29 | Identity key and sealed envelope | — | **ADD, later; design only** | Section 10. Not in the order of section 9.7. It needs a cryptography library, which is a new dependency. |
 
 Nothing built is marked for removal, as before.
 
 ### 9.7 Order of work (it replaces the table in section 5; nothing here is ticketed)
 
-The order is the owner's answer of 2026-12-02: the core repairs first, then the owner settings, then the split. One PR per step, existing tests locked while the code moves. Names are labels, not ids.
+The order is the owner's answer of 2026-12-02: the core repairs first, then the owner settings, then text rules version 2. Step 9 was the split for other scripts until the owner dropped it later the same day; it is now English matching (section 9.10). One PR per step, existing tests locked while the code moves. Names are labels, not ids.
 
 | Order | Step | Rows | Waits for | Senior review | Drop it if |
 |---|---|---|---|---|---|
@@ -267,14 +272,14 @@ The order is the owner's answer of 2026-12-02: the core repairs first, then the 
 | 6 | Owner settings: the command, and blocked cue words | 24 | steps 1, 3, and 5 | yes: access (who may change a rule) | on the owner's log, no cue word outside the fixed list fires on noise |
 | 7 | Owner settings: limits | 25 | step 6 | no | the owner never wants a lower limit in daily use |
 | 8 | Owner settings: four switches | 26 | step 6 | yes: it changes what is stored and shown | the owner never switches one off in daily use |
-| 9 | Text rules version 2: the split of section 9.5, and the named reason for a script without spaces | 5, 23 | step 4 | yes: it changes what matches, secret handling | the fixture list already passes unchanged |
+| 9 | Text rules version 2: code-name pieces and the plural forms of section 9.10, and the named reason for a script without spaces | 23, 27, 28 | step 4; and a step of its own, before it, that changes the six pinned tests and the spec's known limit | yes: it changes what matches, a stored form, secret handling, and a test yardstick | on the engine's miss set and the 20 sentences of section 9.10 the count of fires does not rise, or the lure set's count rises |
 | 10 | Minimal delete | 18 | nothing | yes: a deletion | the owner decides nobody else installs before P08 |
 | 11 | `explain` | 14 | step 1; the recorder storing events | no | the due page alone already tells the owner why a reminder was missed |
 | 12 | `width` | 8 | the recorder storing events | no | on the owner's log it flags no cue the fixed list missed |
 | 13 | Precedence table, table of kinds, and their test | 6, 15 | nothing | no: documents and tests | the combined test finds no undocumented order |
 | 14 | Due line prints when the reminder was made | 20 | nothing | the planner's call: it changes a line a model reads, and tests pin that line | the owner's daily use shows no old reminder taken for a new one |
 
-**Before the first outside install:** steps 1 to 5 and step 10. The owner settings and the split can come before or after.
+**Before the first outside install:** steps 1 to 5 and step 10. The owner settings and text rules version 2 can come before or after.
 
 **Against the owner's daily use (the owner's answer: now, in parallel).** The steps are built while the F-51 line waits on reviews and on the owner. Daily use is not held back for them. A step that lands before any real file exists needs no carry-forward code, which is why steps 1 and 2 come first and do not wait for the stamp. A step that lands after F-51.9 has turned daily use on is carried forward by the list of step 3.
 
@@ -287,7 +292,8 @@ The order is the owner's answer of 2026-12-02: the core repairs first, then the 
 - That the three weak joints are real: 0.9. Each was run (probes 1, 5, and 6).
 - That rules 9 and 10 are the right repair: 0.75. No code for them was written or run. How a fire is recorded, where the two versions are stored, and how a file written before is carried forward are open design questions for the planner.
 - That rule 14 is safe as described: 0.7. No code was written. The lower bound of each limit, the names of the kinds and commands, and how the recorder reads a switch on every event are open for the planner. The guard is only as strong as the close commands' guard until the sandbox is set up.
-- That the split of section 9.5 is right: 0.6. Rule 2 was run on 30 Hindi words and 11 other cases. Rules 3 and 4 were not run. The rule for the joining characters is not settled.
+- That text rules version 2 as chosen in section 9.10 is right: 0.75. Two prototypes ran against the engine's own tests and sets, and the first one showed a design point of this section to be wrong before it was written (point 3). The order inside the recorder (point 4 there) is proposed, not run. The counts on this repository's text come from a script that copies the split closely, not from the engine.
+- *(Dropped 2026-12-02 with section 9.5; kept for the record.)* That the split of section 9.5 is right: 0.6. Rule 2 was run on 30 Hindi words and 11 other cases. Rules 3 and 4 were not run. The rule for the joining characters is not settled.
 - That every step of section 9.7 is worth its cost: 0.7. Steps 12, 13, and 14 are the least certain, as before.
 - Not read in full: [`steps.md`](steps.md), `../engine/src/redact.rs`, and `../engine/src/stored_form.rs`. Not checked: whether the create path of F-51.9 will pass a reminder's text through the redaction; how the recorder's stored forms behave under the changed split.
 - Not run: Linux; any file made by the real program under the owner's home folder, which no probe touched.
@@ -308,7 +314,94 @@ Asked in the session that wrote this section, and answered by the owner the same
 | An open reminder that uses a newly blocked word | It stays and keeps working. The command lists the reminders that use the word; the owner cancels any himself. |
 | The switches | Record tool output; record typed prompts; the agent may create reminders; show due reminders to the agent. Each can only be switched off, and back on. |
 | A cue word in a script written without spaces | Refused with its own named reason. No library is asked for. |
-| The split for Hindi and other scripts | After the core repairs (step 9). |
-| The order | The core repairs, then the owner settings, then the split (section 9.7). |
+| The split for Hindi and other scripts | First answer: after the core repairs. **Changed later the same day: dropped.** The owner takes the risk; section 9.10 states the limit. |
+| English matching | Left to the writer, to be chosen from data. Chosen: code-name pieces and plural forms; not accents and not other word endings for now (section 9.10). |
+| What to take from Nostr | Left to the writer, for the least friction. Chosen: section 10. **Not confirmed by the owner.** |
+| Sharing | Nobody yet. Design only. |
+| A network | Relays later, and only with the owner's explicit go. |
+| The order | The core repairs, then the owner settings, then text rules version 2 (section 9.7). |
 
 **Still for the owner (from section 8):** way A, B, or C; any row to strike; whether a non-biological source may propose a rival rule. And any row of sections 9.6 and 9.7 to change or strike.
+
+### 9.10 Text rules version 2 is English matching (it replaces section 9.5)
+
+Added 2026-12-02, later the same day. The owner dropped the split for other scripts ("hindi split we can skip ... we are going to be taking that risk") and asked that any part of that work which helps English be used. He left the choice to the writer, to be made from data. Proposed; not built; no id.
+
+**What was measured.** All on a scratch copy of `main` at `99b842a`, with made-up data.
+
+| # | Measured on | Today | With the prototype |
+|---|---|---|---|
+| 1 | 20 sentences of coding text, written by the writer for this probe | 8 of 20 fire their reminder | 13 of 20 |
+| 2 | The engine's own miss set (`miss_set_rates_for_both_rules`; [`intentions-v1.md`](intentions-v1.md) §12, refinement 5) | 2 of 9 fire | 3 of 9: the plural case |
+| 3 | The engine's own lure set (`lure_set_rates_for_both_rules`), where none should fire | 6 of 9 fire | 6 of 9: its test still passes |
+| 4 | The engine's tests in its source files | all pass | 222 pass, 6 fail (below) |
+| 5 | Words kept per line of this repository's text | 11.77 | 13.08, which is 11% more (counted for the first prototype only) |
+
+Two prototypes were run; point 3 below says how they differ. Rows 1 to 4 came out the same for both. Row 5, and the counts in the next table, come from a script that copies the engine's split closely but not exactly, run over the 79 text and source files of the repository (36,177 lines that are not empty, 539,345 words). They are a guide, not a result of the engine.
+
+**The four options, and the choice.**
+
+| Option | Example | Counted on this repository's text | What others do (read live 2026-12-02) | Taken |
+|---|---|---|---|---|
+| Code-name pieces | `staging` fires on `deployStaging`, `StagingConfig`, `stagingServer.ts`; `oauth` on `OAuth2` | 18.5% of lines hold a word with a piece hidden inside it | Elasticsearch's word delimiter filter splits at a change of case and between letters and digits by default (`split_on_case_change`, `split_on_numerics`, both `true`), and can keep the whole word too (`preserve_original`). <https://www.elastic.co/docs/reference/text-analysis/analysis-word-delimiter-graph-tokenfilter> | **Yes** |
+| Plural forms | `invoice` fires on `invoices` | 1,387 pairs of words differ only by this rule, and the form with the `s` is 7.3% of all words | The three rules of the "S stemmer": `ies` to `y`, `es` to `e`, and a final `s` dropped, each with a short list of endings it leaves alone (Harman 1991, as quoted by the search index from <https://doi.org/10.1002/(sici)1097-4571(199101)42:1%3C7::aid-asi2%3E3.0.co;2-p>, copy of 2026-10-24; the paper itself was not opened). | **Yes**, on the event's side only, with one more rule (point 3) |
+| Accents | `cafe` fires on `café` | 0.030% of words, 31 different ones, mostly names of people | SQLite's FTS5 removes them by default (`remove_diacritics`, default `1`). <https://www.sqlite.org/fts5.html> | **No, not now.** Almost nothing to gain on this text. It is the one part of the dropped work that touches English. |
+| Other word endings | `migrate` fires on `migrated`, `migration` | not counted | FTS5's `porter` option is "designed for use with English language terms only". | **No, not now.** It needs a full stemmer: a few hundred lines or a new library, and more wrong merges. `explain` (row 14) will count the real misses first. |
+
+Not taken either: joining `e-mail` with `email`, or `data base` with `database`.
+
+**What the six failing tests showed.** They are the design points for the ticket.
+
+1. **The spec's known limit changes.** [`intentions-v1.md`](intentions-v1.md) §12, refinement 5, records "Matching is literal after lowercasing, so 'Invoices' does not match 'invoice'" as a measured limit the owner accepted. The miss-set case `plural` is pinned to stay a miss. Both change, in a step of their own that touches only tests and the spec, before the build step ([`steps.md`](steps.md), the note under the three sets: "its expected value then changes in a step of its own").
+2. **Nothing that fires today may stop firing.** The whole word is always kept, and pieces and folded forms are added beside it. The lure set did not move. The ticket states this as an "always" line with a property test.
+3. **Only the event's side gains forms. The cue word's key stays as it is today.** The first prototype folded both sides by the three S-stemmer rules. Run: the cue word `news` then fired on "a new file", because `new` is not on the blocked list; and `status` did not fire on `statuses`. The second prototype adds the singular forms to the words of an event and leaves the cue word alone, with a fourth rule: `es` is also dropped after `s`, `x`, `z`, `ch`, or `sh`. Run: `news` no longer fires on "a new file"; `status` fires on `statuses`, `fix` on `fixes`, `cache` on `caches`; `mod` does not fire on `modes`. Its cost, also run: a plural cue word does not fire on the singular (`invoices` on "send the invoice"), so the create says so or asks for the singular; and a short cue word fires on a longer word that only looks like its plural (`new` on "read the news"). Because no cue key changes, rule 10 has nothing to make again for this version. The exact rules are fixed in the ticket against a fixture that holds these cases.
+4. **The recorder's secret removal must not use the pieces.** In the prototype it did, and it removed the ordinary word `db` from a stored event, because a made-up secret held those two letters between two changes of case. No secret was stored in that test: the failure was on the safe side, and it would cost fires. Proposed: the removal keeps working on whole words, and pieces are made afterwards from the words that survive it. This is settled under the secret-handling review.
+5. **A stored word set cannot be made again.** It holds folded words, so the capitals that mark a piece are gone. Old events keep the set that version 1 made (rule 11 records the version). Cue keys are made again (rule 10). Three tests of the stored form say that splitting a stored set gives the same words as splitting the text; they are restated.
+6. **A piece can be a word of its own.** Run: the cue word `java` fired on "fix the JavaScript build". `git` inside `GitHub` is the same case. How often this happens was not counted. `width` (row 8) shows the owner how often a cue word would have fired, and his own blocked words (rule 14) are the lever.
+
+**The limit that stays (the owner's risk, proposed wording for the published limits).** Word cues are built for English. In Hindi and other scripts that write with combining marks, many words cannot be a cue word (13 of 30 ordinary Hindi words could, probe 2), and a short cue word can fire inside a longer word (probe 6: `वर` fired on `सर्वर चालू है`). A reminder with a time cue works in any script.
+
+## 10. What is taken from Nostr, 2026-12-02 (design only; nothing is built)
+
+Status: **proposed**, written 2026-12-02 by Claude. The owner asked whether something from Nostr could be used: conversation protected by encryption, reached by sharing an address, "even if it's a vector database". He answered two questions (sharing: nobody yet, design only; a network: relays later, and only with his explicit go) and left the third to the writer: which protection gives the most with the least friction. That choice is below and **the owner has not confirmed it**. No id is allocated. It is not in the order of section 9.7.
+
+### 10.1 What Nostr has (read live 2026-12-02 from `nostr-protocol/nips` at commit `7b2b463`)
+
+| Idea | Where | What it is |
+|---|---|---|
+| A key pair is the identity | NIP-01, NIP-19 | The public key is the address. `npub` and `nsec` are display forms of the public and the private key. |
+| Encrypted payload | NIP-44, version 2 | "secp256k1 ECDH, HKDF, padding, ChaCha20, HMAC-SHA256, base64". It must be used inside a signed event. Its own stated limits: no deniability, no forward secrecy, no post-compromise security, no post-quantum security, and padding that hides the length only in part. |
+| Gift wrap | NIP-59 | Three layers. The content is an unsigned event (a "rumor"). It is encrypted into a "seal" (kind 13) that the author signs. The seal is encrypted into a "gift wrap" (kind 1059) under a random key used once, so an onlooker sees neither the author nor the content. |
+| Private messages | NIP-17 (marked draft) | NIP-44 inside NIP-59. |
+| Signing on another device | NIP-46 | The private key stays on another device, which signs on request. |
+| A private key under a password | NIP-49 (marked draft) | The private key is encrypted with a password. |
+
+### 10.2 What each idea protects against here
+
+Nostr assumes the attacker is the network: a relay, or someone watching it. The measured weak point of this engine is different: a program on the owner's own machine, running as the owner ([`intentions-v1.md`](intentions-v1.md) §11, the honest limit).
+
+| Risk | Does a key or encryption help? | What does help |
+|---|---|---|
+| The coding agent acts as the owner, or edits the file | **No.** A key kept on the same machine under the same account is within the agent's reach: it can read a key file, and it can run any program the owner can run. | The sandbox already planned. A key helps only if every use needs something the agent does not have (the owner's touch, a phone, a hardware key). That is a research flag for the planner: it would also replace retyping a reminder's whole id. It needs a helper program or a new library, and neither is authorised. |
+| A copy of the file leaves the machine (a backup, a synced folder, an old disk) | **Yes.** Encrypt the whole file at rest. | [`../TECH-PRD.md`](../TECH-PRD.md) already says vectors are "encrypted at rest". The SQLite library in use offers a build with SQLCipher (`bundled-sqlcipher` in `rusqlite`'s `Cargo.toml`, version 0.43.0, read live 2026-12-02; the engine uses 0.41.1 with `bundled`). That build needs a cryptography library (the same file offers `bundled-sqlcipher-vendored-openssl`), so it is a dependency change and needs the owner's go. |
+| Text is sent to another device, agent, or person | **Yes.** This is what Nostr is built for. | The sealed envelope of 10.3. |
+| Someone else must be able to check a record | **Yes, by a signature.** | [`../TECH-PRD.md`](../TECH-PRD.md) §5.6 already plans a signed erasure receipt, with a different kind of key (ed25519) from Nostr's (secp256k1). One kind is chosen when the first of the two is built, not two. |
+
+### 10.3 The choice, for the least friction
+
+1. **Nothing is added to daily use.** No password, no prompt, and no key to look after in v0.1. Nothing from this section is built until something needs it.
+2. **One identity key per install, made without asking, when the first use arrives.** Its public half is the install's address. A read-only command prints it. An address is public, like an email address; what opens an envelope is the private key, which never leaves the machine.
+3. **A sealed envelope is the only way anything is shared.** One command seals chosen items to an address and writes a file or a block of text. Another opens an envelope and checks who sealed it. The format is a NIP-44 payload inside a NIP-59 wrap, so the same bytes can travel over a relay later without a change. **No relay and no network until the owner gives his explicit go for that step.**
+4. **What arrives is never trusted because it is signed.** An opened item is stored as an event of a reserved kind, with the sender's address as its principal and a trust label fixed by the channel, never above `untrusted`. A signature proves which key sealed it, not that its text is safe. The addresses the owner accepts are an owner setting (rule 14).
+5. **A vector table changes nothing in this.** When one exists, the file is encrypted at rest and the search runs in the program's own memory after it opens the file. A share carries text, never vectors: the receiver makes its own, a vector only fits the model that made it, and the tech PRD treats vectors as sensitive. Searching vectors while they stay encrypted was not researched and is not taken.
+6. **Cryptography comes from a reviewed library and is never written by hand.** None is authorised today. The ticket for the first use asks for it.
+
+### 10.4 What the fourteen steps must not block
+
+Checked against section 9.7: nothing there blocks this. Two things are kept open: the table of kinds (row 15) can reserve a kind for an opened item, and rule 14's settings can later hold a list of accepted addresses.
+
+### 10.5 Open, and confidence
+
+- Open for the owner or the planner: where the private key is kept and how it is recovered if the machine is lost; whether a device, an agent, and the owner share one key; the kind of key (10.2, last row); the touch research flag; which library.
+- That nothing from Nostr should be built now: 0.8. The reasons are facts about this repository and about the specifications read today.
+- That the envelope of 10.3 is right in its details: 0.6. No code was written and no library was read.
