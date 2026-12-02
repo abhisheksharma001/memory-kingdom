@@ -2,7 +2,7 @@
 
 Status: **proposed**, written 2026-12-01 by Claude at the owner's request ("put the redo plan, then I can think of what to update and what to remove"). Not a decision. No ADR, F-, or R- id is allocated; the names below are labels, and a planner allocates ids. Nothing in `../engine/` was changed. Read from `main` at `b69a8b6`.
 
-**Second read, 2026-12-02.** [Section 9](#9-second-read-2026-12-02-what-a-probe-confirmed-what-it-corrected-and-the-re-derivable-form) records a probe on `main` at `99b842a`, twelve corrections to sections 1 to 8, a third weak joint, and the form the owner asked for on that day ("dynamic"). Sections 1 to 8 are kept as written; a corrected cell carries a dated mark.
+**Second read, 2026-12-02.** [Section 9](#9-second-read-2026-12-02-what-a-probe-confirmed-what-it-corrected-and-the-re-derivable-form) records a probe on `main` at `99b842a`, twelve corrections to sections 1 to 8, a third weak joint, and the form the owner asked for on that day ("dynamic"), with his answers in section 9.9. Sections 1 to 8 are kept as written; a corrected cell carries a dated mark.
 
 Companion pages: the ideas are in [`prior-art/classical-indian-methods.md`](prior-art/classical-indian-methods.md); the overall shape is in [`three-questions-architecture.md`](three-questions-architecture.md).
 
@@ -145,7 +145,7 @@ The stages not yet built take the ideas as **rival rules** in their own PRDs. No
 
 ## 9. Second read, 2026-12-02: what a probe confirmed, what it corrected, and the re-derivable form
 
-Status: **proposed**, written 2026-12-02 by Claude at the owner's request ("fix those things, and make the whole thing, with the same idea, dynamic"). Not a decision. No ADR, F-, R-, or FR- id is allocated; a planner allocates ids. Nothing in `../engine/` was changed. Read and run against `main` at `99b842a`, which now holds the recorder (F-51.8b) that sections 1 to 8 could not read.
+Status: **proposed**, written 2026-12-02 by Claude at the owner's request ("fix those things, and make the whole thing, with the same idea, dynamic"). Not built and not ticketed. The owner answered its questions the same day (section 9.9); the design stays proposed until a senior review. No ADR, F-, R-, or FR- id is allocated; a planner allocates ids. Nothing in `../engine/` was changed. Read and run against `main` at `99b842a`, which now holds the recorder (F-51.8b) that sections 1 to 8 could not read.
 
 Sections 1 to 8 stand as written on 2026-12-01. Where a cell there is corrected, it carries a dated mark that points here. Where this section and an earlier one differ, this one is the later.
 
@@ -179,32 +179,43 @@ A scratch copy of `main` at `99b842a`, a scratch home folder, made-up text only,
 11. **Row 18 is smaller than it reads.** [`../PRD.md`](../PRD.md) §4.0, gate 4, defines the delete as removing the audience's database file, its write-ahead-log files, and its hook entry.
 12. **The date in section 7.** The go or no-go of 2026-12-10 needs 14 days of the owner's daily use ([`launch/launch-plan.md`](launch/launch-plan.md)). Daily use starts when F-51.9 connects the engine to the owner's sessions, and on 2026-12-02 F-51.9 is not built. So that gate cannot be met on that date, and the plan's own fallback, 2027-01-12, is the working date. The launch plan is not edited here.
 
-### 9.3 What "dynamic" is taken to mean (the owner confirms)
+### 9.3 What "dynamic" means (the owner's answer, 2026-12-02)
 
-Nothing the engine works out from the log is frozen at the moment it was worked out. Three levels are taken, and one is refused.
+Nothing the engine works out from the log is frozen at the moment it was worked out, and the owner can tighten some rules himself. Four levels are taken, and one is refused.
 
 | Level | Meaning | Taken? |
 |---|---|---|
 | 1. Made again | Every worked form names the version of the rules that made it, and is made again when those rules change. | Yes. Rules 9 to 11 below. |
 | 2. Driven by a table | The checks, the event kinds, the migrations, and the text-rule versions are each one ordered table in the program. The same table feeds the engine, the documents, the tests, and `explain`. | Yes, as constants in the program. Rule 12. |
 | 3. Measured | Where a fixed list guards quality (the common-word list), a count on the pair's own events stands beside it. | Yes, as a read-only warning (row 8, `width`). |
-| Rules read while the program runs, from a file, an environment variable, or the database | The owner could change a rule without a new program. | **No.** The coding agent's shell can write files in the owner's home folder ([`intentions-v1.md`](intentions-v1.md) §11, honest limit). A rule file would let untrusted text change what counts as a word, or which check runs first. A rule changes only by a code change with a review. |
+| 4. Owner settings | The owner adds blocked cue words, lowers limits, and switches four features off, with a terminal command whose change is stored in the log. | Yes, only to the stricter side. Rule 14. |
+| Rules read while the program runs, from a file or an environment variable | The owner could change a rule by editing a file. | **No.** The coding agent's shell can write files in the owner's home folder ([`intentions-v1.md`](intentions-v1.md) §11, honest limit). A rule file would let untrusted text change what counts as a word, or which check runs first. So an owner setting is an event in the log, made by the owner's terminal command, and never a file. Every other rule changes only by a code change with a review. |
 
 n8n analogy: today each node saves its finished output and throws away its input. The dynamic form saves the input, and stamps each output with the version of the node that made it. When a node is improved, its outputs are produced again from the saved inputs. The execution history is never run again: what happened stays as it happened.
 
-### 9.4 Rules 9 to 13 (they add to the eight rules of section 2)
+### 9.4 Rules 9 to 14 (they add to the eight rules of section 2)
 
 | # | Rule | Technical form | Today |
 |---|---|---|---|
 | 9 | **What happened is replayed. It is never worked out a second time.** | A fire is recorded in the log in the same transaction that fires, keyed by the firing event and the reminder. A rebuild replays recorded fires, as it already replays recorded outcomes. It runs no word match on a stored event. | **Not so.** Probe 6. This is ADR-016's own rule, applied to the one decision it missed. It needs an addendum to ADR-016, which is not written here. |
 | 10 | **A match key is made again, from what was given, under the rules of the day.** | The folded cue words of an open reminder are an index entry, not an outcome. They are made from the cue words as given: at create, at a rebuild, and at open after the text rules have changed. A reminder that was accepted stays accepted, even when today's rules would refuse its words. | **Not so.** Probes 1 and 5. |
 | 11 | **One module holds the text rules, and every caller uses it.** That includes the recorder's removal of redacted words. | One module with compose, split, fold, and the word test, and one version number. The file stores the version its keys were made under. A stored word set, which cannot be made again because the original text is deliberately not kept, stores the version that made it. A change to the version is a change to secret handling. | **Partly.** The functions are shared, but they sit inside `../engine/src/lib.rs` with no version. |
-| 12 | **Each table of rules is a constant in the program.** | The order of checks, the kinds of event, the list of migrations, and the list of text-rule versions. None is read from a file, an environment variable, or the database while the program runs. | **Partly.** Rule 3 and rule 7 of section 2 name two of these tables. |
+| 12 | **Each table of rules is a constant in the program.** | The order of checks, the kinds of event, the list of migrations, and the list of text-rule versions. None is read from a file or an environment variable while the program runs. The only values that change without a new program are the owner settings of rule 14. | **Partly.** Rule 3 and rule 7 of section 2 name two of these tables. |
 | 13 | **A change of rules announces itself.** | Open compares the file's stamps with the program's. Older and listed: it runs the listed steps in one transaction, then writes the new stamp. Newer or unknown: it refuses the file and changes nothing in it. `check` lists every reminder whose key changed, every reminder that can no longer match, and every reminder today's rules would refuse. | **Not so.** Probe 2. |
+| 14 | **An owner setting is an event in the log.** | The owner's terminal command stores a setting request as a source event of a reserved kind, with a recorded outcome, as a close request is stored today. A setting takes effect for later events only and is replayed by a rebuild. It can only make the engine stricter than the program's built-in values. | **Not so.** No setting exists. The blocked-word list, the limits, and what is recorded are constants. |
 
 **What rule 10 does when a key made again differs.** Two cue words that now fold to one are kept once. Two reminders that now look like duplicates both stay, because each was accepted. A reminder whose words give no usable key stays open, never fires by word, and is named by `check` and `explain`. Whether the due page also lists it is the planner's call.
 
 **Why the past needs no old rules.** With rule 9, a rebuild never applies a text rule to a stored event. Text rules apply only forward: to a new event, against keys made under today's rules. So the program never has to keep an old version of the rules. The recorded version on a stored word set is for `explain` and `width`, which must say under which rules an old event was cut.
+
+**Rule 14 in detail (the owner's answers, 2026-12-02).**
+
+- **Who.** Only the owner's terminal command, under the same guard as the close commands: standard input and output are both a terminal, the command shows the value now and the value asked for, and the owner types a confirmation. The request is stored as `verified`. A request from any other origin is stored and refused before any lookup. No file, environment variable, or text chooses a setting.
+- **What can be set.** (a) The owner's own blocked cue words, added to the built-in list; a built-in word cannot be removed. (b) Limits and sizes, such as the cap on open reminders, the number of items on the due page, and the length of a preview: each can be lowered, and raised again only as far as the built-in value. (c) Four switches, each of which can only be turned off and back on: record tool output; record typed prompts; the agent may create reminders; show due reminders to the agent.
+- **What can never be set.** The trust rule, who may close a reminder, the redaction rules, the text rules, the order of the checks, and where the file is.
+- **Effect on what exists.** A setting changes no recorded outcome. An open reminder that uses a newly blocked word stays and keeps working; the command lists the reminders that use it, and `check` lists them too. Nothing is closed for the owner.
+- **Worst case.** Without the sandbox, the guard is a speed bump, as it is for the close commands ([`intentions-v1.md`](intentions-v1.md) §11): a model can run the command under a pseudo-terminal. It can then make the engine stricter, or bring a setting back to the built-in value, for example switch recording back on. It cannot make the engine looser than it is today. Every change is in the log with its time, and a read-only command prints the settings and when each was changed.
+- **The same four operations.** The current settings are a rebuildable table like any other: apply, rebuild, check, and explain.
 
 ### 9.5 The split, stated by character property and not by language
 
@@ -218,7 +229,7 @@ Proposed as version 2 of the text rules. No new library: `char::is_alphanumeric`
 
 **Acceptance is a fixture list per script, not a rule about one language.** A word of a script that writes spaces between words survives the split as one word. The list holds at least Devanagari, Bengali, Tamil, Arabic-script Persian, Sinhala, Hebrew with points, and Latin with accents. Probe 3 gave 30 of 30 for Devanagari with rule 2 alone; Bengali and Tamil words also became one word; the Persian, Sinhala, and Marathi cases need rule 4.
 
-**Scripts written without spaces** (Thai, Lao, Khmer, Chinese, Japanese). A word cue cannot match inside a run of text with no spaces. Cutting such text into words needs a dictionary, which means a new dependency, and none is authorised. Proposed for now: the limit is stated in the published limits, and a create whose cue word is in such a script is answered with its own named reason, so it is never a silent miss. Whether a segmentation library is worth a dependency is the owner's decision.
+**Scripts written without spaces** (Thai, Lao, Khmer, Chinese, Japanese). A word cue cannot match inside a run of text with no spaces. Cutting such text into words needs a dictionary, which means a new dependency, and none is authorised. The owner's answer (2026-12-02): a create whose cue word is in such a script is refused with its own named reason, so it is never a silent miss, and the limit is stated in the published limits. A reminder with a time cue works in any script. No library is asked for.
 
 **Secret handling.** This change runs inside the recorder (9.2, point 6). Its ticket carries the secret-handling review and a comparison of the program before and after on hostile inputs.
 
@@ -235,47 +246,69 @@ Proposed as version 2 of the text rules. No new library: `char::is_alphanumeric`
 | 17 | Stored forms | KEEP | UPDATE (small) | Each stored word set records the text-rules version that made it. It is never made again. |
 | 21 | Fires in the log | — | **ADD** | Rule 9. One append-only record per fire. For a file written before, the migration writes the records once from the live rows. |
 | 22 | Made again at open | — | **ADD** | Rule 13. The file stores the schema version and the text-rules version of its keys. Several programs can open the file at once, so the step runs in one transaction under the program's busy wait. |
-| 23 | A cue word in a script without spaces | — | **ADD** (small) | A named reason at create (section 9.5). |
+| 23 | A cue word in a script without spaces | — | **ADD** (small) | Refused at create with a named reason (section 9.5). |
+| 24 | Owner settings: the command, and blocked cue words | — | **ADD** | Rule 14. A terminal command that stores a setting request in the log, a read-only command that prints the settings, and the owner's blocked words beside the built-in list. |
+| 25 | Owner settings: limits | — | **ADD** | Rule 14. Each limit can be lowered, and raised again only to the built-in value. |
+| 26 | Owner settings: four switches | — | **ADD** | Rule 14. Record tool output, record typed prompts, the agent may create reminders, show due reminders to the agent. Off, and back on. |
 
 Nothing built is marked for removal, as before.
 
 ### 9.7 Order of work (it replaces the table in section 5; nothing here is ticketed)
 
-One PR per step, existing tests locked while the code moves. Names are labels, not ids.
+The order is the owner's answer of 2026-12-02: the core repairs first, then the owner settings, then the split. One PR per step, existing tests locked while the code moves. Names are labels, not ids.
 
 | Order | Step | Rows | Waits for | Senior review | Drop it if |
 |---|---|---|---|---|---|
-| 1 | File stamp and an empty list of migrations | 2, 22 | F-51.8d built (both change how the file is opened) | yes: file format | files stay throwaway until a later version |
-| 2 | Cue words as given, through the redaction | 3 | step 1 | yes: log shape, secret handling | the owner accepts that a fold change can orphan old reminders |
-| 3 | Fires recorded in the log; the rebuild replays them | 11, 21 | step 1; an addendum to ADR-016 | yes: log shape | the owner accepts that a rebuild after a rule change may change which reminders have fired |
+| 1 | Fires recorded in the log; the rebuild replays them | 11, 21 | an addendum to ADR-016 | yes: log shape | the owner accepts that a rebuild after a rule change may change which reminders have fired (answered: he does not) |
+| 2 | Cue words as given, through the redaction | 3 | nothing | yes: log shape, secret handling | the owner accepts that a fold change can orphan old reminders |
+| 3 | File stamp and a list of carry-forward steps | 2, 22 | F-51.8d built (both change how the file is opened) | yes: file format | files stay throwaway until a later version |
 | 4 | Text rules module with a version; keys made again at open | 4, 17, 22 | steps 2 and 3 | yes: stored form, secret handling | no further change to the rules is expected, ever |
-| 5 | `check` | 12 | steps 3 and 4 | no | on a file with one hand-broken row, and on a file with one stale key, it reports nothing |
-| 6 | Minimal delete | 18 | nothing | yes: a deletion | the owner decides nobody else installs before P08 |
-| 7 | Text rules version 2: the split of section 9.5 | 5, 23 | step 4 | yes: it changes what matches, secret handling | the fixture list already passes unchanged |
-| 8 | `explain` | 14 | step 3; the recorder storing events | no | the due page alone already tells the owner why a reminder was missed |
-| 9 | `width` | 8 | the recorder storing events | no | on the owner's log it flags no cue the fixed list missed |
-| 10 | Precedence table, table of kinds, and their test | 6, 15 | nothing | no: documents and tests | the combined test finds no undocumented order |
-| 11 | Due line prints when the reminder was made | 20 | nothing | the planner's call: it changes a line a model reads, and tests pin that line | the owner's daily use shows no old reminder taken for a new one |
+| 5 | `check` | 12 | steps 1 and 4 | no | on a file with one hand-broken row, and on a file with one stale key, it reports nothing |
+| 6 | Owner settings: the command, and blocked cue words | 24 | steps 1, 3, and 5 | yes: access (who may change a rule) | on the owner's log, no cue word outside the fixed list fires on noise |
+| 7 | Owner settings: limits | 25 | step 6 | no | the owner never wants a lower limit in daily use |
+| 8 | Owner settings: four switches | 26 | step 6 | yes: it changes what is stored and shown | the owner never switches one off in daily use |
+| 9 | Text rules version 2: the split of section 9.5, and the named reason for a script without spaces | 5, 23 | step 4 | yes: it changes what matches, secret handling | the fixture list already passes unchanged |
+| 10 | Minimal delete | 18 | nothing | yes: a deletion | the owner decides nobody else installs before P08 |
+| 11 | `explain` | 14 | step 1; the recorder storing events | no | the due page alone already tells the owner why a reminder was missed |
+| 12 | `width` | 8 | the recorder storing events | no | on the owner's log it flags no cue the fixed list missed |
+| 13 | Precedence table, table of kinds, and their test | 6, 15 | nothing | no: documents and tests | the combined test finds no undocumented order |
+| 14 | Due line prints when the reminder was made | 20 | nothing | the planner's call: it changes a line a model reads, and tests pin that line | the owner's daily use shows no old reminder taken for a new one |
 
-**Before the first outside install:** steps 1 to 6. Step 7 is the first real use of step 4, and can come before or after.
+**Before the first outside install:** steps 1 to 5 and step 10. The owner settings and the split can come before or after.
 
-**Against the owner's daily use.** None of these steps has to come before F-51.9 turns daily use on. The owner's cue words are plain English, and step 1 gives the file a way to be carried forward. If a step lands before any real file exists, it needs no migration at all, so steps 1 to 3 are cheapest if they are built in the gaps while the F-51 line waits on the owner.
+**Against the owner's daily use (the owner's answer: now, in parallel).** The steps are built while the F-51 line waits on reviews and on the owner. Daily use is not held back for them. A step that lands before any real file exists needs no carry-forward code, which is why steps 1 and 2 come first and do not wait for the stamp. A step that lands after F-51.9 has turned daily use on is carried forward by the list of step 3.
 
-**Cost, stated plainly.** This is one step more than section 5 (step 3), and five steps carry a senior review. It is added to a product whose standalone business is under a triggered kill criterion ([`../PRD.md`](../PRD.md) §0 and §11).
+**Before any ticket (the owner's answer):** an Opus session that wrote neither this section nor sections 1 to 8 reviews the pull request that adds this section.
+
+**Cost, stated plainly.** Fourteen steps against ten in section 5, and eight of them carry a senior review. It is added to a product whose standalone business is under a triggered kill criterion ([`../PRD.md`](../PRD.md) §0 and §11).
 
 ### 9.8 Confidence, and what was not checked
 
 - That the three weak joints are real: 0.9. Each was run (probes 1, 5, and 6).
 - That rules 9 and 10 are the right repair: 0.75. No code for them was written or run. How a fire is recorded, where the two versions are stored, and how a file written before is carried forward are open design questions for the planner.
+- That rule 14 is safe as described: 0.7. No code was written. The lower bound of each limit, the names of the kinds and commands, and how the recorder reads a switch on every event are open for the planner. The guard is only as strong as the close commands' guard until the sandbox is set up.
 - That the split of section 9.5 is right: 0.6. Rule 2 was run on 30 Hindi words and 11 other cases. Rules 3 and 4 were not run. The rule for the joining characters is not settled.
-- That every step of section 9.7 is worth its cost: 0.7. Steps 9, 10, and 11 are the least certain, as before.
+- That every step of section 9.7 is worth its cost: 0.7. Steps 12, 13, and 14 are the least certain, as before.
 - Not read in full: [`steps.md`](steps.md), `../engine/src/redact.rs`, and `../engine/src/stored_form.rs`. Not checked: whether the create path of F-51.9 will pass a reminder's text through the redaction; how the recorder's stored forms behave under the changed split.
 - Not run: Linux; any file made by the real program under the owner's home folder, which no probe touched.
 
-### 9.9 For the owner to mark (these add to section 8)
+### 9.9 The owner's answers, 2026-12-02
 
-- [ ] Whether "dynamic" means what section 9.3 says.
-- [ ] Rule 9: fires are recorded in the log, or the owner accepts that a rebuild after a rule change may change which reminders have fired.
-- [ ] Scripts without spaces: the stated limit and a named reason, or a segmentation library (a new dependency).
-- [ ] Whether the split change (step 7) comes before or after the first outside install.
-- [ ] Any row of sections 9.6 and 9.7 to change or strike.
+Asked in the session that wrote this section, and answered by the owner the same day. The design stays proposed until the senior review and the tickets.
+
+| Question | Answer |
+|---|---|
+| What "dynamic" means | Both: worked forms are made again when a rule changes, **and** the owner can change some rules himself (section 9.3, rule 14). |
+| Record each fire in the log | Yes (rule 9). |
+| When the file-shape repairs are built | Now, in parallel with the F-51 line. Daily use is not held back for them. |
+| How to start | A fresh Opus session reviews this section first. No ticket before its verdict. |
+| What the owner may change | His own blocked cue words, limits and sizes, and on/off switches. Not how text is split: that stays in the program. |
+| How a change is made | A terminal command, stored in the log. Not a settings file. |
+| Which way a setting may move | Only to the stricter side of what the program has built in. |
+| An open reminder that uses a newly blocked word | It stays and keeps working. The command lists the reminders that use the word; the owner cancels any himself. |
+| The switches | Record tool output; record typed prompts; the agent may create reminders; show due reminders to the agent. Each can only be switched off, and back on. |
+| A cue word in a script written without spaces | Refused with its own named reason. No library is asked for. |
+| The split for Hindi and other scripts | After the core repairs (step 9). |
+| The order | The core repairs, then the owner settings, then the split (section 9.7). |
+
+**Still for the owner (from section 8):** way A, B, or C; any row to strike; whether a non-biological source may propose a rival rule. And any row of sections 9.6 and 9.7 to change or strike.
