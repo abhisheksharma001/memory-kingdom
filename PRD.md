@@ -138,6 +138,31 @@ Nothing in this subsection is built or decided. On 2026-11-15 the owner asked fo
 - A schema-version check on open that refuses a file written by another schema version, with a clear message, rather than reading or changing it.
 - Whether to release at all while K5 is triggered and R-1 is parked (§11).
 
+**Added 2026-12-02 (proposed, owner decides).** A second read of the engine on `main` at `99b842a`, with a probe on a scratch copy, is recorded in [`docs/engine-redo-plan.md`](docs/engine-redo-plan.md), section 9. It was asked for by the owner on that day: fix the gaps the first read left, and make the whole design "dynamic" with the same idea. Nothing in this block is built or decided, no requirement id is added or changed, and gates 1 to 7 above are not changed.
+
+*Two more engineering gaps, each run in the probe:*
+
+- **Cue words are kept only in their folded form.** `Staging` is stored as `staging`, and the spelling as given is nowhere in the file. A cue folded by an older rule never fires again, and a rebuild does not repair it. The migration gap above names the cause (F-61); this is its effect.
+- **The past is worked out again.** A fire is not recorded in the log. A rebuild runs the word match again under the text rules of the day, so after a rule change a rebuild can un-fire a reminder the owner was already shown.
+
+*The one rule proposed for all of it:* the log keeps what was given and what happened. Every form the engine works out from it names the version of the rules that made it, and is made again when those rules change. Nothing that already happened is decided a second time.
+
+*What "dynamic" is taken to mean (the owner confirms):* worked forms are made again when a rule changes; each set of rules is one ordered table in the program that also feeds the documents, the tests, and the explanation; and a fixed list is backed by a count on the user's own events. It does **not** mean rules read from a file or the database while the program runs: the coding agent's shell can write files in the user's home folder ([`docs/intentions-v1.md`](docs/intentions-v1.md) §11), so a rule changes only by a code change with a review.
+
+*Before anyone outside installs it, in addition to gates 1 to 7 (proposed):*
+
+1. **A file stamp.** Open refuses a file written by a newer or unknown version and changes nothing in it; it carries an older, listed version forward in one transaction. This sharpens the schema-version check proposed above.
+2. **Cue words kept as given,** after the same redaction as other stored text.
+3. **Fires recorded in the log,** so a rebuild replays what happened and matches nothing again. This applies ADR-016 ([`DECISIONS.md`](DECISIONS.md)) to the one decision it missed, and needs an addendum to it.
+4. **One versioned module for the text rules** (compose, split, fold, the word test), used by every caller, the recorder included. The file stores the version its match keys were made under; a stored word set stores the version that made it. A change of version is a secret-handling change.
+5. **A read-only check command** that replays the log, makes every match key again, compares both with the live rows, and lists every reminder a rule change touched.
+
+*After that, at any time (proposed):* the word split stated by character property, proven on a list of words per script, so that a word of any script written with spaces can be a cue word (13 of 30 ordinary Hindi words can be one today); an explain command; a cue-width count.
+
+*A limit that stays (proposed wording for the published limits):* a script written without spaces (Thai, Lao, Khmer, Chinese, Japanese) cannot use word cues. Cutting such text into words needs a dictionary library, and no new dependency is authorised.
+
+*Owner decisions this adds:* whether "dynamic" means the above; whether fires are recorded; a named reason at create, or a segmentation library, for scripts without spaces; and whether the split change comes before or after the first outside install. The date check of 2026-12-10 cannot be met, because the 14 days of gate 2 have not started (F-51.9 is not built on 2026-12-02); the launch plan's fallback date is the working date.
+
 ### 4.1 Reference correction
 
 Complete F-01 before reusing MVP ranking. This changes prototype behavior only; it does not make the MVP production-ready.
@@ -203,6 +228,8 @@ The source trace log is truth. Indexes and typed stores are rebuildable projecti
 | SH | Shared/stigmergic memory | Disabled by default; later |
 
 Every derived memory carries source trace IDs, scope, provenance, trust, validity, retention, and schema version. Confidence, salience, authority, and retrieval rank remain separate.
+
+*Proposed 2026-12-02, owner decides (§4.0):* a form the engine works out from the log also names the version of the rules that made it and is made again when those rules change, and what already happened (an outcome, a fire) is recorded and replayed, never decided a second time. The reminder engine as built does not yet meet either half ([`docs/engine-redo-plan.md`](docs/engine-redo-plan.md), section 9).
 
 ## 7. Functional requirements
 
@@ -390,7 +417,7 @@ Still open as of 2026-11-15 (rewritten in v3.2), tracked in [`docs/research.md`]
 - **The yardstick decision** for gate 3, gate 8, and TRIAGE K3 (§9; R-3).
 - **R-10** identity (the dossier's owner decisions; proof test not run), **R-11** a rule engine against plain SQLite (no PRD needs one today), and **R-12** fingerprints and checksums (the owner decides whether a P00 slice is written).
 - **Nine core requirements with no PRD:** FR-22, FR-23, FR-35, FR-36, FR-37, FR-40, FR-50, FR-51, and FR-52. Homes are proposed in [`docs/prd/index.md`](docs/prd/index.md) (2026-11-15); the owner confirms.
-- **The §4.0 decisions:** the minimal per-audience delete, the schema-version check, and whether to release while K5 is triggered.
+- **The §4.0 decisions:** the minimal per-audience delete, the schema-version check, and whether to release while K5 is triggered. Added 2026-12-02 (proposed): what "dynamic" means, whether fires are recorded in the log, what a cue word in a script without spaces is answered with, and when the split change is made.
 
 An open research flag blocks only the work named in that flag; it does not secretly authorize surrounding implementation.
 
@@ -404,6 +431,7 @@ An open research flag blocks only the work named in that flag; it does not secre
 | Reminders pile up because only the owner can close them (added 2026-11-15) | Count of active reminders per audience against the 200 cap (F-55; an expired dormant reminder still counts until acknowledged, F-58) and count of cap refusals in daily use | At the cap a create is refused, never dropped silently. If refusals appear in daily use, the owner decides between a terminal bulk close and another cap before release; the model gets no closer |
 | A secret from tool output persists before erasure exists (added 2026-11-15) | The redaction rule list (F-51.3) with its stated limit (FR-23); a test (proposed) that a canary secret in a listed format never reaches the file | Tool output is not recorded (F-51.8b) for anyone but the owner until the minimal per-audience delete exists (§4.0, owner decision); no text claims FAUNA keeps secrets out |
 | No migration path for older database files (added 2026-11-15) | The proposed schema-version check on open (§4.0) | A file of another schema version is refused, never read or changed. No outside release until the check exists, unless the owner accepts the risk |
+| A change to the text rules changes old reminders (added 2026-12-02) | Probe of 2026-12-02 on a scratch copy of `main` at `99b842a` ([`docs/engine-redo-plan.md`](docs/engine-redo-plan.md), section 9.1): a cue folded by an older rule never fires and a rebuild does not repair it; after a changed split, a rebuild un-fired a reminder that had fired | No change to compose, split, or fold is released to anyone outside until fires are recorded in the log and match keys are made again from the cue words as given (§4.0, proposed 2026-12-02), unless the owner accepts the risk |
 | Lifecycle policy does not improve recall | Like-for-like disclosed baselines [RESEARCH R-3] | Do not claim technical premise if improvement is below the triage threshold |
 | Memory poisoning or cross-scope leakage | Adversarial and property suites | Major isolation or instruction/authority flaw never ships |
 | Dual storage profiles consume excessive effort | Shared contract suite and measured maintenance cost | Narrow server or embedded scope instead of pretending parity |
@@ -435,3 +463,4 @@ All biological mappings are analogies. All performance, reliability, demand, and
 - **3.0 — 2026-11-06:** owner-requested reconciliation against Claude Code `mystandard` v2; freezes the v3 documentation goal, narrows the wedge, integrates FR-1..62, records current ownership and release gates, resolves stale architecture/open-question conflicts, and links explicit research flags. Version 3.0 is the requested document version; no v2 product PRD was published.
 - **3.1 — 2026-11-07:** owner decisions after the llm_wiki study and grill. Adds Abhishek's coding agent as a first internal consumer beside Light Harness (goal sentence unchanged); records the llm_wiki prior art under a clean-room rule (ADR-014); chooses the intention store as the first projection with no model call in v1 (ADR-015, [`docs/intentions-v1.md`](docs/intentions-v1.md)); clarifies FR-25 so shared projections are rebuilt on erasure; adds R-7; replaces the per-ticket D2 paragraph in §10 with a summary. Additions on 2026-11-09, before merge: Auto Ontology prior art; token cost as a stated need; FR-63 (index first under a byte budget) and FR-64 (say when nothing covers a request); FR-24 clarified so displayed-only trust flags do not count; R-3 method aligned with a with-and-without design that reports tokens; R-8 answered and R-9 dossiers written for six engine stages, with 27 dated corrections to the research waves; ADR-015 addendum (trusted re-arm, duplicate refusal with a cap, common words refused); a planned multi-PRD set with a dependency tree. Addition on 2026-11-13 (R-7 answered, owner decisions): FR-23 reworded as redaction before persistence; the coding-agent path in §4.2 no longer lets the model acknowledge or cancel a reminder.
 - **3.2 — 2026-11-15:** makes the document true as of 2026-11-15 and applies the market and science audits of that day. No goal, success, exclusion, or money wording changed, and no requirement id was added, removed, or renumbered. Changes: §0 records that TRIAGE K5 is triggered for the standalone business; §1 states the engine as built (event log and whole reminder engine) and what is not built; §2 adds the market status and prior art (platform event-triggered follow-ups, humemory, Cuba-Memorys, inspeximus, Lethe Delete, the prospective-memory papers and PM-Bench) and states FAUNA's differences as behaviours; §4.0 proposes a first public slice with release gates and two owner decisions; §4.2 and §4.3 get dated status notes; FR-14 is retitled "Revision with history" (text unchanged) and FR-35 and FR-43 get dated notes; §9 gates 3 and 8 get yardstick notes and an owner decision (targets unchanged); §10 and §11 are brought up to date; §12 updates the platform row and adds five risks; §13 adds the audits. Reason: K5 was triggered, the engine moved past the v3.1 text, and two audits found stale claims.
+- **3.2, addition of 2026-12-02 (proposed; not a new version):** records a second read of the engine against `main` at `99b842a` and the owner's request of that day to fix its gaps and make the design "dynamic". Adds a dated block to §4.0 (two more engineering gaps, one rule, five proposed gates before an outside install, one limit that stays, four owner decisions), one proposed sentence to §6, one clause to §11, and one risk row to §12. No goal, success, exclusion, or money wording changed; no requirement id was added, removed, or renumbered; gates 1 to 7 of §4.0 are unchanged. Detail: [`docs/engine-redo-plan.md`](docs/engine-redo-plan.md), section 9.

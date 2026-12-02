@@ -6,6 +6,8 @@ Status: **proposed**, written 2026-12-01 by Claude at the owner's request. Not a
 
 **Later the same day.** Parts E and F were added to the prior-art page. They change none of the five steps below. Two things from them bear on this page. Part F gives one more reason against a rebuild: the choice to keep a log of events and rebuild everything else from it has its own classical counterpart (a lasting thing is a name for a stream of events). And under question 3, Part F lists six kinds of memory mistake; the first is recalled text being read as a present fact, which is why the redo plan now proposes that the due line print when a reminder was made.
 
+**Second read, 2026-12-02.** A probe on `main` at `99b842a` confirmed the gaps named here and corrected three statements on this page: the split change does not help Thai, it does not have to come before the first outside install for the reason given below, and the proposed check does not see a cue folded by an older rule. It also found that a fire is not recorded in the log, so a rebuild after a rule change can change which reminders have fired. The corrections and the form proposed for them are in [`engine-redo-plan.md`](engine-redo-plan.md), section 9. This page is kept as written.
+
 ## What was asked
 
 The owner asked on 2026-12-01: take the ideas from the classical texts as a whole, work out the best technical form for each, choose one form, and say whether the architecture should be rebuilt. The owner allowed redoing what is already built.

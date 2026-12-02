@@ -65,6 +65,8 @@ None. The foundation is engineering. It enforces three of the cross-cutting rule
 
 Files written before F-45 and F-53 are development files. They are not migrated. A schema version field is added when the first real migration is needed, not before.
 
+*Proposed 2026-12-02 (owner decides; [`../engine-redo-plan.md`](../engine-redo-plan.md), section 9):* that moment is close. Keeping the cue words as given and recording fires in the log are table changes, and a file from the owner's daily use must survive them, so the first of them is the first real migration and the stamp arrives with it. The same read proposes two additions to this log's rules. A fire is recorded in the log and replayed, as rule 8 already requires of every decision that depends on adjustable policy. And an event whose stored body is a worked form (a word set) records the version of the text rules that made it. Probe results: `PRAGMA user_version` reads 0 today, and a file with the table as it was before F-45 opens without an error and then fails on every command.
+
 ## 5. API
 
 Rust library calls. Adapters (P10) wrap them; nothing here is a model-callable tool.
@@ -111,4 +113,4 @@ The PRD check, [`../../scripts/check_prd.py`](../../scripts/check_prd.py), ships
 
 ## 10. Open decisions
 
-None for the owner. Planner choices, open to objection (ADR-016): log order is `seq` with `AUTOINCREMENT`; policy outcomes are recorded and replayed, not recomputed; the local profile has no tenant column.
+None for the owner as of 2026-11-09. Proposed 2026-12-02, for the owner (§4 above): the file stamp, fires recorded in the log, and the text-rules version on a stored word set. Planner choices, open to objection (ADR-016): log order is `seq` with `AUTOINCREMENT`; policy outcomes are recorded and replayed, not recomputed; the local profile has no tenant column.

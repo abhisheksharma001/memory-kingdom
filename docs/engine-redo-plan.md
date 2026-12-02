@@ -2,6 +2,8 @@
 
 Status: **proposed**, written 2026-12-01 by Claude at the owner's request ("put the redo plan, then I can think of what to update and what to remove"). Not a decision. No ADR, F-, or R- id is allocated; the names below are labels, and a planner allocates ids. Nothing in `../engine/` was changed. Read from `main` at `b69a8b6`.
 
+**Second read, 2026-12-02.** [Section 9](#9-second-read-2026-12-02-what-a-probe-confirmed-what-it-corrected-and-the-re-derivable-form) records a probe on `main` at `99b842a`, twelve corrections to sections 1 to 8, a third weak joint, and the form the owner asked for on that day ("dynamic"). Sections 1 to 8 are kept as written; a corrected cell carries a dated mark.
+
 Companion pages: the ideas are in [`prior-art/classical-indian-methods.md`](prior-art/classical-indian-methods.md); the overall shape is in [`three-questions-architecture.md`](three-questions-architecture.md).
 
 **How to use this page.** Section 4 lists every built part with a proposed mark: KEEP, UPDATE, REDO, or ADD. The owner changes any mark, strikes any row, and the planner then tickets what is left.
@@ -66,21 +68,21 @@ Marks: **KEEP** (no change), **UPDATE** (same job, better shape), **REDO** (beha
 |---|---|---|---|---|---|---|
 | 1 | `source_event` columns and the first-row-wins rule | KEEP | nothing | no | — | — |
 | 2 | File format | ADD | a schema-version stamp; open refuses a file with another version and changes nothing in it | file header only | **yes** | 5 |
-| 3 | `intention_spec.words` | UPDATE | also keep the cue words as given, so the folded form can always be rebuilt | **yes** | **yes** | 1 |
+| 3 | `intention_spec.words` | UPDATE | also keep the cue words as given, so the folded form can always be rebuilt *(2026-12-02: corrected in [section 9.2](#92-corrections-to-sections-1-to-8), point 2 and 7.)* | **yes** | **yes** | 1 |
 | 4 | Compose, split, and fold (now inside `../engine/src/lib.rs`) | UPDATE | one module, one version number; the number is stored with each cue and each stored word set | **yes** (one small field; where it sits is the planner's call) | **yes** | 2 |
-| 5 | The split rule itself | REDO | a combining mark stays in the word it follows (memo item O-036), so Hindi and Thai words can be cues | no, but stored forms change | **yes** | 2 |
+| 5 | The split rule itself | REDO | a combining mark stays in the word it follows (memo item O-036), so Hindi and Thai words can be cues *(2026-12-02: corrected in [section 9.2](#92-corrections-to-sections-1-to-8), point 4.)* | no, but stored forms change | **yes** | 2 |
 | 6 | Create and close checks | UPDATE | first a single precedence table in [`intentions-v1.md`](intentions-v1.md) and one test over every combination; code moves into a table only if explain needs it | no | no | 3 |
 | 7 | Common-word list (149 entries) | KEEP as the floor | nothing | no | — | 6 |
 | 8 | Cue width | ADD | a read-only count at create: this cue would have fired on N of the last M events; a warning, never a refusal | no | no | 6 |
 | 9 | Firing: all cue words in one event | KEEP | nothing | no | — | — |
 | 10 | States, the trust rule, adopt and unadopt | KEEP | nothing | no | — | 7 |
-| 11 | `rebuild_intentions` | KEEP | nothing; `check` calls it | no | — | 4 |
-| 12 | `check` command | ADD | replay in a rolled-back transaction and compare with live rows; store time never runs backwards as the sequence rises; SQLite's own integrity check | no | no | 4 |
+| 11 | `rebuild_intentions` | KEEP | nothing; `check` calls it *(2026-12-02: corrected in [section 9.2](#92-corrections-to-sections-1-to-8), point 2 and 3.)* | no | — | 4 |
+| 12 | `check` command | ADD | replay in a rolled-back transaction and compare with live rows; store time never runs backwards as the sequence rises; SQLite's own integrity check *(2026-12-02: corrected in [section 9.2](#92-corrections-to-sections-1-to-8), point 1 and 9.)* | no | no | 4 |
 | 13 | Due list and its byte budget | KEEP | nothing | no | — | — |
 | 14 | `explain` command | ADD | for one reminder and one event, the six cue conditions, pass or fail; for an id that gives no reminder, which kind of "not there" it is (not yet fired, closed, or never existed), for the owner's own pair only (prior-art E1) | no | no | 4 |
 | 15 | Event kinds | UPDATE (small) | one table of kinds in the spec: channel and highest trust for each | no | no | 7 |
 | 16 | Redactor | KEEP | nothing | no | — | — |
-| 17 | Stored forms (word set, cut text) | KEEP | nothing; they inherit the version number from row 4 | no | — | 2 |
+| 17 | Stored forms (word set, cut text) | KEEP | nothing; they inherit the version number from row 4 *(2026-12-02: corrected in [section 9.2](#92-corrections-to-sections-1-to-8), point 6.)* | no | — | 2 |
 | 18 | Minimal per-audience delete | ADD | the PRD's own proposal; not subject erasure and no receipt | no | **yes** | 8 |
 | 19 | Reference MVP, contract tests, fixtures | KEEP | nothing | no | — | — |
 | 20 | Due line | ADD (small) | print the date the reminder was made, which the due item already carries, so that recalled text is not read as a present fact (prior-art F1) | no | no | — |
@@ -104,7 +106,7 @@ One PR per step, existing tests locked while the code moves. Names are labels, n
 | 9 | `width` | 8 | the recorder (F-51.8b) storing events | no | on the owner's log it flags no cue the fixed list missed |
 | 10 | Due line prints when the reminder was made | 20 | nothing | the planner's call: it changes a line that a model reads | the owner's daily use shows no old reminder taken for a new one |
 
-Steps 1 to 5 belong before the first outside install, because each one changes what a stored file means. Steps 6 to 10 can come at any time. Step 4 is the only step that changes when a reminder can fire; step 10 changes one printed line.
+Steps 1 to 5 belong before the first outside install, because each one changes what a stored file means. *(2026-12-02: corrected in [section 9.2](#92-corrections-to-sections-1-to-8), point 5.)* The order proposed on 2026-12-02 is in [section 9.7](#97-order-of-work-it-replaces-the-table-in-section-5-nothing-here-is-ticketed). Steps 6 to 10 can come at any time. Step 4 is the only step that changes when a reminder can fire; step 10 changes one printed line.
 
 ## 6. How the concept enters the rest of the architecture
 
@@ -137,6 +139,143 @@ The stages not yet built take the ideas as **rival rules** in their own PRDs. No
 
 - [ ] Way A, B, or C.
 - [ ] Any row of section 4 to change or strike.
-- [ ] P00 §4 or PRD §4.0 on the schema stamp (step 1).
+- [ ] P00 §4 or PRD §4.0 on the schema stamp (step 1). *(2026-12-02: corrected in [section 9.2](#92-corrections-to-sections-1-to-8), point 10.)*
 - [ ] Whether steps 1 to 5 go before the first outside install.
 - [ ] Whether a non-biological source may propose a rival rule in a FAUNA PRD (section 6).
+
+## 9. Second read, 2026-12-02: what a probe confirmed, what it corrected, and the re-derivable form
+
+Status: **proposed**, written 2026-12-02 by Claude at the owner's request ("fix those things, and make the whole thing, with the same idea, dynamic"). Not a decision. No ADR, F-, R-, or FR- id is allocated; a planner allocates ids. Nothing in `../engine/` was changed. Read and run against `main` at `99b842a`, which now holds the recorder (F-51.8b) that sections 1 to 8 could not read.
+
+Sections 1 to 8 stand as written on 2026-12-01. Where a cell there is corrected, it carries a dated mark that points here. Where this section and an earlier one differ, this one is the later.
+
+Written by a session that did not write sections 1 to 8. The reading ran on Opus 5.5 and the probe on Fable 5.2, which is outside the model table in [`prd/index.md`](prd/index.md). An Opus session that wrote neither part should review this section before any ticket is cut from it.
+
+### 9.1 What was run
+
+A scratch copy of `main` at `99b842a`, a scratch home folder, made-up text only, on macOS, 2026-12-02. The probe is a throwaway test file, plus a second copy with one changed line in the split. Neither is in the repository.
+
+| # | Question | Result |
+|---|---|---|
+| 1 | Is a cue word kept as it was given? | No. `Staging` and `DEPLOY` were stored as `staging deploy` in `intention_spec.words`, and the spelling as given is nowhere else in the file. This confirms rule 1. |
+| 2 | Is there a version stamp? | No. `PRAGMA user_version` reads 0. A file whose event table is as it was before F-45 opens without an error. After that, `fieldjay-coding due` exits 2 with a raw SQL error of about 1,500 characters at every session start, and `fieldjay-coding event prompt` stores nothing and says only that the event could not be stored. This confirms rule 5. |
+| 3 | How many ordinary Hindi words can be a cue word? | 13 of 30 today, on a list of everyday and software words written for the probe. The engine refused `सर्वर` and `प्रोजेक्ट` at create, and fired a reminder whose cue was `काम`. With a combining mark kept in its word: 30 of 30. |
+| 4 | Does a lost index row show? | No. With one `intention_word` row deleted, the next matching event was stored, nothing fired, and nothing was reported. `rebuild_intentions` repaired it. |
+| 5 | Does a rebuild repair a cue folded by an older rule? | No. A cue stored the way the engine stored it before F-61 (not composed) never fired on the composed word, before or after a rebuild. The rebuilt rows were equal to the live rows. |
+| 6 | Does a rebuild after a change to the split keep what already happened? | No. Under today's split, a reminder whose cue is `वर` fired on an event holding `सर्वर`, because the split cuts that word into `सर` and `वर`. That is a false fire, and it exists today. In the copy with the changed split, `rebuild_intentions` on the same file set that reminder back to `dormant`. A reminder the owner had already been shown was un-fired. |
+
+### 9.2 Corrections to sections 1 to 8
+
+1. **`check` is weaker than row 12 says.** A replay that is compared with the live rows does not see probe 5: both sides hold the same old folded word. To see it, `check` must also make each key again from the cue words as given.
+2. **Keeping the cue words as given repairs nothing by itself.** `rebuild_intentions` copies the folded words from `intention_spec` (`replay_create` in `../engine/src/lib.rs`). So row 11 cannot stay KEEP: something has to make the keys again.
+3. **A third weak joint, not in sections 1 to 8: a fire is not recorded in the log.** A rebuild runs the word match again for every stored event (`fire_word_cues`), under whatever text rules the program has that day. Probe 6 shows the result. ADR-016 in [`../DECISIONS.md`](../DECISIONS.md) already says that a decision which depends on adjustable policy is recorded at ingest and replayed, never decided again. The text rules have changed four times, so they are adjustable policy, and a fire depends on them. For a rebuild this joint matters more than the first two.
+4. **Row 5 names Thai. The change does not help Thai.** Thai is written without spaces, so a 34-character sentence became one word. The change also still cuts a word at the two invisible joining characters (U+200C and U+200D) that Persian, Sinhala, and some Marathi spellings need. It glues an emoji variation selector or a keycap mark to the word before it, so `step1` followed by a keycap is no longer the word `step1`. And it keeps a mark that has no letter before it.
+5. **Step 4 does not have to come before the first outside install for the reason given.** A stored cue word is letters and digits only, so the change orphans no stored cue. What it can change is the past, through point 3. Once fires are recorded, the split can change at any time.
+6. **Rows 16 and 17 say "nothing" for the redactor and the stored forms.** The recorder removes the words of a redacted value from a stored word set with the same split (`event_words`, called from the recorder's source file, which is on `main` from `99b842a` and not yet on this branch). A change to the split is therefore a change to secret handling, and needs that review.
+7. **Row 3 has a side effect on secrets.** Folding lowercases a cue word. A 20-character token of letters and digits was accepted as a cue word in the probe and stored lowercased, which happens to break a case-sensitive key. Kept as given, it would be stored exactly. So the cue words as given must pass the same redaction that other stored text passes.
+8. **Row 4's "one small field" may need no table change.** Every event already carries `contract_version`, and the recorder writes one constant there. Where the text-rules version sits is still the planner's call.
+9. **Row 12 is also stronger than it says.** A replay that is compared with the live rows does see a reminder row edited by hand, which is the hole the program's own header names (one `sqlite3` UPDATE on the file). It does not see an edit that also changes the log.
+10. **The conflict in section 8 dissolves.** [`prd/P00-foundation.md`](prd/P00-foundation.md) §4 adds a version field "when the first real migration is needed". If the owner's daily-use file must survive a table change, that change is the first real migration. Both documents then ask for the stamp at the same moment.
+11. **Row 18 is smaller than it reads.** [`../PRD.md`](../PRD.md) §4.0, gate 4, defines the delete as removing the audience's database file, its write-ahead-log files, and its hook entry.
+12. **The date in section 7.** The go or no-go of 2026-12-10 needs 14 days of the owner's daily use ([`launch/launch-plan.md`](launch/launch-plan.md)). Daily use starts when F-51.9 connects the engine to the owner's sessions, and on 2026-12-02 F-51.9 is not built. So that gate cannot be met on that date, and the plan's own fallback, 2027-01-12, is the working date. The launch plan is not edited here.
+
+### 9.3 What "dynamic" is taken to mean (the owner confirms)
+
+Nothing the engine works out from the log is frozen at the moment it was worked out. Three levels are taken, and one is refused.
+
+| Level | Meaning | Taken? |
+|---|---|---|
+| 1. Made again | Every worked form names the version of the rules that made it, and is made again when those rules change. | Yes. Rules 9 to 11 below. |
+| 2. Driven by a table | The checks, the event kinds, the migrations, and the text-rule versions are each one ordered table in the program. The same table feeds the engine, the documents, the tests, and `explain`. | Yes, as constants in the program. Rule 12. |
+| 3. Measured | Where a fixed list guards quality (the common-word list), a count on the pair's own events stands beside it. | Yes, as a read-only warning (row 8, `width`). |
+| Rules read while the program runs, from a file, an environment variable, or the database | The owner could change a rule without a new program. | **No.** The coding agent's shell can write files in the owner's home folder ([`intentions-v1.md`](intentions-v1.md) §11, honest limit). A rule file would let untrusted text change what counts as a word, or which check runs first. A rule changes only by a code change with a review. |
+
+n8n analogy: today each node saves its finished output and throws away its input. The dynamic form saves the input, and stamps each output with the version of the node that made it. When a node is improved, its outputs are produced again from the saved inputs. The execution history is never run again: what happened stays as it happened.
+
+### 9.4 Rules 9 to 13 (they add to the eight rules of section 2)
+
+| # | Rule | Technical form | Today |
+|---|---|---|---|
+| 9 | **What happened is replayed. It is never worked out a second time.** | A fire is recorded in the log in the same transaction that fires, keyed by the firing event and the reminder. A rebuild replays recorded fires, as it already replays recorded outcomes. It runs no word match on a stored event. | **Not so.** Probe 6. This is ADR-016's own rule, applied to the one decision it missed. It needs an addendum to ADR-016, which is not written here. |
+| 10 | **A match key is made again, from what was given, under the rules of the day.** | The folded cue words of an open reminder are an index entry, not an outcome. They are made from the cue words as given: at create, at a rebuild, and at open after the text rules have changed. A reminder that was accepted stays accepted, even when today's rules would refuse its words. | **Not so.** Probes 1 and 5. |
+| 11 | **One module holds the text rules, and every caller uses it.** That includes the recorder's removal of redacted words. | One module with compose, split, fold, and the word test, and one version number. The file stores the version its keys were made under. A stored word set, which cannot be made again because the original text is deliberately not kept, stores the version that made it. A change to the version is a change to secret handling. | **Partly.** The functions are shared, but they sit inside `../engine/src/lib.rs` with no version. |
+| 12 | **Each table of rules is a constant in the program.** | The order of checks, the kinds of event, the list of migrations, and the list of text-rule versions. None is read from a file, an environment variable, or the database while the program runs. | **Partly.** Rule 3 and rule 7 of section 2 name two of these tables. |
+| 13 | **A change of rules announces itself.** | Open compares the file's stamps with the program's. Older and listed: it runs the listed steps in one transaction, then writes the new stamp. Newer or unknown: it refuses the file and changes nothing in it. `check` lists every reminder whose key changed, every reminder that can no longer match, and every reminder today's rules would refuse. | **Not so.** Probe 2. |
+
+**What rule 10 does when a key made again differs.** Two cue words that now fold to one are kept once. Two reminders that now look like duplicates both stay, because each was accepted. A reminder whose words give no usable key stays open, never fires by word, and is named by `check` and `explain`. Whether the due page also lists it is the planner's call.
+
+**Why the past needs no old rules.** With rule 9, a rebuild never applies a text rule to a stored event. Text rules apply only forward: to a new event, against keys made under today's rules. So the program never has to keep an old version of the rules. The recorded version on a stored word set is for `explain` and `width`, which must say under which rules an old event was cut.
+
+### 9.5 The split, stated by character property and not by language
+
+Proposed as version 2 of the text rules. No new library: `char::is_alphanumeric` is in the standard library, and the test for a combining mark is in the crate the engine already uses.
+
+1. A letter or a digit is a word character, as today.
+2. A combining mark continues a word only when it follows a word character or another continuing mark. A mark with nothing before it is a separator.
+3. A variation selector and an enclosing mark (the keycap) are separators, as today. So `step1` followed by a keycap stays `step1`.
+4. The two joining characters U+200C and U+200D continue a word only between two characters that are themselves part of a word. The exact rule is fixed by a probe before the ticket is written, because an invisible character inside a word is also a way to dodge a match.
+5. Everything else is a separator, as today.
+
+**Acceptance is a fixture list per script, not a rule about one language.** A word of a script that writes spaces between words survives the split as one word. The list holds at least Devanagari, Bengali, Tamil, Arabic-script Persian, Sinhala, Hebrew with points, and Latin with accents. Probe 3 gave 30 of 30 for Devanagari with rule 2 alone; Bengali and Tamil words also became one word; the Persian, Sinhala, and Marathi cases need rule 4.
+
+**Scripts written without spaces** (Thai, Lao, Khmer, Chinese, Japanese). A word cue cannot match inside a run of text with no spaces. Cutting such text into words needs a dictionary, which means a new dependency, and none is authorised. Proposed for now: the limit is stated in the published limits, and a create whose cue word is in such a script is answered with its own named reason, so it is never a silent miss. Whether a segmentation library is worth a dependency is the owner's decision.
+
+**Secret handling.** This change runs inside the recorder (9.2, point 6). Its ticket carries the secret-handling review and a comparison of the program before and after on hostile inputs.
+
+### 9.6 Changes to the table in section 4
+
+| # | Built part | Mark on 2026-12-01 | Mark proposed now | What changes |
+|---|---|---|---|---|
+| 3 | `intention_spec.words` | UPDATE | UPDATE | Keep the cue words as given, after they pass the same redaction as other stored text. |
+| 4 | Compose, split, and fold | UPDATE | UPDATE | One module and one version (rule 11). The recorder's calls move with it, so this step carries the secret-handling review even though no behaviour changes. |
+| 5 | The split rule itself | REDO | REDO, later | Section 9.5. It can come after the first outside install once row 21 exists. |
+| 11 | `rebuild_intentions` | KEEP | **UPDATE** | It replays recorded fires and makes keys again from the cue words as given (rules 9 and 10). |
+| 12 | `check` command | ADD | ADD, wider | The replay compared with the live rows; each key made again and compared; store time against sequence; SQLite's own integrity check; the lists of rule 13. It states its limit: an edit that also changes the log is not seen. |
+| 14 | `explain` command | ADD | ADD, wider | It also lists a stored event that would fire a reminder under today's rules and has no recorded fire. That is a candidate for the "missed" count of [`../PRD.md`](../PRD.md) §4.0, gate 2. |
+| 17 | Stored forms | KEEP | UPDATE (small) | Each stored word set records the text-rules version that made it. It is never made again. |
+| 21 | Fires in the log | — | **ADD** | Rule 9. One append-only record per fire. For a file written before, the migration writes the records once from the live rows. |
+| 22 | Made again at open | — | **ADD** | Rule 13. The file stores the schema version and the text-rules version of its keys. Several programs can open the file at once, so the step runs in one transaction under the program's busy wait. |
+| 23 | A cue word in a script without spaces | — | **ADD** (small) | A named reason at create (section 9.5). |
+
+Nothing built is marked for removal, as before.
+
+### 9.7 Order of work (it replaces the table in section 5; nothing here is ticketed)
+
+One PR per step, existing tests locked while the code moves. Names are labels, not ids.
+
+| Order | Step | Rows | Waits for | Senior review | Drop it if |
+|---|---|---|---|---|---|
+| 1 | File stamp and an empty list of migrations | 2, 22 | F-51.8d built (both change how the file is opened) | yes: file format | files stay throwaway until a later version |
+| 2 | Cue words as given, through the redaction | 3 | step 1 | yes: log shape, secret handling | the owner accepts that a fold change can orphan old reminders |
+| 3 | Fires recorded in the log; the rebuild replays them | 11, 21 | step 1; an addendum to ADR-016 | yes: log shape | the owner accepts that a rebuild after a rule change may change which reminders have fired |
+| 4 | Text rules module with a version; keys made again at open | 4, 17, 22 | steps 2 and 3 | yes: stored form, secret handling | no further change to the rules is expected, ever |
+| 5 | `check` | 12 | steps 3 and 4 | no | on a file with one hand-broken row, and on a file with one stale key, it reports nothing |
+| 6 | Minimal delete | 18 | nothing | yes: a deletion | the owner decides nobody else installs before P08 |
+| 7 | Text rules version 2: the split of section 9.5 | 5, 23 | step 4 | yes: it changes what matches, secret handling | the fixture list already passes unchanged |
+| 8 | `explain` | 14 | step 3; the recorder storing events | no | the due page alone already tells the owner why a reminder was missed |
+| 9 | `width` | 8 | the recorder storing events | no | on the owner's log it flags no cue the fixed list missed |
+| 10 | Precedence table, table of kinds, and their test | 6, 15 | nothing | no: documents and tests | the combined test finds no undocumented order |
+| 11 | Due line prints when the reminder was made | 20 | nothing | the planner's call: it changes a line a model reads, and tests pin that line | the owner's daily use shows no old reminder taken for a new one |
+
+**Before the first outside install:** steps 1 to 6. Step 7 is the first real use of step 4, and can come before or after.
+
+**Against the owner's daily use.** None of these steps has to come before F-51.9 turns daily use on. The owner's cue words are plain English, and step 1 gives the file a way to be carried forward. If a step lands before any real file exists, it needs no migration at all, so steps 1 to 3 are cheapest if they are built in the gaps while the F-51 line waits on the owner.
+
+**Cost, stated plainly.** This is one step more than section 5 (step 3), and five steps carry a senior review. It is added to a product whose standalone business is under a triggered kill criterion ([`../PRD.md`](../PRD.md) §0 and §11).
+
+### 9.8 Confidence, and what was not checked
+
+- That the three weak joints are real: 0.9. Each was run (probes 1, 5, and 6).
+- That rules 9 and 10 are the right repair: 0.75. No code for them was written or run. How a fire is recorded, where the two versions are stored, and how a file written before is carried forward are open design questions for the planner.
+- That the split of section 9.5 is right: 0.6. Rule 2 was run on 30 Hindi words and 11 other cases. Rules 3 and 4 were not run. The rule for the joining characters is not settled.
+- That every step of section 9.7 is worth its cost: 0.7. Steps 9, 10, and 11 are the least certain, as before.
+- Not read in full: [`steps.md`](steps.md), `../engine/src/redact.rs`, and `../engine/src/stored_form.rs`. Not checked: whether the create path of F-51.9 will pass a reminder's text through the redaction; how the recorder's stored forms behave under the changed split.
+- Not run: Linux; any file made by the real program under the owner's home folder, which no probe touched.
+
+### 9.9 For the owner to mark (these add to section 8)
+
+- [ ] Whether "dynamic" means what section 9.3 says.
+- [ ] Rule 9: fires are recorded in the log, or the owner accepts that a rebuild after a rule change may change which reminders have fired.
+- [ ] Scripts without spaces: the stated limit and a named reason, or a segmentation library (a new dependency).
+- [ ] Whether the split change (step 7) comes before or after the first outside install.
+- [ ] Any row of sections 9.6 and 9.7 to change or strike.
