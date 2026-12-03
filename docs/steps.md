@@ -29,6 +29,28 @@ Only known standalone work is registered here. Convert later consumer or product
 **Serves:** PRD v3 Success 4 and confidence/content/rank separation.
 **Disposition:** fixed in the reference MVP. Learned: a field-presence assertion cannot guard FR-53; the guard is two identical rows at confidence 0.1 and 0.9 with equal scores, and that test must fail if the confidence term returns. The frozen MVP remains a reference prototype, not a production base with a compatibility guarantee.
 
+### F-B2 — The recorder stores an `Authorization` header's token when the header is a name/value pair
+
+**Status:** open, logged 2026-12-04. Found by the ninth senior review of PR #423 (the redo plan's point 4) and confirmed by a probe on `main` at `64ca1c1`. Not fixed: the fix is its own step, a failing test first, and no step id is allocated yet.
+**Evidence:** A tool result that holds a header the way HAR files and Postman store one, as a name/value pair, goes through the recorder with nothing redacted. Made-up inputs, each as the `tool_response` of a `PostToolUse` hook input passed to the real `prepare` (`Channel::Tool`):
+- `{"headers":[{"name":"Authorization","value":"Bearer QwErTyUiOpAsDfGh"}]}` stores the body `authorization bearer qwertyuiopasdfgh`, trace `"redactions":{}`;
+- `{"key":"Authorization","value":"Bearer QwErTyUiOpAsDfGh"}` stores the same;
+- `{"headers":[{"name":"Authorization","value":"QwErTyUiOpAsDfGh"}]}` (no scheme) stores `authorization qwertyuiopasdfgh`.
+
+For comparison, `{"Authorization":"Bearer QwErTyUiOpAsDfGh"}` stores `bearer redacted`, `{"log":"Authorization: Bearer QwErTyUiOpAsDfGh"}` stores `authorization bearer redacted`, and `redact` on the Postman pair as one text (`"key": "Authorization", "value": "Bearer QwErTyUiOpAsDfGh"`) removes the token. Cause: `collect_strings` (`../engine/src/recorder.rs:177`–`192`) hands the redactor bare strings, so pass B sees `Authorization`, a line break, and `Bearer QwErTyUiOpAsDfGh`; the header rule (`../engine/src/redact.rs:166`) needs `:`, `=`, or a quote and a comma after the name, so it does not match; and `under` (`recorder.rs:157`) reads only keys, while here `Authorization` is a value, so pass A puts no `Authorization: ` in front of the token. The redactor's own comment lists the Postman pair as a form it covers (`redact.rs:162`–`164`). The probe was a test module in a scratch clone; its output was the same at `64ca1c1` and at `7b134c2`, and the engine has not changed since `99b842a`.
+**Requirement:** FR-23 ("Secret formats on the configured redaction rule list SHALL NOT be persisted") and F-51.8b's acceptance line "WHEN a prompt or tool output holds a format on `redact`'s list, anywhere, ... THEN the stored body and trace SHALL hold no 8 characters in a row of it". The pair with no scheme is not a listed format, so it is FR-23's stated limit; the same fix can cover it if the owner wants.
+**Needs first:** nothing; the fix can start now. The owner says whether the pair with no scheme is in scope.
+**Blocks:** F-51.8c (the owner installs the recorder's hooks): with the hooks on, a tool that prints a HAR file, a Postman collection, or an MCP result that holds headers as pairs stores the token. It does not block the redo plan's section 9.10, whose point 4 gives no pieces for such an output by its own check.
+**Files:** `../engine/src/recorder.rs` (the fix and its test). F-51.8d (its ticket is PR #421, open) also plans changes to the recorder, so the two are built one after the other.
+**Research:** none — the cause was read in the code and run.
+**Model:** opus — secret handling; the fix needs a senior review (secret handling).
+**Confidence:** 0.95 (high) — the stored bodies above come from the real `prepare`; which fix is right is for the fix step.
+**Serves:** FR-23; F-51.8b's acceptance.
+**Introduced by:** PR #404, `99b842a` (F-51.8b, the recorder).
+**Escaped past:** a test. F-51.8b's acceptance line already covers this case (a format on `redact`'s list, anywhere), but its test `a_secret_under_a_key_of_a_structured_response_is_redacted` holds only the keyed form `{"headers": {"Authorization": "Bearer ..."}}`, and no test of the recorder holds the Postman or HAR pair that F-51.3d had added to the redactor's list as text. No issue filed from the reviews of PR #404 names this shape (issue search, 2026-12-04).
+**New check:** proposed `recorder::tests::a_header_written_as_a_name_and_value_pair_stores_no_token`: the three inputs above, through `prepare`, store no 8 characters in a row of the token; fails on the introducing sha: yes (the probe above, on the same engine).
+**Patch or fix:** fix. One way, for the fix step to settle with the owner: in `collect_strings`, when an object has a `name` or `key` member whose string `under` would mark `Under::Authorization` as a key, mark that object's `value` string `Under::Authorization`, so pass A puts `Authorization: ` in front of it as it does for a key.
+
 ## Steps
 
 ### F-01 — Remove confidence from MVP ranking and prove the guard
