@@ -43,6 +43,7 @@ use fieldjay_engine::{
     DUE_DEFAULT_PREVIEW_BYTES,
 };
 use rusqlite::Connection;
+use fieldjay_engine::recorder::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::process::ExitCode;
@@ -58,6 +59,13 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["due"] => due(),
+        ["event", "prompt"] => event(Channel::Prompt),
+        ["event", "tool"] => event(Channel::Tool),
+        ["event", ..] => {
+            // Never exit 2 here: on `UserPromptSubmit`, exit 2 blocks the prompt.
+            eprintln!("usage: fieldjay-coding event prompt|tool");
+            ExitCode::from(1)
+        }
         ["ack", id] => close(Close::Ack, id),
         ["cancel", id] => close(Close::Cancel, id),
         ["rearm", id] => close(Close::Rearm, id),
@@ -81,6 +89,50 @@ fn due() -> ExitCode {
         Err(error) => {
             eprintln!("fieldjay-coding due: no reminders shown: {error}");
             ExitCode::from(2)
+        }
+    }
+}
+
+/// `fieldjay-coding event prompt|tool`: read one hook input on stdin and store
+/// at most one event. Prints nothing on stdout (on `UserPromptSubmit`,
+/// stdout would reach the model). Exit 0 when stored or skipped; exit 1
+/// with one line on stderr when nothing could be stored. Never exit 2: on
+/// `UserPromptSubmit` that would block the owner's prompt.
+fn event(channel: Channel) -> ExitCode {
+    let mut input = Vec::new();
+    let limit = HOOK_INPUT_MAX_BYTES as u64 + 1;
+    if std::io::stdin().take(limit).read_to_end(&mut input).is_err() {
+        eprintln!("fieldjay-coding: could not read the hook input; nothing stored");
+        return ExitCode::from(1);
+    }
+    // A panic must not print any part of the input.
+    std::panic::set_hook(Box::new(|_| {}));
+    let prepared = match std::panic::catch_unwind(|| prepare(&input, channel)) {
+        Ok(Ok(prepared)) => prepared,
+        Ok(Err(reason)) => {
+            eprintln!("fieldjay-coding: {reason}; nothing stored");
+            return ExitCode::from(1);
+        }
+        Err(_) => {
+            eprintln!("fieldjay-coding: the recorder failed; nothing stored");
+            return ExitCode::from(1);
+        }
+    };
+    if matches!(prepared, Prepared::Skip(_)) {
+        return ExitCode::SUCCESS;
+    }
+    let stored = (|| {
+        let conn = open_coding_file()?;
+        let now: String = conn
+            .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        record(&conn, &prepared, PRINCIPAL, AUDIENCE, &now).map_err(|e| format!("{e:?}"))
+    })();
+    match stored {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(_) => {
+            eprintln!("fieldjay-coding: the event could not be stored");
+            ExitCode::from(1)
         }
     }
 }

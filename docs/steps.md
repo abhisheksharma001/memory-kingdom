@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is ready once F-51.4 and F-51.6b merge and the owner gives the go on `serde_json`; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -14354,7 +14354,7 @@ Restore and rerun to 179 passed.
 
 ### F-51.8b — The recorder: `fieldjay-coding event prompt|tool`
 
-**Status:** ready once (1) the owner gives the go on `serde_json` (**Owner decision** 1), (2) F-51.6b has merged, and (3) F-51.3b has merged (the owner's answer of 2026-11-16) (the decided merge order for the shared program file is F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.9). Ticket filled 2026-11-13 by an Opus 5.5 planner; revised the same day after the senior review of PR #140 (reviewer A; **Review fixes** below). Revised again after the round-2 review (reviewer D; **Review fixes**, R2-8b-1). The library file, its nine tests, and its fourteen breaks were run on a scratch copy that holds `cfa1eb3` with F-51.1, F-51.2, F-51.10, F-51.4, F-51.6a, and F-51.6b as their tickets write them (the program file there is byte-identical to F-51.6b's ticket), then F-51.3 and F-51.8a as above; every build ran in a clean environment (`env -i`, a scratch `HOME` and `CARGO_HOME`, `--offline`); the program with the `event` arm was run by hand on hand-made hook inputs (**What the planner measured**).
+**Status:** done, PR #404. Built 2026-12-01 from `main` at `b69a8b6` by an Opus 5.5 session; not signed off by its builder, the senior review is separate. **Owner's answers (2026-12-01, memo D-078):** decision 1 is (a), add `serde_json`; and the two assertion messages of tests 7 and 8 that issue #396 names print the body with `{body:?}`. **Second departure, the owner's answer of the same day ("Fix first, then PR"):** the review before the PR found, and the builder reproduced with fake values, that a string under a secret-named key of a structured response could be stored: `{"password": "correct horse battery staple"}` stored `battery horse staple`, `{"password": "=S3cret99xyz"}` and `{"password": {"value": "hunter2hunter2"}}` stored the whole value; and a 1 MB key over 100,000 strings ran over 40 s. The fix: `under` asks `redact`'s own rules about each key once, every string under a secret's name is removed whole however deep it is, a string under an `Authorization` key is read with that name in front, and pass B (the size limit) runs first. Two tests were committed failing first (one took 87 s on the old code) and pass after it. The blocks and tables below are the built ones. **Third departure, the owner's answers of the same day ("Fix 1 to 6"; store nothing of a split block):** the senior review of PR #404 at `54cdc59` (Opus 5.5, a session that did not build it) asked for changes, and the builder reproduced its findings 1 to 4: an object's strings were joined in the order of its sorted keys, so a private key as `{"header", "body", "footer"}` stored all its lines (the same eleven lines as an array stored none), and a `<private>` block likewise; a value under a secret's name survived when another string held it; a `<private>` tag in a key hid the key; a secret as `tool_name` was in the trace. Now a block that is still open at the end of a string, when another string is not empty, or a key that holds a tag or a private key's first line or is too long to scan, leaves only the marker; a secret's words are dropped everywhere; a tool name that is long, not plain, or a listed secret is `other`. Test 8's last expectation changed with it (`deploy staging` to `redacted`, the owner's answer). The tests were committed first (`f971117`): on the old code tests 8, 11, 12, 13, and 15 failed (this line first said four, without 11), and 14 passed, since it pins what no test pinned. Test 11's expectation changed too, from `deploy redacted` with one `secret-assignment` to `redacted` with none: a key too long to scan leaves only the marker (accepted by the owner with the answer below). Nits 7 to 9 and the limits below are not fixed. **Re-review of `f63544e`** (same reviewer: approve with minors, 0.87), and the owner's answer "Fix 1-3 + text first": a credential one pass saw in one place and the other pass in another was still stored; now a word that pass A removed from a string altogether is kept from no string (test 13 failed first, `00f0c2d`; then the fix, `46aae6c`); the guards without a test are pinned (rows 45 to 51); this text is corrected. **Dependencies, read live 2026-12-01 (crates.io, OSV):** `serde_json` 1.0.154 is still the newest; `cargo tree -e normal` adds exactly `serde_json` 1.0.154, `serde_core` 1.0.229, `zmij` 1.0.23, `itoa` 1.0.19; all ten new lock entries are more than 7 days old (the newest are `itoa` 1.0.19 and `syn` 3.0.10, both 2026-11-09; `syn` is not built), so `itoa` is not pinned; OSV lists nothing for `serde_json`, `serde_core`, `serde`, `itoa`, `zmij` at these versions. The lock file was resolved before the first compile and grew by 90 lines. **Hook page, read live 2026-12-01:** the fields, the exit codes, and the 30 s and 600 s limits this ticket relies on are unchanged. **Counts:** base 213 library tests, program unit 3, close 2, due 5, terminal 6, doc-tests 0; after, 228 (222 as first planned, two tests for the second departure, four for the third) and the rest unchanged, 0 failed; clippy `--all-targets` prints nothing; `contract/` 7 passed; `scripts/check_prd.py` ok; the block check prints `locked-ok` for `lib.rs` and for `fieldjay-coding.rs`; `redact.rs`, `stored_form.rs`, and `engine/tests/` did not change. **Breaks:** the ticket's fourteen, run on the code as first planned, gave its table with the library's passed count 16 higher (14 of 14, compared by script); the 53 of the table below were run on the built code against its 15 tests, the only ones that call `recorder.rs` (no other target does; rows 1 to 20 of the code at `54cdc59` were run on every target, and only the library failed): 53 of 53 fail. `cargo mutants` 27.1.0 on the built code: 54 mutants, 50 caught, 4 unviable, 0 missed (as first planned: 23, 20 caught, 3 unviable). **Hand run** (release build, scratch `HOME`): every row of **What the planner measured** again, the same except that the two PEM rows and the `<private>` row now store `redacted` alone, with a fake token holding `FAKE` (a shorter text, so `text_bytes` is 100 for the prompt and 89 for the Bash result); 0 rows with `FAKE`, and no `FAKE` in the bytes of the database files; ten programs started at once on a new file each stored their event; 20 runs of a 30,000-character result: median 16.5 ms, slowest 16.9 ms; prompts 7.7 ms. The first query's output is in the PR. Timing of the built code: the 1 MB key over 100,000 strings 0.15 s; 300,000 different keys (4 MB) 1.35 s; the slowest shape tried, 400,000 one-key objects (4 MB), 1.65 s (the reviewer measured 1.8 s on 580,000 at `f63544e`). **Found while building, not fixed here** (owner, 2026-12-01: an issue each, and one step of their own that merges before F-51.8c): an input holding a lone UTF-16 surrogate is refused whole; on a new file, 8 and 21 of 960 first writes failed (16 programs at once, 60 times, measured at `21d99a5` and `c341a63`) because `open_shared` does not retry its first switch to WAL, and nothing was stored for them; no automated test runs the program's `event` arm; a failure to store does not say why. Before the build this line read: ready once (1) the owner gives the go on `serde_json` (**Owner decision** 1), (2) F-51.6b has merged, and (3) F-51.3b has merged (the owner's answer of 2026-11-16) (the decided merge order for the shared program file is F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.9). Ticket filled 2026-11-13 by an Opus 5.5 planner; revised the same day after the senior review of PR #140 (reviewer A; **Review fixes** below). Revised again after the round-2 review (reviewer D; **Review fixes**, R2-8b-1). The library file, its nine tests, and its fourteen breaks were run on a scratch copy that holds `cfa1eb3` with F-51.1, F-51.2, F-51.10, F-51.4, F-51.6a, and F-51.6b as their tickets write them (the program file there is byte-identical to F-51.6b's ticket), then F-51.3 and F-51.8a as above; every build ran in a clean environment (`env -i`, a scratch `HOME` and `CARGO_HOME`, `--offline`); the program with the `event` arm was run by hand on hand-made hook inputs (**What the planner measured**).
 **PR:** one.
 **Depends on:** F-51.1 (the program opens the coding file with `open_shared`), F-51.2 (`EVENT_BODY_MAX_BYTES`, and the engine's refusal of a longer body), F-51.3 (`redact`), F-51.3b (a glued token is found; the owner's answer of 2026-11-16 to F-51.3's **Owner decisions** 6: the recorder waits for this step and for no other of F-51.3a to F-51.3e), F-51.8a (`word_set`, `cut_text`), F-51.6b (the version of `engine/src/bin/fieldjay-coding.rs` this step edits: F-51.4's program with the close commands; its `open_coding_file()`, `PRINCIPAL`, and `AUDIENCE` are F-51.4's), F-51.0 merged (the label table this step implements), and **Owner decision** 1. **Not R-7a:** §11's table lists R-7a, but the recorder labels a typed prompt `untrusted` whatever R-7a finds; R-7a can only lead to a later step that changes the label, with the owner's decision. The counts below are for that scratch base: 197 library tests, the program's 2 unit tests, `fieldjay_coding_close`'s 2, and `fieldjay_coding_due`'s 5; refresh them on `main` when the steps before it have merged.
 **Blocks:** F-51.8c (the hooks run this command).
@@ -14374,7 +14374,7 @@ Restore and rerun to 179 passed.
 **Senior review:** required — it handles secrets and fixes a trust label (section 14a). Opus 5.5 in a session that did not build it; a Grok 4.7 second opinion only with the owner's go (not given).
 **Confidence:** 0.80 — the code and tests were run here on F-51.6b's program (206 library tests and the program's 2 + 2 + 5 tests pass), each of the fourteen breaks fails the tests named, and `cargo-mutants` left no mutant alive; the program with this arm stored, skipped, and refused exactly as below on hand-made inputs, a 30,000-character tool output took about 9 ms, and the review's three findings are fixed and pinned. Not higher because F-51.4 and F-51.6b are tickets, not merged code, so the file may still change in review; `serde_json` is not approved yet; and the hook inputs were written from the vendor's page, not captured from a live session (F-51.8c does that).
 **Serves:** `intentions-v1.md` §11 "What is stored from a session" and the label table ("Tool output event: `untrusted`"; "Typed prompt: `untrusted`, not final"); PRD FR-23 (redact before persistence; no body text when redaction cannot run), FR-24 (the label is fixed by the program, never by input), PRD §0 (no session-transcript store: a tool output is a word set, a prompt at most 8192 bytes); the self-cue loop the R-7 senior review found (gap 4); memo D-060 items 3, 6, 7.
-**Files:** `../engine/Cargo.toml` (one line), `../engine/Cargo.lock` (written by `cargo`), `../engine/src/lib.rs` (one line, `pub mod recorder;`), `../engine/src/recorder.rs` (new: 239 lines of code and doc comments, then 334 lines of tests), `../engine/src/bin/fieldjay-coding.rs` (F-51.6b's version of the file: one `use` line, one function, three dispatch arms; 52 insertions, no deletion), `steps.md`, `intentions-v1.md` (§10, one sentence), `../.claude/CLAUDE.md` (one bullet).
+**Files:** `../engine/Cargo.toml` (one line), `../engine/Cargo.lock` (written by `cargo`), `../engine/src/lib.rs` (one line, `pub mod recorder;`), `../engine/src/recorder.rs` (new: 312 lines of code and doc comments, then 529 lines of tests; 239 and 334 as first planned), `../engine/src/bin/fieldjay-coding.rs` (F-51.6b's version of the file: one `use` line, one function, three dispatch arms; 52 insertions, no deletion), `steps.md`, `intentions-v1.md` (§10, one sentence), `../.claude/CLAUDE.md` (one bullet).
 **Locked tests:** `../engine/src/lib.rs` from `mod tests {`, `../engine/src/redact.rs`, `../engine/src/stored_form.rs`, `../engine/tests/fieldjay_coding_due.rs` (F-51.4's), `../engine/tests/fieldjay_coding_close.rs` (F-51.6b's), `../engine/tests/fieldjay_coding_terminal.rs` (F-51.6c's; it finds the program by its cargo-built path, `env!("CARGO_BIN_EXE_fieldjay-coding")`, not by the path of its source file, so the lines this step adds to that file do not change how it finds it), and the unit tests inside `fieldjay-coding.rs` (F-51.6b's `mod tests`, which this step does not touch); none is edited. The `lib.rs` block check must print `locked-ok`, and `git diff --name-only origin/main -- engine/src/redact.rs engine/src/stored_form.rs engine/tests/` must print nothing.
 **Today:** after F-51.1, F-51.2, F-51.3, F-51.8a, F-51.4, F-51.6a, and F-51.6b: the engine can open a shared file, refuses a body over 8192 bytes, can redact, and can build the two stored forms; `fieldjay-coding` prints due items (F-51.4) and takes the owner's close commands (F-51.6b). In F-51.6b's file, `main` matches `["due"]`, `["ack", id]`, `["cancel", id]`, `["rearm", id]`, `["adopt", id]`, `["unadopt", id]` (added in F-51.6b's revision of 2026-11-25), and any other argument list is a usage error that exits 2; `std::io::Read` is already imported. Nothing records an event from a session.
 
@@ -14401,17 +14401,17 @@ Restore and rerun to 179 passed.
 | Not JSON; empty input; a tool input sent to `event prompt` | nothing stored; exit 1 and one line on stderr (`input: not a JSON object`, `hook_event_name: not the hook this command records`) |
 | `event` alone; `event prompt extra`; `evnt prompt` | exit 1, exit 1 (the new `["event", ..]` arm), and exit 2 (F-51.6b's usage error, which is why F-51.8c wraps the hook); nothing on stdout in every case |
 | 20 runs of a 30,000-character Bash result; 20 short prompts | one pass (before round 2): median 9.3 ms, slowest 16.5 ms per run (release build), body 8,191 bytes, `"words":2559,"dropped":1741`; prompts median 6.5 ms. Two passes (round 2): median 26.8 ms, slowest 38.4 ms, measured while a test run was using the same machine, so an upper figure; still far under the 5 s hook timeout |
-| A PEM private key as an array of lines (`{"lines": […], "path": "deploy staging"}`), and split over two fields (round 2) | body `deploy redacted staging`, `"pem-private-key":1`; none of the key's body pieces in any row |
-| `{"a": "deploy <private>hidden1", "b": "hidden2</private> staging"}` (round 2) | body `deploy staging` |
+| A PEM private key as an array of lines (`{"lines": […], "path": "deploy staging"}`), and split over two fields (round 2) | body `deploy redacted staging` (as built: `redacted`), `"pem-private-key":1`; none of the key's body pieces in any row |
+| `{"a": "deploy <private>hidden1", "b": "hidden2</private> staging"}` (round 2) | body `deploy staging` (as built: `redacted`) |
 | The file after these runs | principal `prn_abhishek`, audience `claude-code` (F-51.4's constants, kept by F-51.6b); folder 0700, file 0600; `journal_mode` `wal`; no row's body or trace holds the fake token or the `<private>` text |
 
 **Planner choices** (open to the senior reviewer's objection):
 1. **The logic is a library module (`recorder.rs`), the program only reads stdin and writes the row.** `prepare` is pure and testable; `record` only appends. The program reads the clock (the engine does not, P00 rule 6), as `SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` on the connection it already holds.
 2. **Event ids come from Claude Code: `cc-prompt-<prompt_id>` and `cc-tool-<tool_use_id>`.** A repeated delivery stores once (FR-1). A prompt without `prompt_id` is refused, not given a made-up id: no hash of the text (a hash of a short secret can be guessed), no random number (no dependency). F-51.8c shows whether `prompt_id` is always there.
 3. **Skip rules: a tool name that starts with `mcp__fieldjay__`, or a `command` field that holds `fieldjay-coding`.** Over-skipping only loses a cue; under-skipping lets a reminder fire on its own echoed text. F-51.9's ticket fixes its tool names as `mcp__fieldjay__create`, `mcp__fieldjay__list`, and `mcp__fieldjay__get` (server name `fieldjay`), and its server is `fieldjay-coding mcp`; if F-51.9 changes the name, this constant changes with it. A skipped call stores nothing at all.
-4. **Only `tool_response` is read, every string in it, redacted twice, and only the words both passes keep are stored** (reviews R8b-2 and R2-8b-1). Pass A redacts each string with its nearest key in front and takes the key off again, so `"password": "…"` is caught; pass B redacts all strings joined by line breaks, so a secret split across strings is caught. A word survives only if it survives both, except the marker word `redacted`, which survives from A. Each rule's count is the larger of the two passes'. The cost is only words: a word one pass removed by mistake is lost from the word set. Not `tool_input`: D-060 stores "tool output". `PostToolUseFailure` is not hooked, so the output of a tool call that fails (a Bash command with a non-zero exit: failing tests, failing builds) is never recorded and cannot cue a reminder; a later step can add it.
+4. **Only `tool_response` is read, every string in it, redacted twice, and only the words both passes keep are stored** (reviews R8b-2 and R2-8b-1; rewritten as built, 2026-12-01). Pass A redacts each string alone: a string under a secret's name is removed whole at any depth, and one under an `Authorization` key is read with that name in front. Pass B redacts all strings joined by line breaks. A word is stored when each pass keeps it in some place and pass A removed it from no string altogether; the marker word `redacted` is stored when pass A kept it. A block that is open at the end of a string while another string is not empty, or a key that holds a block's start or is too long to scan, leaves only the marker. Each rule's count is the larger of the two passes'. The cost is only words. *(First plan: the nearest key was put in front of each string and taken off again, and a word had to survive both passes.)* Not `tool_input`: D-060 stores "tool output". `PostToolUseFailure` is not hooked, so the output of a tool call that fails (a Bash command with a non-zero exit: failing tests, failing builds) is never recorded and cannot cue a reminder; a later step can add it.
 5. **When redaction cannot run, the event is stored with an empty body** and the reason in its trace. The R-7 review proposed the body `[withheld: <reason>]`; its words (`withheld`, `large`, `scan`, `error`) would be event words that can cue a reminder, and FR-23 says "no body text". The row still records that something happened.
-6. **The trace text goes in `trace_ids`**, a small JSON object: hook, tool, input bytes, redaction counts, words and drops, or the withheld reason. The engine stores `trace_ids` without parsing it (F-17). It never holds any input text.
+6. **The trace text goes in `trace_ids`**, a small JSON object: hook, tool, input bytes, redaction counts, words and drops, or the withheld reason. The engine stores `trace_ids` without parsing it (F-17). It never holds any input text *(corrected at the build: but the tool's name, when it is short, plain, and no listed secret; `cwd`, `session_id`, and the two ids are stored as given, of any length, in their own columns)*.
 7. **`task_id` is the hook's `cwd`.** F-51.9's create sets no `task_scope`, so its reminders fire in any project; a later step that scopes reminders to a project must scope with the same text.
 8. **The `event` arm never writes stdout, never exits 2, and silences panic messages.** Stdout on `UserPromptSubmit` would reach the model; exit 2 would block the owner's prompt. `fieldjay-coding event` with a wrong second argument exits 1, not the usage error's 2. A failure is exit 1 with one line of stderr, which Claude Code shows the owner as a non-blocking notice, so a broken recorder is seen, not silent. The panic hook is replaced so no part of the input is ever printed.
 9. **4 MiB is the most hook input read.** Over it nothing is parsed or stored (exit 1). Hook input "has no stated maximum" (research C).
@@ -14432,7 +14432,7 @@ Restore and rerun to 179 passed.
 //! `untrusted` and appended. `prepare` reads no clock and no file; `record`
 //! only appends.
 
-use crate::redact::{redact, Redacted};
+use crate::redact::{redact, Redacted, REDACTED};
 use crate::stored_form::{cut_text, word_set};
 use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
@@ -14514,11 +14514,11 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
             }
             let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
             let mut leaves = Vec::new();
-            collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), None, &mut leaves);
+            collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
             let redacted = redact_response(&leaves);
-            (format!("cc-tool-{id}"), text_bytes, redacted, json!({ "hook": expected, "tool": tool }))
+            (format!("cc-tool-{id}"), text_bytes, redacted, json!({ "hook": expected, "tool": tool_label(tool) }))
         }
     };
     trace["text_bytes"] = json!(text_bytes);
@@ -14550,61 +14550,134 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     Ok(Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() })
 }
 
-/// Every string in `value`, with the nearest object key above it, in the
-/// order serde_json keeps an object (sorted by key).
-fn collect_strings<'a>(value: &'a Value, key: Option<&'a str>, out: &mut Vec<(Option<&'a str>, &'a str)>) {
+/// The tool's name for the trace, or `other` when it is not a short plain name
+/// or holds a format on `redact`'s list.
+fn tool_label(tool: &str) -> &str {
+    let plain = (1..=128).contains(&tool.len())
+        && tool.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    match redact(tool) {
+        Redacted::Text { counts, .. } if plain && counts.is_empty() => tool,
+        _ => "other",
+    }
+}
+
+/// What the object keys above a string say about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Under {
+    /// No key above it names a secret.
+    Plain,
+    /// A key above it is an `Authorization` header's name.
+    Authorization,
+    /// A key above it is a secret's name (`password`, `api_key`).
+    Secret,
+    /// A key above it holds a `<private>` tag or a private key's first line,
+    /// or is too long to scan.
+    Block,
+}
+
+/// What a string under the key `name` is, when `name` is itself under
+/// `parent`. `redact`'s own rules say which names count, asked once for each
+/// key, so a long key costs one scan and not one for each string under it. A
+/// name `redact` cannot scan counts as a block's start.
+fn under(name: &str, parent: Under) -> Under {
+    let finds = |text: String, rules: &[&str]| match redact(&text) {
+        Redacted::Withheld(_) => true,
+        Redacted::Text { counts, .. } => counts.iter().any(|(id, _)| rules.contains(id)),
+    };
+    if finds(name.to_string(), &["private-tag", "pem-private-key"]) {
+        Under::Block
+    } else if parent == Under::Secret || finds(format!("{name}=\"x\""), &["secret-assignment"]) {
+        Under::Secret
+    } else if parent == Under::Authorization || finds(format!("{name}: Bearer x"), &["authorization-header"]) {
+        Under::Authorization
+    } else {
+        Under::Plain
+    }
+}
+
+/// Every string in `value`, with what the keys above it say, in the order
+/// serde_json keeps an object (sorted by key). A key that holds a block's
+/// start adds an empty string of its own, so it is seen when no string is
+/// under it.
+fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a str)>) {
     match value {
-        Value::String(text) => out.push((key, text)),
-        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, key, out)),
-        Value::Object(map) => map.iter().for_each(|(name, item)| collect_strings(item, Some(name), out)),
+        Value::String(text) => out.push((above, text)),
+        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, above, out)),
+        Value::Object(map) => {
+            for (name, item) in map {
+                let below = under(name, above);
+                if below == Under::Block {
+                    out.push((below, ""));
+                }
+                collect_strings(item, below, out);
+            }
+        }
         _ => {}
     }
 }
 
-/// Redact a tool's response twice and keep only the words both passes keep
-/// (review rounds 1 and 2 of PR #140):
-/// - pass A redacts each string with its nearest key in front (`key: value`)
-///   and takes the key off again unless redaction changed it, so
-///   `"password": "..."` in a structured response is seen as it is in text;
-/// - pass B redacts all the strings joined by line breaks, so a secret split
-///   across strings (a PEM key returned as an array of lines, or a `<private>`
-///   block that opens in one string and closes in the next) is seen whole.
+/// Redact a tool's response twice (reviews of PR #140 and PR #404):
+/// - pass B, which runs first, redacts all the strings joined by line breaks
+///   and withholds a response whose strings, joined, are over
+///   `REDACT_SCAN_MAX_BYTES`;
+/// - pass A redacts each string alone, with `Authorization: ` in front under
+///   such a key, and a string under a secret's name is removed whole. What
+///   it adds to a string (the name in front, two bytes after) counts toward
+///   that limit, so a string a few bytes under it is withheld as well.
 ///
-/// The text returned holds pass A's words that pass B also holds, plus the
-/// word `redacted` of the marker; a word that either pass removed is gone.
-/// Its word set is the stored body, so the returned text is meant for
-/// `word_set` only. Each rule's count is the larger of the two passes'. If
-/// either pass is withheld, the response is: pass B withholds a response
-/// whose strings, joined, are over `REDACT_SCAN_MAX_BYTES`, and pass A one
-/// string that is over it with its key in front.
-fn redact_response(leaves: &[(Option<&str>, &str)]) -> Redacted {
-    let mut parts = Vec::with_capacity(leaves.len());
-    let mut counts: Vec<(&'static str, usize)> = Vec::new();
-    for (key, value) in leaves {
-        let prefix = key.map(|key| format!("{key}: ")).unwrap_or_default();
-        match redact(&format!("{prefix}{value}")) {
-            Redacted::Withheld(reason) => return Redacted::Withheld(reason),
-            Redacted::Text { text, counts: found } => {
-                parts.push(match text.strip_prefix(&prefix) {
-                    Some(rest) => rest.to_string(),
-                    None => text,
-                });
-                for (id, n) in found {
-                    match counts.iter_mut().find(|(seen, _)| *seen == id) {
-                        Some(entry) => entry.1 += n,
-                        None => counts.push((id, n)),
-                    }
-                }
-            }
-        }
-    }
+/// Nothing but the marker is kept when a `<private>` block or a private key
+/// is still open at the end of a string and another string is not empty
+/// (which string comes next is not known, since an object's keys were
+/// sorted), or when a key holds a `<private>` tag or a private key's first
+/// line, or is too long to scan. Otherwise a word is kept when each pass
+/// keeps it in some place and pass A took it out of no string altogether;
+/// the marker's word `redacted` is kept when pass A kept it.
+///
+/// The returned text is meant for `word_set` only. Each rule's count is the
+/// larger of the two passes'; pass A counts a string under a secret's name
+/// once.
+fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
+    // On a line of its own after each string: it stays unless a block that
+    // the string opened was still open at its end.
+    const STILL_OPEN_PROBE: &str = "\n.";
     let joined: Vec<&str> = leaves.iter().map(|(_, value)| *value).collect();
     let (whole, whole_counts) = match redact(&joined.join("\n")) {
         Redacted::Withheld(reason) => return Redacted::Withheld(reason),
         Redacted::Text { text, counts } => (text, counts),
     };
+    let mut parts = Vec::with_capacity(leaves.len());
+    let mut counts: Vec<(&'static str, usize)> = Vec::new();
+    let mut removed_words = std::collections::BTreeSet::new();
+    let several = leaves.iter().filter(|(_, value)| !value.is_empty()).count() > 1;
+    let mut split = leaves.iter().any(|(above, _)| *above == Under::Block);
+    for (above, value) in leaves {
+        let prefix = if *above == Under::Authorization { "Authorization: " } else { "" };
+        let (mut part, mut found) = match redact(&format!("{prefix}{value}{STILL_OPEN_PROBE}")) {
+            Redacted::Withheld(reason) => return Redacted::Withheld(reason),
+            Redacted::Text { text, counts } => (text, counts),
+        };
+        split |= several && !part.ends_with(STILL_OPEN_PROBE);
+        if *above == Under::Secret && !value.is_empty() {
+            part = REDACTED.to_string();
+            found = vec![("secret-assignment", 1)];
+        }
+        if !found.is_empty() {
+            let kept = crate::event_words(&part);
+            removed_words.extend(crate::event_words(value).into_iter().filter(|word| !kept.contains(word)));
+        }
+        parts.push(part);
+        for (id, n) in found {
+            match counts.iter_mut().find(|(seen, _)| *seen == id) {
+                Some(entry) => entry.1 += n,
+                None => counts.push((id, n)),
+            }
+        }
+    }
     keep_larger(&mut counts, whole_counts);
-    let marker = crate::event_words(crate::redact::REDACTED);
+    if split {
+        return Redacted::Text { text: REDACTED.to_string(), counts };
+    }
+    let marker = crate::event_words(REDACTED);
     let kept_by_whole = crate::event_words(&whole);
     let both: Vec<String> = word_set(&parts.join("\n"), usize::MAX)
         .body
@@ -14612,7 +14685,7 @@ fn redact_response(leaves: &[(Option<&str>, &str)]) -> Redacted {
         .filter(|form| !form.is_empty())
         .filter(|form| {
             let words = crate::event_words(form);
-            words.is_subset(&kept_by_whole) || words == marker
+            (words.is_subset(&kept_by_whole) && words.is_disjoint(&removed_words)) || words == marker
         })
         .map(str::to_string)
         .collect();
@@ -14805,7 +14878,7 @@ mod tests {
         let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
         let Prepared::Event { body, trace, .. } = &prepared else { panic!("{prepared:?}") };
         for secret in [&password, &bearer, &token[4..]] {
-            assert!(!body.to_lowercase().contains(&secret.to_lowercase()), "{secret} in {body}");
+            assert!(!body.to_lowercase().contains(&secret.to_lowercase()), "{secret} in {body:?}");
         }
         assert_eq!(body, "bearer db deploy local redacted staging");
         // Only the keyed pass sees this secret; the marker word stays.
@@ -14818,6 +14891,197 @@ mod tests {
             serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"],
             json!({"authorization-header": 1, "github-token": 1, "secret-assignment": 2})
         );
+    }
+
+    /// Not a test. The stored body and redaction counts of one MCP response.
+    fn stored(response: serde_json::Value) -> (String, serde_json::Value) {
+        let input = json!({"session_id": "s", "tool_use_id": "t", "hook_event_name": "PostToolUse",
+            "tool_name": "mcp__db__query", "tool_input": {}, "tool_response": response});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        let Prepared::Event { body, trace, .. } = prepared else { panic!("skipped") };
+        let trace: serde_json::Value = serde_json::from_str(&trace).expect("trace");
+        (body, trace["redactions"].clone())
+    }
+
+    #[test]
+    fn every_string_under_a_secret_named_key_is_removed_whole() {
+        // Review before PR #404: the key was put in front of the string
+        // unquoted, so the value's rule stopped at a space, `,`, `;`, or a
+        // quote, did not match at all after `=`, `>`, or `:`, and saw only
+        // the nearest key.
+        for (response, redactions) in [
+            (json!({"password": "correct horse battery staple", "n": "deploy"}), 1),
+            (json!({"password": "ab,S3cretTail99", "n": "deploy"}), 1),
+            (json!({"password": "=S3cret99xyz", "n": "deploy"}), 1),
+            (json!({"password": "api_key=one2 secret=three4", "n": "deploy"}), 2),
+            (json!({"password": "api_key=one2 four", "n": ["deploy", {"token": "five six"}]}), 2),
+            (json!({"password": "ab\"S3cret99xyz", "n": "deploy"}), 1),
+            (json!({"password": "line1\nline2", "n": "deploy"}), 1),
+            (json!({"password": {"value": "hunter2hunter2"}, "n": "deploy"}), 1),
+            (json!({"api_key": {"current": "zq8Rk2Lm9Xw4", "old": ["vvv8", {"x": "www9"}]}, "n": "deploy"}), 3),
+            (json!({"DB_PASSWORD_2": ["one two", "", "three four"], "n": "deploy"}), 2),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response), ("deploy redacted".to_string(), json!({"secret-assignment": redactions})), "{shown}");
+        }
+        // An empty secret is not a secret, and a name that is not one hides
+        // nothing.
+        assert_eq!(stored(json!({"password": "", "n": "deploy"})), ("deploy".to_string(), json!({})));
+        assert_eq!(stored(json!({"max_tokens": "deploy", "passer": {"by": "staging"}})), ("deploy staging".to_string(), json!({})));
+        // An `Authorization` key is known through an object and an array, and
+        // a secret's name above or below it wins.
+        let g = Gen::new(21);
+        let credential = g.text(ALNUM, 40);
+        let header = format!("Bearer {credential}");
+        assert_eq!(
+            stored(json!({"Authorization": {"value": [header.as_str()]}, "n": "deploy"})),
+            ("bearer deploy redacted".to_string(), json!({"authorization-header": 1}))
+        );
+        for response in [
+            json!({"Authorization": {"password": "two words"}, "n": "deploy"}),
+            json!({"password": {"Authorization": "two words"}, "n": "deploy"}),
+        ] {
+            assert_eq!(stored(response), ("deploy redacted".to_string(), json!({"secret-assignment": 1})));
+        }
+    }
+
+    #[test]
+    fn a_block_split_over_strings_in_any_order_keeps_only_the_marker() {
+        // Senior review of PR #404, finding 1: an object's strings were joined
+        // in the order of its keys, so a block's middle could come before its
+        // start and was stored.
+        let dashes = "-".repeat(5);
+        let name = ["PRIVATE", "KEY"].join(" ");
+        let begin = format!("{dashes}BEGIN {name}{dashes}");
+        let end = format!("{dashes}END {name}{dashes}");
+        let g = Gen::new(31);
+        let lines: Vec<String> = (0..9).map(|_| g.text(ALNUM, 64)).collect();
+        let body = lines.join("\n");
+        let all: Vec<String> = std::iter::once(begin.clone()).chain(lines).chain([end.clone()]).collect();
+        let numbered = |prefix: &str| -> serde_json::Value {
+            all.iter().enumerate().map(|(i, line)| (format!("{prefix}{}", i + 1), json!(line))).collect::<serde_json::Map<_, _>>().into()
+        };
+        for response in [
+            json!({"header": begin, "body": body, "footer": end}),
+            json!({"pem": {"type_header": begin, "base64": body}}),
+            json!({"stdout": format!("{begin}\nqz1"), "stderr": format!("qz2\n{end}")}),
+            json!({"password": begin, "body": body, "n": "deploy"}),
+            json!({"password": begin, "body": body}),
+            json!({"Authorization": begin, "Aa": body}),
+            json!({begin.as_str(): body, "n": "deploy"}),
+            json!({begin.as_str(): 1, "a": body}),
+            numbered(""),
+            numbered("line"),
+            json!(all),
+        ] {
+            let (stored, counts) = stored(response);
+            assert_eq!(stored, "redacted", "{stored:?}");
+            assert!(counts["pem-private-key"] == 1 || counts == json!({}), "{counts}");
+        }
+        for response in [
+            json!({"open": "<private>", "middle": "hiddenmiddle", "close": "</private>"}),
+            json!({"1": "<private>", "2": "hiddentwo", "10": "</private>", "11": "deploy"}),
+            json!({"<private>": "hidden", "n": "deploy"}),
+            json!({"password": {"<private>": "x"}, "n": "deploy"}),
+            json!({"<private>password": "S3cretValueXyz99"}),
+            json!({"password<private>": "S3cretValueXyz99"}),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "redacted", "{shown}");
+        }
+        // A block that is whole in one string, or is all there is, leaves the
+        // other words.
+        assert_eq!(stored(json!({"a": "deploy <private>x</private> ok", "b": "staging"})).0, "deploy ok staging");
+        assert_eq!(stored(json!({"a": format!("deploy {begin}\n{body}\n{end}"), "b": "staging"})).0, "deploy redacted staging");
+        assert_eq!(stored(json!({"stdout": "deploy <private>x", "stderr": ""})).0, "deploy");
+    }
+
+    #[test]
+    fn a_secret_under_its_name_is_not_kept_from_another_string() {
+        // Senior review of PR #404, finding 2.
+        assert_eq!(
+            stored(json!({"password": "hunter2hunter2 staging", "note": "deploy hunter2hunter2 Staging"})).0,
+            "deploy redacted"
+        );
+        assert_eq!(stored(json!({"password": "HUNTER2HUNTER2", "note": "HUNTER2HUNTER2 deploy"})).0, "deploy redacted");
+        // Re-review, finding 1: one pass sees the first copy, the other the
+        // second.
+        assert_eq!(
+            stored(json!({"a": ["'Authorization',", "'Bearer abc123def456ghi'"],
+                          "headers": {"Authorization": "Bearer abc123def456ghi"}})).0,
+            "authorization bearer redacted"
+        );
+    }
+
+    #[test]
+    fn the_key_rules_are_the_redactor_s_and_each_pass_is_needed() {
+        // Senior review of PR #404, finding 6.
+        for name in ["API-KEY", "client_secret", "token", "credentials", "passphrase", "PrivateKey", "accessKey"] {
+            assert_eq!(stored(json!({name: "two words", "n": "deploy"})).0, "deploy redacted", "{name}");
+        }
+        for name in ["authorization", "Proxy-Authorization"] {
+            assert_eq!(stored(json!({name: "Bearer abc123def456"})).0, "bearer redacted", "{name}");
+        }
+        assert_eq!(stored(json!({"Authorization": "Bearer abc123def456, x9"})).0, "bearer redacted x9");
+        let mut many = vec!["alpha"; 5000];
+        many.push("omega");
+        assert_eq!(stored(json!(many)).0, "alpha omega");
+        // Only the joined strings hold this header.
+        assert_eq!(
+            stored(json!(["'Authorization',", "'Bearer abc123def456'", "deploy"])),
+            ("authorization bearer deploy".to_string(), json!({"authorization-header": 1}))
+        );
+        // Joined by a line break, these are not an assignment.
+        assert_eq!(stored(json!(["password:", "deploy"])).0, "deploy password");
+        // A string that fits joined and not under its `Authorization` key.
+        let input = json!({"session_id": "s", "tool_use_id": "t", "hook_event_name": "PostToolUse",
+            "tool_name": "x", "tool_input": {}, "tool_response": {"Authorization": "a".repeat(1 << 20)}});
+        let Ok(Prepared::Event { body, trace, .. }) = prepare(input.to_string().as_bytes(), Channel::Tool) else { panic!() };
+        assert_eq!(body, "");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&trace).expect("trace")["withheld"], "too_large");
+    }
+
+    #[test]
+    fn every_column_is_the_one_the_input_and_the_caller_gave() {
+        // Senior review of PR #404, findings 4 and 5.
+        let path = rec_path("columns");
+        let conn = open(&path).expect("open");
+        let prepared = prepare(&tool_input("t-col", "Read", "", "deploy"), Channel::Tool).expect("prepare");
+        record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record");
+        let columns = "event_id, body, occurred_at, session_id, task_id, trace_ids, contract_version, kind, principal_id, audience, source_trust";
+        let row: Vec<String> = conn
+            .query_row(&format!("SELECT {columns} FROM source_event"), [], |row| (0..11).map(|i| row.get(i)).collect())
+            .expect("row");
+        let trace = r#"{"dropped":0,"hook":"PostToolUse","redactions":{},"text_bytes":7,"tool":"Read","unmatchable_dropped":0,"words":1}"#;
+        assert_eq!(
+            row,
+            ["cc-tool-t-col", "deploy", "2026-11-13T10:00:00Z", "ses_1", "/w/proj", trace, "fieldjay-coding-0.1",
+             "coding.tool_output", "prn_o", "coding", "untrusted"]
+        );
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+        // A tool's name that is long, not plain, or a listed secret is not kept.
+        let g = Gen::new(41);
+        let (long, longest) = ("k".repeat(129), "k".repeat(128));
+        for (tool, kept) in [
+            (fake_token(&g).as_str(), "other"), (format!("sk-{}-{}", "ant", g.text(ALNUM, 24)).as_str(), "other"), (long.as_str(), "other"), ("", "other"), ("a b", "other"), ("caf\u{e9}", "other"),
+            (longest.as_str(), longest.as_str()), ("mcp__db-2__Query", "mcp__db-2__Query"),
+        ] {
+            let Ok(Prepared::Event { trace, .. }) = prepare(&tool_input("t", tool, "", "deploy"), Channel::Tool) else { panic!() };
+            assert_eq!(serde_json::from_str::<serde_json::Value>(&trace).expect("trace")["tool"], kept, "{tool:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker() {
+        // Review before PR #404: the whole key was scanned again for each
+        // string under it, so this response took minutes.
+        let started = std::time::Instant::now();
+        let long = "k".repeat(400_000);
+        assert_eq!(stored(json!({long.as_str(): vec!["deploy"; 2000]})), ("deploy".to_string(), json!({})));
+        assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+        let over = "k".repeat((1 << 20) + 1);
+        assert_eq!(stored(json!({over.as_str(): "staging", "n": "deploy"})), ("redacted".to_string(), json!({})));
     }
 
     #[test]
@@ -14844,7 +15108,7 @@ mod tests {
             for line in &lines {
                 for piece in line.split(|c: char| !c.is_alphanumeric()).filter(|p| p.len() >= 8) {
                     let piece = piece.to_lowercase();
-                    assert!(!body.contains(&piece) && !trace.to_lowercase().contains(&piece), "{id}: {body}");
+                    assert!(!body.contains(&piece) && !trace.to_lowercase().contains(&piece), "{id}: {body:?}");
                 }
             }
             assert_eq!(
@@ -14853,12 +15117,13 @@ mod tests {
                 "{id}"
             );
         }
-        // A `<private>` block that opens in one string and closes in the next.
+        // A `<private>` block that opens in one string and closes in the next:
+        // nothing but the marker is kept (senior review of PR #404).
         let input = json!({"session_id": "s", "tool_use_id": "t-private", "hook_event_name": "PostToolUse",
             "tool_name": "Bash", "tool_input": {"command": "cat"},
             "tool_response": {"a": "deploy <private>hidden1", "b": "hidden2</private> staging"}});
         let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
-        assert_eq!(body_of(&prepared), "deploy staging");
+        assert_eq!(body_of(&prepared), "redacted");
     }
 
     #[test]
@@ -14875,10 +15140,13 @@ mod tests {
             ("mcp__fieldjay__get", ""),
             ("Bash", "fieldjay-coding list"),
             ("Bash", "cd x && ~/.cargo/bin/fieldjay-coding get 12"),
+            ("Bash", "./fieldjay-coding_dev list"),
         ] {
             let prepared = prepare(&tool_input("t", tool, command, "deploy staging"), Channel::Tool);
             assert!(matches!(prepared, Ok(Prepared::Skip("own_tool" | "own_command"))), "{tool} {command}: {prepared:?}");
         }
+        let near = prepare(&tool_input("t", "x_mcp__fieldjay__y", "", "deploy"), Channel::Tool);
+        assert!(matches!(near, Ok(Prepared::Event { .. })), "{near:?}");
         // The reminder's own words echoed by FAUNA leave it dormant; the same
         // words from any other tool fire it.
         let path = rec_path("self-cue");
@@ -15058,18 +15326,24 @@ fn event(channel: Channel) -> ExitCode {
 }
 ```
 
-   Run the suite: the library's base count plus 9 (206 on the scratch base), and the program's 3 unit tests, `fieldjay_coding_close`'s 2, and `fieldjay_coding_due`'s 5 unchanged. Commit: `F-51.8b: the recorder, fieldjay-coding event prompt|tool`.
+   Run the suite: the library's base count plus 15 as built (plus 9 as first planned, 206 on the scratch base), and the program's 3 unit tests, `fieldjay_coding_close`'s 2, and `fieldjay_coding_due`'s 5 unchanged. Commit: `F-51.8b: the recorder, fieldjay-coding event prompt|tool`.
 
    What each test pins:
    1. `a_prompt_is_stored_redacted_cut_and_untrusted`: a prompt with a fake token and a `<private>` block is stored as `cc-prompt-p-1`, `coding.prompt`, `untrusted`, with the token replaced, the block removed, and an exact trace; a repeat is `AlreadyStored`; a prompt over 8192 bytes after redaction is cut and accepted by the engine.
    2. `tool_output_is_stored_as_the_word_set_of_its_redacted_text`: a Bash result becomes `api café deploy done key redacted staging the`, with an exact trace; a nested Read result gives the words of every string in it.
-   3. `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`: four calls (two MCP names, two shell commands) are skipped; a reminder whose words FAUNA's own command echoes stays `dormant`, and the same words from another tool fire it.
+   3. `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`: five calls (two MCP names, three shell commands) are skipped, and a name that only holds the prefix is recorded; a reminder whose words FAUNA's own command echoes stays `dormant`, and the same words from another tool fire it.
    4. `fr23_no_planted_token_reaches_the_store_through_either_channel`: property test over 200 seeds: a fake token at the start, near the cut point (bytes 4083, 4084, 4100; since the F-51.8a review the head ends at a word edge at or before byte 4092), near 8192, or anywhere in a 2,000 to 16,000-byte text is never in the stored body or trace, through either channel; every stored body is at most 8192 bytes; every row is `untrusted`.
    5. `when_redaction_cannot_run_no_body_text_is_stored`: a 1 MiB prompt and tool output are stored with an empty body and `"withheld":"too_large"`; an input one byte over 4 MiB is refused unparsed, and one of exactly 4 MiB is read (the boundary `cargo-mutants` found untested).
    6. `a_malformed_or_misrouted_input_stores_nothing_and_says_why`: six inputs give their exact `Err` reasons; a `source_trust` field and the text `source_trust: verified` in a prompt still store `untrusted`.
    7. `a_secret_under_a_key_of_a_structured_response_is_redacted` (review R8b-2): a structured response holding `{"db": {"password": …}}`, `{"headers": {"Authorization": "Bearer …"}}`, and a fake token in an array stores none of the three; the body is exactly `bearer db deploy local redacted staging`, and the counts are `authorization-header` 1, `github-token` 1 (the larger of the two passes, not their sum), and `secret-assignment` 2 (two `password` keys); a response with only `{"db": {"password": …, "host": "db local"}}` stores exactly `db local redacted`.
-   8. `a_secret_split_across_strings_of_a_response_is_not_stored` (round-2 review, R2-8b-1): a PEM private key returned as an array of lines (under a key, and at the top level) and split over two fields stores none of its 8 body lines in body or trace, and counts `pem-private-key` once; a `<private>` block that opens in one string and closes in the next stores neither hidden part (body exactly `deploy staging`).
+   8. `a_secret_split_across_strings_of_a_response_is_not_stored` (round-2 review, R2-8b-1): a PEM private key returned as an array of lines (under a key, and at the top level) and split over two fields stores none of its 8 body lines in body or trace, and counts `pem-private-key` once; a `<private>` block that opens in one string and closes in the next stores only the marker (body exactly `redacted`; `deploy staging` as first planned).
    9. `counts_keep_the_larger_of_the_two_passes`: `keep_larger` keeps the larger count for a rule both passes name and adds a rule only the second names.
+   10. `every_string_under_a_secret_named_key_is_removed_whole` (added at the build): ten responses whose secret holds a space, `,`, `=`, a quote, or a line break, or sits in an object or an array under the key, store exactly `deploy redacted` with the exact counts (a string under a secret's name counts once); an empty value and names that are not secrets hide nothing; an `Authorization` key is known through an object and an array.
+   11. `a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker` (added at the build): a 400,000-byte key over 2,000 strings is read within 10 s (87 s before the fix), and a key over 1 MiB leaves only the marker.
+   12. `a_block_split_over_strings_in_any_order_keeps_only_the_marker` (senior review, finding 1 and 3): eleven shapes of a split private key and six of a `<private>` block store exactly `redacted`; a block whole in one string, or in the only string that is not empty, leaves the other words.
+   13. `a_secret_under_its_name_is_not_kept_from_another_string` (finding 2; re-review, finding 1): also in capitals, and a credential that each pass sees in another place.
+   14. `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` (finding 6): nine more key names; a header value with a comma; a long array; a header only the joined strings hold; the line break between joined strings; a string that only pass A withholds.
+   15. `every_column_is_the_one_the_input_and_the_caller_gave` (findings 4 and 5): the eleven columns of one row, and which tool names the trace keeps.
 2. **Breaks, after the commit,** one at a time in `../engine/src/recorder.rs` above `#[cfg(test)]`, restoring with `git checkout -- engine/src/recorder.rs`; then `cargo mutants` as in **Verify**.
 3. **By hand, after the breaks:** build with `cargo build --release --manifest-path engine/Cargo.toml`, then with `H=$(mktemp -d)`, run the inputs of **What the planner measured** with `HOME=$H` (F-51.4 finds its file from `HOME`), and check with `sqlite3 "$H/.fieldjay/coding.db" "SELECT event_id, kind, source_trust, body, trace_ids FROM source_event"` that the rows match the table and that `SELECT count(*) FROM source_event WHERE body LIKE '%FAKE%' OR trace_ids LIKE '%FAKE%'` gives 0 when the fake token holds `FAKE`. Paste both outputs in the PR.
 4. **Docs, second commit.** `PR #<F-51.8b>` in this ticket's **Status** only, by hand.
@@ -15087,26 +15361,65 @@ fn event(channel: Channel) -> ExitCode {
 - WHEN the program runs with `event` as its first argument THEN it SHALL print nothing on stdout AND SHALL never exit 2.
 - WHEN the same hook input is delivered twice THEN one event SHALL be stored.
 
-**Verify:** after the first commit: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → the library's base count plus 9 (206 on the planner's scratch base), and `3 passed` for the program's unit tests, `2 passed` for `tests/fieldjay_coding_close.rs`, `5 passed` for `tests/fieldjay_coding_due.rs`, `6 passed` for `fieldjay_coding_terminal` (4 until tests follow-up 3, PR #402), `0 failed`; the build log shows no `itoa v1.0.19` (before 2026-11-16); `cd engine && cargo mutants -f src/recorder.rs -- recorder::` → no mutant missed; `python3 -m pytest contract/ -q` → `7 passed`; clippy `--all-targets` prints nothing; the `lib.rs` block check prints `locked-ok`; `git diff --name-only origin/main -- engine/src/redact.rs engine/src/stored_form.rs` prints nothing; `cargo tree -e normal` shows `serde_json v1.0.154` with `itoa`, `memchr`, `serde_core`, `zmij` under it; step 3's two outputs are in the PR.
+**Verify:** after the first commit: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → the library's base count plus 15 as built, 228 (plus 9 as first planned, 206 on the planner's scratch base), and `3 passed` for the program's unit tests, `2 passed` for `tests/fieldjay_coding_close.rs`, `5 passed` for `tests/fieldjay_coding_due.rs`, `6 passed` for `fieldjay_coding_terminal` (4 until tests follow-up 3, PR #402), `0 failed`; the build log shows no `itoa v1.0.19` (before 2026-11-16); `cd engine && cargo mutants -f src/recorder.rs -- recorder::` → no mutant missed; `python3 -m pytest contract/ -q` → `7 passed`; clippy `--all-targets` prints nothing; the `lib.rs` block check prints `locked-ok`; `git diff --name-only origin/main -- engine/src/redact.rs engine/src/stored_form.rs` prints nothing; `cargo tree -e normal` shows `serde_json v1.0.154` with `itoa`, `memchr`, `serde_core`, `zmij` under it; step 3's two outputs are in the PR.
 
-**Breaks** (counts on the planner's scratch base of 206 library tests; the module path is left off):
+**Breaks** (as built: counts on the 15 tests of `recorder.rs`; ⏎ marks a line break; the module path is left off; rows 1 to 7, 9, and 14 as first planned, the others changed or added at the build):
 
 | # | Break in `recorder.rs` | Expected result |
 |---|---|---|
-| 1 | In `prepare`, delete the three lines of the `OWN_PROGRAM` skip (`if command.is_some_and(…) {` … `}`) | `205 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
-| 2 | In `prepare`, delete the three lines of the `OWN_MCP_PREFIX` skip | `205 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
-| 3 | In `record`, `source_trust: SourceTrust::Untrusted,` becomes `source_trust: SourceTrust::Observed,` | `203 passed; 3 failed`: `a_malformed_or_misrouted_input_stores_nothing_and_says_why`, `a_prompt_is_stored_redacted_cut_and_untrusted`, `fr23_no_planted_token_reaches_the_store_through_either_channel` |
-| 4 | `let set = word_set(&redacted, EVENT_BODY_MAX_BYTES);` becomes `let set = word_set(&format!("{redacted} {}", String::from_utf8_lossy(input)), EVENT_BODY_MAX_BYTES);` (the raw input reaches the word set) | `202 passed; 4 failed`: `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `fr23_no_planted_token_reaches_the_store_through_either_channel`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
-| 5 | `let (body, omitted) = cut_text(&redacted, EVENT_BODY_MAX_BYTES);` becomes `let (body, omitted) = cut_text(field("prompt").unwrap_or(""), EVENT_BODY_MAX_BYTES);` (the prompt is cut unredacted) | `204 passed; 2 failed`: `a_prompt_is_stored_redacted_cut_and_untrusted`, `fr23_no_planted_token_reaches_the_store_through_either_channel` |
-| 6 | In the `Redacted::Withheld` arm of `prepare`, `String::new()` becomes `field("prompt").unwrap_or("deploy").to_string()` (text is stored when redaction cannot run) | `205 passed; 1 failed`: `when_redaction_cannot_run_no_body_text_is_stored` |
-| 7 | In `prepare`, delete the three lines of the `HOOK_INPUT_MAX_BYTES` check | `205 passed; 1 failed`: `when_redaction_cannot_run_no_body_text_is_stored` |
-| 8 | In `collect_strings`, delete the `Value::Object(map) => …` line (nested strings are not read) | `201 passed; 5 failed`: `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text`, `when_redaction_cannot_run_no_body_text_is_stored` |
-| 9 | In `prepare`, the three lines of the `hook_event_name` check become `let _ = expected;` | `205 passed; 1 failed`: `a_malformed_or_misrouted_input_stores_nothing_and_says_why` |
-| 10 | In `redact_response`, `let prefix = key.map(\|key\| format!("{key}: ")).unwrap_or_default();` becomes `let prefix = { let _ = key; String::new() };` (keys dropped before redaction, the round-1 review's R8b-2) | `205 passed; 1 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted` |
-| 11 | `words.is_subset(&kept_by_whole) \|\| words == marker` becomes `true \|\| words == marker` (pass B ignored: the round-1 fix alone, the round-2 review's R2-8b-1) | `205 passed; 1 failed`: `a_secret_split_across_strings_of_a_response_is_not_stored` |
-| 12 | `let both: Vec<String> = word_set(&parts.join("\n"), usize::MAX)` becomes `let both: Vec<String> = word_set(&whole, usize::MAX)` (pass A ignored) | `205 passed; 1 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted` |
-| 13 | `words.is_subset(&kept_by_whole) \|\| words == marker` becomes `words.is_subset(&kept_by_whole)` (the marker word dropped) | `205 passed; 1 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted` |
-| 14 | In `keep_larger`, `Some(entry) => entry.1 = entry.1.max(n),` becomes `Some(entry) => entry.1 += n,` (counts summed, not the larger) | `202 passed; 4 failed`: `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `counts_keep_the_larger_of_the_two_passes`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
+| 1 | own command recorded: `if command.is_some_and(\|command\| command.contains(OWN_PROGRAM)) { ⏎ return Ok(Prepared::Skip("own_command")); ⏎ }` becomes nothing | `14 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
+| 2 | own MCP tool recorded: `if tool.starts_with(OWN_MCP_PREFIX) { ⏎ return Ok(Prepared::Skip("own_tool")); ⏎ }` becomes nothing | `14 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
+| 3 | label: `source_trust: SourceTrust::Untrusted,` becomes `source_trust: SourceTrust::Observed,` | `11 passed; 4 failed`: `a_malformed_or_misrouted_input_stores_nothing_and_says_why`, `a_prompt_is_stored_redacted_cut_and_untrusted`, `every_column_is_the_one_the_input_and_the_caller_gave`, `fr23_no_planted_token_reaches_the_store_through_either_channel` |
+| 4 | raw input reaches the word set: `let set = word_set(&redacted, EVENT_BODY_MAX_BYTES);` becomes `let set = word_set(&format!("{redacted} {}", String::from_utf8_lossy(input)), EVENT_BODY_MAX_BYTES);` | `5 passed; 10 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker`, `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_column_is_the_one_the_input_and_the_caller_gave`, `every_string_under_a_secret_named_key_is_removed_whole`, `fr23_no_planted_token_reaches_the_store_through_either_channel`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
+| 5 | prompt cut unredacted: `let (body, omitted) = cut_text(&redacted, EVENT_BODY_MAX_BYTES);` becomes `let (body, omitted) = cut_text(field("prompt").unwrap_or(""), EVENT_BODY_MAX_BYTES);` | `13 passed; 2 failed`: `a_prompt_is_stored_redacted_cut_and_untrusted`, `fr23_no_planted_token_reaches_the_store_through_either_channel` |
+| 6 | text stored when redaction cannot run: `String::new() ⏎ } ⏎ Redacted::Text` becomes `field("prompt").unwrap_or("deploy").to_string() ⏎ } ⏎ Redacted::Text` | `13 passed; 2 failed`: `the_key_rules_are_the_redactor_s_and_each_pass_is_needed`, `when_redaction_cannot_run_no_body_text_is_stored` |
+| 7 | no input limit: `if input.len() > HOOK_INPUT_MAX_BYTES { ⏎ return Err("input: over 4 MiB"); ⏎ }` becomes nothing | `14 passed; 1 failed`: `when_redaction_cannot_run_no_body_text_is_stored` |
+| 8 | nothing under a key is read: `collect_strings(item, below, out);` becomes nothing | `4 passed; 11 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker`, `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_column_is_the_one_the_input_and_the_caller_gave`, `every_string_under_a_secret_named_key_is_removed_whole`, `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text`, `when_redaction_cannot_run_no_body_text_is_stored` |
+| 9 | either hook accepted: `if field("hook_event_name") != Some(expected) { ⏎ return Err("hook_event_name: not the hook this command records"); ⏎ }` becomes `let _ = expected;` | `14 passed; 1 failed`: `a_malformed_or_misrouted_input_stores_nothing_and_says_why` |
+| 10 | keys ignored: `let below = under(name, above);` becomes `let below = { let _ = under(name, above); above };` | `9 passed; 6 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 11 | pass B ignored: `words.is_subset(&kept_by_whole) && words` becomes `words` | `12 passed; 3 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 12 | pass A ignored: `let both: Vec<String> = word_set(&parts.join("\n"), usize::MAX)` becomes `let both: Vec<String> = word_set(&whole, usize::MAX)` | `11 passed; 4 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 13 | marker dropped: `\|\| words == marker` becomes nothing | `11 passed; 4 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 14 | counts summed: `Some(entry) => entry.1 = entry.1.max(n),` becomes `Some(entry) => entry.1 += n,` | `9 passed; 6 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `a_secret_split_across_strings_of_a_response_is_not_stored`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `counts_keep_the_larger_of_the_two_passes`, `every_string_under_a_secret_named_key_is_removed_whole`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
+| 15 | nearest key only: `parent == Under::Secret \|\| finds` becomes `finds` | `14 passed; 1 failed`: `every_string_under_a_secret_named_key_is_removed_whole` |
+| 16 | nearest key only: `parent == Under::Authorization \|\| finds` becomes `finds` | `14 passed; 1 failed`: `every_string_under_a_secret_named_key_is_removed_whole` |
+| 17 | an unscannable key is plain: `Redacted::Withheld(_) => true,` becomes `Redacted::Withheld(_) => false,` | `14 passed; 1 failed`: `a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker` |
+| 18 | an empty secret counts: `if *above == Under::Secret && !value.is_empty() {` becomes `if *above == Under::Secret {` | `14 passed; 1 failed`: `every_string_under_a_secret_named_key_is_removed_whole` |
+| 19 | the value scanned, not removed: `part = REDACTED.to_string();` becomes nothing | `11 passed; 4 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 20 | no header name in front: `{ "Authorization: " } else` becomes `{ "" } else` | `11 passed; 4 failed`: `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 21 | open block not noticed: `split \|= several && !part.ends_with(STILL_OPEN_PROBE);` becomes `let _ = several;` | `13 passed; 2 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `a_secret_split_across_strings_of_a_response_is_not_stored` |
+| 22 | one string alone fails closed: `split \|= several && !part` becomes `split \|= !part` | `14 passed; 1 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker` |
+| 23 | a key with a block's start ignored: `let mut split = leaves.iter().any(\|(above, _)\| *above == Under::Block);` becomes `let mut split = false;` | `13 passed; 2 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker` |
+| 24 | removed words kept elsewhere: `&& words.is_disjoint(&removed_words)` becomes nothing | `14 passed; 1 failed`: `a_secret_under_its_name_is_not_kept_from_another_string` |
+| 25 | PEM line in a key: `&["private-tag", "pem-private-key"]` becomes `&["private-tag"]` | `14 passed; 1 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker` |
+| 26 | `<private>` in a key: `&["private-tag", "pem-private-key"]` becomes `&["pem-private-key"]` | `14 passed; 1 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker` |
+| 27 | such a key with no string under it: `out.push((below, ""));` becomes nothing | `14 passed; 1 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker` |
+| 28 | secret as tool name: `if plain && counts.is_empty()` becomes `if plain` | `14 passed; 1 failed`: `every_column_is_the_one_the_input_and_the_caller_gave` |
+| 29 | any tool name: `if plain && counts.is_empty()` becomes `if counts.is_empty()` | `14 passed; 1 failed`: `every_column_is_the_one_the_input_and_the_caller_gave` |
+| 30 | length of the name: `(1..=128)` becomes `(1..=129)` | `14 passed; 1 failed`: `every_column_is_the_one_the_input_and_the_caller_gave` |
+| 31 | joined by a space: `redact(&joined.join("\n"))` becomes `redact(&joined.join(" "))` | `14 passed; 1 failed`: `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 32 | pass B's counts ignored: `keep_larger(&mut counts, whole_counts);` becomes `let _ = whole_counts;` | `12 passed; 3 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 33 | raw text when pass A is withheld: `Redacted::Withheld(reason) => return Redacted::Withheld(reason), ⏎ Redacted::Text { text, counts } => (text, counts),` becomes `Redacted::Withheld(_) => (format!("{prefix}{value}"), Vec::new()), ⏎ Redacted::Text { text, counts } => (text, counts),` | `14 passed; 1 failed`: `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 34 | trace: `trace_ids: trace,` becomes `trace_ids: "[]",` | `14 passed; 1 failed`: `every_column_is_the_one_the_input_and_the_caller_gave` |
+| 35 | session and task swapped: `session_id, ⏎ task_id,` becomes `session_id: task_id, ⏎ task_id: session_id,` | `14 passed; 1 failed`: `every_column_is_the_one_the_input_and_the_caller_gave` |
+| 36 | event time: `occurred_at,` becomes `occurred_at: "2030-01-01T00:00:00Z",` | `14 passed; 1 failed`: `every_column_is_the_one_the_input_and_the_caller_gave` |
+| 37 | contract version: `"fieldjay-coding-0.1"` becomes `"fieldjay-coding-0.2"` | `14 passed; 1 failed`: `every_column_is_the_one_the_input_and_the_caller_gave` |
+| 38 | body: `body, ⏎ occurred_at` becomes `body: trace, ⏎ occurred_at` | `13 passed; 2 failed`: `every_column_is_the_one_the_input_and_the_caller_gave`, `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
+| 39 | prefix anywhere: `tool.starts_with(OWN_MCP_PREFIX)` becomes `tool.contains(OWN_MCP_PREFIX)` | `14 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
+| 40 | own program only at a word's end: `command.contains(OWN_PROGRAM)` becomes `command.split_whitespace().any(\|word\| word.ends_with(OWN_PROGRAM))` | `14 passed; 1 failed`: `fauna_s_own_calls_are_not_recorded_and_cannot_cue_their_reminder` |
+| 41 | three names only: `finds(format!("{name}=\"x\""), &["secret-assignment"])` becomes `["password", "api_key", "DB_PASSWORD_2"].contains(&name)` | `13 passed; 2 failed`: `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 42 | one spelling only: `finds(format!("{name}: Bearer x"), &["authorization-header"])` becomes `name == "Authorization"` | `14 passed; 1 failed`: `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 43 | a secret string counted twice: `found = vec![("secret-assignment", 1)];` becomes `found.push(("secret-assignment", 1));` | `14 passed; 1 failed`: `every_string_under_a_secret_named_key_is_removed_whole` |
+| 44 | no probe: `format!("{prefix}{value}{STILL_OPEN_PROBE}")` becomes `format!("{prefix}{value}")` | `8 passed; 7 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `a_long_key_is_scanned_once_and_an_unscannable_one_keeps_only_the_marker`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
+| 45 | secret strings not counted as other strings: `.filter(\|(_, value)\| !value.is_empty()).count() > 1` becomes `.filter(\|(above, value)\| *above != Under::Secret && !value.is_empty()).count() > 1` | `14 passed; 1 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker` |
+| 46 | open block not noticed under a header name: `split \|= several &&` becomes `split \|= several && *above != Under::Authorization &&` | `14 passed; 1 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker` |
+| 47 | removed words not folded: `removed_words.extend(crate::event_words(value).into_iter()` becomes `removed_words.extend(value.split(\|c: char\| !c.is_alphanumeric()).map(str::to_string)` | `14 passed; 1 failed`: `a_secret_under_its_name_is_not_kept_from_another_string` |
+| 48 | such a key under a secret's name: `if finds(name.to_string(), &["private-tag"` becomes `if parent != Under::Secret && finds(name.to_string(), &["private-tag"` | `14 passed; 1 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker` |
+| 49 | one token rule asked: `if plain && counts.is_empty() => tool` becomes `if plain && !counts.iter().any(\|(id, _)\| *id == "github-token") => tool` | `14 passed; 1 failed`: `every_column_is_the_one_the_input_and_the_caller_gave` |
+| 50 | header name left out: `if *above == Under::Authorization { "Authorization: " }` becomes `if *above == Under::Authorization && !value.contains(',') { "Authorization: " }` | `14 passed; 1 failed`: `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 51 | long arrays cut: `items.iter().for_each(` becomes `items.iter().take(5000).for_each(` | `14 passed; 1 failed`: `the_key_rules_are_the_redactor_s_and_each_pass_is_needed` |
+| 52 | only a secret's words dropped elsewhere: `if !found.is_empty() {` becomes `if *above == Under::Secret && !found.is_empty() {` | `14 passed; 1 failed`: `a_secret_under_its_name_is_not_kept_from_another_string` |
+| 53 | kept words dropped too: `.filter(\|word\| !kept.contains(word))` becomes `.filter(\|_\| { let _ = &kept; true })` | `9 passed; 6 failed`: `a_block_split_over_strings_in_any_order_keeps_only_the_marker`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `a_secret_under_its_name_is_not_kept_from_another_string`, `every_string_under_a_secret_named_key_is_removed_whole`, `the_key_rules_are_the_redactor_s_and_each_pass_is_needed`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text` |
 
 Restore and rerun to the full count.
 
@@ -15120,8 +15433,9 @@ Restore and rerun to the full count.
 - **Self-cue paths the skip rule does not cover** (review): the output of a `fieldjay-coding` command run in the background and read later; `sqlite3` or a Read of `coding.db`; a subagent's report quoting FAUNA output; the model echoing the cue words `due` prints for agent-made reminders. Each can fire a reminder on its own words, as an `untrusted` trigger the due page shows as such. Not closed here; the first real week (F-51.8c) should count fires whose trigger quotes the reminder.
 - **`HOME` from a project's settings** (review, low confidence, not verified): if a repository's `.claude/settings.json` `env` reaches hook processes, a `HOME` set there would move `coding.db` into that repository. The hooks page says nothing either way; F-51.8c's live check can test it in the throwaway project.
 - **`PostToolUseFailure`** is not hooked (planner choice 4): failing commands' output never cues.
-- **Known leaks of both passes** (round-2 review): a name/value pair whose name is a separate string, as Kubernetes writes it (`env: [{"name": "DB_PASSWORD", "value": "…"}]`: the key is `value`, and the joined text has no `=` or `:`); a raw header list (`["Authorization", "Bearer …"]`); and a secret-named key over a multi-line value (`{"password": "line1\nline2"}`: only the first line follows the key). These were stored in round 1's design too. A later step could render `name`/`value` pairs as `name: value`.
-- **`<private>` across strings** is now handled (test 8); a block split across two separate hook calls is not.
+- **Known leaks of both passes** (round-2 review): a name/value pair whose name is a separate string, as Kubernetes writes it (`env: [{"name": "DB_PASSWORD", "value": "…"}]`: the key is `value`, and the joined text has no `=` or `:`); a raw header list (`["Authorization", "Bearer …"]`); (A multi-line value under a secret-named key was listed here; the built code removes it.) JSON that arrives as text inside a string is read by `redact`'s text rules only, so `"{\"password\": {\"value\": \"x\"}}"` keeps `x`. These were stored in round 1's design too. A later step could render `name`/`value` pairs as `name: value`.
+- **`<private>` across strings** is now handled (tests 8 and 12: only the marker is stored); a block split across two separate hook calls is not.
+- **Limits found by the senior review, not changed:** an `Authorization` value whose scheme and credential are separate strings (`{"scheme": "Bearer", "parameter": "…"}`); a tool named `mcp__plugin_fieldjay_fieldjay__…` or `mcp__fieldjay` alone, or a command in capitals, is not skipped; a number such as `1e400` or nesting over about 125 refuses the whole input; empty ids are accepted; the hooks page (read 2026-12-01) says a failed call's `tool_response` is the error text, which planner choice 4 says is never recorded (low confidence, for F-51.8c). An open `<private>` or a private key's first line in any string, even quoted source code, costs all of that result's words when another string is not empty; a complete `<private>` block in a key does too. Every word of a string under a secret-like name (`secret_name`, `token_type`), and every word pass A removed from a string altogether, is dropped from the other strings: `{"secret_name": "deploy staging prod", "log": "deploy to staging ok"}` stores `ok redacted to`. One string of 1,048,575 or 1,048,576 bytes is withheld, since pass A adds two bytes to it.
 **Out of this step:** the hooks (F-51.8c); the typed-prompt label (R-7a, then an owner decision); a create path for the model (F-51.9); personal data in prompts; recording `PostToolUseFailure`.
 
 ### F-51.8c — The owner installs the two recorder hooks and checks them live
