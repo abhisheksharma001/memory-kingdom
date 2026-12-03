@@ -16554,6 +16554,7 @@ tmp=$(mktemp) && jq '.permissions.allow = (((.permissions.allow // []) - ["mcp__
 - **The scratch base was assembled** from the p1 (F-51.3, F-51.8a, F-51.8b) and p2 (F-51.1, F-51.2, F-51.10, F-51.4, F-51.6a, F-51.6b) planners' scratch builds, with F-51.8b's edits applied to F-51.6b's file by the anchors its ticket names. If the merged code differs, the counts and the anchors are re-checked; the design does not change.
 - **Auto mode and a default-prompt MCP tool**: whether `mcp__fieldjay__create` goes to the classifier or to the owner in auto mode was not checked; decision 2 assumes a prompt.
 **Out of this step:** adoption itself (F-51.6a, F-51.6b); recording tool output, including skipping these three tools (F-51.8b); a closer the owner answers inside the agent's window (phase 2, not in F-51).
+**Ticket change pending (added 2026-12-04):** do not build F-51.9 until F-51.11 has merged. F-51.11 rewrites this ticket's **Change**, **Acceptance**, tests and breaks so that `create` redacts the reminder's text and refuses a cue word that redaction changes (PRD FR-23; [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 2). This ticket's **Status** and **Depends on** lines name F-51.11 when F-51.11 lands.
 
 ### F-51.10 — Trusted reminders first on the due page (issue #76, decision D-060 item 5)
 
@@ -16800,3 +16801,157 @@ Restore and rerun to 179 passed. The builder runs `cargo mutants --in-diff` on t
 - **A flood still blocks trusted creates at the cap** (not guaranteed (a)). If that bites, the owner's options are a sub-cap (refused on 2026-11-13) or a separate cap per trust label; both are new decisions.
 - **The combined call** (the page and `next_due_at` from one clock value) is still open under #76.
 **Out of this step:** the adopted rank (F-51.6a); a sub-cap; a cursor; the combined call; any CLI (F-51.4).
+
+### F-51.11 to F-51.14 — four steps from the cavemem and caveman behaviour note
+
+Registered 2026-12-04 from `main` at `0652c08`, from the behaviour note [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) and the owner's four answers of the same day (that note, last section). Nothing here is built. Each ticket below has every field of the standard's step format, but none is filled with copy-exact code yet: a planner of the named model fills **Change**, the test code, the counts and the breaks on the base it builds from, as F-53's ticket was filled after F-58 merged, and the senior review reads the filled ticket.
+
+**Ids.** The register has no id tool (**Delivery and lane gate**), so these ids continue the legacy F-51 sub-numbers, which hold the coding-adapter (P10) work: F-51.10 is the highest in use. On 2026-12-04 no local or remote branch and no open pull request (#421 adds only F-51.8d) uses F-51.11 to F-51.14 or F-64 and up.
+
+| Step | What changes | Model | Senior review | Owner answer |
+|---|---|---|---|---|
+| F-51.11 | F-51.9's ticket: its create path redacts the reminder's text and every cue word before storing; a cue word that redaction changes refuses the create (docs only) | Opus 5.5 | required | brief of 2026-12-04 |
+| F-51.12 | `redact` also catches a bare `Bearer` token, secret names ending in `_key` or `-key` with a value-shape filter, and three OpenAI key prefixes | Opus 5.5 | required | Q4 |
+| F-51.13 | A read-only growth report for the coding file | Sonnet 5.5 | required, light (P10 rule) | Q2 |
+| F-51.14 | The due page reads the hook's `cwd` and shows a reminder scoped to another project without its text | Opus 5.5 | required | Q1 |
+
+Order: F-51.11 before F-51.9 (it rewrites F-51.9's ticket). F-51.12 waits for nothing in code. F-51.13 and F-51.14 edit `../engine/src/bin/fieldjay-coding.rs` and so come after F-51.9, which lands last of the tickets written before 2026-12-04 on that file (F-51.9's **Merge order**); between the two, whichever merges second rebases. The owner's Q2 delete rule and Q3 notice are deferred and are not steps.
+
+### F-51.11 — Ticket change to F-51.9: the create path redacts the reminder's text and every cue word before storing
+
+**Status:** registered 2026-12-04 (docs only); not started.
+**PR:** one, docs only. It edits F-51.9's ticket in this file and one bullet of `intentions-v1.md` §11. No engine code.
+**Depends on:** F-51.3 (done: `redact::redact`). PR #421 (the F-51.8d ticket) merged or closed first, because it rewrites F-51.9's **Status**, **Depends on** and **Merge order** lines, which this step also edits. No owner decision is open: the refusal rule below is the owner's brief of 2026-12-04.
+**Blocks:** F-51.9 (a pointer line at the end of F-51.9's ticket says so).
+**Research:** none. `redact` and `Redacted` are read in `../engine/src/redact.rs` (lines 42, 65, 198); F-51.9's `create_reminder` and its tests are read in its own ticket.
+**Model:** Opus 5.5 — secret handling at a channel; P10 gives F-51's secret steps to Opus.
+**Senior review:** required — it changes how a secret is handled on a write path (FR-23). Opus 5.5, in a session that did not write the ticket change.
+**Confidence:** 0.85 — the gap is read in F-51.9's ticket (its `create_reminder` stores `args.text` and the words as given; no redaction call anywhere in it) and named as not checked in [`engine-redo-plan.md`](engine-redo-plan.md) section 9.8. Not higher: the rewritten test counts and breaks are measured only when F-51.9's base exists.
+**Serves:** PRD FR-23 ("before persistence", on any path); FR-24 in part (a model cannot plant a key in a reminder that a later session prints after adoption); [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 2 (caveman stores originals with no redaction).
+**Files:** `steps.md` (F-51.9's **Status**, **Depends on**, **Change**, **Acceptance**, tests, **Breaks**, **Verify** counts, **Must not**; this ticket's **Status**; the pointer line at the end of F-51.9); `intentions-v1.md` §11 ("What is stored from a session": one bullet).
+**Locked tests:** none (no code).
+**Today:**
+1. F-51.9's `create_reminder` (in its proposed `mcp.rs` for variant B, and in its proposed `model_tools.rs` for variant A) builds the `intention.create` event with `body: &args.text` and the cue words as given, then calls `intend`. Nothing in the ticket calls `redact`.
+2. `intend` folds each cue word to lowercase and checks it is 1 to 64 letters or digits; a 20-character AWS access key id (`AKIA` and 16 capitals and digits) passes and is stored folded (redo plan section 9.2 point 7, a probe). Today's `redact` rule for it is case-sensitive, so it must run on the word **as the model gave it**, before any fold.
+3. F-51.3 left redaction to the adapter (`append_source_event` and `intend` do not call it). The recorder (F-51.8b) is the only adapter that calls it today.
+**Change** (to F-51.9's ticket, both variants):
+1. `create_reminder` calls `redact::redact` on `args.text` and on each cue word as given, before it builds the event and before `intend`.
+2. **Text:** `Redacted::Text` → the stored body is the redacted text, `[REDACTED]` in place of each match; the 4096-byte limit is the one `intend` checks, on the redacted text. `Redacted::Withheld` → the create is refused, nothing is stored.
+3. **Cue words:** if `redact` changes any cue word (its output differs from its input, or it is `Withheld`), the create is refused with a fixed reason (proposed: `a cue word has the form of a secret; nothing stored`), and nothing is stored: no event, no spec, no outcome row. The reason never echoes the word or the text.
+4. The tool's reply after a create with a redacted text says that a part was redacted, without the part.
+5. New tests in F-51.9's unit test block: a text holding a listed secret stores `[REDACTED]` and no 8 characters in a row of the secret; a cue word that is a listed secret (an `AKIA` key id written with capitals) is refused and the file holds no new row; a create whose text is over 1 MiB is refused; and the same three through the stdio process test. Each new test must fail when its redact call is removed (the new **Breaks** rows).
+6. F-51.9's **Status** and **Depends on** name F-51.11 as merged; the pointer line at the end of F-51.9 is removed.
+7. `intentions-v1.md` §11, "What is stored from a session": add one bullet: the model's create path redacts the reminder's text and refuses a cue word that redaction changes, so a secret on the list is never a reminder's text or cue (F-51.11).
+**Acceptance** (for F-51.9 as changed):
+- WHEN the model creates a reminder whose text holds a format on `redact`'s list THEN the stored body SHALL hold `[REDACTED]` AND SHALL hold no 8 characters in a row of the secret.
+- WHEN a cue word, as given, holds a format on `redact`'s list THEN the create SHALL be refused AND `source_event`, `intention_spec`, `intention_outcome` and `intention` SHALL hold no new row AND the reply SHALL NOT contain the word.
+- WHEN `redact` returns `Withheld` for the text or a cue word THEN the create SHALL be refused AND nothing SHALL be stored.
+- WHEN either redact call is removed from `create_reminder` THEN its own test SHALL fail.
+- WHEN a text and its cue words hold no listed format THEN the create SHALL store exactly what F-51.9 stores today.
+**Verify:** `python3 scripts/check_prd.py` prints `ok`; `git diff --check` prints nothing; F-51.9's ticket names `redact` in its **Change**, its **Acceptance** holds the four lines above, its **Breaks** table has one row per new redact call, and its counts say which base they were measured on.
+**Must not:** change engine code; change `intend` or `append_source_event` (redaction stays the adapter's job, F-51.3); fold or trim a cue word before redacting it; store a create whose cue word redaction changed, even without that word; echo the text or a cue word in an error; change a trust label; add a dependency; touch the F-51.8d ticket.
+**Patch or fix:** Fix — closes the FR-23 gap on the second write path before that path is built.
+
+### F-51.12 — `redact`: a bare `Bearer` token, secret names ending in `_key` or `-key`, and three OpenAI key prefixes
+
+**Status:** registered 2026-12-04; ticket not filled (no copy-exact code, counts or breaks yet).
+**PR:** one, three commits: the `test-change` commit that moves the newly caught rows of the pinned out-of-list test; the rules and their tests; the docs.
+**Depends on:** F-51.3 (done) and its follow-ups F-51.3a to F-51.3d (done). Q4 answered (owner, 2026-12-04). Nothing else in code: bug F-B2's fix edits `../engine/src/recorder.rs`, not the rule list, so either can merge first; the second re-runs the other's tests.
+**Blocks:** nothing.
+**Research:** lookup, on the day, by the planner, cited in the rule comments:
+- RFC 6750 section 2.1 for the `b64token` alphabet, and RFC 9110 section 11.1 for the auth scheme being case-insensitive.
+- OpenAI's API reference, "Create admin API key" (`https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/admin_api_keys/methods/create`): read live 2026-12-04, its response example shows `"value": "sk-admin-1234abcd"` and `"redacted_value": "sk-admin...xyz"`. An example value, not a format statement. Re-read on the day.
+- `sk-proj-` and `sk-svcacct-`: no OpenAI page read live on 2026-12-04 shows them (the project key examples show `sk-abc...def`, the service-account example `sk-abcdefghijklmnop123`). Secondary sources only, read 2026-12-04 from Keenable's cached index: `https://maskflare.com/detectors/openai_api_key` (2026-11-04), `https://github.com/aquasecurity/trivy/issues/10794` (2026-06-04), `https://vibekit.bot/openai-api-key-format` (2026-05-16). Try once more for an OpenAI page; if none, keep these and the low-confidence mark.
+**Model:** Opus 5.5 — a secret rule (P10).
+**Senior review:** required — secret handling, and it moves rows of a pinned test (a yardstick). Opus 5.5, in a session that did not build it.
+**Confidence:** 0.75 — the three misses are read in the patterns (`../engine/src/redact.rs` lines 166 and 182, and the pinned row at line 777), not run; the value-shape filter's false hits on real output are not measured; `sk-proj-` and `sk-svcacct-` rest on secondary sources.
+**Serves:** PRD FR-23 (more listed formats; the disclosed leftovers shrink); [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 3; owner answer Q4.
+**Files:** `../engine/src/redact.rs` (three rules with their comments; their tests; the pinned out-of-list row); `intentions-v1.md` (§10 F-51.3 row's count of listed formats; §11's limit bullet: one sentence on the OpenAI prefixes and their confidence); `../.claude/CLAUDE.md` (the F-51.3 bullet's rule count); `steps.md` (this ticket's **Status**).
+**Locked tests:** `../engine/src/redact.rs` from `mod tests {`, except the out-of-list rows this ticket names, which move in the `test-change` commit.
+**Today:**
+1. 35 rule ids (`../engine/src/redact.rs` lines 92 to 182). `authorization-header` (line 166) takes a `Bearer` token only after an `Authorization` or `Proxy-Authorization` name; a bare `Bearer eyJ…` in a log line or a `curl` echo keeps its token.
+2. `secret-assignment` (line 182) needs one of its secret words in the name (`secret`, `password`, `passphrase`, `api_key`, `access_key`, `private_key`, `credentials`, `token…`). `SIGNING_KEY=…`, `stripe-key: …` and `"webhook_key": "…"` keep their values (read from the pattern, not run).
+3. The out-of-list test `recall_on_the_fixture_set` (line 739) pins `sk-proj-` plus 60 characters as not caught (line 777) and asserts that only `unlisted prefix behind a secret name` is caught of its ten rows.
+**Change:**
+1. **`bearer-token`** (new rule id): the word `Bearer`, in any letter case, then spaces or tabs, then a `b64token` of at least 20 characters, anywhere in the text. The token goes; the word stays. 20 is the module's choice (no vendor states a length); it keeps prose such as "bearer of bad news" and short words.
+2. **`key-assignment`** (new rule id): a name that ends in `_key` or `-key` (any letter case), in the same assignment forms `secret-assignment` accepts (`=`, `:=`, `: `, a quoted name or value). The value goes only when it is at least 8 characters, is not letters only, and is not a call (no `(` in it or right after it). The `regex` crate has no look-around, so the planner states whether the shape is written in the pattern or as a check on each match. The filter is cavemem's idea, written fresh from this sentence.
+3. **`openai-key`** (new rule id): `sk-proj-`, `sk-svcacct-` or `sk-admin-`, then at least 20 characters of `A-Za-z0-9_-` (the module's choice). Its comment says: `sk-admin-` is seen in an example on OpenAI's API reference (read live 2026-12-04); `sk-proj-` and `sk-svcacct-` come from secondary sources (named, with dates) and are low confidence. It sits with the vendor rules, so `counts` names it before a generic rule.
+4. **`test-change` commit first:** in `recall_on_the_fixture_set`, the row `unlisted prefix sk-proj-` moves to the in-list set and the expected caught list changes to match; any other row the new rules now catch moves the same way, each named in the commit message. No other test changes.
+5. **Tests:** one test per rule, with a positive and a near-miss case each (19-character token; a letters-only value; a 7-character value; a call; `cacheKey=…` with no separator; `monkey=…`), and each new rule's test fails when that rule alone is removed.
+6. **Docs commit:** the rule count in `intentions-v1.md` §10 and `../.claude/CLAUDE.md` becomes 38; §11's limit bullet gains the sentence on the OpenAI prefixes and their confidence.
+**Acceptance:**
+- WHEN text holds `Bearer` and a 40-character token with no `Authorization` name before it THEN `redact` SHALL remove the token AND keep the word `Bearer`.
+- WHEN a bare `Bearer` token is 19 characters and no other rule matches it THEN `redact` SHALL return the text unchanged.
+- WHEN text holds `SIGNING_KEY=` or `"webhook_key": "` and a value of at least 8 characters that is not letters only and not a call THEN the value SHALL be removed.
+- WHEN the value is letters only, under 8 characters, or a call, or the name has no `_` or `-` before `key` THEN the text SHALL come back unchanged.
+- WHEN text holds `sk-proj-`, `sk-svcacct-` or `sk-admin-` and 20 or more characters of `A-Za-z0-9_-` THEN the key SHALL be removed AND `counts` SHALL name `openai-key`.
+- WHEN any one new rule is removed THEN its own test SHALL fail AND no other test SHALL fail.
+- WHEN a text holds none of the new forms THEN `redact` SHALL return what it returns today (every earlier test passes, except the rows moved in the `test-change` commit).
+**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → every test passes, the count rising by the new tests only; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` prints nothing; the section 19 block check, run with the `test-change` commit as its base as F-60's ticket ran it, prints `locked-ok`; one break per rule fails exactly its own test; `cargo mutants --in-diff` on the diff, any survivor reported.
+**Must not:** copy cavemem's or caveman's regex text, word lists or fixtures (write from the vendor pages and this ticket; the behaviour note's rule); add a broad `sk-` rule; drop, weaken or reorder an existing rule; change the `<private>` rule or its letter case; change `REDACT_SCAN_MAX_BYTES` or the rescan rule (F-51.3b); call `redact` from a new place; claim the `sk-proj-` or `sk-svcacct-` form as confirmed anywhere; add a dependency.
+**Patch or fix:** Fix — adds listed formats; the leftovers FR-23 discloses get smaller, and the disclosure stays.
+
+### F-51.13 — `fieldjay-coding growth`: a read-only growth report for the coding file
+
+**Status:** registered 2026-12-04; ticket not filled (no copy-exact code, counts or breaks yet).
+**PR:** one, two commits: the code and tests; the docs.
+**Depends on:** F-51.8b (done: the recorder stores events); F-51.8d merged (it rewrites `event` and adds `coding_file()` in the same program, and may change the recorder's reasons); F-51.9 merged (it moves `../engine/src/bin/fieldjay-coding.rs` to engine/src/bin/fieldjay-coding/main.rs and lands last of the earlier tickets on that file). Q2 answered (owner, 2026-12-04). If the planned `doctor` command of [`launch/service-design.md`](launch/service-design.md) is built first, this report becomes part of it.
+**Blocks:** the owner's delete rule (Q2, deferred until 30 days of these numbers exist; not a step yet).
+**Research:** lookup, on the day: how a read-only SQLite connection opens a WAL file whose `-shm` file it may not write (sqlite.org `wal.html`, section on read-only databases), so the report creates no file and changes no byte.
+**Model:** Sonnet 5.5 — a read-only command with no secret, trust, scope or deletion rule.
+**Senior review:** required, light — P10 books a senior review for every PR ([`prd/index.md`](prd/index.md), roster row P10); nothing here changes access, stored data, a secret rule or a deletion, and a test pins the read-only open. Opus 5.5, in a session that did not build it.
+**Confidence:** 0.85 — every number comes from columns and files read in the code (`source_event`, the recorder's trace); not run. Not higher: the read-only open of a WAL file without a writable `-shm` is a lookup on the day.
+**Serves:** PRD FR-6 and NFR-9 (a store's growth is known before a retention rule is chosen); owner answer Q2; [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 18 and the silent-failure lesson (the time of the last tool event shows when the recorder stopped storing).
+**Files:** `../engine/src/bin/fieldjay-coding.rs` (as moved by F-51.9: one arm `["growth"]`, one function, the usage line); a new test file in `../engine/tests/` (proposed name `fieldjay_coding_growth.rs`); `steps.md` (this ticket's **Status**); `intentions-v1.md` §11 (one sentence: the owner's growth report); `../.claude/CLAUDE.md` (one bullet).
+**Locked tests:** `../engine/tests/fieldjay_coding_due.rs`, `../engine/tests/fieldjay_coding_close.rs`, `../engine/tests/fieldjay_coding_terminal.rs`, the event test file F-51.8d adds, and the program's own `mod tests` block as it stands on the base.
+**Today:** no command reports the file's size or growth. Every tool call appends one `coding.tool_output` row of up to 8,192 bytes (`EVENT_BODY_MAX_BYTES`, `../engine/src/lib.rs` line 389); every typed prompt a `coding.prompt` row. A body the recorder could not redact is empty and its trace holds a `withheld` member (`../engine/src/recorder.rs` lines 101 to 103). There is no total cap, no deletion and no size printout. Every program command opens the file read-write and creates it if missing (`open_coding_file`, `../engine/src/bin/fieldjay-coding.rs` lines 168 to 185).
+**Change:**
+1. `fieldjay-coding growth` opens `$HOME/.fieldjay/coding.db` read-only (`OpenFlags::SQLITE_OPEN_READ_ONLY`), never through `open_coding_file`; it does not create the folder or the file, and does not set a mode. A missing file prints one line saying so and exits 0.
+2. For the coding principal and audience only, it prints one line each: per `kind`, the event count and the total body bytes; the size in bytes of `coding.db` and of `coding.db-wal` (0 when absent); the oldest and newest `recorded_at`; the count of events whose trace holds `withheld`; the `recorded_at` of the newest `coding.tool_output` event (or "none").
+3. It prints no body, no cue word, no reminder text, no trace content, no `cwd`, no `session_id` and no event id. Exit 0 when printed; exit 1 with one stderr line on an error. It is the owner's terminal command, not a hook.
+4. Tests in the new file: the counts and bytes per kind on a scripted file; the file's bytes and the folder's file list unchanged by a run; a planted body word absent from the output; a missing file left missing; another audience's events not counted.
+**Acceptance:**
+- WHEN the report runs THEN no byte of `coding.db` or `coding.db-wal` SHALL change AND no file SHALL be created or removed in `~/.fieldjay`.
+- WHEN the file holds N events of a kind for the coding audience THEN the report SHALL print N and their total body bytes for that kind.
+- WHEN a body, a cue word or a trace holds a word THEN that word SHALL NOT appear in the output.
+- WHEN `~/.fieldjay/coding.db` does not exist THEN the report SHALL say so, create nothing, and exit 0.
+- WHEN events of another audience are in the file THEN they SHALL NOT be counted.
+- WHEN the read-only flag is replaced by a read-write open THEN a test SHALL fail.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → all pass, the count rising by the new tests only; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` prints nothing; the block check prints `locked-ok`; a hand run on a scratch `HOME` holding a copy of a real file prints the lines above and `shasum` of the copy is the same before and after.
+**Must not:** open the file read-write or through `open_coding_file`; write, delete, vacuum or checkpoint; read or print bodies, cue words, reminder text, trace content, `cwd` or ids; add a flag that chooses the file, the principal or the audience; add a hook; add a dependency; propose or apply a delete rule (Q2 is deferred).
+**Patch or fix:** Fix — measures growth before any retention rule, as the owner chose.
+
+### F-51.14 — The due page reads the hook's `cwd`: a reminder scoped to another project shows only its id, its reason and "from another project"
+
+**Status:** registered 2026-12-04; ticket not filled (no copy-exact code, counts or breaks yet).
+**PR:** one, three commits: the `test-change` commit that changes one locked assertion; the code and tests; the docs.
+**Depends on:** F-51.4 (done: `due`); F-51.5 (the owner's SessionStart hook, installed in exec form with no input redirect, so Claude Code's JSON input reaches `due` on stdin; its **Verify** runs `due </dev/null`, which must still exit 0; the live check here needs that hook installed); F-51.9 merged (same file, merge order; and its create sets no `task_scope`, so nothing visible changes until a scoped create exists); F-51.8d merged. Q1 answered (owner, 2026-12-04).
+**Blocks:** any create path that sets `task_scope` for the coding audience (none is ticketed); the guard comes first.
+**Research:** none beyond what is read: the hooks page (`https://code.claude.com/docs/en/hooks`, read live 2026-12-04, dated 2026-12-03) says `cwd` is a common input field that SessionStart receives, command hooks get input on stdin, and exit 2 is a blocking error. The builder re-reads that section on the day.
+**Model:** Opus 5.5 — an access rule on a page the model reads (FR-24-style enforcement point).
+**Senior review:** required — it changes who sees a reminder's text (scope), and it changes a locked assertion. Opus 5.5, in a session that did not build it.
+**Confidence:** 0.78 — the code and the engine's scope rule are read; not run. Not higher: whether each client the owner uses (terminal, VS Code, desktop) closes the hook's stdin promptly is not observed here; F-51.5's live check settles it.
+**Serves:** PRD §0 "no silent cross-scope retrieval" and FR-15; FR-24 in part (scoped text stays in its project); owner answer Q1; [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 9 and cavemem issue #69 (open as of 2026-12-04).
+**Files:** `../engine/src/bin/fieldjay-coding.rs` (as moved by F-51.9: `due` reads stdin; `render_item` takes the session's `cwd`; the module comment); `../engine/tests/fieldjay_coding_due.rs` (one assertion, in the `test-change` commit only); a new test file in `../engine/tests/` (proposed name `fieldjay_coding_due_scope.rs`); `intentions-v1.md` §11 (one bullet); `steps.md` (this ticket's **Status**); `../.claude/CLAUDE.md` (one bullet).
+**Locked tests:** `../engine/tests/fieldjay_coding_due.rs` (except the one assertion below), `../engine/tests/fieldjay_coding_close.rs`, `../engine/tests/fieldjay_coding_terminal.rs`, the event test file F-51.8d adds, and the program's own `mod tests` block.
+**Today:**
+1. `due` reads no stdin and no `cwd` (`../engine/src/bin/fieldjay-coding.rs` lines 83 to 94 and 140 to 162); it lists by principal and audience only. `DueItem` carries `task_scope` (`../engine/src/lib.rs` line 1495), and `render_item` never prints it (lines 209 to 236).
+2. A `task_scope` exists only on a word reminder (the table's `CHECK`, `../engine/src/lib.rs` line 226). The engine fires such a reminder only on an event whose `task_id` equals its `task_scope` (lines 544 and 618), and the recorder stores the hook's `cwd` as `task_id` (`../engine/src/recorder.rs` line 74). So `task_scope` and `cwd` are compared as the same kind of value, byte for byte.
+3. A scoped reminder fired in project A prints with its text at a session start in project B.
+4. The locked test `due_withholds_agent_made_text_and_prints_no_close_command` creates a reminder scoped `MARKER-SCOPE`, runs `due` with a null stdin, and expects the line `- evt_cd_agent_words: fired by untrusted text; cue words: deploy staging; agent-made, not adopted`.
+**Change:**
+1. **`test-change` commit first:** in that test, the expected line becomes `- evt_cd_agent_words: fired by untrusted text; from another project` (a null stdin has no `cwd`, owner answer Q1). Nothing else in the file changes.
+2. `due` reads stdin only when it is not a terminal (a run by hand must not wait), at most `HOOK_INPUT_MAX_BYTES` plus one byte. The session's `cwd` is the string member `cwd` of a JSON object. Missing input, input over the limit, input that is not JSON, no `cwd`, a `cwd` that is not a string, and an empty `cwd` all mean "no `cwd`".
+3. An item whose `task_scope` is set and is not byte-equal to the session's `cwd` (or there is no `cwd`) prints as `- <id>: <reason>; from another project`: no cue, no text, no trust words, no `task_scope`. The id still goes through `shown_id` and the reason is the same as today. An item with no `task_scope`, or with one equal to `cwd`, prints exactly as today.
+4. A stdin problem never changes the exit code: the page still prints and `due` exits 0; the existing error paths (file, clock, query) keep exit 2.
+5. Tests in the new file, each running the program with a chosen stdin: equal `cwd` shows the text; a different `cwd`, a subfolder of the scope, an empty stdin, non-JSON, a JSON array, a `cwd` that is a number, and an input over the limit each give the "from another project" line and exit 0; an unscoped reminder prints the same under every one of those inputs; the scope string never appears in the output.
+**Acceptance:**
+- WHEN an item's `task_scope` differs from the session's `cwd` THEN its text, its cue words and its `task_scope` SHALL NOT be printed AND its line SHALL end with `from another project`.
+- WHEN stdin is empty, not JSON, over the limit, or has no string `cwd` THEN every scoped item SHALL be treated as another project's AND `due` SHALL exit 0.
+- WHEN an item's `task_scope` equals the session's `cwd` THEN its line SHALL be the line printed today.
+- WHEN an item has no `task_scope` THEN its line SHALL be the line printed today, whatever stdin holds.
+- WHEN stdin is a terminal THEN `due` SHALL NOT wait for input.
+- WHEN the scope check is removed THEN a test SHALL fail.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → all pass, the count rising by the new tests only; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` prints nothing; the block check, run with the `test-change` commit as its base, prints `locked-ok`; breaks: compare with "starts with" instead of equality, treat no `cwd` as a match, print the scope, exit 2 on bad stdin — each fails a named test; after merge, with F-51.5's hook installed, a session started in another folder shows a scoped reminder only as "from another project".
+**Must not:** hide or change an unscoped reminder's line; print `task_scope` or `cwd`; treat a missing or unreadable `cwd` as a match; match by prefix, case-folding or path normalising (the engine's fire rule compares bytes); change `list_due_intentions`, `DueItem` or the engine; exit 2 because of stdin; read stdin when it is a terminal; set a `task_scope` on any create; change F-51.9's `list` or `get` (their scoping is not part of Q1's answer).
+**Patch or fix:** Fix — scoped text stays in its project before any scoped create exists; the lesson of cavemem #69.
