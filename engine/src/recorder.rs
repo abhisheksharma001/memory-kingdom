@@ -197,13 +197,35 @@ fn under(name: &str, parent: Under) -> Under {
 /// serde_json keeps an object (sorted by key). A key that holds a block's
 /// start adds an empty string of its own, so it is seen when no string is
 /// under it.
+///
+/// A header written as a name and a value (bug F-B2) is read as if its name
+/// were a key: in an object with a `name` or `key` member, in any letter
+/// case, that `under` reads as an `Authorization` header's name, the `value`
+/// member is under `Authorization` when it is a string or a list of strings;
+/// in an array, so is a string right after such a name.
 fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a str)>) {
+    let names_header = |item: &Value| item.as_str().is_some_and(|text| under(text, above) == Under::Authorization);
     match value {
         Value::String(text) => out.push((above, text)),
-        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, above, out)),
+        Value::Array(items) => {
+            let mut after_name = false;
+            for item in items {
+                let here = if after_name && item.is_string() { Under::Authorization } else { above };
+                collect_strings(item, here, out);
+                after_name = names_header(item);
+            }
+        }
         Value::Object(map) => {
+            let paired = map.iter().any(|(name, item)| {
+                (name.eq_ignore_ascii_case("name") || name.eq_ignore_ascii_case("key")) && names_header(item)
+            });
             for (name, item) in map {
-                let below = under(name, above);
+                let strings = || item.is_string() || item.as_array().is_some_and(|list| list.iter().all(Value::is_string));
+                let below = if paired && name.eq_ignore_ascii_case("value") && strings() {
+                    Under::Authorization
+                } else {
+                    under(name, above)
+                };
                 if below == Under::Block {
                     out.push((below, ""));
                 }
