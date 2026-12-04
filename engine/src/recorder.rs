@@ -61,7 +61,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     if input.len() > HOOK_INPUT_MAX_BYTES {
         return Err("input: over 4 MiB");
     }
-    let hook: Value = serde_json::from_slice(input).map_err(|_| "input: not a JSON object")?;
+    let hook: Value = serde_json::from_slice(input).map_err(|error| parse_reason(&error))?;
     let field = |name: &str| hook.get(name).and_then(Value::as_str);
     let (expected, kind) = match channel {
         Channel::Prompt => ("UserPromptSubmit", "coding.prompt"),
@@ -75,6 +75,9 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     let (event_id, text_bytes, redacted, mut trace) = match channel {
         Channel::Prompt => {
             let id = field("prompt_id").ok_or("prompt_id: missing")?;
+            if id.is_empty() {
+                return Err("prompt_id: empty");
+            }
             let text = field("prompt").ok_or("prompt: missing")?;
             (format!("cc-prompt-{id}"), text.len(), redact(text), json!({ "hook": expected }))
         }
@@ -88,6 +91,9 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
                 return Ok(Prepared::Skip("own_command"));
             }
             let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
+            if id.is_empty() {
+                return Err("tool_use_id: empty");
+            }
             let mut leaves = Vec::new();
             collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
             // The strings joined by line breaks: what the size limit counts.
@@ -123,6 +129,23 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
         }
     };
     Ok(Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() })
+}
+
+/// Why `serde_json` refused the input, as one of four fixed reasons. A lone
+/// UTF-16 surrogate (half of a character, as when a text is cut inside an
+/// emoji) is still refused: read as U+FFFD it would let some secrets through
+/// whole (the owner's answer, 2026-12-02).
+fn parse_reason(error: &serde_json::Error) -> &'static str {
+    let text = error.to_string();
+    if text.starts_with("lone leading surrogate") || text.starts_with("unexpected end of hex escape") {
+        "input: a lone UTF-16 surrogate"
+    } else if text.starts_with("number out of range") {
+        "input: a number is out of range"
+    } else if text.starts_with("recursion limit exceeded") {
+        "input: nested too deeply"
+    } else {
+        "input: not a JSON object"
+    }
 }
 
 /// The tool's name for the trace, or `other` when it is not a short plain name
@@ -174,13 +197,44 @@ fn under(name: &str, parent: Under) -> Under {
 /// serde_json keeps an object (sorted by key). A key that holds a block's
 /// start adds an empty string of its own, so it is seen when no string is
 /// under it.
+///
+/// A header written as a name and a value (bug F-B2) is read as if its name
+/// were a key: in an object with a `name` or `key` member, in any letter
+/// case, that `under` reads as an `Authorization` header's name, the `value`
+/// member is under `Authorization` when it is a string or a list of strings;
+/// in an array, so is a string right after such a name.
 fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a str)>) {
+    // `under` marks a name `Authorization` only through the header rule, whose name is
+    // ASCII, or for a name too long to probe, which pass B then withholds together with
+    // anything of 8 bytes or more after it; so a string without "authorization" is not
+    // scanned.
+    let names_header = |item: &Value| {
+        item.as_str().is_some_and(|text| {
+            text.as_bytes().windows(13).any(|run| run.eq_ignore_ascii_case(b"authorization"))
+                && under(text, above) == Under::Authorization
+        })
+    };
     match value {
         Value::String(text) => out.push((above, text)),
-        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, above, out)),
+        Value::Array(items) => {
+            let mut after_name = false;
+            for item in items {
+                let here = if after_name && item.is_string() { Under::Authorization } else { above };
+                collect_strings(item, here, out);
+                after_name = names_header(item);
+            }
+        }
         Value::Object(map) => {
+            let paired = map.iter().any(|(name, item)| {
+                (name.eq_ignore_ascii_case("name") || name.eq_ignore_ascii_case("key")) && names_header(item)
+            });
             for (name, item) in map {
-                let below = under(name, above);
+                let strings = || item.is_string() || item.as_array().is_some_and(|list| list.iter().all(Value::is_string));
+                let below = if paired && name.eq_ignore_ascii_case("value") && strings() {
+                    Under::Authorization
+                } else {
+                    under(name, above)
+                };
                 if below == Under::Block {
                     out.push((below, ""));
                 }
@@ -589,6 +643,60 @@ mod tests {
     }
 
     #[test]
+    fn a_header_written_as_a_name_and_value_pair_stores_no_token() {
+        // Bug F-B2: a header held as a name/value pair (HAR, Postman, Fetch
+        // API entries, Node.js `rawHeaders`) stored its token, since the name
+        // is a value there and not a key.
+        let g = Gen::new(51);
+        let mut runs = 0;
+        let mut leaks = Vec::new();
+        for scheme in ["Bearer", "Basic", "token", "Bot", "ApiKey", "DPoP"] {
+            for name in ["Authorization", "Proxy-Authorization"] {
+                let token = g.text(ALNUM, 24);
+                let value = format!("{scheme} {token}");
+                let value = value.as_str();
+                for (shape, response) in [
+                    ("HAR pair", json!({"headers": [{"name": name, "value": value}]})),
+                    ("Postman pair", json!({"key": name, "value": value})),
+                    ("list of [name, value] pairs", json!({"headers": [[name, value]]})),
+                    ("flat rawHeaders list", json!({"rawHeaders": ["Host", "api.example.test", name, value]})),
+                    ("Key/Value pair", json!({"Key": name, "Value": value})),
+                    ("Name/Value pair", json!({"Name": name, "Value": value})),
+                    ("Key/Value pair with a list Value", json!([{"Key": name, "Value": [value]}])),
+                ] {
+                    runs += 1;
+                    let body = stored(response).0.to_lowercase();
+                    let token = token.to_lowercase();
+                    // The marker stands where the token was, and the header's
+                    // other words are kept.
+                    let words: Vec<&str> = body.split(' ').collect();
+                    let lower = name.to_lowercase();
+                    let kept = ["redacted", scheme.to_lowercase().as_str()].into_iter().chain(lower.split('-')).all(|word| words.contains(&word));
+                    if !kept || (0..=token.len() - 8).any(|i| body.contains(&token[i..i + 8])) {
+                        leaks.push(format!("{scheme} / {name} / {shape}: {body:?}"));
+                    }
+                }
+            }
+        }
+        assert_eq!(runs, 84);
+        assert!(leaks.is_empty(), "{} of 84 store the token or lose a header word:\n{}", leaks.len(), leaks.join("\n"));
+    }
+
+    #[test]
+    fn a_pair_whose_name_is_not_a_header_s_keeps_its_value() {
+        // Near misses for bug F-B2's fix: only a header's name marks the
+        // value paired with it.
+        for response in [
+            json!({"name": "Host", "value": "Bearer deploy"}),
+            json!({"config": {"key": "Host", "Value": ["Bearer deploy"]}}),
+            json!(["Host", "Bearer deploy"]),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response), ("bearer deploy host".to_string(), json!({})), "{shown}");
+        }
+    }
+
+    #[test]
     fn the_key_rules_are_the_redactor_s_and_each_pass_is_needed() {
         // Senior review of PR #404, finding 6.
         for name in ["API-KEY", "client_secret", "token", "credentials", "passphrase", "PrivateKey", "accessKey"] {
@@ -837,5 +945,58 @@ mod tests {
         assert_eq!(read_event_meta(&conn, "cc-prompt-p9").expect("meta").expect("row").source_trust, "untrusted");
         drop(conn);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Not a test. A tool input whose result is the JSON text `response`.
+    fn raw_tool_input(response: &str) -> Vec<u8> {
+        format!(
+            r#"{{"session_id":"s","tool_use_id":"t","cwd":"/w","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"ls"}},"tool_response":{response}}}"#
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn a_lone_surrogate_is_refused_with_its_own_reason() {
+        // Half of a character, as when a text is cut inside an emoji: a lone
+        // high, a lone low, a high before a letter, before another escape,
+        // and before another high; in a value, a key, and a prompt.
+        for response in [
+            r#"{"stdout":"deploy \ud83d"}"#,
+            r#"{"stdout":"deploy \ude00 staging"}"#,
+            r#"{"stdout":"deploy \ud83dstaging"}"#,
+            r#"{"stdout":"deploy \ud83d\n"}"#,
+            r#"{"stdout":"deploy \ud83d\ud83d\ude00"}"#,
+            r#"{"st\ude00":"deploy"}"#,
+        ] {
+            assert_eq!(prepare(&raw_tool_input(response), Channel::Tool), Err("input: a lone UTF-16 surrogate"), "{response:?}");
+        }
+        let prompt = br#"{"session_id":"s","prompt_id":"p","hook_event_name":"UserPromptSubmit","prompt":"deploy \ud83d"}"#;
+        assert_eq!(prepare(prompt, Channel::Prompt), Err("input: a lone UTF-16 surrogate"));
+        // A whole pair, and a backslash before the letters, are read.
+        for (response, body) in [(r#"{"stdout":"deploy \ud83d\ude00"}"#, "deploy"), (r#"{"stdout":"deploy \\ud83d"}"#, "deploy ud83d")] {
+            assert_eq!(body_of(&prepare(&raw_tool_input(response), Channel::Tool).expect("prepare")), body, "{response:?}");
+        }
+        // Another broken escape keeps the general reason.
+        for response in [r#""\ud83""#, r#""\ud8zz""#] {
+            assert_eq!(prepare(&raw_tool_input(response), Channel::Tool), Err("input: not a JSON object"), "{response:?}");
+        }
+    }
+
+    #[test]
+    fn a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason() {
+        let nested = |depth: usize| raw_tool_input(&format!("{}\"deploy\"{}", "[".repeat(depth), "]".repeat(depth)));
+        assert!(prepare(&nested(100), Channel::Tool).is_ok());
+        for (channel, input, reason) in [
+            (Channel::Tool, raw_tool_input(r#"{"n":1e400,"stdout":"deploy"}"#), "input: a number is out of range"),
+            (Channel::Tool, nested(200), "input: nested too deeply"),
+            (Channel::Tool, raw_tool_input(r#"{"n":1e,"stdout":"deploy"}"#), "input: not a JSON object"),
+            (Channel::Tool, tool_input("", "Bash", "ls", "deploy"), "tool_use_id: empty"),
+            (Channel::Prompt, prompt_input("", "deploy"), "prompt_id: empty"),
+        ] {
+            assert_eq!(prepare(&input, channel), Err(reason));
+        }
+        // One character is an id.
+        assert!(prepare(&tool_input("t", "Bash", "ls", "deploy"), Channel::Tool).is_ok());
+        assert!(prepare(&prompt_input("p", "deploy"), Channel::Prompt).is_ok());
     }
 }
