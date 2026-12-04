@@ -669,6 +669,20 @@ mod tests {
     }
 
     #[test]
+    fn a_pair_whose_name_is_not_a_header_s_keeps_its_value() {
+        // Near misses for bug F-B2's fix: only a header's name marks the
+        // value paired with it.
+        for response in [
+            json!({"name": "Host", "value": "Bearer deploy"}),
+            json!({"config": {"key": "Host", "Value": ["Bearer deploy"]}}),
+            json!(["Host", "Bearer deploy"]),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response), ("bearer deploy host".to_string(), json!({})), "{shown}");
+        }
+    }
+
+    #[test]
     fn the_key_rules_are_the_redactor_s_and_each_pass_is_needed() {
         // Senior review of PR #404, finding 6.
         for name in ["API-KEY", "client_secret", "token", "credentials", "passphrase", "PrivateKey", "accessKey"] {
