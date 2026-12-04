@@ -108,3 +108,7 @@ Two more answers, the same day, after the senior review of PR #424:
 One more answer, the same day, after the second senior review of PR #424:
 
 7. **Dotted values in F-51.12's `key-assignment` rule.** A value may hold `.`, so a dotted secret is removed whole and no tail after a dot is stored: `SIGNING_KEY=AbCdEfGh12345678.Zq9xWv8uTs7rQp6o` becomes `SIGNING_KEY=[REDACTED]`, where the review's option (b) had left `.Zq9xWv8uTs7rQp6o`. A full stop at the end of a value stays in the text. Accepted cost: an ordinary `_key` value with a dot that meets the filter (16 or more characters, a digit) is removed whole too, such as `path_key=src/components/v2/Button.tsx` (run in a scratch build: `path_key=[REDACTED]`). Reason, as in row 3: a missed key stores a live credential; a false hit costs one word. → F-51.12.
+
+**Not an owner answer**, recorded here so it is not read as one (third senior review of PR #424, m2):
+
+- **A bare `key-assignment` value has no end condition** (F-51.12, the second senior review's option (b)). This was the authoring session's choice on 2026-12-04, not the owner's: the second review recommended option (b), and the session took it because it keeps the locked test `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` passing with no change to its lines. Its cost, a bare value that runs on past a character outside the alphabet losing only its head, is pinned and disclosed in F-51.12. Answer 7 builds on it, but the owner was not asked about option (b) itself.
