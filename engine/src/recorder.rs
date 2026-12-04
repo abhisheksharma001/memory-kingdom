@@ -204,8 +204,10 @@ fn under(name: &str, parent: Under) -> Under {
 /// member is under `Authorization` when it is a string or a list of strings;
 /// in an array, so is a string right after such a name.
 fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a str)>) {
-    // `under` marks a name `Authorization` only through the header rule,
-    // whose name is ASCII, so a string without it is not scanned.
+    // `under` marks a name `Authorization` only through the header rule, whose name is
+    // ASCII, or for a name too long to probe, which pass B then withholds together with
+    // anything of 8 bytes or more after it; so a string without "authorization" is not
+    // scanned.
     let names_header = |item: &Value| {
         item.as_str().is_some_and(|text| {
             text.as_bytes().windows(13).any(|run| run.eq_ignore_ascii_case(b"authorization"))
