@@ -16283,38 +16283,40 @@ Restore and rerun to the full count.
 
 ### F-51.8e — Tests only: the recorder's removed words add up, their wider half, a block key's `text_bytes`, and every 8 characters of the planted token (issues #410, #411, #412, #418)
 
-**Status:** ready. Ticket written 2026-12-05 by an Opus 5.5 planner from `main` at `381c698` (after F-51.8d, PR #427, and the fix of bug F-B2, PR #429, both of which changed `../engine/src/recorder.rs`; the four issues were filed at `f3092ec`, so every line, count, and test name here was read again on `381c698`). The owner's answer (2026-12-02, memo D-083): the four issues that only change tests become one tests step after F-51.8d. Nothing here is built on `main`: the tests, the breaks, and the counts below were run on a scratch copy of `381c698`'s `../engine/`, with made-up values only.
+**Status:** ready. Ticket written 2026-12-05 by an Opus 5.5 planner from `main` at `381c698` (after F-51.8d, PR #427, and the fix of bug F-B2, PR #429, both of which changed `../engine/src/recorder.rs`; the four issues were filed at `f3092ec`, so every line, count, and test name here was read again on `381c698`). The owner's answer (2026-12-02, memo D-083): the four issues that only change tests become one tests step after F-51.8d. Nothing here is built on `main`: the tests, the breaks, and the counts below were run on a scratch copy of `381c698`'s `../engine/`, with made-up values only. A fresh review agent attacked the first draft (`bab7fcb`) before any PR: two majors (the #411 test let an assignment's or a header's word through under two breaks; the lock checks did not see a commit made before the `test-change`), two minors (code after the test block passed the checks; `intentions-v1.md` did not name this step), and three nits; each was reproduced on the scratch copy and is answered in this ticket.
 **PR:** one, three commits (**Change**). The PR body closes #410, #411, #412, and #418.
 **Depends on:** F-51.8d (merged, PR #427) and the fix of bug F-B2 (merged, PR #429). Nothing open.
 **Blocks:** nothing in code: no program line changes. **Open point (owner):** whether F-51.8c waits for this step is not written anywhere. Memo D-083 says only "after F-51.8d", and F-51.8c's **Depends on** does not name it. The planner's read: F-51.8c need not wait, since the installed program is the same with or without these tests; the build order lists this step first only because it is ready first.
 **Research:** none. No time-varying fact is used; cargo-mutants 27.1.0 and `cargo` 1.98.0 are the local versions the numbers below came from.
 **Model:** Sonnet 5.5, high effort — tests only, and every line of test code and every expected value is given below. A session on another model stops and says so.
-**Senior review:** required — the step changes a test yardstick: the FR-23 property test of the recorder (`fr23_no_planted_token_reaches_the_store_through_either_channel`), which later steps that touch the recorder or `redact` are judged by (section 14a). Opus 5.5 in a session that did not build it. It checks that the `test-change` commit holds exactly **The test change** and nothing else, that no line above `mod tests {` changed, and that each row of **Breaks** fails as written.
-**Confidence:** 0.92 — every test below passed on the scratch copy of `381c698`, and each break was run there before and after the tests were added. Not higher: no break was found that only the strengthened property test catches (#418's break also fails six other tests); macOS only; a later change to `redact`'s rules (such as PR #424's planned F-51.12) can move the expected values, and then that change is its own `test-change`.
+**Senior review:** required — the step changes a test yardstick: the FR-23 property test of the recorder (`fr23_no_planted_token_reaches_the_store_through_either_channel`), which later steps that touch the recorder or `redact` are judged by (section 14a). Opus 5.5 in a session that did not build it. It checks that the `test-change` commit holds exactly **The test change** and nothing else, that no line above `mod tests {` or after its closing line changed, and that each row of **Breaks** fails as written.
+**Confidence:** 0.92 — every test below passed on the scratch copy of `381c698`, and each break was run there before and after the tests were added; a fresh agent's attack on the first draft was reproduced and answered. Not higher: no break was found that only the strengthened property test catches (#418's break also fails six other tests); macOS only; a later change to `redact`'s rules (such as PR #424's planned F-51.12) can move the expected values, and then that change is its own `test-change`.
 **Serves:** PRD FR-23; F-51.8b's acceptance line "the stored body and trace SHALL hold no 8 characters in a row of it"; issues #410, #411, #412, #418.
-**Files:** `../engine/src/recorder.rs` (its `mod tests` only: 4 lines of one test replaced by 10, three tests added at the end), `steps.md` (this ticket's **Status** and the Status paragraph at the top), `../.claude/CLAUDE.md` (one sentence).
-**Locked tests:** `../engine/src/recorder.rs` from `mod tests {`. The one exception is the `test-change` commit (**Change** 1), which changes exactly the 4 old lines of `fr23_no_planted_token_reaches_the_store_through_either_channel` shown in **The test change** and nothing else (rule 19: changing a test is its own step, titled `test-change`; this is that step for #418). After that commit the block is locked again: the three new tests go at the end of the block, after `a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason`, and the section 19 block check against the `test-change` commit prints `locked-ok` (**Verify**). No other file under `../engine/` changes.
+**Files:** `../engine/src/recorder.rs` (its `mod tests` only: 4 lines of one test replaced by 10, three tests added at the end), `steps.md` (this ticket's **Status** and the Status paragraph at the top), `../.claude/CLAUDE.md` (one sentence), `intentions-v1.md` (one phrase in §10, **Change** 3).
+**Locked tests:** `../engine/src/recorder.rs` from `mod tests {`. The one exception is the `test-change` commit (**Change** 1), which changes exactly the 4 old lines of `fr23_no_planted_token_reaches_the_store_through_either_channel` shown in **The test change** and nothing else (rule 19: changing a test is its own step, titled `test-change`; this is that step for #418). After that commit the block is locked again: the three new tests go at the end of the block, after `a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason`, and the section 19 block check against the `test-change` commit prints `locked-ok` (**Verify**). No other file under `../engine/` changes. As in F-60 (PR #85) and F-61, the `test-change` is the PR's own first commit, not a PR of its own: the owner chose that form for F-60 on 2026-11-12 (its option (a), named there a deviation from rules 0.3 and 0.14), and F-61 used it again. Here the step changes no program line, so the step and its `test-change` are one.
 
-**Today, on `381c698`** (all 232 library tests pass; `recorder::` has 19). Each gap below is a hand break that every test target passes today (`cargo test` from `../engine/`: library 232, program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0, 0 failed, for each of the seven breaks, run one at a time):
+**Today, on `381c698`** (all 232 library tests pass; `recorder::` has 19). Each gap below is a hand break that every test target passes today (`cargo test` from `../engine/`: library 232, program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0, 0 failed, for each of the nine breaks, run one at a time):
 
 | Issue | What no test pins | Break that passes every test today | What the new test sees under that break |
 |---|---|---|---|
 | #410 | `redact_response` (`recorder.rs:279`, `:293`–`:296`) gathers, over all strings, the words pass A took out of a string, and keeps none of them from any other string (`:317`). Every test has at most one string that loses words, so a set that held only one string's words passes | rows 1 and 2 of **Breaks** | `{"password":"S3cretOne99","token":"T0kenTwo88","x":"S3cretOne99 T0kenTwo88 deploy"}` stores `deploy redacted s3cretone99` (row 1) or `deploy redacted t0kentwo88` (row 2): a secret's value as a word. Today: `deploy redacted` |
-| #411 | The words are gathered when **any** rule took something out of a string (`:293`, `if !found.is_empty()`), not only under a secret's or an `Authorization` key, not only for rules other than `<private>`, and not only when one rule matched | rows 3, 4, and 5 | `{"a":"<private>hiddenword99</private>","b":"hiddenword99 deploy"}` stores `deploy hiddenword99` (rows 3 and 4); with ` api_key=Zq8Rk2Lm9Xw4` added to `a`, `api deploy hiddenword99 key redacted` (row 5). Today: `deploy` and `api deploy key redacted` |
-| #412 | A key that holds a block's start adds an empty string (`:238`–`:240`), and `text_bytes` (`:100`) counts its line break. Only the trace number shows it, and no test reads that number for such a key | rows 6 and 7 | `{"<private>":"hidden"}` gives `text_bytes` 8 (row 6) or 6 (row 7). Today: 7 (the empty string, a line break, and `hidden`) |
-| #418 | The property test (`:855`–`:886`) looks for one piece of the planted token, `token[4..20]` (`:875`), in the body, the trace, and the stored body. A redactor that lets the rest of the token through passes it | row 8 (a `redact.rs` change; it fails six other tests, but not the property test) | the property test fails: the last 20 characters of the token stay in the body |
+| #411 | The words are gathered when **any** rule took something out of a string (`:293`, `if !found.is_empty()`), not only under a secret's or an `Authorization` key: an assignment, an `Authorization` header, or `<private>` in a plain string, alone or with another rule | rows 3 to 7 | `{"a":"api_key=Zq8Rk2Lm9Xw4","b":"Zq8Rk2Lm9Xw4 deploy"}` stores `api deploy key redacted zq8rk2lm9xw4` (rows 3 and 6); `{"a":"Authorization: Bearer abc123def456ghi","b":"abc123def456ghi deploy"}` stores `abc123def456ghi authorization bearer deploy redacted` (rows 3, 6, and 7); `{"a":"<private>hiddenword99</private>","b":"hiddenword99 deploy"}` stores `deploy hiddenword99` (rows 3 and 4); with ` api_key=Zq8Rk2Lm9Xw4` added to `a`, `api deploy hiddenword99 key redacted` (rows 3 and 5). Today: `api deploy key redacted`, `authorization bearer deploy redacted`, `deploy`, and `api deploy key redacted` |
+| #412 | A key that holds a block's start adds an empty string (`:238`–`:240`), and `text_bytes` (`:100`) counts its line break. Only the trace number shows it, and no test reads that number for such a key | rows 8 and 9 | `{"<private>":"hidden"}` gives `text_bytes` 8 (row 8) or 6 (row 9). Today: 7 (the empty string, a line break, and `hidden`) |
+| #418 | The property test (`:855`–`:886`) looks for one piece of the planted token, `token[4..20]` (`:875`), in the body, the trace, and the stored body. A redactor that lets the rest of the token through passes it | row 10 (a `redact.rs` change; it fails six other tests, but not the property test) | the property test fails: the last 20 characters of the token stay in the body |
 
 cargo-mutants finds none of these gaps: `cargo mutants -f src/recorder.rs -F prepare -F collect_strings -F redact_response -- --lib` on `381c698` gives `42 mutants tested in 9m: 40 caught, 2 unviable`, 0 missed (its operators do not clear a set, add a guard, or change a string). So the hand breaks are the proof.
 
 **Planner choices** (open to the senior reviewer's objection):
 1. **#410's case is a new test, not a line added to `a_secret_under_its_name_is_not_kept_from_another_string`** (the issue's suggestion): so the only old test that changes is the property test, and the lock check stays simple.
 2. **#418 checks the same three places as before** (the prepared body, the prepared trace, and the stored body read back with `read_source_event`), now for every 8 characters in a row of the whole token, `ghp_` included (33 pieces of a 40-character token), lowercased. A piece of only filler letters could in theory match by chance; the 200 seeds are fixed, and all pass.
-3. **No break inside `recorder.rs` was found for #418** that lets a token's tail through and fails only the property test; row 8 changes `redact.rs`'s GitHub rule instead, which is what a tail leak looks like.
+3. **No break inside `recorder.rs` was found for #418** that lets a token's tail through and fails only the property test; row 10 changes `redact.rs`'s GitHub rule instead, which is what a tail leak looks like.
+4. **#412's test asserts only the body and `text_bytes`, not the whole trace:** today a `<private>` tag in a key adds no `private-tag` count (`redactions` is `{}`, since only values are scanned for it), and pinning that would lock a count no rule asks for.
+5. **#411's test has one case for each rule that can take a word out of a plain string** (an assignment, an `Authorization` header, `<private>`) and one with two rules, so each of rows 3 to 7 fails it; the review agent found rows 6 and 7 with the first draft's two cases, which both held `<private>`.
 
 **Change:**
 1. **Commit 1, `test-change: the recorder's property test checks every 8 characters of the token (issue #418)`** (the message starts with `test-change:`; **Verify** finds the commit by it). Apply **The test change** below and nothing else. All 232 library tests pass.
 2. **Commit 2, `F-51.8e: three recorder tests for issues #410, #411, #412`.** Add **The new tests** at the end of `mod tests`, just before the file's last line (`}`). Library 235.
-3. **Commit 3, the docs:** this ticket's **Status** with what was learned; in the Status paragraph of `steps.md`, `F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready` becomes `F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is done`; in `../.claude/CLAUDE.md`, at the end of the F-51.8b bullet, add ` F-51.8e: tests only; the recorder's property test checks every 8 characters of the planted token, and three tests pin the removed-words rule and the bytes a block's key adds (issues #410, #411, #412, #418).` If a phrase is missing, stop and report.
+3. **Commit 3, the docs:** this ticket's **Status** with what was learned; in the Status paragraph of `steps.md`, `F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready` becomes `F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is done`; in `intentions-v1.md` §10, `F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418) is ready.` becomes `F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418) is done.`; in `../.claude/CLAUDE.md`, at the end of the F-51.8b bullet, add ` F-51.8e: tests only; the recorder's property test checks every 8 characters of the planted token, and three tests pin the removed-words rule and the bytes a block's key adds (issues #410, #411, #412, #418).` If a phrase is missing, stop and report.
 
 **The test change** (commit 1; `git apply` takes it on `381c698`, checked):
 
@@ -16364,10 +16366,16 @@ Why it is allowed: rule 19 locks a test while code is built, and says changing a
 
     #[test]
     fn a_word_any_rule_took_out_of_a_plain_string_is_not_kept_from_another() {
-        // Issue #411: not only a string under a secret's name. A word the
-        // `<private>` rule took out of a string under no such name, or two
-        // rules at once, is kept from no other string.
+        // Issue #411: not only a string under a secret's name. A word that any
+        // one rule (an assignment, an `Authorization` header, or `<private>`),
+        // or several at once, took out of a string under no such name is kept
+        // from no other string.
         for (response, kept) in [
+            (json!({"a": "api_key=Zq8Rk2Lm9Xw4", "b": "Zq8Rk2Lm9Xw4 deploy"}), ("api deploy key redacted", json!({"secret-assignment": 1}))),
+            (
+                json!({"a": "Authorization: Bearer abc123def456ghi", "b": "abc123def456ghi deploy"}),
+                ("authorization bearer deploy redacted", json!({"authorization-header": 1})),
+            ),
             (json!({"a": "<private>hiddenword99</private>", "b": "hiddenword99 deploy"}), ("deploy", json!({"private-tag": 1}))),
             (
                 json!({"a": "<private>hiddenword99</private> api_key=Zq8Rk2Lm9Xw4", "b": "hiddenword99 deploy"}),
@@ -16392,13 +16400,8 @@ Why it is allowed: rule 19 locks a test while code is built, and says changing a
             let input = json!({"session_id": "s", "tool_use_id": "t", "hook_event_name": "PostToolUse",
                 "tool_name": "mcp__db__query", "tool_input": {}, "tool_response": response});
             let Ok(Prepared::Event { body, trace, .. }) = prepare(input.to_string().as_bytes(), Channel::Tool) else { panic!() };
-            assert_eq!(body, "redacted", "{shown}");
-            assert_eq!(
-                serde_json::from_str::<serde_json::Value>(&trace).expect("trace"),
-                json!({"hook": "PostToolUse", "tool": "mcp__db__query", "text_bytes": text_bytes, "words": 1,
-                       "unmatchable_dropped": 0, "dropped": 0, "redactions": {}}),
-                "{shown}"
-            );
+            let trace: serde_json::Value = serde_json::from_str(&trace).expect("trace");
+            assert_eq!((body.as_str(), &trace["text_bytes"]), ("redacted", &json!(text_bytes)), "{shown}");
         }
     }
 ```
@@ -16407,7 +16410,7 @@ The block opens with an empty line, so the new tests sit one blank line after th
 
 **Acceptance:**
 - WHEN pass A takes words out of more than one string of a tool's response THEN the stored body SHALL hold none of the words taken out of any of them, also where another string holds them.
-- WHEN any rule (the `<private>` rule alone, or two rules at once) takes words out of a string under no secret's or `Authorization` key THEN the stored body SHALL hold none of those words from another string.
+- WHEN any one rule (an assignment, an `Authorization` header, or `<private>`) or several rules at once take words out of a string under no secret's or `Authorization` key THEN the stored body SHALL hold none of those words from another string.
 - WHEN a key of a tool's response holds a block's start THEN `text_bytes` in the trace SHALL count one line break for the empty string it adds (`{"<private>":"hidden"}` gives 7, `{"<private>":1}` gives 0).
 - For every seed of the property test, the stored body, the trace, and the prepared body SHALL hold no 8 characters in a row of the planted token, in any letter case (property, 200 seeds through both channels).
 - No line of `../engine/` outside `recorder.rs`'s `mod tests` SHALL change.
@@ -16415,22 +16418,27 @@ The block opens with an empty line, so the new tests sit one blank line after th
 **Verify** (from the repo root; numbers from the scratch run):
 - `cargo test --manifest-path engine/Cargo.toml` → library 235 (232 + 3), program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0, `0 failed`; `cargo test --manifest-path engine/Cargo.toml --lib recorder::` → `22 passed`. At commit 1 alone: library 232, 0 failed.
 - `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` prints nothing; `python3 -m pytest contract/ -q` → `7 passed`; `python3 scripts/check_prd.py` → ok.
-- No code line changed (prints `code-same`, then nothing):
+- No code line changed, and the `test-change` commit is the branch's first and holds only **The test change**. Run in bash or zsh; a pass prints `code-same`, `block-ends-file`, `tc-first`, one line `10`, `4`, `engine/src/recorder.rs` (tab-separated), and `no-skip-markers`, and nothing else:
   ```
-  f=engine/src/recorder.rs; diff <(git show origin/main:$f | sed '/^mod tests {/,$d') <(sed '/^mod tests {/,$d' $f) && echo code-same
-  git diff --name-only origin/main -- engine ':(exclude)engine/src/recorder.rs'
+  f=engine/src/recorder.rs; m=$(git merge-base origin/main HEAD)
+  diff <(git show $m:$f | sed '/^mod tests {/,$d') <(sed '/^mod tests {/,$d' $f) >/dev/null && echo code-same || echo CODE-CHANGED
+  git diff --name-only $m -- engine ':(exclude)engine/src/recorder.rs'
+  [ "$(sed -n '/^mod tests {/,$p' $f | sed '1,/^}$/d' | grep -c .)" = 0 ] && echo block-ends-file || echo CODE-AFTER-BLOCK
+  tc=$(git log --format=%H -1 --grep='^test-change:' origin/main..HEAD)
+  [ "$(git rev-parse $tc^)" = "$m" ] && echo tc-first || echo TC-NOT-FIRST
+  git diff --numstat $m $tc
+  git diff $m -- engine | grep -E '^\+.*(#\[ignore|#\[should_panic|return;)' || echo no-skip-markers
   ```
-- The `test-change` commit holds only **The test change**: `tc=$(git log --format=%H -1 --grep='^test-change:' origin/main..HEAD); git diff --numstat $tc^ $tc` prints one line, `10`, `4`, and `engine/src/recorder.rs` (tab-separated), and `git diff $tc^ $tc` shows the lines of **The test change** and no others.
+  `git diff $tc^ $tc` shows the lines of **The test change** and no others. Tried on clones of this repo: the built branch passes; a commit before the `test-change` that deletes an old assertion prints `TC-NOT-FIRST` and `10 5`; `pub fn sneaky_program_item() -> usize { 42 }` after the block's last line prints `CODE-AFTER-BLOCK`; an `#[ignore]` on a new test prints that line instead of `no-skip-markers` (each in bash and zsh). The new tests hold no `return;`.
 - The section 19 block check, with the `test-change` commit as base, prints `locked-ok` (checked in zsh and bash on the scratch copy):
   ```
   f=engine/src/recorder.rs; b=$(git log --format=%H -1 --grep='^test-change:' origin/main..HEAD); o=$(git show $b:$f | sed -n '/^mod tests {/,$p' | sed '$d')
   n=$(sed -n '/^mod tests {/,$p' $f); [[ "$n" == "$o"$'\n'* ]] && echo locked-ok || echo LOCK-BROKEN
   ```
-  Against `origin/main` it prints `LOCK-BROKEN`, because of the changed test; that is expected and is why the base is the `test-change` commit. This check counts only together with the `git diff $tc^ $tc` check above.
-- The diff adds no `#[ignore]`, `#[should_panic]`, or early `return;` to any test.
+  Against `origin/main` it prints `LOCK-BROKEN`, because of the changed test; that is expected and is why the base is the `test-change` commit. This check counts only together with the checks above.
 - The breaks below, then the mutants run.
 
-**Breaks** (each alone on the built code, then `git checkout -- engine/src/recorder.rs engine/src/redact.rs`; run `cargo test --manifest-path engine/Cargo.toml --lib`, 235 tests; the module path is left off). Rows 1 to 7 pass every test on `381c698` (**Today**); row 8 passes the old property test there.
+**Breaks** (each alone on the built code, then `git checkout -- engine/src/recorder.rs engine/src/redact.rs`; run `cargo test --manifest-path engine/Cargo.toml --lib`, 235 tests; the module path is left off). Rows 1 to 9 pass every test on `381c698` (**Today**); row 10 passes the old property test there.
 
 | # | File | Break | Library | Failing tests |
 |---|---|---|---|---|
@@ -16439,13 +16447,15 @@ The block opens with an empty line, so the new tests sit one blank line after th
 | 3 | `recorder.rs` | only under a secret's or `Authorization` key: `if !found.is_empty() {` becomes `if !found.is_empty() && matches!(*above, Under::Secret \| Under::Authorization) {` | `234 passed; 1 failed` | `a_word_any_rule_took_out_of_a_plain_string_is_not_kept_from_another` |
 | 4 | `recorder.rs` | not for `<private>`: `if !found.is_empty() {` becomes `if found.iter().any(\|(id, _)\| *id != "private-tag") {` | `234 passed; 1 failed` | `a_word_any_rule_took_out_of_a_plain_string_is_not_kept_from_another` |
 | 5 | `recorder.rs` | only when one rule matched: `if !found.is_empty() {` becomes `if found.len() == 1 {` | `234 passed; 1 failed` | `a_word_any_rule_took_out_of_a_plain_string_is_not_kept_from_another` |
-| 6 | `recorder.rs` | the block key's string is one byte: `out.push((below, ""));` becomes `out.push((below, " "));` | `234 passed; 1 failed` | `text_bytes_counts_the_empty_string_a_block_s_key_adds` |
-| 7 | `recorder.rs` | no string of its own for a block key over a string: `if below == Under::Block {` becomes `if below == Under::Block && !item.is_string() {` | `234 passed; 1 failed` | `text_bytes_counts_the_empty_string_a_block_s_key_adds` |
-| 8 | `redact.rs` | the GitHub rule takes 16 characters after `ghp_`: `gh[pour]_[A-Za-z0-9]{30,}` becomes `gh[pour]_[A-Za-z0-9]{16}` | `228 passed; 7 failed` | `fr23_no_planted_token_reaches_the_store_through_either_channel`, `a_prompt_is_stored_redacted_cut_and_untrusted`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text`, and `redact`'s `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set` (on `381c698`: the same six fail and the property test passes) |
+| 6 | `recorder.rs` | only under a key, or for `<private>`: `if !found.is_empty() {` becomes `if !found.is_empty() && (*above != Under::Plain \|\| found.iter().any(\|(id, _)\| *id == "private-tag")) {` | `234 passed; 1 failed` | `a_word_any_rule_took_out_of_a_plain_string_is_not_kept_from_another` |
+| 7 | `recorder.rs` | only under a key, or for `<private>` or an assignment: `if !found.is_empty() {` becomes `if !found.is_empty() && (*above != Under::Plain \|\| found.iter().any(\|(id, _)\| *id == "private-tag" \|\| *id == "secret-assignment")) {` | `234 passed; 1 failed` | `a_word_any_rule_took_out_of_a_plain_string_is_not_kept_from_another` |
+| 8 | `recorder.rs` | the block key's string is one byte: `out.push((below, ""));` becomes `out.push((below, " "));` | `234 passed; 1 failed` | `text_bytes_counts_the_empty_string_a_block_s_key_adds` |
+| 9 | `recorder.rs` | no string of its own for a block key over a string: `if below == Under::Block {` becomes `if below == Under::Block && !item.is_string() {` | `234 passed; 1 failed` | `text_bytes_counts_the_empty_string_a_block_s_key_adds` |
+| 10 | `redact.rs` | the GitHub rule takes 16 characters after `ghp_`: `gh[pour]_[A-Za-z0-9]{30,}` becomes `gh[pour]_[A-Za-z0-9]{16}` | `228 passed; 7 failed` | `fr23_no_planted_token_reaches_the_store_through_either_channel`, `a_prompt_is_stored_redacted_cut_and_untrusted`, `a_secret_under_a_key_of_a_structured_response_is_redacted`, `tool_output_is_stored_as_the_word_set_of_its_redacted_text`, and `redact`'s `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set` (on `381c698`: the same six fail and the property test passes) |
 
 Restore and rerun to the full count.
 
-**Mutants:** from `../engine/`, with cargo-mutants 27.1.0: `cargo mutants -f src/recorder.rs -F prepare -F collect_strings -F redact_response -- --lib` → `42 mutants tested in 8m: 40 caught, 2 unviable`, 0 missed (the two unviable are `prepare` and `redact_response` returning `Default::default()`). Equal to `381c698`'s run: these tests close gaps the tool's operators do not reach (**Today**).
+**Mutants:** from `../engine/`, with cargo-mutants 27.1.0: `cargo mutants -f src/recorder.rs -F prepare -F collect_strings -F redact_response -- --lib` → `42 mutants tested in 7m: 40 caught, 2 unviable`, 0 missed (the two unviable are `prepare` and `redact_response` returning `Default::default()`). Equal to `381c698`'s run: these tests close gaps the tool's operators do not reach (**Today**).
 
 **Must not:** change any line of `../engine/` outside `recorder.rs`'s `mod tests` (no program line, no `redact.rs`, `stored_form.rs`, `lib.rs`, binary, or test file); change any old test other than the lines of **The test change**, or put that change in the same commit as anything else; loosen any assertion; add an `#[ignore]` or a dependency; use a real secret (every value here is made up); edit `~/.claude/settings.json` or touch `~/.fieldjay`. If a count, a stored value, or a break row differs from this ticket, stop and report it.
 **Patch or fix:** Fix — the four test gaps are closed by tests that fail when their rule breaks; no program behaviour changes.
