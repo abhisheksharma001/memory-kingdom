@@ -838,4 +838,57 @@ mod tests {
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }
+
+    /// Not a test. A tool input whose result is the JSON text `response`.
+    fn raw_tool_input(response: &str) -> Vec<u8> {
+        format!(
+            r#"{{"session_id":"s","tool_use_id":"t","cwd":"/w","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"ls"}},"tool_response":{response}}}"#
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn a_lone_surrogate_is_refused_with_its_own_reason() {
+        // Half of a character, as when a text is cut inside an emoji: a lone
+        // high, a lone low, a high before a letter, before another escape,
+        // and before another high; in a value, a key, and a prompt.
+        for response in [
+            r#"{"stdout":"deploy \ud83d"}"#,
+            r#"{"stdout":"deploy \ude00 staging"}"#,
+            r#"{"stdout":"deploy \ud83dstaging"}"#,
+            r#"{"stdout":"deploy \ud83d\n"}"#,
+            r#"{"stdout":"deploy \ud83d\ud83d\ude00"}"#,
+            r#"{"st\ude00":"deploy"}"#,
+        ] {
+            assert_eq!(prepare(&raw_tool_input(response), Channel::Tool), Err("input: a lone UTF-16 surrogate"), "{response:?}");
+        }
+        let prompt = br#"{"session_id":"s","prompt_id":"p","hook_event_name":"UserPromptSubmit","prompt":"deploy \ud83d"}"#;
+        assert_eq!(prepare(prompt, Channel::Prompt), Err("input: a lone UTF-16 surrogate"));
+        // A whole pair, and a backslash before the letters, are read.
+        for (response, body) in [(r#"{"stdout":"deploy \ud83d\ude00"}"#, "deploy"), (r#"{"stdout":"deploy \\ud83d"}"#, "deploy ud83d")] {
+            assert_eq!(body_of(&prepare(&raw_tool_input(response), Channel::Tool).expect("prepare")), body, "{response:?}");
+        }
+        // Another broken escape keeps the general reason.
+        for response in [r#""\ud83""#, r#""\ud8zz""#] {
+            assert_eq!(prepare(&raw_tool_input(response), Channel::Tool), Err("input: not a JSON object"), "{response:?}");
+        }
+    }
+
+    #[test]
+    fn a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason() {
+        let nested = |depth: usize| raw_tool_input(&format!("{}\"deploy\"{}", "[".repeat(depth), "]".repeat(depth)));
+        assert!(prepare(&nested(100), Channel::Tool).is_ok());
+        for (channel, input, reason) in [
+            (Channel::Tool, raw_tool_input(r#"{"n":1e400,"stdout":"deploy"}"#), "input: a number is out of range"),
+            (Channel::Tool, nested(200), "input: nested too deeply"),
+            (Channel::Tool, raw_tool_input(r#"{"n":1e,"stdout":"deploy"}"#), "input: not a JSON object"),
+            (Channel::Tool, tool_input("", "Bash", "ls", "deploy"), "tool_use_id: empty"),
+            (Channel::Prompt, prompt_input("", "deploy"), "prompt_id: empty"),
+        ] {
+            assert_eq!(prepare(&input, channel), Err(reason));
+        }
+        // One character is an id.
+        assert!(prepare(&tool_input("t", "Bash", "ls", "deploy"), Channel::Tool).is_ok());
+        assert!(prepare(&prompt_input("p", "deploy"), Channel::Prompt).is_ok());
+    }
 }
