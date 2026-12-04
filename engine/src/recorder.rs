@@ -61,7 +61,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     if input.len() > HOOK_INPUT_MAX_BYTES {
         return Err("input: over 4 MiB");
     }
-    let hook: Value = serde_json::from_slice(input).map_err(|_| "input: not a JSON object")?;
+    let hook: Value = serde_json::from_slice(input).map_err(|error| parse_reason(&error))?;
     let field = |name: &str| hook.get(name).and_then(Value::as_str);
     let (expected, kind) = match channel {
         Channel::Prompt => ("UserPromptSubmit", "coding.prompt"),
@@ -75,6 +75,9 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     let (event_id, text_bytes, redacted, mut trace) = match channel {
         Channel::Prompt => {
             let id = field("prompt_id").ok_or("prompt_id: missing")?;
+            if id.is_empty() {
+                return Err("prompt_id: empty");
+            }
             let text = field("prompt").ok_or("prompt: missing")?;
             (format!("cc-prompt-{id}"), text.len(), redact(text), json!({ "hook": expected }))
         }
@@ -88,6 +91,9 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
                 return Ok(Prepared::Skip("own_command"));
             }
             let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
+            if id.is_empty() {
+                return Err("tool_use_id: empty");
+            }
             let mut leaves = Vec::new();
             collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
             // The strings joined by line breaks: what the size limit counts.
@@ -123,6 +129,23 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
         }
     };
     Ok(Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() })
+}
+
+/// Why `serde_json` refused the input, as one of four fixed reasons. A lone
+/// UTF-16 surrogate (half of a character, as when a text is cut inside an
+/// emoji) is still refused: read as U+FFFD it would let some secrets through
+/// whole (the owner's answer, 2026-12-02).
+fn parse_reason(error: &serde_json::Error) -> &'static str {
+    let text = error.to_string();
+    if text.starts_with("lone leading surrogate") || text.starts_with("unexpected end of hex escape") {
+        "input: a lone UTF-16 surrogate"
+    } else if text.starts_with("number out of range") {
+        "input: a number is out of range"
+    } else if text.starts_with("recursion limit exceeded") {
+        "input: nested too deeply"
+    } else {
+        "input: not a JSON object"
+    }
 }
 
 /// The tool's name for the trace, or `other` when it is not a short plain name
