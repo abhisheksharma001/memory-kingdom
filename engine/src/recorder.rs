@@ -612,6 +612,41 @@ mod tests {
     }
 
     #[test]
+    fn a_header_written_as_a_name_and_value_pair_stores_no_token() {
+        // Bug F-B2: a header held as a name/value pair (HAR, Postman, Fetch
+        // API entries, Node.js `rawHeaders`) stored its token, since the name
+        // is a value there and not a key.
+        let g = Gen::new(51);
+        let mut runs = 0;
+        let mut leaks = Vec::new();
+        for scheme in ["Bearer", "Basic", "token", "Bot", "ApiKey", "DPoP"] {
+            for name in ["Authorization", "Proxy-Authorization"] {
+                let token = g.text(ALNUM, 24);
+                let value = format!("{scheme} {token}");
+                let value = value.as_str();
+                for (shape, response) in [
+                    ("HAR pair", json!({"headers": [{"name": name, "value": value}]})),
+                    ("Postman pair", json!({"key": name, "value": value})),
+                    ("list of [name, value] pairs", json!({"headers": [[name, value]]})),
+                    ("flat rawHeaders list", json!({"rawHeaders": ["Host", "api.example.test", name, value]})),
+                    ("Key/Value pair", json!({"Key": name, "Value": value})),
+                    ("Name/Value pair", json!({"Name": name, "Value": value})),
+                    ("Key/Value pair with a list Value", json!([{"Key": name, "Value": [value]}])),
+                ] {
+                    runs += 1;
+                    let body = stored(response).0.to_lowercase();
+                    let token = token.to_lowercase();
+                    if (0..=token.len() - 8).any(|i| body.contains(&token[i..i + 8])) {
+                        leaks.push(format!("{scheme} / {name} / {shape}: {body:?}"));
+                    }
+                }
+            }
+        }
+        assert_eq!(runs, 84);
+        assert!(leaks.is_empty(), "{} of 84 store the token:\n{}", leaks.len(), leaks.join("\n"));
+    }
+
+    #[test]
     fn the_key_rules_are_the_redactor_s_and_each_pass_is_needed() {
         // Senior review of PR #404, finding 6.
         for name in ["API-KEY", "client_secret", "token", "credentials", "passphrase", "PrivateKey", "accessKey"] {
