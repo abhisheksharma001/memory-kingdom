@@ -665,14 +665,19 @@ mod tests {
                     runs += 1;
                     let body = stored(response).0.to_lowercase();
                     let token = token.to_lowercase();
-                    if (0..=token.len() - 8).any(|i| body.contains(&token[i..i + 8])) {
+                    // The marker stands where the token was, and the header's
+                    // other words are kept.
+                    let words: Vec<&str> = body.split(' ').collect();
+                    let lower = name.to_lowercase();
+                    let kept = ["redacted", scheme.to_lowercase().as_str()].into_iter().chain(lower.split('-')).all(|word| words.contains(&word));
+                    if !kept || (0..=token.len() - 8).any(|i| body.contains(&token[i..i + 8])) {
                         leaks.push(format!("{scheme} / {name} / {shape}: {body:?}"));
                     }
                 }
             }
         }
         assert_eq!(runs, 84);
-        assert!(leaks.is_empty(), "{} of 84 store the token:\n{}", leaks.len(), leaks.join("\n"));
+        assert!(leaks.is_empty(), "{} of 84 store the token or lose a header word:\n{}", leaks.len(), leaks.join("\n"));
     }
 
     #[test]
