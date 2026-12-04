@@ -16,7 +16,7 @@
 //! `DUE_DEFAULT_PREVIEW_BYTES`. No `task_scope` is printed, and no command
 //! that closes a reminder. Nothing due prints nothing.
 //!
-//! It fails open: on any error it prints nothing on stdout, one line on
+//! `due` fails open: on any error it prints nothing on stdout, one line on
 //! stderr, and exits 2. On a session start Claude Code shows that line to the
 //! user only, and a session-start hook cannot block (vendor hooks page, read
 //! live 2026-11-13). Exit 0 would hide the line from the user too.
@@ -35,18 +35,26 @@
 //! `due` shows an agent-made reminder's text, marked "agent-made, adopted";
 //! after a later `unadopt` it withholds the text again. An `unadopt` of a
 //! reminder that is not adopted is accepted and changes nothing (F-51.6a).
+//!
+//! `fieldjay-coding event prompt|tool` is the recorder (F-51.8b): it reads one
+//! hook input on standard input and stores at most one event, always labelled
+//! `untrusted`. It prints nothing on stdout. It exits 0 when the event is
+//! stored, was stored before, or is skipped; on any error it exits 1 with one
+//! line on stderr that holds a fixed reason and no part of the input, never
+//! exit 2.
 
 use fieldjay_engine::{
     ack_intention, adopt_intention, cancel_intention, get_intention, intention_adopted,
-    list_due_intentions, open_shared, rearm_intention, unadopt_intention, DueItem, DuePage,
-    DueReason, NewSourceEvent, RequestReport, SourceTrust, DUE_DEFAULT_MAX_ITEMS,
-    DUE_DEFAULT_PREVIEW_BYTES,
+    list_due_intentions, open_shared, rearm_intention, unadopt_intention, AppendError, DueItem,
+    DuePage, DueReason, NewSourceEvent, OpenSharedError, RequestReport, SourceTrust,
+    DUE_DEFAULT_MAX_ITEMS, DUE_DEFAULT_PREVIEW_BYTES,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, ErrorCode};
 use fieldjay_engine::recorder::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 /// The owner's principal and the coding audience (spec section 3).
 const PRINCIPAL: &str = "prn_abhishek";
@@ -54,6 +62,11 @@ const AUDIENCE: &str = "claude-code";
 /// How long a statement waits for another process's write lock. A read of a
 /// WAL file does not wait for a writer (F-51.1).
 const BUSY_MS: u32 = 2000;
+/// `event` opens the file again while it is busy, with this pause, until this
+/// long after the first try: the first switch of a new file to WAL does not
+/// wait (F-51.1).
+const OPEN_PAUSE: Duration = Duration::from_millis(10);
+const OPEN_TRIES_FOR: Duration = Duration::from_millis(1000);
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -63,7 +76,8 @@ fn main() -> ExitCode {
         ["event", "tool"] => event(Channel::Tool),
         ["event", ..] => {
             // Never exit 2 here: on `UserPromptSubmit`, exit 2 blocks the prompt.
-            eprintln!("usage: fieldjay-coding event prompt|tool");
+            // Not `eprintln!`: it panics when stderr is closed.
+            let _ = writeln!(std::io::stderr(), "usage: fieldjay-coding event prompt|tool");
             ExitCode::from(1)
         }
         ["ack", id] => close(Close::Ack, id),
@@ -72,7 +86,7 @@ fn main() -> ExitCode {
         ["adopt", id] => close(Close::Adopt, id),
         ["unadopt", id] => close(Close::Unadopt, id),
         _ => {
-            eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id>");
+            eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
             ExitCode::from(2)
         }
     }
@@ -99,41 +113,74 @@ fn due() -> ExitCode {
 /// with one line on stderr when nothing could be stored. Never exit 2: on
 /// `UserPromptSubmit` that would block the owner's prompt.
 fn event(channel: Channel) -> ExitCode {
-    let mut input = Vec::new();
-    let limit = HOOK_INPUT_MAX_BYTES as u64 + 1;
-    if std::io::stdin().take(limit).read_to_end(&mut input).is_err() {
-        eprintln!("fieldjay-coding: could not read the hook input; nothing stored");
-        return ExitCode::from(1);
-    }
     // A panic must not print any part of the input.
     std::panic::set_hook(Box::new(|_| {}));
-    let prepared = match std::panic::catch_unwind(|| prepare(&input, channel)) {
-        Ok(Ok(prepared)) => prepared,
-        Ok(Err(reason)) => {
-            eprintln!("fieldjay-coding: {reason}; nothing stored");
-            return ExitCode::from(1);
-        }
-        Err(_) => {
-            eprintln!("fieldjay-coding: the recorder failed; nothing stored");
-            return ExitCode::from(1);
-        }
-    };
-    if matches!(prepared, Prepared::Skip(_)) {
-        return ExitCode::SUCCESS;
-    }
-    let stored = (|| {
-        let conn = open_coding_file()?;
-        let now: String = conn
-            .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0))
-            .map_err(|e| e.to_string())?;
-        record(&conn, &prepared, PRINCIPAL, AUDIENCE, &now).map_err(|e| format!("{e:?}"))
-    })();
-    match stored {
-        Ok(_) => ExitCode::SUCCESS,
-        Err(_) => {
-            eprintln!("fieldjay-coding: the event could not be stored");
+    match caught(|| record_input(channel)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(reason) => {
+            // Not `eprintln!`: it panics when stderr is closed.
+            let _ = writeln!(std::io::stderr(), "fieldjay-coding: {reason}; nothing stored");
             ExitCode::from(1)
         }
+    }
+}
+
+/// `work`'s result; a panic in it becomes a fixed reason.
+fn caught(work: impl FnOnce() -> Result<(), &'static str>) -> Result<(), &'static str> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or(Err("the recorder failed"))
+}
+
+/// Read one hook input on stdin and store at most one event. `Err` is a fixed
+/// reason that holds no part of the input; nothing is stored then.
+fn record_input(channel: Channel) -> Result<(), &'static str> {
+    let mut input = Vec::new();
+    let limit = HOOK_INPUT_MAX_BYTES as u64 + 1;
+    std::io::stdin().take(limit).read_to_end(&mut input).map_err(|_| "could not read the hook input")?;
+    let prepared = prepare(&input, channel)?;
+    if matches!(prepared, Prepared::Skip(_)) {
+        return Ok(());
+    }
+    let conn = open_while_busy()?;
+    let now: String = conn
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0))
+        .map_err(|error| sql_reason(&error))?;
+    match record(&conn, &prepared, PRINCIPAL, AUDIENCE, &now) {
+        Ok(_) => Ok(()),
+        Err(AppendError::Invalid(reason)) => Err(reason),
+        Err(AppendError::Sql(error)) => Err(sql_reason(&error)),
+    }
+}
+
+/// `coding_file`, called again while the file is busy, for at most
+/// `OPEN_TRIES_FOR`.
+fn open_while_busy() -> Result<Connection, &'static str> {
+    let started = Instant::now();
+    loop {
+        let reason = match coding_file() {
+            Ok(conn) => return Ok(conn),
+            Err(error) => error.reason(),
+        };
+        if reason != BUSY || started.elapsed() >= OPEN_TRIES_FOR {
+            return Err(reason);
+        }
+        std::thread::sleep(OPEN_PAUSE);
+    }
+}
+
+/// The reason of a file another process is writing to.
+const BUSY: &str = "the file is busy";
+
+/// Why SQLite failed, as a fixed reason: its own text can hold text from the
+/// file.
+fn sql_reason(error: &rusqlite::Error) -> &'static str {
+    match error.sqlite_error_code() {
+        Some(ErrorCode::DatabaseBusy) => BUSY,
+        Some(ErrorCode::DiskFull) => "the disk is full",
+        Some(ErrorCode::ReadOnly) => "the file cannot be written",
+        Some(ErrorCode::CannotOpen) => "the file cannot be opened",
+        Some(ErrorCode::SystemIoFailure) => "the file could not be read or written",
+        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => "the file is not a usable database",
+        _ => "the file refused the event",
     }
 }
 
@@ -161,17 +208,51 @@ fn due_text() -> Result<String, String> {
     Ok(render(&page, &adopted))
 }
 
+/// Why the coding file could not be opened.
+enum OpenError {
+    Home,
+    Files(std::path::PathBuf, std::io::Error),
+    Shared(std::path::PathBuf, OpenSharedError),
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Home => write!(f, "HOME is not set"),
+            Self::Files(dir, error) => write!(f, "{}: {error}", dir.display()),
+            Self::Shared(path, error) => write!(f, "{}: {error:?}", path.display()),
+        }
+    }
+}
+
+impl OpenError {
+    /// The same, as a fixed reason with no path in it.
+    fn reason(&self) -> &'static str {
+        match self {
+            Self::Home => "HOME is not set",
+            Self::Files(..) => "the folder or the file cannot be made or written",
+            Self::Shared(_, OpenSharedError::Sql(error)) => sql_reason(error),
+            Self::Shared(..) => "the file cannot be shared",
+        }
+    }
+}
+
+/// `coding_file`, with the error as a line of text.
+fn open_coding_file() -> Result<Connection, String> {
+    coding_file().map_err(|error| error.to_string())
+}
+
 /// Open `$HOME/.fieldjay/coding.db` with `open_shared`. The folder and the file
 /// are made if they are missing, and set to 0700 and 0600 on every run,
 /// before SQLite opens the file, so its `-wal` and `-shm` files are 0600
 /// too.
-fn open_coding_file() -> Result<Connection, String> {
+fn coding_file() -> Result<Connection, OpenError> {
     let home = std::env::var_os("HOME")
         .filter(|home| !home.is_empty())
-        .ok_or("HOME is not set")?;
+        .ok_or(OpenError::Home)?;
     let dir = std::path::Path::new(&home).join(".fieldjay");
     let path = dir.join("coding.db");
-    let shown = |error: std::io::Error| format!("{}: {error}", dir.display());
+    let shown = |error: std::io::Error| OpenError::Files(dir.clone(), error);
     std::fs::create_dir_all(&dir).map_err(shown)?;
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).map_err(shown)?;
     std::fs::OpenOptions::new()
@@ -181,7 +262,7 @@ fn open_coding_file() -> Result<Connection, String> {
         .open(&path)
         .map_err(shown)?;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(shown)?;
-    open_shared(&path, BUSY_MS).map_err(|error| format!("{}: {error:?}", path.display()))
+    open_shared(&path, BUSY_MS).map_err(|error| OpenError::Shared(path, error))
 }
 
 /// The page as plain text: a header line, one line per item, and a footer
@@ -638,5 +719,39 @@ mod tests {
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }
+    }
+
+    #[test]
+    fn a_panic_while_recording_becomes_a_fixed_reason() {
+        use super::caught;
+        assert_eq!(caught(|| panic!("text of the input")), Err("the recorder failed"));
+        assert_eq!(caught(|| Err("prompt: missing")), Err("prompt: missing"));
+        assert_eq!(caught(|| Ok(())), Ok(()));
+    }
+
+    #[test]
+    fn every_sqlite_failure_has_a_fixed_reason_without_sqlite_s_own_text() {
+        use super::{sql_reason, OpenError, OpenSharedError};
+        for (code, reason) in [
+            (5, "the file is busy"),
+            (5 | (1 << 8), "the file is busy"),
+            (13, "the disk is full"),
+            (8, "the file cannot be written"),
+            (14, "the file cannot be opened"),
+            (10, "the file could not be read or written"),
+            (26, "the file is not a usable database"),
+            (11, "the file is not a usable database"),
+            (19, "the file refused the event"),
+        ] {
+            let error = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), Some("text of the file".to_string()));
+            assert_eq!(sql_reason(&error), reason, "{code}");
+            assert_eq!(OpenError::Shared("f".into(), OpenSharedError::Sql(error)).reason(), reason, "{code}");
+        }
+        assert_eq!(sql_reason(&rusqlite::Error::QueryReturnedNoRows), "the file refused the event");
+        let error = OpenError::Shared("f".into(), OpenSharedError::NotWal("memory".into()));
+        assert_eq!(error.reason(), "the file cannot be shared");
+        // The line `due` and the close commands show names the file and the error.
+        assert_eq!(error.to_string(), "f: NotWal(\"memory\")");
+        assert_eq!(OpenError::Home.to_string(), "HOME is not set");
     }
 }

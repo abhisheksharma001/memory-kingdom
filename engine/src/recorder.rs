@@ -61,7 +61,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     if input.len() > HOOK_INPUT_MAX_BYTES {
         return Err("input: over 4 MiB");
     }
-    let hook: Value = serde_json::from_slice(input).map_err(|_| "input: not a JSON object")?;
+    let hook: Value = serde_json::from_slice(input).map_err(|error| parse_reason(&error))?;
     let field = |name: &str| hook.get(name).and_then(Value::as_str);
     let (expected, kind) = match channel {
         Channel::Prompt => ("UserPromptSubmit", "coding.prompt"),
@@ -75,6 +75,9 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     let (event_id, text_bytes, redacted, mut trace) = match channel {
         Channel::Prompt => {
             let id = field("prompt_id").ok_or("prompt_id: missing")?;
+            if id.is_empty() {
+                return Err("prompt_id: empty");
+            }
             let text = field("prompt").ok_or("prompt: missing")?;
             (format!("cc-prompt-{id}"), text.len(), redact(text), json!({ "hook": expected }))
         }
@@ -88,6 +91,9 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
                 return Ok(Prepared::Skip("own_command"));
             }
             let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
+            if id.is_empty() {
+                return Err("tool_use_id: empty");
+            }
             let mut leaves = Vec::new();
             collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
             // The strings joined by line breaks: what the size limit counts.
@@ -123,6 +129,23 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
         }
     };
     Ok(Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() })
+}
+
+/// Why `serde_json` refused the input, as one of four fixed reasons. A lone
+/// UTF-16 surrogate (half of a character, as when a text is cut inside an
+/// emoji) is still refused: read as U+FFFD it would let some secrets through
+/// whole (the owner's answer, 2026-12-02).
+fn parse_reason(error: &serde_json::Error) -> &'static str {
+    let text = error.to_string();
+    if text.starts_with("lone leading surrogate") || text.starts_with("unexpected end of hex escape") {
+        "input: a lone UTF-16 surrogate"
+    } else if text.starts_with("number out of range") {
+        "input: a number is out of range"
+    } else if text.starts_with("recursion limit exceeded") {
+        "input: nested too deeply"
+    } else {
+        "input: not a JSON object"
+    }
 }
 
 /// The tool's name for the trace, or `other` when it is not a short plain name
@@ -837,5 +860,58 @@ mod tests {
         assert_eq!(read_event_meta(&conn, "cc-prompt-p9").expect("meta").expect("row").source_trust, "untrusted");
         drop(conn);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Not a test. A tool input whose result is the JSON text `response`.
+    fn raw_tool_input(response: &str) -> Vec<u8> {
+        format!(
+            r#"{{"session_id":"s","tool_use_id":"t","cwd":"/w","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"ls"}},"tool_response":{response}}}"#
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn a_lone_surrogate_is_refused_with_its_own_reason() {
+        // Half of a character, as when a text is cut inside an emoji: a lone
+        // high, a lone low, a high before a letter, before another escape,
+        // and before another high; in a value, a key, and a prompt.
+        for response in [
+            r#"{"stdout":"deploy \ud83d"}"#,
+            r#"{"stdout":"deploy \ude00 staging"}"#,
+            r#"{"stdout":"deploy \ud83dstaging"}"#,
+            r#"{"stdout":"deploy \ud83d\n"}"#,
+            r#"{"stdout":"deploy \ud83d\ud83d\ude00"}"#,
+            r#"{"st\ude00":"deploy"}"#,
+        ] {
+            assert_eq!(prepare(&raw_tool_input(response), Channel::Tool), Err("input: a lone UTF-16 surrogate"), "{response:?}");
+        }
+        let prompt = br#"{"session_id":"s","prompt_id":"p","hook_event_name":"UserPromptSubmit","prompt":"deploy \ud83d"}"#;
+        assert_eq!(prepare(prompt, Channel::Prompt), Err("input: a lone UTF-16 surrogate"));
+        // A whole pair, and a backslash before the letters, are read.
+        for (response, body) in [(r#"{"stdout":"deploy \ud83d\ude00"}"#, "deploy"), (r#"{"stdout":"deploy \\ud83d"}"#, "deploy ud83d")] {
+            assert_eq!(body_of(&prepare(&raw_tool_input(response), Channel::Tool).expect("prepare")), body, "{response:?}");
+        }
+        // Another broken escape keeps the general reason.
+        for response in [r#""\ud83""#, r#""\ud8zz""#] {
+            assert_eq!(prepare(&raw_tool_input(response), Channel::Tool), Err("input: not a JSON object"), "{response:?}");
+        }
+    }
+
+    #[test]
+    fn a_number_a_nesting_and_an_empty_id_are_refused_for_their_own_reason() {
+        let nested = |depth: usize| raw_tool_input(&format!("{}\"deploy\"{}", "[".repeat(depth), "]".repeat(depth)));
+        assert!(prepare(&nested(100), Channel::Tool).is_ok());
+        for (channel, input, reason) in [
+            (Channel::Tool, raw_tool_input(r#"{"n":1e400,"stdout":"deploy"}"#), "input: a number is out of range"),
+            (Channel::Tool, nested(200), "input: nested too deeply"),
+            (Channel::Tool, raw_tool_input(r#"{"n":1e,"stdout":"deploy"}"#), "input: not a JSON object"),
+            (Channel::Tool, tool_input("", "Bash", "ls", "deploy"), "tool_use_id: empty"),
+            (Channel::Prompt, prompt_input("", "deploy"), "prompt_id: empty"),
+        ] {
+            assert_eq!(prepare(&input, channel), Err(reason));
+        }
+        // One character is an id.
+        assert!(prepare(&tool_input("t", "Bash", "ls", "deploy"), Channel::Tool).is_ok());
+        assert!(prepare(&prompt_input("p", "deploy"), Channel::Prompt).is_ok());
     }
 }
