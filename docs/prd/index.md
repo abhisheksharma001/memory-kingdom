@@ -66,6 +66,35 @@ graph TD
 
 **Suggested build order:** P00 → P01 → P10 (coding-agent adapter, once R-7 is answered) → P11 → P02 → P03 → P04 → P12 → P06 → P07 → P05 → P08 → P09. Reminders come first because they work without Light Harness and they are the beachhead in `../../TRIAGE.md`. (Note 2026-11-15: TRIAGE K5 is triggered, so the beachhead reason now holds only for the internal consumers, not for the standalone business; `../../PRD.md` §0.) P10 plan after R-7 (2026-11-13; the P10 file is not written yet): one SQLite file per audience. The Light Harness sidecar is the only writer of its file; the coding-agent adapter opens its own file directly, with no sidecar and no socket; both run the same Rust engine (ADR-013). The model's calls are always `untrusted`, and only the owner's terminal command closes a reminder (a speed bump until the sandbox is set up; `../intentions-v1.md` §11). P12 was added on 2026-11-09: PRD §4.2 puts simple confirmed identity records in the first release, and no other PRD covered FR-3 or FR-56. Erasure depends on it because identity data is what a subject erasure most needs to reach.
 
+## Proposed additions, 2026-12-01 (owner confirms)
+
+Nothing in this section is decided, ticketed, or built. It records where three proposal pages of 2026-12-01 would touch this plan, so the owner can accept, change, or strike each line. No PRD row, dependency arrow, or requirement above is changed by it.
+
+- Ideas: [`../prior-art/classical-indian-methods.md`](../prior-art/classical-indian-methods.md). Overall shape: [`../three-questions-architecture.md`](../three-questions-architecture.md). Part-by-part plan with marks: [`../engine-redo-plan.md`](../engine-redo-plan.md).
+- **One cross-cutting rule (proposed):** every projection ships with four operations: apply an event, rebuild, check (replay and compare), and explain (why a row is as it is). Reminders have the first two today.
+
+| PRD | Proposed addition | Kind | Before the first outside install |
+|---|---|---|---|
+| P00 Foundation | A schema-version stamp; the cue words kept as given; one versioned module for compose, split, and fold; a table of event kinds with each kind's channel and highest trust | file format, table change, module move, documents | yes for the first three |
+| P01 Intentions | The split keeps a combining mark in its word (memo item O-036); one precedence table for the create and close checks with a test over every combination; a cue-width count at create | behaviour change, documents and tests, read-only | yes for the split |
+| P10 Transport and adapters | Three read-only commands (check, explain, width); the due line prints the date a reminder was made; the minimal per-audience delete that `../../PRD.md` §4.0 already proposes | new commands, a deletion | yes for the delete |
+| P11 Evaluation harness | One evaluation rig designed to serve FAUNA's proof tests and the owner's separate Shastra Leads project; six kinds of memory mistake as its test categories, with a result per kind | design note | no |
+| P02, P04, P05, P07, P08, P09, P12 | Rival rules for their proof tests, entered when each PRD is written: the absence record and its four kinds (P02, P07); a ladder for records that clash and a stored question for a conflict (P04); the promotion rule, the "neither adds nor loses" properties, valid by default against confirmed by use, agreement counted once per channel, and "never promote" as the plainest baseline (P05); the quote checker pointed the other way and the inseparable or separable tie (P08); a reused route that records where it came from (P09); instruction or exaggeration and the two kinds of "not" (P12) | rival rules | no |
+
+**Second read, 2026-12-02 (proposed; the owner's answers of that day are in section 9.9 of the plan).** A probe on `main` at `99b842a` confirmed the two weak joints, found a third, and corrected twelve statements of the plan. The owner asked on the same day for the gaps to be fixed and the design made "dynamic". All of it is in [`../engine-redo-plan.md`](../engine-redo-plan.md), section 9, and a dated block in `../../PRD.md` §4.0. What changes in the table above:
+
+- For the foundation PRD: add **fires recorded in the log** (a rebuild replays them and matches nothing again), and the text-rules version on every stored word set. The file stamp carries an older listed file forward instead of only refusing it.
+- For the intentions PRD: *(first proposal, dropped by the owner later the same day)* the split is stated by character property and proven on a list of words per script, not written for one language. *(In its place:)* version 2 of the text rules is English matching: a piece of a code name, and a plural. Word cues stay built for English, and a script written without spaces stays a stated limit. Match keys are made again from the cue words as given whenever the text rules change.
+- For the transport PRD: the check command also makes every key again and lists what a rule change touched. The split change runs inside the recorder's secret handling and carries that review.
+- The cross-cutting rule above gains a fifth operation: **make again** (derive the worked forms once more under the rules of the day), beside apply, rebuild, check, and explain.
+- For the transport PRD, also: **owner settings**. A terminal command stores a setting request in the log, as a close request is stored: the owner's own blocked cue words, lower limits, and four switches. A setting can only make the engine stricter than its built-in values; the engine clamps each setting to its allowed range wherever it is read (never above its built-in value, never below its lowest allowed value; a row that cannot be read is not applied), so a row written into the log by another route cannot loosen it.
+- The order of work is replaced by section 9.7 of the plan: fourteen steps, six of them before the first outside install. The owner's answer: the core repairs first, then the owner settings, then English matching, built now and in parallel with the F-51 line.
+- For the shared-memory PRD (P08), design only: section 10 of the plan records what is taken from Nostr. Sharing is a sealed envelope to an address, with no network until the owner's explicit go. Nothing from it is built now.
+
+**The conflict below dissolves** if the owner's daily-use file must survive a table change: that change is the first real migration, so both documents ask for the stamp at the same moment.
+
+**Conflict to settle:** [`P00-foundation.md`](P00-foundation.md) §4 says a schema version field is added "when the first real migration is needed, not before". `../../PRD.md` §4.0 proposes a version check before the first outside install. The proposal above sides with §4.0; the owner chooses.
+
 ## Who builds and who reviews
 
 Models the owner has, as of 2026-11-09: Opus 5.5 (the senior model), Sonnet 5.5 (the builder), and Grok 4.7 (another company's model, used only for a second opinion). The rules follow the working standard, sections 9b and 14:
