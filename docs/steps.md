@@ -8573,7 +8573,7 @@ If a count, a test or a break differs from this ticket, stop and report.
 
 ### F-65 — Cue words are kept as given in the log, beside their folded form (redo plan step 2, rule 1)
 
-**Status:** revised 2026-12-06 for the owner's answers (memo D-088), not started. Registered 2026-12-05 by PR #433 (merged as `45b5f72`), written for the planner's defaults of its three owner questions. On 2026-12-06 the owner answered: Q1 no backfill (the default, unchanged); **Q2 the caller and the engine** (`intend` itself also refuses a cue word that `redact` changes or cannot check; not the default); **Q3 every given spelling kept, in order, with a new limit on how many cue words a create may list** (not the default); a read-only file written before this step no longer opening is accepted as a known limit (no fix step); and memo D-087 items 1 to 3 (the order below among them) are confirmed. This revision rewrites the ticket for those choices; the PR that registered it (#433) and the ADR-016 addendum of 2026-12-05 (second) keep their history, and the addendum gains a dated note of 2026-12-06 (`../DECISIONS.md`). Revised by an Opus 5.5 planner from `main` at `45b5f72`, whose `engine/` is byte-identical to `db0a8ad`'s (`git diff --quiet db0a8ad 45b5f72 -- engine` succeeds). There, on a scratch copy (macOS, `--offline`, made-up values), F-64's three code commits were applied first from its registered ticket (test-change `231 passed; 1 failed`, failing tests `232 passed; 8 failed`, library 240, every other target as **Today** 6), then this ticket's two code commits from this text; every count, break, lock check and mutant result below is from that run. No existing test changes, so there is no `test-change` commit. What #433's reviews established and this revision keeps: the table and its one row per create, a row written for a refused create, none for a time cue, a malformed create or a repeat, the rebuild not touching the table, an `untrusted` create tested, a row removed only with its create, and the read-only regression (planner choice 1).
+**Status:** revised 2026-12-06 for the owner's answers (memo D-088), not started. Registered 2026-12-05 by PR #433 (merged as `45b5f72`), written for the planner's defaults of its three owner questions. On 2026-12-06 the owner answered: Q1 no backfill (the default, unchanged); **Q2 the caller and the engine** (`intend` itself also refuses a cue word that `redact` changes or cannot check; not the default); **Q3 every given spelling kept, in order, with a new limit on how many cue words a create may list** (not the default); a read-only file written before this step no longer opening is accepted as a known limit (no fix step); and memo D-087 items 1 to 3 (the order below among them) are confirmed. This revision rewrites the ticket for those choices; the PR that registered it (#433) and the ADR-016 addendum of 2026-12-05 (second) keep their history, and the addendum gains a dated note of 2026-12-06 (`../DECISIONS.md`). Revised by an Opus 5.5 planner from `main` at `45b5f72`, whose `engine/` is byte-identical to `db0a8ad`'s (`git diff --quiet db0a8ad 45b5f72 -- engine` succeeds). There, on a scratch copy (macOS, `--offline`, made-up values), F-64's three code commits were applied first from its registered ticket (test-change `231 passed; 1 failed`, failing tests `232 passed; 8 failed`, library 240, every other target as **Today** 6), then this ticket's two code commits from this text; every count, break, lock check and mutant result below is from that run. No existing test changes, so there is no `test-change` commit. **Pre-PR attack on this revision, 2026-12-06:** a fresh review rebuilt it from this text and got every number (0 blocker, 0 major, 2 minor, 2 nit). Its m1 is answered in code: the as-given check let through a key id in another letter case or with a dotted capital I (`AK` + U+0130 + `A` and 16 `Z` was stored), so `intend` now also checks each word folded and upper-cased (planner choice 4), with a new test and breaks 17 and 18; every count below is from the run after that change. Its m2 (D-087 wording on line 3 and in F-64's **Order** line) is left to the PRs that already edit those lines; n1 and n2 are wording in the addendum's note. What #433's reviews established and this revision keeps: the table and its one row per create, a row written for a refused create, none for a time cue, a malformed create or a repeat, the rebuild not touching the table, an `untrusted` create tested, a row removed only with its create, and the read-only regression (planner choice 1).
 **PR:** one, three commits: (1) the new failing tests; (2) the code; (3) the docs (**The docs**; the ADR-016 addendum of 2026-12-05 (second) and its note of 2026-12-06 are already on `main`, so this commit does not write them).
 **Order (memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088):** F-64, then **F-65**, then F-51.8f (registered separately), then F-51.8c, then F-51.9.
 **Depends on:** F-64 merged (the order above). The code does not need F-64; only the patch's text does: both steps edit the doc comments of `open` and `rebuild_intentions` (hunks 1 and 11 of **The patch**). If the owner wants this step first, those two doc hunks take `main`'s wording and F-64 rebases instead. The owner's answers of 2026-12-06 (memo D-088) and the ADR-016 addendum of 2026-12-05 (second) with its note of 2026-12-06 in `../DECISIONS.md`, both on `main` before any code. No owner question is open. **Counts:** every count here is for `main` at `45b5f72` with F-64 built (library 240). If a step that adds library tests merges first (F-51.8e, registered and not built), the builder measures again on its own base before building: each library count here rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name.
@@ -8586,7 +8586,7 @@ If a count, a test or a break differs from this ticket, stop and report.
 **Senior review:** required — the shape of stored data changes (a new log table), it stores a caller's words with their letter case, and `intend` now refuses on `redact`'s result, both secret handling (redo plan section 9.2, point 7); it also refuses creates accepted today. Opus 5.5 in a session that did not build it.
 **Confidence:** 0.84.
 - Why this high: the owner answered every question, no existing test changes, and the whole plan was run from this text on `45b5f72` with F-64 as registered: the tests, the patch, every break alone on a fresh copy, the lock checks, clippy and the mutants.
-- Why not higher: this step keeps an unlisted secret in a cue word exactly as given, up to five times (**What this step makes worse**); the `Withheld` half of the new refusal cannot be reached by a test (planner choice 4); the limit of 5 is the planner's number (planner choice 3); and the words are written and not yet read by anything, so their worth is proven only when step 4 reads them. Only macOS was run.
+- Why not higher: this step keeps an unlisted secret in a cue word exactly as given, up to five times, and some written forms of the listed shapes still pass (**What this step makes worse**); the `Withheld` half of the new refusal cannot be reached by a test (planner choice 4); the limit of 5 is the planner's number (planner choice 3); and the words are written and not yet read by anything, so their worth is proven only when step 4 reads them. Only macOS was run.
 **Serves:** [`engine-redo-plan.md`](engine-redo-plan.md) section 2 rule 1 and section 9.6 row 3; PRD §4.0 proposed pre-install gate 2 ("Cue words kept as given, after the same redaction as other stored text"); PRD FR-23 (in the engine as well as through F-51.11's rule); ADR-016; the owner's answers of 2026-12-06 (memo D-088).
 **Files:** `../engine/src/lib.rs` (code and its `mod tests`); `intentions-v1.md` (§5 one sentence, §10 one row and the list of done slices); `steps.md` (this ticket's **Status**; one phrase of the Status paragraph; F-51.11's **Today** 2); `../.claude/CLAUDE.md` (one new bullet); `../PRD.md` (§4.0: one dated mark on proposed gate 2 and one on the bullet "Cue words are kept only in their folded form"). `../DECISIONS.md` does not change: the ADR-016 addendum of 2026-12-05 (second) and its note of 2026-12-06 are already there.
 **Locked tests:** `../engine/src/lib.rs` from `mod tests {`.
@@ -8601,9 +8601,9 @@ If a count, a test or a break differs from this ticket, stop and report.
 | 1 | A create with cue words `Staging`, `DEPLOY`, `OAuth2Token` | `intention_spec.words` is `staging deploy oauth2token`; a byte search of the whole file (after a WAL checkpoint) finds `Staging` 0 times, `DEPLOY` 0 times, `OAuth2Token` 0 times (and `staging` 3 times) | also `intention_words_given.words` = `Staging DEPLOY OAuth2Token` |
 | 2 | Cue words `cafe` + U+0301, `CAF` + U+00C9, U+0130 + `STANBUL` | folded `café istanbul`; the given forms are lost | given: all three as typed, in order; the second folds to the same word as the first and is kept too |
 | 3 | Where `intend`'s words come from in a real program | nowhere yet: no program path calls `intend` (F-51.9 is not built) | unchanged |
-| 4 | Redaction of a cue word | `intend` does not call `redact` (F-51.3 left it to the caller), and nothing outside tests calls `intend` (row 3). F-51.11 (registered 2026-12-04, merged with PR #424 on 2026-12-05; a change to F-51.9's ticket, not started) makes F-51.9's create redact each cue word as given and refuse the create when redaction changes it or cannot check it. F-51.9's ticket (registered separately) carries F-51.11's rule and checks more forms of a cue word | `intend` also refuses a create whose cue word, as given, `redact` changes or cannot check, and stores nothing (Q2, the owner's choice); the caller's check stays |
+| 4 | Redaction of a cue word | `intend` does not call `redact` (F-51.3 left it to the caller), and nothing outside tests calls `intend` (row 3). F-51.11 (registered 2026-12-04, merged with PR #424 on 2026-12-05; a change to F-51.9's ticket, not started) makes F-51.9's create redact each cue word as given and refuse the create when redaction changes it or cannot check it. F-51.9's ticket (registered separately) carries F-51.11's rule and checks more forms of a cue word | `intend` also refuses a create whose cue word, as given or folded and upper-cased, `redact` changes or cannot check, and stores nothing (Q2, the owner's choice); the caller's check stays |
 | 5 | A made-up 21-character mixed-case token and a made-up AWS key id (`AKIA` and 16 capitals) as cue words, through `intend` directly (attack probe `zz_given_words_in_file_bytes`, run on #433's revision 2) | both are stored, only lowercased (the token 3 copies, never as given) | the AWS key id is refused and nothing is stored (test `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`); the token is kept exactly as given, 1 copy, beside its 3 lowercased copies (a probe on this step's scratch build, with a made-up token) |
-| 6 | Suite | library 232, program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0; with F-64 built, library 240 | library 245 (240 + 5), the rest unchanged |
+| 6 | Suite | library 232, program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0; with F-64 built, library 240 | library 246 (240 + 6), the rest unchanged |
 | 7 | How many words a word cue lists, over the whole suite with F-64 built (a probe in `intend` writing `words.len()` for each call; scratch only) | 12,199 calls: 1 lists none, 11,409 list 1, 749 list 2, 31 list 3, 7 list 5, 1 lists 6 and 1 lists 7. The last two are the tests `six_words_store_nothing` and `sixth_distinct_word_stops_the_check`, whose 6 and 7 words are all different and are refused today as a sixth distinct word. No create in any test lists more than 5 words and is accepted | unchanged: no existing test reaches the new limit (planner choice 3) |
 
 **Planner choices** (open to the senior reviewer's objection; none rests on an open question):
@@ -8616,7 +8616,7 @@ If a count, a test or a break differs from this ticket, stop and report.
    - What it refuses that is accepted today: a list of 6 or more words that fold to at most 5 (`Deploy deploy DEPLOY dEpLoY deploy Deploy`). No program calls `intend` (**Today** 3), so no real create is refused.
    - Rejected: 10 (room for two spellings of each of 5 words). No caller or test needs it, and a longer row holds more of a model's text. A separate constant rather than `INTENTION_MAX_WORDS` itself, because the two bound different things (listed words and distinct folded words) and one may change without the other.
    - It is checked after `check_words`, so every refusal today keeps its message: a list with a sixth distinct word still gets `Invalid("words: give 1 to 5 distinct words")` (pinned by the locked test `sixth_distinct_word_stops_the_check` and by the new limit test). The cost: `check_words` still reads a long list of repeats before the limit refuses it, as it does today.
-4. **The new refusal (Q2, the owner's choice), called the secret-word refusal here:** `intend` passes each cue word, as given (not composed, not folded), to `redact::redact`, and refuses the create unless every word comes back as `Redacted::Text` equal to the word. It returns `IntentionError::Invalid("words: a word has the form of a secret or could not be checked")`, and nothing is stored: no event, no spec, no outcome, no given row. The error is a fixed `&'static str`, so it never holds the word. It is a new message of the existing `Invalid`, not a new variant: `Invalid` already means "names the field and nothing was stored", and no code outside `lib.rs` matches on `IntentionError`, but a new variant would still change the public type for no gain. **Its place in the order of refusals:** `kind`; `body`; for a word cue, `check_words` (a word that is not 1 to 64 letters or digits, a common word or contraction piece, a sixth distinct word, no word), then the limit (choice 3), then the secret-word refusal, then `expires_at`, then `task_scope`; for a time cue, `due_at`; then, in the transaction, `event_id: already used`, a repeat, the duplicate and the cap. After `check_words` and the limit, `redact` runs on at most 5 short words. **"Cannot check" (`Withheld`):** a word that passed `check_words` is far under `redact`'s 1 MiB limit, so `Withheld::TooLarge` cannot happen; `Withheld::ScanError` happens only when the rule list does not compile, which no test can cause from `lib.rs`. The code has no arm of its own for it: every result other than the word back unchanged refuses. So the refusal of a changed word is tested and broken (breaks 11 to 16), and the `Withheld` half is covered only by that one match arm. It checks each word on its own, as given, as F-51.11 does: a lower-case key id, two words that take a listed shape only together, and any unlisted shape still pass (**What this step makes worse**).
+4. **The new refusal (Q2, the owner's choice), called the secret-word refusal here:** `intend` passes each cue word to `redact::redact` in two forms, as given (not composed, not folded) and folded and upper-cased (`fold_word(&compose(word)).to_uppercase()`), and refuses the create unless both forms of every word come back as `Redacted::Text` equal to what was passed. The second form is the pre-PR attack's m1: `redact`'s two rules a word can meet are case-sensitive ASCII, so without it a key id written in lower or mixed case, or with a dotted capital I (U+0130, or `I` and U+0307), was stored. It returns `IntentionError::Invalid("words: a word has the form of a secret or could not be checked")`, and nothing is stored: no event, no spec, no outcome, no given row. The error is a fixed `&'static str`, so it never holds the word. It is a new message of the existing `Invalid`, not a new variant: `Invalid` already means "names the field and nothing was stored", and no code outside `lib.rs` matches on `IntentionError`, but a new variant would still change the public type for no gain. **Its place in the order of refusals:** `kind`; `body`; for a word cue, `check_words` (a word that is not 1 to 64 letters or digits, a common word or contraction piece, a sixth distinct word, no word), then the limit (choice 3), then the secret-word refusal, then `expires_at`, then `task_scope`; for a time cue, `due_at`; then, in the transaction, `event_id: already used`, a repeat, the duplicate and the cap. After `check_words` and the limit, `redact` runs on at most 10 short texts. **"Cannot check" (`Withheld`):** a word that passed `check_words` is far under `redact`'s 1 MiB limit, so `Withheld::TooLarge` cannot happen; `Withheld::ScanError` happens only when the rule list does not compile, which no test can cause from `lib.rs`. The code has no arm of its own for it: every result other than the text back unchanged refuses. So the refusal of a changed word is tested and broken (breaks 11 to 18), and the `Withheld` half is covered only by that one match arm. It checks each word on its own: two words that take a listed shape only together, some other written forms of the listed shapes, and any unlisted shape still pass (**What this step makes worse**).
 5. **Written for a refused create too,** as its `intention_spec` row is: the log keeps what was asked. A create that `intend` refuses before its transaction (malformed, over the limit, the secret-word refusal), a time cue, and a repeat of a stored `event_id` write none.
 6. **Nothing reads the row yet.** `replay_create` still copies `intention_spec.words`; making the keys again from the words as given is rule 10, with the versioned module of step 4. Doing it here would be a second thing in one step (rule 0.2), and the storage alone can be verified on its own (by the stored bytes).
 7. **`check_words` is unchanged** (four locked tests call it with its present signature); the limit and the secret-word refusal sit after it in `intend`, and the given row is `words.join(" ")`.
@@ -8624,21 +8624,21 @@ If a count, a test or a break differs from this ticket, stop and report.
 
 **One rule, two checks (F-51.11 and this step).**
 - PR #424 merged on 2026-12-05 (`f66eb9e`) and registered F-51.11, a change to F-51.9's ticket (docs only, not started). With it, F-51.9's create calls `redact::redact` on each cue word as given before `intend`, and refuses the create, storing nothing, when redaction changes a word or cannot check it (`Withheld`).
-- The owner's answer of 2026-12-06 (Q2) keeps that check and adds the same per-word check inside `intend`, as defense in depth: a caller that forgets is still covered for the shapes `redact` lists. Neither replaces the other. F-51.11's and F-51.9's "must not change `intend`" binds those steps, not this one; this step's docs commit and this PR's edits to F-51.11 say so.
+- The owner's answer of 2026-12-06 (Q2) keeps that check and adds a per-word check inside `intend` (each word as given, and folded and upper-cased), as defense in depth: a caller that forgets is still covered for the two listed shapes a word can take, written exactly, and for the AWS key-id shape in any letter case. Neither replaces the other. F-51.11's and F-51.9's "must not change `intend`" binds those steps, not this one; this step's docs commit and this PR's edits to F-51.11 say so.
 - F-51.11's **Overlap** line asks that whichever of F-51.9's create and this step is built second re-checks that rule, and F-51.11's **Today** 2, against the other. In the order above this step is built first, so F-51.9's builder re-checks; this step's docs commit updates **Today** 2 (**The docs** 5).
-- F-51.9's ticket (registered separately) checks more forms of a cue word than each word as given (all the words joined, NFC, NFC upper and lower case). The engine checks only each word as given; the wider check stays the caller's.
-- **What F-51.9 must carry** once this step is built: (a) its create still runs its own check before `intend`, so its own fixed reason reaches the model and the engine's never does; (b) its cue-word test must still fail when its own `redact` call on a cue word is removed, although `intend` now refuses the same word as given: the test tells the two refusals apart by the reply (the caller's reason, not `intend`'s error), or plants a word only the caller's wider forms catch (a key id written in lower case, caught by its upper-case form); (c) `intend` refuses a create that lists more than 5 words, repeats included, with `Invalid("words: list at most 5 words")`, which matches the tool's "One to five words"; (d) its tests' `rows` helper counts `intention_words_given`.
+- F-51.9's ticket (registered separately) checks more forms of a cue word than each word as given (all the words joined, NFC, NFC upper and lower case). The engine checks each word as given and folded and upper-cased; the joined forms stay the caller's.
+- **What F-51.9 must carry** once this step is built: (a) its create still runs its own check before `intend`, so its own fixed reason reaches the model and the engine's never does; (b) its cue-word test must still fail when its own `redact` call on a cue word is removed, although `intend` now refuses the same word as given: the test tells the two refusals apart by the reply (the caller's reason, not `intend`'s error), or plants what only the caller's joined form catches (a made-up key id split over two cue words, each too short for the rule alone); (c) `intend` refuses a create that lists more than 5 words, repeats included, with `Invalid("words: list at most 5 words")`, which matches the tool's "One to five words"; (d) its tests' `rows` helper counts `intention_words_given`.
 
 **What this step makes worse, stated plainly (attack finding m4 of #433, reproduced).** This is the secret-handling point the senior review reads first.
 - **What is stored, and where:** the cue words exactly as the caller passed them to `intend`, every one, in order, letter case and accent composition kept, in the log table `intention_words_given`, column `words`, keyed by the create's `event_id`; the folded words stay in `intention_spec.words` as before. Nothing else about a create is stored again.
-- **What the engine now refuses:** a cue word that, as given, `redact` changes. A cue word is letters and digits only, and of `redact`'s rules only two can match such a word: the AWS access key id (`AKIA` or `ASIA` and 12 or more capitals and digits) and the `AIza` form of a Google API key. Both are refused in `intend` now, whether or not the caller checked (test `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`, made-up values).
-- **What still passes:** a key id written in lower case (the AWS rule is case-sensitive; such a word is now kept as given, which for a lower-case word is the same text as the folded form); two cue words that take a listed shape only together, once F-51.12 is built (its proposed `bearer-token` rule matches `Bearer` and a token of 20 or more letters and digits joined with a space, as this row stores them, and the folded copy in `intention_spec` has the same gap; F-51.9's wider check joins the words without a space, which that rule does not match either; closing it is for F-51.9 or F-51.12, not this step); and any secret of a shape `redact` does not list, as FR-23 says.
+- **What the engine now refuses:** a cue word that `redact` changes as given or folded and upper-cased. A cue word is letters and digits only, and of `redact`'s rules only two can match such a word: the AWS access key id (`AKIA` or `ASIA` and 12 or more capitals and digits) and the `AIza` form of a Google API key. Both are refused in `intend` now, whether or not the caller checked: either written exactly, and the AWS key id also in lower or mixed case or with a dotted capital I (tests `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` and `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i`, made-up values).
+- **What still passes** (probe on this step's scratch build, made-up values, each stored): an `AIza` key with its prefix in another letter case (`aIza`, `aiza`, `AIZA`: the rule wants `AIza` exactly, and the upper-cased fold gives `AIZA`); an AWS key id with a combining mark that counts as a letter inside it (`AKIA` + U+0345 + 16 `Z`, whose upper case is a Greek capital iota); an AWS key id in full-width letters (U+FF21 and on); a key id split over two cue words, each too short for the rule; two cue words that take a listed shape only together, once F-51.12 is built (its proposed `bearer-token` rule matches `Bearer` and a token of 20 or more letters and digits joined with a space, as this row stores them, and the folded copy in `intention_spec` has the same gap; F-51.9's wider check joins the words without a space, which that rule does not match either; closing it is for F-51.9 or F-51.12, not this step); and any secret of a shape `redact` does not list, as FR-23 says.
 - Such an unlisted secret was kept only lowercased before this step. After it, it is also kept exactly as given, and every spelling the caller listed is kept, up to 5 (the limit). Run on this step's scratch build: a made-up mixed-case 21-character token as a cue word gives 1 exact copy in the file bytes and 3 lowercased copies; before this step, 0 exact copies (#433's probe on its revision 2).
 - The lowercased copy was already most of the secret (an all-lowercase or hex token is the same; a mixed-case one loses its letter case). The exact copy is all of it.
 - No test here uses a real secret: the tests use ordinary words and made-up values (`AKIA` and 16 `Z`, `AIza` and 35 `z`), and the probe used a made-up token.
 
 **Change:**
-1. **Commit 1, the failing tests:** add **The new tests** at the end of `mod tests` in `../engine/src/lib.rs` (before its last `}`). Run `cargo test --manifest-path engine/Cargo.toml --lib`: `240 passed; 5 failed`. The 5 that fail: `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing` (the six-word create is accepted today), `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words` (these three: `no such table: intention_words_given`), `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` (the made-up key id is accepted today). Commit.
+1. **Commit 1, the failing tests:** add **The new tests** at the end of `mod tests` in `../engine/src/lib.rs` (before its last `}`). Run `cargo test --manifest-path engine/Cargo.toml --lib`: `240 passed; 6 failed`. The 6 that fail: `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing` (the six-word create is accepted today), `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words` (these three: `no such table: intention_words_given`), `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` and `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` (the made-up key ids are accepted today). Commit.
 2. **Commit 2, the code:** **The patch**. `git apply` takes it on commit 1 (checked on the scratch build). Run the whole suite: **Verify**.
 3. **Commit 3, the docs:** **The docs**. If a quoted phrase is missing, stop and report.
 
@@ -8893,13 +8893,52 @@ If a count, a test or a break differs from this ticket, stop and report.
         assert_eq!(specs, 1);
         let _ = std::fs::remove_file(&path);
     }
+
+    #[test]
+    fn intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i() {
+        use super::IntentionError;
+        let path = intention_path("words-given-secret-folded");
+        let conn = open(&path).expect("open");
+        // Made-up AWS access key ids that `redact` does not change as given:
+        // lower case, mixed case, a capital I with dot above, and a capital I
+        // followed by a combining dot above. Each folds and upper-cases to a
+        // listed shape.
+        let tail = "Z".repeat(16);
+        let forms = [
+            format!("akia{}", "z".repeat(16)),
+            format!("AkIa{tail}"),
+            format!("AK{}A{tail}", cp(0x130)),
+            format!("AKI{}A{tail}", cp(0x307)),
+        ];
+        for (n, form) in forms.iter().enumerate() {
+            let event_id = format!("evt_wf_{n}");
+            let refused = intend(
+                &conn,
+                &create_event(&event_id, "check the keys", SourceTrust::Observed),
+                &word_cue(&["deploy", form.as_str()]),
+            );
+            assert!(
+                matches!(
+                    refused,
+                    Err(IntentionError::Invalid(
+                        "words: a word has the form of a secret or could not be checked"
+                    ))
+                ),
+                "{event_id}: {refused:?}"
+            );
+            assert_nothing_stored(&conn, &event_id);
+            assert_eq!(words_given(&conn, &event_id), None);
+        }
+        assert_eq!(given_rows(&conn), 0);
+        let _ = std::fs::remove_file(&path);
+    }
 ```
 
 **The patch** (commit 2; `git diff -U2` of `../engine/src/lib.rs` between commit 1 and commit 2 on the scratch build of `45b5f72` with F-64 applied; its blank context lines are written empty, without the leading space, which `git apply` takes):
 
 ```diff
 diff --git a/engine/src/lib.rs b/engine/src/lib.rs
-index 034f392..9c29d97 100644
+index 6e1546d..761b7e1 100644
 --- a/engine/src/lib.rs
 +++ b/engine/src/lib.rs
 @@ -139,5 +139,6 @@ pub mod recorder;
@@ -8937,19 +8976,24 @@ index 034f392..9c29d97 100644
 +    given: Option<String>,
      due_at: Option<&'a str>,
      expires_at: Option<&'a str>,
-@@ -1126,4 +1135,20 @@ fn check_words(words: &[&str]) -> Result<String, IntentionError> {
+@@ -1126,4 +1135,25 @@ fn check_words(words: &[&str]) -> Result<String, IntentionError> {
  }
 
-+/// Refuse the create when `redact` changes a cue word as given or cannot
-+/// check it (F-65; the caller checks first, F-51.11). The word is not echoed.
++/// Refuse the create when `redact` changes a cue word, as given or folded
++/// and upper-cased, or cannot check it (F-65; the caller checks first,
++/// F-51.11). The upper-cased fold catches a key id written in another letter
++/// case or with a dotted capital I. The word is not echoed.
 +fn check_words_unredacted(words: &[&str]) -> Result<(), IntentionError> {
 +    for word in words {
-+        match redact::redact(word) {
-+            redact::Redacted::Text { text, .. } if text == *word => {}
-+            _ => {
-+                return Err(IntentionError::Invalid(
-+                    "words: a word has the form of a secret or could not be checked",
-+                ))
++        let upper = fold_word(&compose(word)).to_uppercase();
++        for form in [*word, upper.as_str()] {
++            match redact::redact(form) {
++                redact::Redacted::Text { text, .. } if text == form => {}
++                _ => {
++                    return Err(IntentionError::Invalid(
++                        "words: a word has the form of a secret or could not be checked",
++                    ))
++                }
 +            }
 +        }
 +    }
@@ -8958,21 +9002,23 @@ index 034f392..9c29d97 100644
 +
  /// A time is valid when SQLite's `strftime` returns the same text, so
  /// `2026-02-30T09:00:00Z` and `2026-11-10 09:00:00Z` are refused.
-@@ -1279,7 +1304,10 @@ fn read_refusal(
+@@ -1279,8 +1309,11 @@ fn read_refusal(
  ///
  /// The request is validated first; on `Invalid` or `CommonWord` nothing is
 -/// written. A `task_scope` must be 1 to 256 bytes. Then one transaction
 -/// inserts the source event and, only if that call stored it, writes the
 -/// `intention_spec` row and runs the policy check (duplicate, then the cap of
+-/// 200 active intentions per principal and audience). If policy refuses, the
 +/// written. A word cue lists at most 5 words, repeats included, and `redact`
-+/// must return each word as given unchanged. A `task_scope` must be 1 to 256
-+/// bytes. Then one transaction inserts the source event and, only if that call
-+/// stored it, writes the `intention_spec` row, for a word cue an
-+/// `intention_words_given` row (every word as given, in order, joined with
-+/// single spaces), and runs the policy check (duplicate, then the cap of
- /// 200 active intentions per principal and audience). If policy refuses, the
++/// must return each word, as given and folded and upper-cased, unchanged. A
++/// `task_scope` must be 1 to 256 bytes. Then one transaction inserts the
++/// source event and, only if that call stored it, writes the `intention_spec`
++/// row, for a word cue an `intention_words_given` row (every word as given, in
++/// order, joined with single spaces), and runs the policy check (duplicate,
++/// then the cap of 200 active intentions per principal and audience). If policy refuses, the
  /// source event and spec stay, an `intention_outcome` row records `refused`
-@@ -1323,4 +1351,8 @@ pub fn intend(
+ /// with the reason, and no `intention` row is written: `Refused`. Otherwise
+@@ -1323,4 +1356,8 @@ pub fn intend(
          } => {
              let joined = check_words(words)?;
 +            if words.len() > INTENTION_MAX_WORDS_GIVEN {
@@ -8981,19 +9027,19 @@ index 034f392..9c29d97 100644
 +            check_words_unredacted(words)?;
              if let Some(time) = expires_at {
                  check_time(
-@@ -1339,4 +1371,5 @@ pub fn intend(
+@@ -1339,4 +1376,5 @@ pub fn intend(
              CheckedCue {
                  words: Some(joined),
 +                given: Some(words.join(" ")),
                  due_at: None,
                  expires_at: *expires_at,
-@@ -1352,4 +1385,5 @@ pub fn intend(
+@@ -1352,4 +1390,5 @@ pub fn intend(
              CheckedCue {
                  words: None,
 +                given: None,
                  due_at: Some(*due_at),
                  expires_at: None,
-@@ -1386,4 +1420,10 @@ pub fn intend(
+@@ -1386,4 +1425,10 @@ pub fn intend(
          ),
      )?;
 +    if let Some(given) = &checked.given {
@@ -9004,7 +9050,7 @@ index 034f392..9c29d97 100644
 +    }
      if let Some(refusal) = policy_refusal(&tx, event, &checked)? {
          let (reason, existing) = match &refusal {
-@@ -2230,8 +2270,8 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
+@@ -2230,8 +2275,8 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
  /// list time, so there is nothing to replay. The log tables (`source_event`,
  /// `intention_spec`, `intention_ref`, `intention_outcome`, `intention_fire`)
 -/// are only read: the rebuild writes no event, no outcome, and no fire. On a
@@ -9021,10 +9067,10 @@ index 034f392..9c29d97 100644
 
 **The docs** (commit 3). `<date>` below is the PR's merge date, written `YYYY-MM-DD`.
 1. `../DECISIONS.md`: no change. The ADR-016 addendum of 2026-12-05 (second) and its note of 2026-12-06 (the owner's answers) already say what this step builds. If the build shows that they are wrong, stop and report.
-2. `intentions-v1.md` §5, **Word cue**: after `it is stored folded (below), 1–64 characters after folding, with duplicates removed.` add a space and then `` *(F-65)* The words are also kept as given, in the log table `intention_words_given` (the create's event id and the words): every word as given, in the order given, repeats and other spellings included, joined with single spaces. A word cue may list at most 5 words, repeats included. `intend` refuses a create whose cue word, as given, `redact` changes or cannot check, and stores nothing; the caller checks each cue word with `redact` first as well (F-51.11, for F-51.9's create path). A secret of a shape `redact` does not list is kept exactly as given. Nothing reads the words yet: they are what a later version of the text rules makes its keys from, joined to `source_event` for the principal and audience. ``
+2. `intentions-v1.md` §5, **Word cue**: after `it is stored folded (below), 1–64 characters after folding, with duplicates removed.` add a space and then `` *(F-65)* The words are also kept as given, in the log table `intention_words_given` (the create's event id and the words): every word as given, in the order given, repeats and other spellings included, joined with single spaces. A word cue may list at most 5 words, repeats included. `intend` refuses a create whose cue word, as given or folded and upper-cased, `redact` changes or cannot check, and stores nothing; the caller checks each cue word with `redact` first as well (F-51.11, for F-51.9's create path). A secret of a shape `redact` does not list is kept exactly as given. Nothing reads the words yet: they are what a later version of the text rules makes its keys from, joined to `source_event` for the principal and audience. ``
 3. `intentions-v1.md` §10: after F-64's row add `` | F-65 | Cue words kept as given (redo plan step 2; added <date>) | A word create stores every word as given, in order, beside the folded words, for an accepted and a refused create; a time cue, a malformed create and a repeat store none; a create listing more than 5 words, or a cue word `redact` changes, is refused and stores nothing; the rebuild does not touch the words | opus | 0.84 | ``, and add F-65 to the list of done slices in the paragraph above the table.
-4. `../.claude/CLAUDE.md`: after the F-64 bullet add `` - F-65: `intend` also stores a word cue's words as the caller gave them in the new log table `intention_words_given` (every word, in order, repeats included), for an accepted and a refused create. A word cue lists at most 5 words, repeats included. `intend` refuses a cue word that `redact` changes or cannot check (owner, 2026-12-06), and the caller checks first too (F-51.11); a secret of an unlisted shape is kept exactly. Nothing reads the words yet (redo plan step 4). ``
-5. `steps.md`, F-51.11's **Today** 2 (the same words stand in this instruction, so replace only the one in F-51.11): `cue words are stored lower-cased anyway, so the stored form is the same as for an upper-case one that slipped through.` becomes `` since F-65, `intend` itself refuses an upper-case one, and a lower-case one is stored as given too, which is the same text as its folded form. ``
+4. `../.claude/CLAUDE.md`: after the F-64 bullet add `` - F-65: `intend` also stores a word cue's words as the caller gave them in the new log table `intention_words_given` (every word, in order, repeats included), for an accepted and a refused create. A word cue lists at most 5 words, repeats included. `intend` refuses a cue word that `redact` changes, as given or folded and upper-cased, or cannot check (owner, 2026-12-06), and the caller checks first too (F-51.11). Still passing: an `AIza` prefix in another letter case, a combining mark that counts as a letter, full-width letters, a key split over two words, and any unlisted shape, which is kept exactly. Nothing reads the words yet (redo plan step 4). ``
+5. `steps.md`, F-51.11's **Today** 2 (the same words stand in this instruction, so replace only the one in F-51.11): `cue words are stored lower-cased anyway, so the stored form is the same as for an upper-case one that slipped through.` becomes `` since F-65, `intend` itself refuses such a key id in any letter case (it also checks each cue word folded and upper-cased), so it is no longer stored; one written with a letter outside A to Z, such as a full-width letter, still passes. ``
 6. `../PRD.md` §4.0 (findings m5, m6 of #433):
    - Proposed gate 2 (`2. **Cue words kept as given,** ...`, line 155 at `45b5f72`): append `` *(<date>: storage built, F-65, and `intend` refuses a cue word `redact` changes; the caller's wider check waits for F-51.9.)* ``.
    - The bullet `- **Cue words are kept only in their folded form.** ...` (line 145 at `45b5f72`): append ` *(<date>: the words as given are kept, F-65; a rebuild repairs nothing until redo step 4 makes the keys again from them.)*`.
@@ -9037,44 +9083,46 @@ index 034f392..9c29d97 100644
 - WHEN `intend` stores a create with a word cue, accepted or refused by policy, of any trust, THEN `intention_words_given` SHALL hold one row for its event id whose words are every word as given, in the order given, joined with single spaces, AND folding each of them and keeping each folded word once, in first-seen order, SHALL give the words `intention_spec.words` holds.
 - WHEN a given word differs from its folded form only in letter case, accent composition, or a dotted capital I, or folds to the same word as an earlier one, THEN the row SHALL hold it byte for byte as given, in its place.
 - WHEN a word cue that `check_words` accepts lists more than 5 words, repeats included, THEN `intend` SHALL return `Invalid("words: list at most 5 words")` AND no `source_event`, `intention_spec`, `intention_outcome`, `intention` or `intention_words_given` row SHALL be written.
-- WHEN a word cue passes `check_words` and the limit AND `redact` returns any cue word, as given, changed, or returns `Withheld` for it, THEN `intend` SHALL return `Invalid("words: a word has the form of a secret or could not be checked")` AND nothing SHALL be written AND the error SHALL NOT contain the word.
+- WHEN a word cue passes `check_words` and the limit AND `redact` returns a cue word changed, as given or folded and upper-cased (`fold_word(&compose(word)).to_uppercase()`), or returns `Withheld` for either form, THEN `intend` SHALL return `Invalid("words: a word has the form of a secret or could not be checked")` AND nothing SHALL be written AND the error SHALL NOT contain the word.
 - WHEN a word cue fails `check_words` THEN `intend` SHALL return the error it returns today, before the limit and the secret-word refusal.
 - WHEN a create has a time cue, is malformed, or repeats a stored `event_id` THEN no `intention_words_given` row SHALL be written or changed.
 - WHEN `rebuild_intentions` runs THEN `intention_words_given` SHALL be unchanged.
 - WHEN a create is not refused by the limit or the secret-word refusal THEN what `intention_spec`, `intention`, `intention_word`, `intention_outcome` and `intention_fire` hold SHALL be what they held before this step (every existing test passes unchanged).
 
 **Verify:**
-- `cargo test --manifest-path engine/Cargo.toml` → library 245 (240 + 5, on `main` with F-64 built; **Depends on** says what to do on another base), program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0, `0 failed`.
+- `cargo test --manifest-path engine/Cargo.toml` → library 246 (240 + 6, on `main` with F-64 built; **Depends on** says what to do on another base), program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0, `0 failed`.
 - `cargo clippy --manifest-path engine/Cargo.toml --all-targets -- -D warnings` prints no warning.
 - `python3 -m pytest contract/ -q` → `7 passed`; `python3 scripts/check_prd.py` → ok.
 - The block check prints `locked-ok` (against `main` with F-64 merged, and commit 2 against commit 1), and the `git diff --name-only` check under **Locked tests** prints nothing.
 - Mutation testing on the changed lines, writing nothing inside the repository (`<commit 1>` and `<commit 2>` are those commits' shas): from `engine/`, `d=$(mktemp -d); git diff --relative <commit 1> <commit 2> > "$d/f65.diff"; cargo mutants --in-diff "$d/f65.diff" -o "$d" -j 1 -- --lib` (cargo-mutants 27.1.0) → `9 mutants tested in <time>: 7 caught, 2 unviable`, 0 missed (run on `45b5f72` with F-64 as registered). The two unviable ones are `open` and `intend` returning `Ok(Default::default())`, which do not compile because `Connection` and `IntendReport` have no `Default`. The 7 caught: `check_words_unredacted` returning `Ok(())`; its match guard replaced with `true` and with `false`; its `==` replaced with `!=`; and the limit's `>` replaced with `==`, `<` and `>=`. cargo-mutants makes no mutant inside an SQL string, so the new table and its `INSERT` are covered by breaks 1, 4, 5 and 6 instead. Keep `-j 1` and do not set one `CARGO_TARGET_DIR` for the run: a run with `-j 2` and a shared target folder ran one job's test binary for another's mutant and reported `open` as caught (F-64's probe lesson).
 
-**Breaks** (16 rows, run on `45b5f72` with F-64 as registered, each alone on a fresh copy of commit 2 with new file times, with `cargo test --no-fail-fast`; each row giving exactly this count and these tests; ⏎ marks a line break, and runs of spaces (indentation included) are written as one; library tests unless the row says otherwise, and every target the row does not name passes; test names without `tests::`). "The limit's three lines" are ` if words.len() > INTENTION_MAX_WORDS_GIVEN { ⏎ return Err(IntentionError::Invalid("words: list at most 5 words")); ⏎ }`:
+**Breaks** (18 rows, run on `45b5f72` with F-64 as registered, each alone on a fresh copy of commit 2 with new file times, with `cargo test --no-fail-fast`; each row giving exactly this count and these tests; ⏎ marks a line break, and runs of spaces (indentation included) are written as one; library tests unless the row says otherwise, and every target the row does not name passes; test names without `tests::`). "The limit's three lines" are ` if words.len() > INTENTION_MAX_WORDS_GIVEN { ⏎ return Err(IntentionError::Invalid("words: list at most 5 words")); ⏎ }`:
 
 | # | Break | Library | Failing tests |
 |---|---|---|---|
-| 1 | given row not written: ` if let Some(given) = &checked.given { ⏎ tx.execute( ⏎ "INSERT INTO intention_words_given (event_id, words) VALUES (?1, ?2)", ⏎ (event.event_id, given), ⏎ )?; ⏎ }` becomes nothing | `240 passed; 5 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
-| 2 | only the first spelling of each folded word kept (#433's default): ` given: Some(words.join(" ")),` becomes ` given: Some({ let mut keys: Vec<String> = Vec::new(); let mut first: Vec<&str> = Vec::new(); for word in words.iter() { let key = fold_word(&compose(word)); if !keys.contains(&key) { keys.push(key); first.push(word); } } first.join(" ") }),` | `243 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words` |
-| 3 | given lowercased: ` given: Some(words.join(" ")),` becomes ` given: Some(words.join(" ").to_lowercase()),` | `241 passed; 4 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
-| 4 | given only for an accepted create: ` if let Some(given) = &checked.given {` becomes ` if let (Some(given), None) = (&checked.given, policy_refusal(&tx, event, &checked)?) {` | `244 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
-| 5 | time cue gets a given row: ` words: None, ⏎ given: None,` becomes ` words: None, ⏎ given: Some(String::new()),` | `244 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
-| 6 | given row only for a trusted create: ` if let Some(given) = &checked.given {` becomes ` if let (Some(given), false) = (&checked.given, event.source_trust == SourceTrust::Untrusted) {` | `244 passed; 1 failed` | `cue_words_are_kept_as_given_beside_the_folded_words` |
-| 7 | no limit: the limit's three lines become nothing | `243 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` (its six copies of a key id now meet the secret-word refusal instead) |
-| 8 | the limit refuses five: ` if words.len() > INTENTION_MAX_WORDS_GIVEN {` becomes ` if words.len() >= INTENTION_MAX_WORDS_GIVEN {` | `243 passed; 2 failed`, and the due target `4 passed; 1 failed` | library: `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`; due: `due_output_stays_under_the_hook_cap_at_its_largest` |
-| 9 | the limit counts distinct words: ` if words.len() > INTENTION_MAX_WORDS_GIVEN {` becomes ` if joined.split(' ').count() > INTENTION_MAX_WORDS_GIVEN {` | `243 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
-| 10 | the limit before the word check: the limit's three lines move to just before ` let joined = check_words(words)?;` | `243 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `sixth_distinct_word_stops_the_check` |
-| 11 | no secret-word check: ` check_words_unredacted(words)?;` becomes nothing | `244 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
-| 12 | the secret-word check before the word check: ` check_words_unredacted(words)?;` moves to just before ` let joined = check_words(words)?;` | `244 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
-| 13 | the secret-word check before the limit: ` check_words_unredacted(words)?;` moves to just before the limit's three lines | `244 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
-| 14 | the folded word checked, not the word as given: ` match redact::redact(word) { ⏎ redact::Redacted::Text { text, .. } if text == *word => {}` becomes ` let folded = fold_word(&compose(word)); ⏎ match redact::redact(&folded) { ⏎ redact::Redacted::Text { text, .. } if text == folded => {}` | `244 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
-| 15 | a changed word accepted: ` redact::Redacted::Text { text, .. } if text == *word => {}` becomes ` redact::Redacted::Text { .. } => {}` | `244 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
-| 16 | only the first word checked: ` for word in words { ⏎ match redact::redact(word) {` becomes ` for word in words.iter().take(1) { ⏎ match redact::redact(word) {` | `244 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 1 | given row not written: ` if let Some(given) = &checked.given { ⏎ tx.execute( ⏎ "INSERT INTO intention_words_given (event_id, words) VALUES (?1, ?2)", ⏎ (event.event_id, given), ⏎ )?; ⏎ }` becomes nothing | `241 passed; 5 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 2 | only the first spelling of each folded word kept (#433's default): ` given: Some(words.join(" ")),` becomes ` given: Some({ let mut keys: Vec<String> = Vec::new(); let mut first: Vec<&str> = Vec::new(); for word in words.iter() { let key = fold_word(&compose(word)); if !keys.contains(&key) { keys.push(key); first.push(word); } } first.join(" ") }),` | `244 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words` |
+| 3 | given lowercased: ` given: Some(words.join(" ")),` becomes ` given: Some(words.join(" ").to_lowercase()),` | `242 passed; 4 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 4 | given only for an accepted create: ` if let Some(given) = &checked.given {` becomes ` if let (Some(given), None) = (&checked.given, policy_refusal(&tx, event, &checked)?) {` | `245 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
+| 5 | time cue gets a given row: ` words: None, ⏎ given: None,` becomes ` words: None, ⏎ given: Some(String::new()),` | `245 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
+| 6 | given row only for a trusted create: ` if let Some(given) = &checked.given {` becomes ` if let (Some(given), false) = (&checked.given, event.source_trust == SourceTrust::Untrusted) {` | `245 passed; 1 failed` | `cue_words_are_kept_as_given_beside_the_folded_words` |
+| 7 | no limit: the limit's three lines become nothing | `244 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` (its six copies of a key id now meet the secret-word refusal instead) |
+| 8 | the limit refuses five: ` if words.len() > INTENTION_MAX_WORDS_GIVEN {` becomes ` if words.len() >= INTENTION_MAX_WORDS_GIVEN {` | `244 passed; 2 failed`, and the due target `4 passed; 1 failed` | library: `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`; due: `due_output_stays_under_the_hook_cap_at_its_largest` |
+| 9 | the limit counts distinct words: ` if words.len() > INTENTION_MAX_WORDS_GIVEN {` becomes ` if joined.split(' ').count() > INTENTION_MAX_WORDS_GIVEN {` | `244 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 10 | the limit before the word check: the limit's three lines move to just before ` let joined = check_words(words)?;` | `244 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `sixth_distinct_word_stops_the_check` |
+| 11 | no secret-word check: ` check_words_unredacted(words)?;` becomes nothing | `244 passed; 2 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`, `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
+| 12 | the secret-word check before the word check: ` check_words_unredacted(words)?;` moves to just before ` let joined = check_words(words)?;` | `245 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 13 | the secret-word check before the limit: ` check_words_unredacted(words)?;` moves to just before the limit's three lines | `245 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 14 | only the folded upper-case form checked, not the word as given: ` for form in [*word, upper.as_str()] {` becomes ` for form in [upper.as_str()] {` | `245 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 15 | a changed form accepted: ` redact::Redacted::Text { text, .. } if text == form => {}` becomes ` redact::Redacted::Text { .. } => {}` | `244 passed; 2 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`, `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
+| 16 | only the first word checked: ` for word in words { ⏎ let upper` becomes ` for word in words.iter().take(1) { ⏎ let upper` | `244 passed; 2 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`, `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
+| 17 | only the word as given checked (no folded form): ` for form in [*word, upper.as_str()] {` becomes ` for form in [*word] {` | `245 passed; 1 failed` | `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
+| 18 | upper-cased without the fold: ` let upper = fold_word(&compose(word)).to_uppercase();` becomes ` let upper = word.to_uppercase();` | `245 passed; 1 failed` | `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
 
 No break makes `redact` return `Withheld` for a cue word: no test can (planner choice 4). Restore with `git checkout -- engine/src/lib.rs` and rerun to the full count.
 
 **Must not:**
-- Fold, compose, trim or cut a word before storing it as given, or before passing it to `redact`.
+- Fold, compose, trim or cut a word before storing it as given; `redact` sees each word as given, and its folded upper-case form only beside it, never in its place.
 - Echo a cue word in any error.
 - Store anything for a create refused by the limit or the secret-word refusal; store a word for a malformed create, a time cue, or a repeat; write or change the table in the rebuild; write a row for a create stored before this step (Q1).
 - Read the new table anywhere but tests (step 4 does), or delete or rewrite a row of it (a row is removed only with its create: the ADR-016 addendum of 2026-12-05 (second), decision 4).
@@ -9084,10 +9132,10 @@ No break makes `redact` return `Withheld` for a cue word: no test can (planner c
 - Touch `~/.fieldjay` or run the program without a scratch `HOME`.
 
 If a count, a test or a break differs from this ticket, stop and report.
-**Patch or fix:** Fix. The log keeps what was given, which removes the cause of the "a fold change orphans a cue" risk F-61 recorded; this step stores it, step 4 uses it. The secret-word refusal closes, in the engine, the listed key shapes a caller forgets to check.
+**Patch or fix:** Fix. The log keeps what was given, which removes the cause of the "a fold change orphans a cue" risk F-61 recorded; this step stores it, step 4 uses it. The secret-word refusal closes, in the engine, the listed key shapes a caller forgets to check, as written exactly and, for the AWS key id, in any letter case.
 **Owner's decisions of 2026-12-06 (memo D-088)** (they replace the three open questions of #433; each changed code, and this ticket builds them):
 - **Q1 (creates stored before this step): no backfill**, the default. Such a create keeps only its folded words in `intention_spec`, and `intention_words_given` has no row for it; the code writes none (planner choice 8), and step 4, the first reader, treats a missing row as "only the folded form is known". A one-time copy of the folded words would have stored a folded form in a table whose rows mean "as given".
-- **Q2 (where cue words are redacted): the caller and the engine.** The caller keeps F-51.11's check; `intend` also refuses a cue word `redact` changes or cannot check (planner choice 4). Not the default of #433, which was the caller only. F-51.11's and F-51.9's "must not change `intend`" bind those steps, and this PR adds that note to F-51.11.
+- **Q2 (where cue words are redacted): the caller and the engine.** The caller keeps F-51.11's check; `intend` also refuses a cue word `redact` changes, as given or folded and upper-cased, or cannot check (planner choice 4; the folded upper-case form added after the pre-PR attack). Not the default of #433, which was the caller only. F-51.11's and F-51.9's "must not change `intend`" bind those steps, and this PR adds that note to F-51.11.
 - **Q3 (which spellings are kept): every given spelling, in order, with a new limit on how many cue words a create may list** (planner choices 2 and 3). Not the default of #433, which kept the first spelling of each folded word. It refuses some creates accepted today (6 or more words that fold to at most 5); none in any test.
 - **Read-only file:** a read-only file written by a build before this step no longer opens after it (planner choice 1); accepted as a known limit, no fix step.
 - **Memo D-087 items 1 to 3** (the order F-64, F-65, F-51.8f, F-51.8c, F-51.9 among them) are confirmed by the owner.
