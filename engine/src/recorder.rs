@@ -872,12 +872,18 @@ mod tests {
                 let prepared = prepare(&input, channel).expect("prepare");
                 let Prepared::Event { event_id, body, trace, .. } = &prepared else { panic!() };
                 // Case-blind: a word set holds its words folded to lower case.
-                let piece = token[4..20].to_lowercase();
-                assert!(!body.to_lowercase().contains(&piece), "seed {seed}");
-                assert!(!trace.to_lowercase().contains(&piece), "seed {seed}");
+                // No 8 characters in a row of the token, anywhere in it
+                // (F-51.8b's acceptance; issue #418).
+                let lower = token.to_lowercase();
+                let leaks = |text: &str| {
+                    let text = text.to_lowercase();
+                    (0..=lower.len() - 8).any(|i| text.contains(&lower[i..i + 8]))
+                };
+                assert!(!leaks(body), "seed {seed}");
+                assert!(!leaks(trace), "seed {seed}");
                 record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record");
                 let stored = read_source_event(&conn, event_id).expect("read").expect("row");
-                assert!(stored.len() <= EVENT_BODY_MAX_BYTES && !stored.to_lowercase().contains(&piece), "seed {seed}");
+                assert!(stored.len() <= EVENT_BODY_MAX_BYTES && !leaks(&stored), "seed {seed}");
                 assert_eq!(read_event_meta(&conn, event_id).expect("meta").expect("row").source_trust, "untrusted");
             }
         }
