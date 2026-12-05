@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. F-64 (every word fire is written to the log, and the rebuild replays it; redo plan step 1) is ready; it builds the ADR-016 addendum of 2026-12-05, and F-51.8c and F-51.9 wait for it (memo D-087 item 1, Claude's default; the owner may override it). On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is done (memo D-079); F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.8d, F-64, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then the fix of bug F-B2 (built after F-51.8d (ticket: PR #421), since both change the recorder); then F-51.8e (tests only; F-51.8c waits for it: owner, 2026-12-05, memo D-086 item 2) and F-64 (fires recorded in the log; F-51.8c and F-51.9 wait for it: memo D-087 item 1, Claude's default; the owner may override it), in either order; then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. F-64 (every word fire is written to the log, and the rebuild replays it; redo plan step 1) is ready; it builds the ADR-016 addendum of 2026-12-05, and F-51.8c and F-51.9 wait for it (memo D-087 item 1, Claude's default; the owner may override it). F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready; it builds the ADR-016 addendum of 2026-12-05 (second), and it comes after F-64, which it rebases on, and before F-51.8c and F-51.9 in the order of memo D-087 item 1 (Claude's default; the owner may override it), though neither waits for it in code. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is done (memo D-079); F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.8d, F-64, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then the fix of bug F-B2 (built after F-51.8d (ticket: PR #421), since both change the recorder); then F-51.8e (tests only; F-51.8c waits for it: owner, 2026-12-05, memo D-086 item 2) and F-64 (fires recorded in the log; F-51.8c and F-51.9 wait for it: memo D-087 item 1, Claude's default; the owner may override it), in either order; then F-65 (cue words kept as given; after F-64, and before F-51.8c and F-51.9 in the order of memo D-087 item 1, though neither waits for it in code); then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -7823,7 +7823,7 @@ Restore and rerun to 171 passed. `cargo-mutants` 27.1.0 is installed on the plan
 
 **Status:** registered 2026-12-05, not started. Ticket written 2026-12-05 by an Opus 5.5 planner from `main` at `381c698`, then attacked once by a fresh review (0 blocker, 3 major, 6 minor, 5 nit); each finding was reproduced on that build before it was answered here (planner choices 5 to 9, **Blocks**, and the guard and come-back tests); "revision 1" below is the text before that review, "revision 2" this one. Registered from `main` at `f66eb9e`, whose `engine/` is byte-identical to `381c698`'s (`git diff --quiet 381c698 f66eb9e -- engine` succeeds): there the three code commits below were applied in order from this ticket's text to a scratch copy (macOS, `--offline`, made-up values), and the counts, the breaks, the lock checks and the mutants run in this ticket are from that run. **Pre-PR attack, same day:** a fresh review of the registration (0 blocker, 1 major, 6 minor, 8 nit) was reproduced on a scratch copy of `f66eb9e` and answered: the rebuild now starts its transaction with a write and runs the guard after it (planner choice 10; revision 2 ran the guard first and failed at once when another connection held the write lock); two tests were added (the busy-writer test and the random-sequence property test, planner choices 10 and 11); the delete step must leave the projection rebuilt in its own transaction (**Blocks**); a read-only file written before this step no longer opens (**Today** 4, **Research flags**); and the plan was run whole again from this text: 19 breaks. **Senior review, same day** (approve; 0 major, 2 minor, 3 nit): the guard test gains a `refired` case, so the guard's match on the event is tested (break 20); the docs commit's quotes use double-backtick spans; planner choice 11 says what the property test cannot see; the atomic-append test checks the exact error; and removing a reminder that has fire rows is listed as not decided in the addendum. The plan was run whole again from this text: 20 breaks. The probes in **Today** and the 150-seed rebuild-equals-live check ran on `381c698`. The decision this step builds, the ADR-016 addendum of 2026-12-05, is in `../DECISIONS.md` (**Addendum 2026-12-05**) since this ticket's PR, so the step's own PR does not write it.
 **PR:** one, four commits: (1) `test-change` of two locked tests; (2) the new failing tests; (3) the code; (4) the docs (**The docs**; the ADR-016 addendum of 2026-12-05 is already on `main`, so this commit does not write it).
-**Order (memo D-087 item 1: Claude's default of 2026-12-05, not confirmed by the owner, who may override it):** **F-64 lands first:** F-64, then F-65, then the delete step (draft id F-51.8f), then F-51.8c, then F-51.9. F-65 and the delete step are drafts, not registered.
+**Order (memo D-087 item 1: Claude's default of 2026-12-05, not confirmed by the owner, who may override it):** **F-64 lands first:** F-64, then F-65, then the delete step (draft id F-51.8f), then F-51.8c, then F-51.9. F-65 is registered (its ticket follows this one); the delete step is a draft, not registered.
 **Depends on:** the owner's decision D-084 item 2 (2026-12-02: every fire is recorded in the log and replayed), which this step builds; the ADR-016 addendum of 2026-12-05 in `../DECISIONS.md` (**Addendum 2026-12-05**, merged with this ticket, so the decision is on `main` before any code). Nothing in code: no open PR touches `../engine/src/lib.rs` (checked 2026-12-05 with `main` at `f66eb9e`: no pull request is open). Owner question Q1 (carry-forward of files written before) is open; this step does not need its answer, because the guard below refuses to rebuild such a file instead of damaging it. **Counts:** every count here is for `main` at `f66eb9e` (library 232). If a step that adds library tests merges first (F-51.8e, registered and not built, plans library 236; F-65, if the owner changes the order), the builder measures again on its own base before building: each library count here rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name.
 **Blocks:**
 - F-65 (cue words as given): it rebases on this, because both edit the doc comments of `open` and `rebuild_intentions`.
@@ -8570,6 +8570,383 @@ If a count, a test or a break differs from this ticket, stop and report.
 - **A read-only file written before F-64** (pre-PR attack m2; an owner note, not a blocker): it no longer opens. `open` adds `intention_fire` with `CREATE TABLE IF NOT EXISTS`, a write, and fails with `ReadOnly`; today's build opens such a file. This is a regression for that case only. `fieldjay-coding` sets its file to 0600 on every run (F-51.4), so the coding file is writable, and a read-only file made by this step's build opens as before. A fix (skip the create on a read-only connection, or add the table with the file stamp of step 3) changes code, so it is the owner's call and not in this step.
 **Research flags:** Linux not run (low: nothing here is platform-specific). The read-only regression above was measured on macOS only.
 **Out of this step:** cue words as given (F-65); the delete command and its removal of fire rows (the delete step); the file stamp and the carry-forward (step 3); keys made again from the words as given (redo plan rule 10; step 4); `check` (step 5); erasure beyond the delete step (P08).
+
+### F-65 — Cue words are kept as given in the log, beside their folded form (redo plan step 2, rule 1)
+
+**Status:** registered 2026-12-05, not started. Ticket written 2026-12-05 by an Opus 5.5 planner from `main` at `381c698`, on top of F-64's draft, then attacked once by a fresh review together with F-64; its points on this step (m3, m4, m5, m6, n5) were reproduced on that build and are answered here ("revision 2"). Registered from `main` at `db0a8ad`, whose `engine/` is byte-identical to `381c698`'s (`git diff --quiet 381c698 db0a8ad -- engine` succeeds). There, on a scratch copy (macOS, `--offline`, made-up values), F-64's three code commits were applied first from its registered ticket (test-change `231 passed; 1 failed`, failing tests `232 passed; 8 failed`, library 240), then this ticket's two code commits from this text; the counts, the breaks, the lock checks and the mutants run in this ticket are from that run. Against the draft: every library count is 2 higher, because F-64 as registered adds 8 library tests where its draft added 6; the patch's index line and hunk 9's header moved (hunk 9 by 3 lines); its two blank context lines are written empty; the overlap with F-51.11 is rewritten for PR #424, which merged; owner question Q1 is new; and the docs commit no longer writes the addendum or edits F-51.9's revised draft. The probes in **Today** rows 1, 2 and 5 ran on `381c698`. The decision this step builds, the ADR-016 addendum of 2026-12-05 (second), is in `../DECISIONS.md` (**Addendum 2026-12-05, second**) since this ticket's PR, so the step's own PR does not write it.
+**PR:** one, three commits: (1) the new failing tests; (2) the code; (3) the docs (**The docs**; the ADR-016 addendum of 2026-12-05 (second) is already on `main`, so this commit does not write it).
+**Order (memo D-087 item 1: Claude's default of 2026-12-05, not confirmed by the owner, who may override it):** F-64, then **F-65**, then the delete step (draft id F-51.8f, not registered), then F-51.8c, then F-51.9.
+**Depends on:** F-64 merged (the order above). The code does not need F-64; only the patch's text does: both steps edit the doc comments of `open` and `rebuild_intentions` (hunks 1 and 9 of **The patch**), and the other seven hunks also apply to `db0a8ad` alone (checked with `git apply --reject`: only hunks 1 and 9 are refused). If the owner wants this step first, those two doc hunks take `main`'s wording and F-64 rebases instead. The ADR-016 addendum of 2026-12-05 (second) in `../DECISIONS.md`, merged with this ticket. **Owner questions Q1, Q2 and Q3** (**Open questions for the owner**) are open; the ticket is written for their defaults. The redaction rule is F-51.11's (registered, not started): see **The overlap with F-51.11**. **Counts:** every count here is for `main` at `db0a8ad` with F-64 built (library 240). If a step that adds library tests merges first (F-51.8e, registered and not built), the builder measures again on its own base before building: each library count here rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name.
+**Blocks:**
+- Redo plan step 4 (one versioned module for the text rules, which makes the match keys again from these words, rule 10).
+- Not a code dependency of the delete step, F-51.8c or F-51.9, but it comes before them in the order, so that every reminder F-51.9 creates has its row (a create stored before this step never gets one: Q1). The delete step's draft touches no table this step adds: it deletes recorded `coding.*` events, never a create.
+- F-51.9's revised ticket (a draft that absorbs F-51.11, not registered) already names this step's table in its text and counts it in its tests' `rows` helper, so it waits for this step when it is registered. The five text edits the draft of this ticket listed for it are already in that draft; its own registration carries them, not this step.
+**Research:** none. Read in `../engine/src/lib.rs` at `db0a8ad` (the same as at `381c698`): `check_words` (line 1079), `intend` (line 1295), `replay_create` (line 2060); and F-51.11 in this file as PR #424 merged it; both on 2026-12-05. No dependency, no time-varying fact.
+**Model:** Opus 5.5 — the shape of the log changes, and it stores a form of words a model may give.
+**Senior review:** required — the shape of stored data changes (a new log table), and it stores a caller's words with their letter case, which is secret handling (redo plan section 9.2, point 7); the confidence is also under 0.85. Opus 5.5 in a session that did not build it.
+**Confidence:** 0.80.
+- Why this high: the gap was reproduced first, and the whole plan was run again from this text on `db0a8ad` with F-64 as registered: the patch, the tests, every break and the mutants. The attack review's probes ran on revision 2.
+- Why not higher: the review showed that this step turns an unlisted secret in a cue word into an exact copy (finding m4, **What this step makes worse**), which Q2 and Q3 decide; Q1 is open; and the words are written and not yet read by anything, so their worth is proven only when step 4 reads them. Only macOS was run.
+**Serves:** [`engine-redo-plan.md`](engine-redo-plan.md) section 2 rule 1 and section 9.6 row 3; PRD §4.0 proposed pre-install gate 2 ("Cue words kept as given, after the same redaction as other stored text"); PRD FR-23 (through F-51.11's rule); ADR-016.
+**Files:** `../engine/src/lib.rs` (code and its `mod tests`); `intentions-v1.md` (§5 one sentence, §10 one row and the list of done slices); `steps.md` (this ticket's **Status**; one phrase of the Status paragraph; F-51.11's **Today** 2); `../.claude/CLAUDE.md` (one new bullet); `../PRD.md` (§4.0: one dated mark on proposed gate 2 and one on the bullet "Cue words are kept only in their folded form"). `../DECISIONS.md` does not change: the ADR-016 addendum of 2026-12-05 (second) is already there.
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`.
+- The new tests and their helpers go at the end of the block, and the section 19 block check against `main` with F-64 merged (this step's base) prints `locked-ok` (run against F-64's code commit on the scratch build: it does).
+- No other test file changes: `git diff --name-only origin/main -- engine/src/recorder.rs engine/src/redact.rs engine/src/stored_form.rs engine/src/bin engine/tests` prints nothing.
+
+**Today, measured on a scratch copy of `381c698`** (its `engine/` is byte-identical to `db0a8ad`'s; row 6 measured on `db0a8ad`):
+
+| # | What was run | Result today | With this step |
+|---|---|---|---|
+| 1 | A create with cue words `Staging`, `DEPLOY`, `OAuth2Token` | `intention_spec.words` is `staging deploy oauth2token`; a byte search of the whole file (after a WAL checkpoint) finds `Staging` 0 times, `DEPLOY` 0 times, `OAuth2Token` 0 times (and `staging` 3 times) | also `intention_words_given.words` = `Staging DEPLOY OAuth2Token` |
+| 2 | Cue words `cafe` + U+0301, `CAF` + U+00C9, U+0130 + `STANBUL` | folded `café istanbul`; the given forms are lost | given: the first and the third as typed (`cafe` + U+0301, U+0130 + `STANBUL`); the second folds to the same word as the first, so it is not kept |
+| 3 | Where `intend`'s words come from in a real program | nowhere yet: no program path calls `intend` (F-51.9 is not built) | unchanged |
+| 4 | Redaction of a cue word | `intend` does not call `redact` (F-51.3 left it to the caller), and nothing outside tests calls `intend` (row 3). F-51.11 (registered 2026-12-04, merged with PR #424 on 2026-12-05; a change to F-51.9's ticket, not started) makes F-51.9's create redact each cue word as given and refuse the create when redaction changes it or cannot check it. F-51.9's revised ticket (a draft, not registered) absorbs F-51.11 and checks every form a cue word takes on its way into the file | unchanged in the engine (Q2) |
+| 5 | A made-up 21-character mixed-case token and a made-up AWS key id as cue words, through `intend` directly (attack probe `zz_given_words_in_file_bytes`, run on revision 2) | the token is kept only lowercased (3 copies), never as given | the token is also kept exactly as given (1 copy). `redact` changes the AWS key id as given and does not change it lowercased (its rule is case-sensitive) |
+| 6 | Suite | library 232, program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0; with F-64 built, library 240 | library 243 (240 + 3), the rest unchanged |
+
+**Planner choices** (open to the senior reviewer's objection):
+1. **A table of its own, `intention_words_given (event_id PRIMARY KEY, words NOT NULL)`, not a new column on `intention_spec`.** A writable file made before this step then opens unchanged (`CREATE TABLE IF NOT EXISTS`); a new column would need `ALTER TABLE`, which waits for the stamp of step 3. Like `intention_spec`, it is a log table: written once by `intend`, never by the rebuild. (A read-only file written before F-64 already fails to open after F-64, F-64's **Today** 4; this step adds a second table to the same case and changes nothing else about it.)
+2. **Which given words (Q3, default):** of the words that compose and fold to one word, the first as given, in `check_words`'s order. So the given list and the folded list line up one to one (pinned by `every_word_as_given_folds_to_the_stored_word_in_its_place`), and the row is bounded by the 5-word limit. The cost: a later spelling of a word already given (`deploy` after `Deploy`) is not kept. Today's rules fold them to one, and redo plan rule 10 keeps two words that fold to one "once", so no planned rule needs the later spelling. Keeping every given word would need a new limit, because today a create may repeat a word without bound.
+3. **Written for a refused create too,** as its `intention_spec` row is: the log keeps what was asked. A malformed create, a time cue, and a repeat of a stored `event_id` write none.
+4. **The engine does not redact (Q2, default; the reasoning is under **The overlap with F-51.11**).** `given_words` composes and folds only to compare; it stores the words exactly as passed.
+5. **Nothing reads the row yet.** `replay_create` still copies `intention_spec.words`; making the keys again from the words as given is rule 10, with the versioned module of step 4. Doing it here would be a second thing in one step (rule 0.2), and the storage alone can be verified on its own (by the stored bytes).
+6. **`check_words` is unchanged** (four locked tests call it with its present signature); `given_words` is a second, small pass over words `check_words` has accepted.
+7. **No row for a create stored before this step (Q1, default).** Its spelling as given is not in the file, so no code can restore it; this step writes nothing for it at `open`, at a later create, or at a rebuild. Nothing reads the table yet, so nothing behaves differently for such a create. No real file holds one: no program calls `intend` (**Today** 3), so only development files are affected.
+
+**The overlap with F-51.11, one rule for both.**
+- PR #424 merged on 2026-12-05 (`f66eb9e`) and registered F-51.11, a change to F-51.9's ticket (docs only, not started). With it, F-51.9's create calls `redact::redact` on each cue word as given before `intend`, and refuses the create, storing nothing, when redaction changes a word or cannot check it (`Withheld`). `intend` stays free of redaction (F-51.3; F-51.11's **Must not**).
+- F-51.11's **Overlap** line asks that whichever of F-51.9's create and this step is built second re-checks that rule, and F-51.11's **Today** 2, against the other. In the order above this step is built first, so F-51.9's builder re-checks; this step's docs commit updates **Today** 2, whose "cue words are stored lower-cased anyway" stops being true (**The docs** 5).
+- F-51.9's revised ticket (a draft that absorbs F-51.11, not registered) widens the check to every form a cue word can take on its way into the file: each word and all the words joined in the order given, each as given, in NFC, and in NFC upper case and lower case.
+- This step keeps the rule in one place, F-51.11 (and F-51.9's revised ticket once it is registered), and its text points there. Together: *the caller checks each cue word with `redact` before `intend`; a word redaction changes, or cannot check, refuses the create; `intend` stores the word as given and never calls `redact`.* So once F-51.9 is built with that rule, every word this step stores from it is one `redact` leaves unchanged in each form the caller checks. Neither half runs today: until F-51.9 is built, nothing outside tests stores a word through this step.
+
+**What this step makes worse, stated plainly (attack finding m4, reproduced).** This is the secret-handling point the senior review reads first.
+- **What is stored, and where:** the cue words exactly as the caller passed them to `intend` (after the caller's redaction, Q2), letter case and accent composition kept, in the log table `intention_words_given`, column `words`, keyed by the create's `event_id`; the folded words stay in `intention_spec.words` as before. Nothing else about a create is stored again.
+- A cue word is letters and digits only. Of `redact`'s rules, only two can match such a word: the AWS access key id and the `AIza` form of a Google API key.
+- Any other secret a model puts in a cue word passes every check, before this step and after it, as FR-23 says. Before this step it was kept only lowercased. After it, it is also kept exactly as given. Run: a made-up mixed-case 21-character token as a cue word gives 1 exact copy in the file bytes after this step and 0 before it.
+- The lowercased copy was already most of the secret (an all-lowercase or hex token is the same; a mixed-case one loses its letter case). The exact copy is all of it.
+- No test here uses a real secret: the tests use ordinary words, and the probe used made-up values.
+
+**Change:**
+1. **Commit 1, the failing tests:** add **The new tests** at the end of `mod tests` in `../engine/src/lib.rs` (before its last `}`). Run `cargo test --manifest-path engine/Cargo.toml --lib`: `240 passed; 3 failed`. The 3 that fail: `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place`. Commit.
+2. **Commit 2, the code:** **The patch**. `git apply` takes it on commit 1 (checked on the scratch build). Run the whole suite: **Verify**.
+3. **Commit 3, the docs:** **The docs**. If a quoted phrase is missing, stop and report.
+
+**The new tests** (commit 1), at the end of `mod tests`. Non-ASCII letters are built from their code points with `cp`, so the source holds only ASCII:
+
+```rust
+    /// Not a test. The character with code point `code`.
+    fn cp(code: u32) -> char {
+        char::from_u32(code).expect("a character")
+    }
+
+    /// Not a test. The `intention_words_given` row of one create, or `None`.
+    fn words_given(conn: &rusqlite::Connection, event_id: &str) -> Option<String> {
+        use rusqlite::OptionalExtension;
+        conn.query_row(
+            "SELECT words FROM intention_words_given WHERE event_id = ?1",
+            (event_id,),
+            |row| row.get(0),
+        )
+        .optional()
+        .expect("read words as given")
+    }
+
+    /// Not a test. The folded words `intention_spec` holds for one create.
+    fn spec_words(conn: &rusqlite::Connection, event_id: &str) -> String {
+        conn.query_row(
+            "SELECT words FROM intention_spec WHERE event_id = ?1",
+            (event_id,),
+            |row| row.get(0),
+        )
+        .expect("spec words")
+    }
+
+    #[test]
+    fn cue_words_are_kept_as_given_beside_the_folded_words() {
+        use super::rebuild_intentions;
+        let path = intention_path("words-given");
+        let conn = open(&path).expect("open");
+        create_words(
+            &conn,
+            "evt_wg_1",
+            "check the release",
+            &word_cue(&["Staging", "DEPLOY", "staging", "OAuth2Token"]),
+        );
+        // `cafe` and a separate acute accent; `CAF` and a precomposed capital
+        // E with acute; a capital I with dot above, then `STANBUL`.
+        let decomposed = format!("cafe{}", cp(0x301));
+        let precomposed = format!("CAF{}", cp(0xc9));
+        let dotted = format!("{}STANBUL", cp(0x130));
+        create_words(
+            &conn,
+            "evt_wg_2",
+            "book a table",
+            &word_cue(&[decomposed.as_str(), precomposed.as_str(), dotted.as_str()]),
+        );
+        assert_eq!(spec_words(&conn, "evt_wg_1"), "staging deploy oauth2token");
+        assert_eq!(words_given(&conn, "evt_wg_1").as_deref(), Some("Staging DEPLOY OAuth2Token"));
+        assert_eq!(spec_words(&conn, "evt_wg_2"), format!("caf{} istanbul", cp(0xe9)));
+        assert_eq!(words_given(&conn, "evt_wg_2"), Some(format!("{decomposed} {dotted}")));
+        let live = words_given(&conn, "evt_wg_1");
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(words_given(&conn, "evt_wg_1"), live);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn every_word_as_given_folds_to_the_stored_word_in_its_place() {
+        use super::{compose, fold_word};
+        // Every list is accepted, so every word in it is letters or digits once
+        // composed. The words as given and the folded words line up one to one.
+        let lists: Vec<Vec<String>> = vec![
+            vec!["Deploy".into(), "deploy".into(), "DEPLOY".into(), "dEpLoY".into()],
+            ["a1", "A1", "b2", "B2", "c3", "C3", "d4", "e5"].iter().map(|w| w.to_string()).collect(),
+            vec![format!("{0}T{0}M", cp(0x130)), "itim".into(), format!("I{}TIM", cp(0x307))],
+            vec![format!("e{}cole", cp(0x301)), format!("{}cole", cp(0xc9)), format!("{}COLE", cp(0xe9))],
+            vec![format!("{}lpha", cp(0x1f71)), format!("{}{}lpha", cp(0x3b1), cp(0x301))],
+            vec!["x".to_string(); 40],
+        ];
+        let path = intention_path("words-given-line-up");
+        let conn = open(&path).expect("open");
+        for (n, list) in lists.iter().enumerate() {
+            let words: Vec<&str> = list.iter().map(String::as_str).collect();
+            let event_id = format!("evt_wl_{n}");
+            let report = intend(
+                &conn,
+                &create_event(&event_id, "check the list", SourceTrust::Observed),
+                &word_cue(&words),
+            )
+            .expect("intend");
+            assert_eq!(report, IntendReport::Created, "{event_id}");
+            let given = words_given(&conn, &event_id).expect("words as given");
+            let refolded: Vec<String> = given.split(' ').map(|word| fold_word(&compose(word))).collect();
+            assert_eq!(refolded.join(" "), spec_words(&conn, &event_id), "{event_id}");
+            for word in given.split(' ') {
+                assert!(words.contains(&word), "{event_id}: {word:?} was not given");
+            }
+            let first: Vec<&str> = words
+                .iter()
+                .enumerate()
+                .filter(|(at, word)| {
+                    let key = fold_word(&compose(word));
+                    !words[..*at].iter().any(|before| fold_word(&compose(before)) == key)
+                })
+                .map(|(_, word)| *word)
+                .collect();
+            assert_eq!(given, first.join(" "), "{event_id}: not the first form of each word");
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_refused_create_keeps_its_words_as_given_and_nothing_else_does() {
+        use super::IntentionError;
+        let path = intention_path("words-given-refused");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_wr_1", "check the invoice", &word_cue(&["Invoice", "audit"]));
+        let report = intend(
+            &conn,
+            &create_event("evt_wr_2", "check the invoice", SourceTrust::Observed),
+            &word_cue(&["AUDIT", "invoice"]),
+        )
+        .expect("duplicate");
+        assert!(matches!(report, IntendReport::Refused(_)), "{report:?}");
+        assert_eq!(words_given(&conn, "evt_wr_2").as_deref(), Some("AUDIT invoice"));
+        create_time(&conn, "evt_wr_3", "call the vendor back", "2026-11-10T09:00:00Z");
+        assert_eq!(words_given(&conn, "evt_wr_3"), None);
+        let refused = intend(
+            &conn,
+            &create_event("evt_wr_4", "check the invoice", SourceTrust::Observed),
+            &word_cue(&["Invoice", "The"]),
+        );
+        assert!(matches!(refused, Err(IntentionError::CommonWord("the"))), "{refused:?}");
+        assert_eq!(words_given(&conn, "evt_wr_4"), None);
+        let repeat = intend(
+            &conn,
+            &create_event("evt_wr_1", "check the invoice", SourceTrust::Observed),
+            &word_cue(&["INVOICE", "Audit"]),
+        )
+        .expect("repeat");
+        assert_eq!(repeat, IntendReport::AlreadyStored);
+        assert_eq!(words_given(&conn, "evt_wr_1").as_deref(), Some("Invoice audit"));
+        let rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM intention_words_given", [], |row| row.get(0))
+            .expect("count");
+        assert_eq!(rows, 2);
+        let _ = std::fs::remove_file(&path);
+    }
+```
+
+**The patch** (commit 2; `git diff -U2` of `../engine/src/lib.rs` between commit 1 and commit 2 on the scratch build of `db0a8ad` with F-64 applied; its blank context lines are written empty, without the leading space, which `git apply` takes):
+
+```diff
+diff --git a/engine/src/lib.rs b/engine/src/lib.rs
+index e84dc3f..5b36b52 100644
+--- a/engine/src/lib.rs
++++ b/engine/src/lib.rs
+@@ -139,5 +139,6 @@ pub mod recorder;
+ /// It also creates `intention_spec` and `intention` (F-46),
+ /// `intention_outcome` (F-55), `intention_word` (F-47), and
+-/// `intention_fire`, the log of word fires (ADR-016 addendum).
++/// `intention_fire`, the log of word fires, and `intention_words_given`, the
++/// cue words as the caller gave them (ADR-016 addendum).
+ ///
+ /// A file that already holds `evt_source_1` and `evt_source_2` still returns
+@@ -227,4 +228,8 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
+             CHECK (task_scope IS NULL OR words IS NOT NULL)
+         );
++        CREATE TABLE IF NOT EXISTS intention_words_given (
++            event_id TEXT PRIMARY KEY,
++            words TEXT NOT NULL
++        );
+         CREATE TABLE IF NOT EXISTS intention (
+             intention_id TEXT PRIMARY KEY,
+@@ -1074,7 +1079,8 @@ const CONTRACTION_PIECES: &[&str] = &[
+ ];
+
+-/// A cue that passed validation.
++/// A cue that passed validation. `given` is `given_words` of a word cue.
+ struct CheckedCue<'a> {
+     words: Option<String>,
++    given: Option<String>,
+     due_at: Option<&'a str>,
+     expires_at: Option<&'a str>,
+@@ -1126,4 +1132,24 @@ fn check_words(words: &[&str]) -> Result<String, IntentionError> {
+ }
+
++/// The cue words as the caller gave them, for words `check_words` accepted:
++/// of the words that compose and fold to one word, the first as given, in the
++/// order `check_words` keeps them, joined with single spaces. So the n-th word
++/// here composes and folds to the n-th word `check_words` returns. A word as
++/// given holds no space: `check_words` refuses any word that is not letters or
++/// digits once composed, and composing never removes a space. Nothing is
++/// composed, folded, or redacted here (the caller redacts, F-51.3).
++fn given_words(words: &[&str]) -> String {
++    let mut keys: Vec<String> = Vec::new();
++    let mut given: Vec<&str> = Vec::new();
++    for word in words {
++        let key = fold_word(&compose(word));
++        if !keys.contains(&key) {
++            keys.push(key);
++            given.push(word);
++        }
++    }
++    given.join(" ")
++}
++
+ /// A time is valid when SQLite's `strftime` returns the same text, so
+ /// `2026-02-30T09:00:00Z` and `2026-11-10 09:00:00Z` are refused.
+@@ -1281,5 +1307,6 @@ fn read_refusal(
+ /// written. A `task_scope` must be 1 to 256 bytes. Then one transaction
+ /// inserts the source event and, only if that call stored it, writes the
+-/// `intention_spec` row and runs the policy check (duplicate, then the cap of
++/// `intention_spec` row, for a word cue an `intention_words_given` row
++/// (`given_words`), and runs the policy check (duplicate, then the cap of
+ /// 200 active intentions per principal and audience). If policy refuses, the
+ /// source event and spec stay, an `intention_outcome` row records `refused`
+@@ -1339,4 +1366,5 @@ pub fn intend(
+             CheckedCue {
+                 words: Some(joined),
++                given: Some(given_words(words)),
+                 due_at: None,
+                 expires_at: *expires_at,
+@@ -1352,4 +1380,5 @@ pub fn intend(
+             CheckedCue {
+                 words: None,
++                given: None,
+                 due_at: Some(*due_at),
+                 expires_at: None,
+@@ -1386,4 +1415,10 @@ pub fn intend(
+         ),
+     )?;
++    if let Some(given) = &checked.given {
++        tx.execute(
++            "INSERT INTO intention_words_given (event_id, words) VALUES (?1, ?2)",
++            (event.event_id, given),
++        )?;
++    }
+     if let Some(refusal) = policy_refusal(&tx, event, &checked)? {
+         let (reason, existing) = match &refusal {
+@@ -2229,9 +2264,9 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
+ /// A time cue has no event and an expiry writes nothing; both are read at
+ /// list time, so there is nothing to replay. The log tables (`source_event`,
+-/// `intention_spec`, `intention_ref`, `intention_outcome`, `intention_fire`)
+-/// are only read: the rebuild writes no event, no outcome, and no fire. On a
+-/// log row it cannot replay it returns `Unreplayable` naming that row, and the
+-/// transaction is rolled back, so the rows from before the call stay. It reads
+-/// no clock. The transaction
++/// `intention_spec`, `intention_words_given`, `intention_ref`,
++/// `intention_outcome`, `intention_fire`) are only read: the rebuild writes no
++/// event, no outcome, and no fire. On a log row it cannot replay it returns
++/// `Unreplayable` naming that row, and the transaction is rolled back, so the
++/// rows from before the call stay. It reads no clock. The transaction
+ /// comes from `Connection::unchecked_transaction`, as in `intend`, so this
+ /// fails with `Sql` when the caller already has a transaction open. An event
+```
+
+**The docs** (commit 3). `<date>` below is the PR's merge date, written `YYYY-MM-DD`.
+1. `../DECISIONS.md`: no change. The ADR-016 addendum of 2026-12-05 (second) (**Addendum 2026-12-05, second**) went in with this ticket and already says what this step builds. If the build shows that it is wrong, stop and report.
+2. `intentions-v1.md` §5, **Word cue**: after `it is stored folded (below), 1–64 characters after folding, with duplicates removed.` add a space and then `` *(F-65)* The words are also kept as given, in the log table `intention_words_given` (the create's event id and the words): of the words that fold to one, the first as given, in the order of the folded words. The engine does not redact them; the caller checks each cue word with `redact` first and refuses the create when redaction changes a word or cannot check it (F-51.11, for F-51.9's create path). A secret of a shape `redact` does not list is kept exactly as given. Nothing reads the words yet: they are what a later version of the text rules makes its keys from, joined to `source_event` for the principal and audience. ``
+3. `intentions-v1.md` §10: after F-64's row add `` | F-65 | Cue words kept as given (redo plan step 2; added <date>) | A word create stores the first given form of each folded word, in order, beside the folded words, for an accepted and a refused create; a time cue, a malformed create and a repeat store none; the rebuild does not touch it | opus | 0.80 | ``, and add F-65 to the list of done slices in the paragraph above the table.
+4. `../.claude/CLAUDE.md`: after the F-64 bullet add `` - F-65: `intend` also stores a word cue's words as the caller gave them in the new log table `intention_words_given` (of the words that fold to one, the first as given, lined up with the folded words), for an accepted and a refused create. The engine does not redact them: the caller checks each cue word with `redact` first (F-51.11); a secret of an unlisted shape is kept exactly. Nothing reads them yet (redo plan step 4). ``
+5. `steps.md`, F-51.11's **Today** 2 (the same words stand in this instruction, so replace only the one in F-51.11): `cue words are stored lower-cased anyway, so the stored form is the same as for an upper-case one that slipped through.` becomes `since F-65 the cue words are also stored as given, so such a key id is kept exactly as written.`
+6. `../PRD.md` §4.0 (findings m5, m6):
+   - Proposed gate 2 (`2. **Cue words kept as given,** ...`, line 155 at `db0a8ad`): append ` *(<date>: storage built, F-65; the redaction before it waits for F-51.9.)*`.
+   - The bullet `- **Cue words are kept only in their folded form.** ...` (line 145 at `db0a8ad`): append ` *(<date>: the words as given are kept, F-65; a rebuild repairs nothing until redo step 4 makes the keys again from them.)*`.
+   - (The risk row at line 434 is marked by F-64's docs commit.)
+7. `steps.md`:
+   - This ticket's **Status**, with what was learned.
+   - In the Status paragraph at the top (line 3; the same words stand in this instruction, so replace only the one on line 3), `F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready` becomes `F-65 (cue words are kept as given beside their folded form; redo plan step 2) is done`.
+
+**Acceptance:**
+- WHEN `intend` stores a create with a word cue, accepted or refused, THEN `intention_words_given` SHALL hold one row for its event id whose words are, in order, the first given form of each word `intention_spec.words` holds AND the n-th of them SHALL compose and fold to the n-th folded word.
+- WHEN a given word differs from its folded form only in letter case, accent composition, or a dotted capital I THEN the row SHALL hold it byte for byte as given.
+- WHEN a create has a time cue, is malformed, or repeats a stored `event_id` THEN no `intention_words_given` row SHALL be written or changed.
+- WHEN `rebuild_intentions` runs THEN `intention_words_given` SHALL be unchanged.
+- WHEN any of the above holds THEN what `intention_spec`, `intention`, `intention_word`, `intention_outcome` and `intention_fire` hold SHALL be what they held before this step (every existing test passes unchanged).
+
+**Verify:**
+- `cargo test --manifest-path engine/Cargo.toml` → library 243 (240 + 3, on `main` with F-64 built; **Depends on** says what to do on another base), program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0, `0 failed`.
+- `cargo clippy --manifest-path engine/Cargo.toml --all-targets -- -D warnings` prints no warning.
+- `python3 -m pytest contract/ -q` → `7 passed`; `python3 scripts/check_prd.py` → ok.
+- The block check prints `locked-ok`, and the `git diff --name-only` check under **Locked tests** prints nothing.
+- Mutation testing on the changed lines, writing nothing inside the repository (`<commit 1>` and `<commit 2>` are those commits' shas): from `engine/`, `d=$(mktemp -d); git diff --relative <commit 1> <commit 2> > "$d/f65.diff"; cargo mutants --in-diff "$d/f65.diff" -o "$d" -- --lib` (cargo-mutants 27.1.0) → `5 mutants tested in <time>: 3 caught, 2 unviable`, 0 missed (run on `db0a8ad` with F-64 as registered, `-j 1`). The two unviable ones are `open` and `intend` returning `Ok(Default::default())`, which do not compile because `Connection` and `IntendReport` have no `Default`. cargo-mutants makes no mutant inside an SQL string, so the new table and its `INSERT` are covered by breaks 1, 5 and 6 instead. Do not set one `CARGO_TARGET_DIR` for the run: a first run with `-j 2` and a shared target folder ran one job's test binary for another's mutant and reported `open` as caught (F-64's probe lesson).
+
+**Breaks** (7 rows, run again on `db0a8ad` with F-64 as registered, each row giving exactly this count and these tests; ⏎ marks a line break, runs of spaces (indentation included) are written as one, and `\|` in a cell is `|`; each alone on commit 2; library tests only, since nothing else calls the changed code; every other target passes; test names without `tests::`):
+
+| # | Break | Library | Failing tests |
+|---|---|---|---|
+| 1 | given row not written: ` if let Some(given) = &checked.given { ⏎ tx.execute( ⏎ "INSERT INTO intention_words_given (event_id, words) VALUES (?1, ?2)", ⏎ (event.event_id, given), ⏎ )?; ⏎ }` becomes nothing | `240 passed; 3 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
+| 2 | every word given kept, repeats too: ` given: Some(given_words(words)),` becomes ` given: Some(words.join(" ")),` | `241 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
+| 3 | given keyed without compose: ` let key = fold_word(&compose(word)); ⏎ if !keys.contains(&key) {` becomes ` let key = fold_word(word); ⏎ if !keys.contains(&key) {` | `241 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
+| 4 | given lowercased: ` given.join(" ") ⏎ }` becomes ` given.join(" ").to_lowercase() ⏎ }` | `240 passed; 3 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
+| 5 | given only for an accepted create: ` if let Some(given) = &checked.given { ⏎ tx.execute(` becomes ` if let (Some(given), None) = (&checked.given, policy_refusal(&tx, event, &checked)?) { ⏎ tx.execute(` | `242 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
+| 6 | time cue gets a given row: ` words: None, ⏎ given: None,` becomes ` words: None, ⏎ given: Some(String::new()),` | `242 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
+| 7 | given keeps the last form: ` if !keys.contains(&key) { ⏎ keys.push(key); ⏎ given.push(word); ⏎ }` becomes ` if let Some(at) = keys.iter().position(\|seen\| *seen == key) { ⏎ given[at] = word; ⏎ } else { ⏎ keys.push(key); ⏎ given.push(word); ⏎ }` | `241 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
+
+Restore with `git checkout -- engine/src/lib.rs` and rerun to the full count.
+
+**Must not:**
+- Call `redact` from `intend` or from the engine (Q2).
+- Fold, compose, trim or cut a word before storing it as given.
+- Store a word for a malformed create, a time cue, or a repeat; write or change the table in the rebuild; write a row for a create stored before this step (Q1).
+- Read the new table anywhere but tests (step 4 does).
+- Change `check_words`, `replay_create`, `intention_spec`'s columns, the due page, `IntentionRecord`, or any existing test.
+- Add a dependency, a foreign key, or an `ALTER TABLE`.
+- Touch `~/.fieldjay` or run the program without a scratch `HOME`.
+
+If a count, a test or a break differs from this ticket, stop and report.
+**Patch or fix:** Fix. The log keeps what was given, which removes the cause of the "a fold change orphans a cue" risk F-61 recorded; this step stores it, step 4 uses it.
+**Open questions for the owner** (each changes code; the ticket is written for the default, which is the planner's and which the owner may override):
+- **Q1 (creates stored before this step).** Default: no backfill. Such a create keeps only its folded words in `intention_spec`, and `intention_words_given` has no row for it; the code writes none (planner choice 7), and step 4, the first reader, treats a missing row as "only the folded form is known". Other choice: a one-time copy of `intention_spec.words` into the table by the file stamp (step 3). It would store a folded form in a table whose rows mean "as given", so step 4 could not tell the two apart; the planner does not recommend it. No real file holds such a create today (**Today** 3).
+- **Q2 (where cue words are redacted).** Default: the caller, by F-51.11's rule (each cue word as given; F-51.9's revised draft checks more forms); the engine never redacts (F-51.3); any new caller's ticket must carry the same check. Other choice, defense in depth: `intend` itself also refuses a cue word `redact` changes or cannot check, so a caller that forgets is covered for the two listed shapes a word can take. That adds code to this step (a `redact::redact` call on each cue word in `intend` and a new refusal), new tests and break rows, and it changes F-51.11's and F-51.9's **Must not** ("change `intend`"). The honest weighing:
+  - For the one caller with a ticket it catches nothing more: a per-word check in `intend` sees each word as given, which is F-51.11's own check, and F-51.9's revised draft checks more forms.
+  - It would catch a listed key id from a future caller that forgets the check (Light Harness, or a test helper used in production by mistake). That is the real case for it.
+  - Neither choice stops an unlisted secret, which this step now keeps exactly (**What this step makes worse**). Only Q3's other choices, or not doing this step, would.
+  - The orchestrator's next-step message of 2026-12-05 named "both the caller and `intend`" as this ticket's default. That was a mis-statement of an earlier lean in the project memo, not an owner decision; this ticket is written and proven for the caller only, and the owner may pick either.
+- **Q3 (which spellings are kept).** Default: the first given form of each folded word (bounded, lines up with the folded words). Other choices: every given word, in order, with a new limit on how many words a create may list (today a word may be repeated without bound), which refuses some creates accepted today; or not keeping the letter case at all, which leaves an unlisted secret as it is today and gives step 4 less to work with.
+**Research flags:** Linux not run (low: nothing here is platform-specific).
+**Out of this step:** making the keys again from these words (rule 10, step 4); the file stamp and any carry-forward (step 3, Q1); redaction itself (F-51.11, F-51.12); showing the given form anywhere (the due page, `get`); removing a create's row under erasure (P08).
 
 ### Notes before F-51.1 — the public names and the crate name (2026-11-16)
 
