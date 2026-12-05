@@ -7821,7 +7821,7 @@ Restore and rerun to 171 passed. `cargo-mutants` 27.1.0 is installed on the plan
 
 ### F-64 — Every word fire is written to the log, and the rebuild replays it (redo plan step 1, rule 9)
 
-**Status:** registered 2026-12-05, not started. Ticket written 2026-12-05 by an Opus 5.5 planner from `main` at `381c698`, then attacked once by a fresh review (0 blocker, 3 major, 6 minor, 5 nit); each finding was reproduced on that build before it was answered here (planner choices 5 to 9, **Blocks**, and the guard and come-back tests); "revision 1" below is the text before that review, "revision 2" this one. Registered from `main` at `f66eb9e`, whose `engine/` is byte-identical to `381c698`'s (`git diff --quiet 381c698 f66eb9e -- engine` succeeds): there the three code commits below were applied in order from this ticket's text to a scratch copy (macOS, `--offline`, made-up values), and the counts, the breaks, the lock checks and the mutants run in this ticket are from that run. **Pre-PR attack, same day:** a fresh review of the registration (0 blocker, 1 major, 6 minor, 8 nit) was reproduced on a scratch copy of `f66eb9e` and answered: the rebuild now starts its transaction with a write and runs the guard after it (planner choice 10; revision 2 ran the guard first and failed at once when another connection held the write lock); two tests were added (the busy-writer test and the random-sequence property test, planner choices 10 and 11); the delete step must leave the projection rebuilt in its own transaction (**Blocks**); a read-only file written before this step no longer opens (**Today** 4, **Research flags**); and the plan was run whole again from this text: 19 breaks. The probes in **Today** and the 150-seed rebuild-equals-live check ran on `381c698`. The decision this step builds, the ADR-016 addendum of 2026-12-05, is in `../DECISIONS.md` (**Addendum 2026-12-05**) since this ticket's PR, so the step's own PR does not write it.
+**Status:** registered 2026-12-05, not started. Ticket written 2026-12-05 by an Opus 5.5 planner from `main` at `381c698`, then attacked once by a fresh review (0 blocker, 3 major, 6 minor, 5 nit); each finding was reproduced on that build before it was answered here (planner choices 5 to 9, **Blocks**, and the guard and come-back tests); "revision 1" below is the text before that review, "revision 2" this one. Registered from `main` at `f66eb9e`, whose `engine/` is byte-identical to `381c698`'s (`git diff --quiet 381c698 f66eb9e -- engine` succeeds): there the three code commits below were applied in order from this ticket's text to a scratch copy (macOS, `--offline`, made-up values), and the counts, the breaks, the lock checks and the mutants run in this ticket are from that run. **Pre-PR attack, same day:** a fresh review of the registration (0 blocker, 1 major, 6 minor, 8 nit) was reproduced on a scratch copy of `f66eb9e` and answered: the rebuild now starts its transaction with a write and runs the guard after it (planner choice 10; revision 2 ran the guard first and failed at once when another connection held the write lock); two tests were added (the busy-writer test and the random-sequence property test, planner choices 10 and 11); the delete step must leave the projection rebuilt in its own transaction (**Blocks**); a read-only file written before this step no longer opens (**Today** 4, **Research flags**); and the plan was run whole again from this text: 19 breaks. **Senior review, same day** (approve; 0 major, 2 minor, 3 nit): the guard test gains a `refired` case, so the guard's match on the event is tested (break 20); the docs commit's quotes use double-backtick spans; planner choice 11 says what the property test cannot see; the atomic-append test checks the exact error; and removing a reminder that has fire rows is listed as not decided in the addendum. The plan was run whole again from this text: 20 breaks. The probes in **Today** and the 150-seed rebuild-equals-live check ran on `381c698`. The decision this step builds, the ADR-016 addendum of 2026-12-05, is in `../DECISIONS.md` (**Addendum 2026-12-05**) since this ticket's PR, so the step's own PR does not write it.
 **PR:** one, four commits: (1) `test-change` of two locked tests; (2) the new failing tests; (3) the code; (4) the docs (**The docs**; the ADR-016 addendum of 2026-12-05 is already on `main`, so this commit does not write it).
 **Order (memo D-087 item 1: Claude's default of 2026-12-05, not confirmed by the owner, who may override it):** **F-64 lands first:** F-64, then F-65, then the delete step (draft id F-51.8f), then F-51.8c, then F-51.9. F-65 and the delete step are drafts, not registered.
 **Depends on:** the owner's decision D-084 item 2 (2026-12-02: every fire is recorded in the log and replayed), which this step builds; the ADR-016 addendum of 2026-12-05 in `../DECISIONS.md` (**Addendum 2026-12-05**, merged with this ticket, so the decision is on `main` before any code). Nothing in code: no open PR touches `../engine/src/lib.rs` (checked 2026-12-05 with `main` at `f66eb9e`: no pull request is open). Owner question Q1 (carry-forward of files written before) is open; this step does not need its answer, because the guard below refuses to rebuild such a file instead of damaging it. **Counts:** every count here is for `main` at `f66eb9e` (library 232). If a step that adds library tests merges first (F-51.8e, registered and not built, plans library 236; F-65, if the owner changes the order), the builder measures again on its own base before building: each library count here rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name.
@@ -7889,7 +7889,7 @@ Probe lesson for the builder: two worktrees of this crate that share one `CARGO_
 10. **The rebuild starts with a write** (pre-PR attack M1). ADR-016's addendum of 2026-11-13 says every writing call, the rebuild included, starts its transaction with a write, so a second process waits on the busy timeout instead of failing. Revision 2 ran the guard, a read, first: with another connection holding the write lock it failed at once (**Today** 8). Now the rebuild empties `intention_word` first (the guard does not read it, and a refusal rolls it back), then runs the guard, then empties `intention`.
    - `rebuild_waits_for_another_writer_because_it_starts_with_a_write` pins it. It passes on `main` too, because today's rebuild also writes first; it goes in commit 2 with the other new tests as the guard against this step's own regression. Break 18 (the guard before any write) fails it and nothing else.
    - It is a timing test: if its rebuild thread started only after B committed (over 300 ms late), it would pass under that break too. It cannot fail on correct code.
-11. **A property test for "a rebuild never takes back a fire"** (pre-PR attack m6; standard section 2: an always or never line gets a property test). `rebuild_equals_live_and_keeps_every_fire_over_random_sequences` runs 100 fixed sequences (a xorshift generator with a fixed seed, no new dependency) of 16 random steps each: creates, events, and acks, cancels, re-arms, adopts and unadopts of any trust. After every step a rebuild must leave the projections and the fire rows as they were live. At its end the files hold 129 fire rows (it checks at least 100, so the property is never empty). It takes about 1 s. It replaces, in the suite, the attack review's 150-seed generator that revision 2 ran by hand.
+11. **A property test: a rebuild equals the live rows and keeps every fire row** (pre-PR attack m6; standard section 2: an always or never line gets a property test). `rebuild_equals_live_and_keeps_every_fire_over_random_sequences` runs 100 fixed sequences (a xorshift generator with a fixed seed, no new dependency) of 16 random steps each: creates, events, and acks, cancels, re-arms, adopts and unadopts of any trust. After every step a rebuild must leave the projections and the fire rows as they were live. It pins that, and only under one build: a rebuild that matched events again would give the live answer too, so this test cannot see it (the senior review's break "`INSERT OR IGNORE` and a rebuild that calls `fire_word_cues`" passes it and fails four fixed tests). That a rebuild matches no stored event again is pinned by `rebuild_follows_the_recorded_fires_and_matches_no_event_again` and breaks 3 and 4. At its end the files hold 129 fire rows (it checks at least 100, so the property is never empty). It takes about 1 s. It replaces, in the suite, the attack review's 150-seed generator that revision 2 ran by hand.
 
 **Change:**
 1. **Commit 1, `test-change`:** the two changes in **The test change** below, nothing else. Run `cargo test --manifest-path engine/Cargo.toml --lib`: `231 passed; 1 failed`, the failing test being `rebuild_reads_a_body_over_8192_bytes_and_fires_nothing_unrecorded` (the rule's own flip). Commit.
@@ -8089,7 +8089,13 @@ Probe lesson for the builder: two worktrees of this crate that share one `CARGO_
         .expect("a row left by hand");
         let before = projection(&conn);
         let result = append_source_event(&conn, &cue_event("evt_fa_e1", "deploy to staging"));
-        assert!(matches!(result, Err(AppendError::Sql(_))), "{result:?}");
+        match &result {
+            Err(AppendError::Sql(error)) => assert_eq!(
+                error.to_string(),
+                "UNIQUE constraint failed: intention_fire.event_id, intention_fire.intention_id"
+            ),
+            other => panic!("{other:?}"),
+        }
         assert_eq!(read_source_event(&conn, "evt_fa_e1").expect("read"), None);
         assert_eq!(projection(&conn), before);
         assert_eq!(fire_state(&conn, "evt_fa_1"), dormant());
@@ -8099,12 +8105,12 @@ Probe lesson for the builder: two worktrees of this crate that share one `CARGO_
 
     #[test]
     fn rebuild_refuses_a_live_fire_the_log_does_not_hold_and_keeps_the_old_rows() {
-        use super::{ack_intention, rebuild_intentions, RebuildError, RequestReport};
+        use super::{ack_intention, rearm_intention, rebuild_intentions, RebuildError, RequestReport};
         // A file written, or an event appended, by a build before F-64: the
         // live rows hold a fire and the log has no row for it. A rebuild would
         // take the fire back, so it refuses and changes nothing. The event
         // fires two reminders, `evt_gd_1` and `evt_gd_2`.
-        for name in ["fired", "acked", "partial"] {
+        for name in ["fired", "acked", "partial", "refired"] {
             let path = intention_path(&format!("fire-log-guard-{name}"));
             let conn = open(&path).expect("open");
             create_words(&conn, "evt_gd_0", "check the invoice", &word_cue(&["invoice", "audit"]));
@@ -8116,13 +8122,24 @@ Probe lesson for the builder: two worktrees of this crate that share one `CARGO_
                 let ack = request_event("evt_gd_a", "intention.ack", SourceTrust::Verified);
                 assert_eq!(ack_intention(&conn, &ack, "evt_gd_1").expect("ack"), RequestReport::Accepted);
             }
+            if name == "refired" {
+                let rearm = request_event("evt_gd_r", "intention.rearm", SourceTrust::Verified);
+                assert_eq!(rearm_intention(&conn, &rearm, "evt_gd_1").expect("rearm"), RequestReport::Accepted);
+                append_new(&conn, &cue_event("evt_gd_e2", "deploy to staging"));
+                assert_eq!(fire_state(&conn, "evt_gd_1"), fired_by("evt_gd_e2"));
+            }
             // "fired": both fires of the event lack a row. "acked" and
             // "partial": only `evt_gd_1`'s row is missing, so the guard must
             // look at closed reminders and at each reminder, not each event.
-            let missing = if name == "fired" {
-                "DELETE FROM intention_fire WHERE event_id = 'evt_gd_e1'"
-            } else {
-                "DELETE FROM intention_fire WHERE event_id = 'evt_gd_e1' AND intention_id = 'evt_gd_1'"
+            // "refired": `evt_gd_1` keeps its row for `evt_gd_e1` and lacks the
+            // one for `evt_gd_e2`, so the guard must match the event too.
+            let (missing, named) = match name {
+                "fired" => ("DELETE FROM intention_fire WHERE event_id = 'evt_gd_e1'", "evt_gd_e1"),
+                "refired" => ("DELETE FROM intention_fire WHERE event_id = 'evt_gd_e2'", "evt_gd_e2"),
+                _ => (
+                    "DELETE FROM intention_fire WHERE event_id = 'evt_gd_e1' AND intention_id = 'evt_gd_1'",
+                    "evt_gd_e1",
+                ),
             };
             conn.execute(missing, []).expect("a fire stored by an older build");
             let before = projection(&conn);
@@ -8131,7 +8148,7 @@ Probe lesson for the builder: two worktrees of this crate that share one `CARGO_
             match rebuild_intentions(&conn) {
                 Err(RebuildError::Unreplayable { event_id, reason }) => assert_eq!(
                     (event_id.as_str(), reason),
-                    ("evt_gd_e1", "fire: the live rows hold a fire the log does not"),
+                    (named, "fire: the live rows hold a fire the log does not"),
                     "{name}"
                 ),
                 other => panic!("{name}: {other:?}"),
@@ -8217,7 +8234,9 @@ Probe lesson for the builder: two worktrees of this crate that share one `CARGO_
         // The property behind "a rebuild never takes back a fire" (ADR-016
         // addendum of 2026-12-05): over 100 fixed random sequences of creates,
         // events, acks, cancels, re-arms, adopts and unadopts, a rebuild after
-        // every step leaves the projections and the fire rows as they were live.
+        // every step leaves the projections and the fire rows as they were live,
+        // under one build. That a rebuild matches no event again is pinned by
+        // `rebuild_follows_the_recorded_fires_and_matches_no_event_again`.
         let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
         let mut next = |n: usize| -> usize {
             seed ^= seed << 13;
@@ -8286,7 +8305,7 @@ Probe lesson for the builder: two worktrees of this crate that share one `CARGO_
 
 ```diff
 diff --git a/engine/src/lib.rs b/engine/src/lib.rs
-index e7671af..fbb7c6c 100644
+index 5fe0407..7bcfcb3 100644
 --- a/engine/src/lib.rs
 +++ b/engine/src/lib.rs
 @@ -138,5 +138,6 @@ pub mod recorder;
@@ -8468,14 +8487,14 @@ index e7671af..fbb7c6c 100644
 
 **The docs** (commit 4). `<date>` below is the PR's merge date, written `YYYY-MM-DD`.
 1. `../DECISIONS.md`: no change. the ADR-016 addendum of 2026-12-05 (**Addendum 2026-12-05**) went in with this ticket and already says what this step builds. If the build shows that it is wrong, stop and report.
-2. `intentions-v1.md` §5: after `Firing happens inside the same transaction as the event's append.` add ` *(F-64)* The fire is also written to the log table \`intention_fire\` (the event's id and the intention's id) in that same transaction; if it cannot be written, the event is not stored. A fire row is removed only with its event.`
+2. `intentions-v1.md` §5: after `Firing happens inside the same transaction as the event's append.` add a space and then `` *(F-64)* The fire is also written to the log table `intention_fire` (the event's id and the intention's id) in that same transaction; if it cannot be written, the event is not stored. A fire row is removed only with its event. ``
 3. `intentions-v1.md` §9 (finding n2, past tense):
-   - `every other event runs the word match, and an \`intention.\` event never does.` becomes `every other event replays the fires recorded for it in \`intention_fire\` and runs no word match *(F-64, ADR-016 addendum)*; an \`intention.\` event has none.`
+   - `` every other event runs the word match, and an `intention.` event never does. `` becomes `` every other event replays the fires recorded for it in `intention_fire` and runs no word match *(F-64, ADR-016 addendum)*; an `intention.` event has none. ``
    - From `A file whose consumer events were stored before F-47` to the end of the paragraph (`no file is migrated.`), the text becomes: `Before F-64 the rebuild ran the word match on every stored event: a file whose consumer events were stored before F-47, when an append fired nothing, was a development file whose rebuild fired those events; and *(F-60)* the replay matched events with the fold of the build that ran it, so for a file appended under an older fold it could fire a reminder the live run did not. *(F-61)* A reminder stored before F-61 whose cue words hold a letter that NFC changes keeps its old form, so no composed event matches it; for a nukta letter none ever can. This was accepted for files written before F-61 (the owner's decision 4 (a) in the F-61 ticket). *(F-64)* Since F-64 the rebuild never matches a stored event again, so a later change to the text rules changes no fire that happened. Before it replays anything, the rebuild checks that every fire the live rows hold has its fire row; a file written, or an event appended, by a build before F-64 fails that check, and the rebuild refuses it and changes nothing. Such a file is carried forward, if ever, by the file stamp.`
-4. `intentions-v1.md` §10: after the F-63 row, add `| F-64 | Fires recorded in the log (redo plan step 1; added <date>) | Each word fire writes one \`intention_fire\` row in the event's transaction; the rebuild replays recorded fires and runs no word match; a fire row it cannot apply, or a live fire with no fire row, stops it and changes nothing | opus | 0.86 |`, and add F-64 to the list of done slices in the paragraph above the table.
+4. `intentions-v1.md` §10: after the F-63 row, add `` | F-64 | Fires recorded in the log (redo plan step 1; added <date>) | Each word fire writes one `intention_fire` row in the event's transaction; the rebuild replays recorded fires and runs no word match; a fire row it cannot apply, or a live fire with no fire row, stops it and changes nothing | opus | 0.86 | ``, and add F-64 to the list of done slices in the paragraph above the table.
 5. `../.claude/CLAUDE.md` (finding n1):
-   - In the F-50 bullet, `every other event runs the word match, and an \`intention.\` event never does.` becomes `every other event ran the word match until F-64, which replays recorded fires instead; an \`intention.\` event never does.`
-   - After the F-63 bullet, add: `- F-64: \`append_source_event\` writes each word fire to the new log table \`intention_fire\` (event id, intention id) in the same transaction, and \`rebuild_intentions\` replays recorded fires and runs no word match on a stored event, so a later change to the text rules cannot change what fired (ADR-016 addendum). A recorded fire must name a dormant word intention of its event's pair, or the rebuild stops on it; a live fire with no fire row (a file or an event from a build before F-64) also stops it, and nothing changes. A fire row is removed only with its event.`
+   - In the F-50 bullet, `` every other event runs the word match, and an `intention.` event never does. `` becomes `` every other event ran the word match until F-64, which replays recorded fires instead; an `intention.` event never does. ``
+   - After the F-63 bullet, add: `` - F-64: `append_source_event` writes each word fire to the new log table `intention_fire` (event id, intention id) in the same transaction, and `rebuild_intentions` replays recorded fires and runs no word match on a stored event, so a later change to the text rules cannot change what fired (ADR-016 addendum). A recorded fire must name a dormant word intention of its event's pair, or the rebuild stops on it; a live fire with no fire row (a file or an event from a build before F-64) also stops it, and nothing changes. A fire row is removed only with its event. ``
 6. `prd/P01-intentions.md` §5 (pre-PR attack m4; line 68 at `f66eb9e`): `applying each recorded outcome and running the word match for every other event;` becomes `applying each recorded outcome and replaying each recorded fire, with no word match *(F-64, ADR-016 addendum of 2026-12-05)*; a live fire the log does not hold stops it before it replays anything;`.
 7. `../PRD.md` §4.0 (finding m5):
    - Proposed gate 3 (`3. **Fires recorded in the log,** ...`): append ` *(Built <date>: F-64.)*`.
@@ -8503,9 +8522,9 @@ index e7671af..fbb7c6c 100644
 - `cargo clippy --manifest-path engine/Cargo.toml --all-targets` prints nothing.
 - `python3 -m pytest contract/ -q` → `7 passed`; `python3 scripts/check_prd.py` → ok.
 - The block check against commit 1 prints `locked-ok`, and the `git diff --name-only` check under **Locked tests** prints nothing.
-- Mutation testing on the changed lines, writing nothing inside the repository (`<commit 2>` and `<commit 3>` are those commits' shas): from `engine/`, `d=$(mktemp -d); git diff --relative <commit 2> <commit 3> > "$d/f64.diff"; cargo mutants --in-diff "$d/f64.diff" -o "$d" -- --lib` (cargo-mutants 27.1.0) → `6 mutants tested in <time>: 5 caught, 1 unviable`, 0 missed (run on `f66eb9e` after the pre-PR attack, `-j 1`). The unviable one is `open` returning `Ok(Default::default())`, which does not compile because `Connection` has no `Default`. cargo-mutants makes no mutant inside an SQL string, so the guard's and the replay's SQL are covered by breaks 5 to 17 and 19 instead.
+- Mutation testing on the changed lines, writing nothing inside the repository (`<commit 2>` and `<commit 3>` are those commits' shas): from `engine/`, `d=$(mktemp -d); git diff --relative <commit 2> <commit 3> > "$d/f64.diff"; cargo mutants --in-diff "$d/f64.diff" -o "$d" -- --lib` (cargo-mutants 27.1.0) → `6 mutants tested in <time>: 5 caught, 1 unviable`, 0 missed (run on `f66eb9e` after the pre-PR attack, `-j 1`). The unviable one is `open` returning `Ok(Default::default())`, which does not compile because `Connection` has no `Default`. cargo-mutants makes no mutant inside an SQL string, so the guard's and the replay's SQL are covered by breaks 5 to 17, 19 and 20 instead.
 
-**Breaks** (19 rows, run again on `f66eb9e` after the pre-PR attack, each row giving exactly this count and these tests; ⏎ marks a line break, runs of spaces (indentation included) are written as one, and `\|` in a cell is `|`; each alone on commit 3; library tests only, since nothing else calls the changed code; every other target passes; test names without `tests::`):
+**Breaks** (20 rows, run again on `f66eb9e` after the pre-PR attack, each row giving exactly this count and these tests; ⏎ marks a line break, runs of spaces (indentation included) are written as one, and `\|` in a cell is `|`; each alone on commit 3; library tests only, since nothing else calls the changed code; every other target passes; test names without `tests::`):
 
 | # | Break | Library | Failing tests |
 |---|---|---|---|
@@ -8528,6 +8547,7 @@ index e7671af..fbb7c6c 100644
 | 17 | guard counts a trigger that is not stored: ` JOIN source_event e ON e.event_id = i.fired_by_event_id ⏎ WHERE NOT EXISTS (SELECT 1 FROM intention_fire f` becomes ` LEFT JOIN source_event e ON e.event_id = i.fired_by_event_id ⏎ WHERE i.fired_by_event_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM intention_fire f` | `233 passed; 7 failed` | `an_event_removed_with_its_fire_rows_can_come_back_and_rebuild_equals_live`, `rebuild_equals_live_after_a_scripted_sequence`, `rebuild_equals_live_for_text_with_a_separate_accent`, `rebuild_keeps_the_old_rows_when_the_database_fails_mid_replay`, `rebuild_replays_adopt_requests_and_keeps_adoption`, `rebuild_replays_unadopt_requests_and_keeps_the_latest_answer`, `two_shared_connections_in_two_threads_lose_no_write` |
 | 18 | rebuild reads before it writes (two edits): ` tx.execute_batch("DELETE FROM intention_word;")?; ⏎ let unrecorded` becomes ` let unrecorded`, and ` tx.execute_batch("DELETE FROM intention;")?; ⏎ { ⏎ let mut log` becomes ` tx.execute_batch("DELETE FROM intention_word; DELETE FROM intention;")?; ⏎ { ⏎ let mut log` | `239 passed; 1 failed` | `rebuild_waits_for_another_writer_because_it_starts_with_a_write` |
 | 19 | guard after `intention` is emptied: ` tx.execute_batch("DELETE FROM intention_word;")?; ⏎ let unrecorded` becomes ` tx.execute_batch("DELETE FROM intention_word; DELETE FROM intention;")?; ⏎ let unrecorded` | `239 passed; 1 failed` | `rebuild_refuses_a_live_fire_the_log_does_not_hold_and_keeps_the_old_rows` |
+| 20 | guard ignores which event: ` WHERE f.event_id = i.fired_by_event_id ⏎ AND f.intention_id = i.intention_id)` becomes ` WHERE f.intention_id = i.intention_id)` | `239 passed; 1 failed` | `rebuild_refuses_a_live_fire_the_log_does_not_hold_and_keeps_the_old_rows` |
 
 Restore with `git checkout -- engine/src/lib.rs` and rerun to the full count.
 
