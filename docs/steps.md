@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. F-64 (every word fire is written to the log, and the rebuild replays it; redo plan step 1) is ready; it builds the ADR-016 addendum of 2026-12-05, and F-51.8c and F-51.9 wait for it (memo D-087 item 1, Claude's default; the owner may override it). F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready once F-64 merges; it builds the ADR-016 addendum of 2026-12-05 (second), and it comes after F-64, which it rebases on, and before F-51.8c and F-51.9 in the order of memo D-087 item 1 (Claude's default; the owner may override it); F-51.9 waits for it, by order and not by code, and F-51.8c does not, because the recorder creates no reminder. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is done (memo D-079); F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.8d, F-64, F-65, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then the fix of bug F-B2 (built after F-51.8d (ticket: PR #421), since both change the recorder); then F-51.8e (tests only; F-51.8c waits for it: owner, 2026-12-05, memo D-086 item 2) and F-64 (fires recorded in the log; F-51.8c and F-51.9 wait for it: memo D-087 item 1, Claude's default; the owner may override it), in either order; then F-65 (cue words kept as given; after F-64, and before F-51.8c and F-51.9 in the order of memo D-087 item 1; F-51.9 waits for it by order, not by code); then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. F-64 (every word fire is written to the log, and the rebuild replays it; redo plan step 1) is ready; it builds the ADR-016 addendum of 2026-12-05, and F-51.8c and F-51.9 wait for it (memo D-087 item 1, Claude's default; the owner may override it). F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready once F-64 merges; it builds the ADR-016 addendum of 2026-12-05 (second), and it comes after F-64, which it rebases on, and before F-51.8c and F-51.9 in the order of memo D-087 item 1 (Claude's default; the owner may override it); F-51.9 waits for it, by order and for its tests (they count F-65's table), and F-51.8c does not, because the recorder creates no reminder. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is done (memo D-079); F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path: a local MCP server, the owner's choice of 2026-12-05, memo D-086, with the sandbox on or off) waits for F-64 and F-65 (as revised) to merge, and comes after F-51.8f and F-51.8c by order (memo D-087 items 1 to 3, confirmed by the owner on 2026-12-06, memo D-088); every other step it builds on is merged, its create redacts the reminder's text and refuses a cue word with the form of a secret (this absorbs F-51.11), and its PR opens when the 7-day cooldown gate prints nothing; the owner chose to wait (2026-12-10 03:23 IST at the earliest, as measured on 2026-12-06). F-51.9a (the owner's end-to-end demo check) follows F-51.9 and F-51.8c. Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then the fix of bug F-B2 (built after F-51.8d (ticket: PR #421), since both change the recorder); then F-51.8e (tests only; F-51.8c waits for it: owner, 2026-12-05, memo D-086 item 2) and F-64 (fires recorded in the log; F-51.8c and F-51.9 wait for it: memo D-087 item 1, Claude's default; the owner may override it), in either order; then F-65 (cue words kept as given; after F-64, and before F-51.8c and F-51.9 in the order of memo D-087 item 1; F-51.9 waits for it by order and for its tests); then F-51.8c; then F-51.9, then F-51.9a, the owner's demo check (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -17898,68 +17898,95 @@ PY
 **Patch or fix:** Fix — turns on the recording D-060 decided, with a backup, a hook that cannot block a prompt, and a rollback that touches nothing else.
 **Out of this step:** due items at session start (F-51.5); the sandbox (F-51.7); the typed-prompt label (R-7a); hooking `PostToolUseFailure`.
 
-### F-51.9 — The model's create path: a local MCP server with create, list and get (sandbox on), or a shell command (sandbox off)
+### F-51.9 — The model's create path: a local MCP server with create, list and get, labelled `untrusted` by the channel, with the reminder's text redacted
 
-**Status:** ready once (1) F-51.4, F-51.6a, F-51.6b, F-51.8b and F-51.8d have merged (the merge order below; F-51.8d added 2026-12-02: it edits the program before this step and adds 2 program unit tests and the test file `fieldjay_coding_event`, so the counts below are re-measured on `main`), (2) the owner has decided after the F-51.7 trial whether the sandbox stays on (memo D-060 item 2), (3) the date is **2026-11-20 or later** (the 7-day release-age cooldown of the newest crate this adds; **Dependencies**), (4) F-64 (fires recorded in the log) has merged (added 2026-12-05; memo D-087 item 1, Claude's default; the owner may override it), and (5) F-65 (cue words kept as given) has merged (added 2026-12-05; memo D-087 item 1, Claude's default; the owner may override it). Ticket filled 2026-11-13 by an Opus 5.5 planner; revised the same evening after the PR #140 review (reviewer C): the code now uses F-51.4's real names (`PRINCIPAL` = `prn_abhishek`, `AUDIENCE` = `claude-code`, `open_coding_file()`, the clock through SQLite's `strftime`, a slice-pattern arm returning `ExitCode`), reads no environment variable but `HOME` (through `open_coding_file`), shows adopted text through F-51.6a's `intention_adopted` (copy-exact, no longer optional), pins `tokio =1.53.3` (1.53.1 is affected by RUSTSEC-2026-0386), and was rebuilt and re-broken on a scratch copy that holds every step it lands after. **Variant B (MCP, sandbox on) is fully specified and was run**; variant A (a shell command, sandbox off) is an outline (**Variant A**). The senior review's "waits on decision 8" is a mis-reference (its decision 8 is "reprint due items on every prompt"); the condition it meant is its decision 2, the sandbox, which §11 writes as "the outcome of F-51.7".
-**PR:** one, for the chosen variant only, three commits: the move, the code and tests, the docs.
-**Depends on:** F-51.1 (`open_shared`); F-51.4 (the `fieldjay-coding` program, `PRINCIPAL`, `AUDIENCE`, `open_coding_file`, `shown_id`, `one_line`); F-51.6a (`intention_adopted`, `adopt_intention`); F-51.6b (the program's `due_text` and its "agent-made, adopted" wording); F-51.8b, and after it F-51.8d (the last edit to the program before this one; it keeps `open_coding_file()` and both anchors; added 2026-12-02); the owner's sandbox decision after the F-51.7 trial; for variant B the owner's go for an MCP dependency (given 2026-11-13; **Dependencies** gives its real size so the go is informed); F-64 merged (added 2026-12-05; memo D-087 item 1, Claude's default; the owner may override it): the reminders this path creates can then fire on recorded events, and a fire stored before F-64 is one a rebuild cannot replay (F-64's **Blocks**). F-65 merged (order, memo D-087 item 1; Claude's default, the owner may override it): F-65 keeps each create's cue words as typed, and under its owner question Q1 default (no backfill) a reminder this path creates before F-65 keeps only its folded words, so the typed spelling is lost for good (F-65's **Blocks**). This is an order dependency, not a code one.
-**Merge order for `engine/src/bin/fieldjay-coding.rs`** (decided by the orchestrator, 2026-11-13): F-51.4 creates it; F-51.6a changes only the library; F-51.6b replaces the whole file (built on F-51.4); F-51.8b adds its `use` line, its `event` function and two arms; F-51.8d (added 2026-12-02) rewrites `event` and the usage line and adds `coding_file()`, keeping `open_coding_file()` and both anchors; **F-51.9 lands last**. It does not replace the file: commit 1 is `git mv engine/src/bin/fieldjay-coding.rs engine/src/bin/fieldjay-coding/main.rs` with no content change, and commit 2 adds five lines to `main.rs` at two anchors that exist in every version (**Change** step 2), so it keeps every arm F-51.6b and F-51.8b put there. If a later step must replace `main.rs` whole, it re-adds those five lines. Found while building the scratch copy: F-51.8b's ticket tells the builder to add `use std::io::Read;`, which F-51.6b's file already imports through `use std::io::{BufRead, IsTerminal, Read, Write};`; added twice it fails to compile (E0252). The scratch copy keeps one; F-51.8b's ticket should say "add it unless already imported" (**p3-notes**).
-**Blocks:** nothing in F-51. F-51.8b's recorder already skips this server's tools by name: `mcp__fieldjay__create`, `mcp__fieldjay__list`, `mcp__fieldjay__get` (server name `fieldjay`).
-**Research:** latest, done and dated (live 2026-11-13, 19:55 to 21:30 IST): crates.io API for `rmcp` (3.10.0 published 2026-11-12T22:15Z, 3.9.0 on 2026-11-05; first published 2025-03-16; licence Apache-2.0; `rust_version` 1.88; repository `https://github.com/modelcontextprotocol/rust-sdk/`, the MCP project's own organisation; 48,893,488 downloads in all, 3,027,347 in the 7 days to 2026-11-13; registry page `https://crates.io/crates/rmcp`); the `rmcp` 3.10.0 source (`ProtocolVersion::LATEST` is `2026-07-28`, `V_2025_11_25` the last version with `initialize`; server stdio behind feature `transport-io`; `#[tool(annotations(...))]`; `#[tool_handler(name = ...)]`); OSV (`https://api.osv.dev`, RUSTSEC-2026-0386, published 2026-10-13: tokio `>=1.52.0, <1.53.3` affected; an OSV batch query over all 77 added versions found no other hit); `https://code.claude.com/docs/en/mcp.md` and `permissions.md` (registration, scopes and their order, `mcp__<server>__<tool>` rules, `readOnlyHint`, the v1 and v2 client runtimes, the stdio stop sequence). The repository sets no `rust-version`; the toolchain is rustc 1.98.0, above rmcp's 1.88 and tokio 1.53.3's 1.71.
-**Model:** Opus 5.5 — it fixes a trust label at a channel and is a second FR-24 enforcement point; P10 gives the F-51 trust-label steps to Opus.
-**Senior review:** required — a new channel into the log, labelled by construction, and a dependency set. Opus 5.5 in a session that did not build it. P10 books a Grok second opinion for F-51; it needs the owner's go if billed and is not booked here.
-**Confidence:** 0.82 for variant B — run on a scratch copy that holds F-51.1, F-51.2, F-51.3, F-51.4, F-51.6a, F-51.6b, F-51.8a, F-51.8b and F-51.10 as their tickets write them (taken from the p1 and p2 planners' scratch builds; one duplicate `use` removed, above): 202 library tests, 7 program unit tests (2 of F-51.6b, 5 new), 2 `fieldjay_coding_close`, 5 `fieldjay_coding_due`, 2 new `mcp_stdio`, all passing with the feature on; clippy clean both ways; eight breaks each fail the tests named. Not higher: never run against Claude Code itself (the orchestrator's rule); the base was assembled from two scratch builds, not from merged code, so the counts are refreshed at build time; and the cooldown date is a rule, not something the code can check. Variant A: 0.70, not run.
-**Serves:** intentions §11 (the model can create and list; every model call `untrusted`; no ack, cancel, re-arm, adopt, or unadopt); PRD FR-21; FR-24 (an unadopted agent-made reminder's text is withheld from the model's own `list` and `get`, with a test that fails when the check is removed); FR-30; ADR-013 (the MCP server is Rust, in the one runtime; Tokio and Serde are on its shortlist); memo D-060 items 1, 2, 4.
-**Files:** `engine/Cargo.toml` (four optional dependencies, one feature); `engine/Cargo.lock`; `engine/src/bin/fieldjay-coding.rs` → `engine/src/bin/fieldjay-coding/main.rs` (moved, then five lines); `engine/src/bin/fieldjay-coding/mcp.rs` (new); `engine/tests/mcp_stdio.rs` (new); `docs/coding-agent-setup.md` (a "Model tools" section); `docs/steps.md`; `docs/intentions-v1.md` (§10 one clause). Owner, outside the repo: `~/.claude.json` (through `claude mcp add`), `~/.claude/settings.json` (two permission rules).
-**Locked tests:** `../engine/src/lib.rs` from `mod tests {`; `../engine/tests/fieldjay_coding_due.rs`; `../engine/tests/fieldjay_coding_close.rs`; `../engine/tests/fieldjay_coding_terminal.rs` (F-51.6c's; it finds the program by its cargo-built path, `env!("CARGO_BIN_EXE_fieldjay-coding")`, not by the path of its source file, so the move of that file in this step does not change how it finds it); the `mod tests` block of the program (F-51.6b's three tests). New tests go only in `mcp.rs` and `../engine/tests/mcp_stdio.rs`.
+**Status:** registered 2026-12-06, not started. Its PR opens only when the cooldown gate (**Change** step 2) prints nothing: measured live on 2026-12-06 at 02:25 IST, that is **2026-12-10 03:23 IST at the earliest** (**Dependencies**). The owner chose to wait, with no exception for `pin-project-lite` (memo D-088, 2026-12-06). Commits 1 and 2 may be written and tested before then, once F-64 and F-65 have merged. Ticket revised 2026-12-05 from `main` at `381c698` by an Opus 5.5 planner, and registered 2026-12-06 from `main` at `45b5f72`, whose `engine/` is byte-identical to `381c698`'s. Every count, anchor, version and command below was measured again on 2026-12-06 on a scratch copy of `45b5f72` with F-64's and F-65's code commits applied from their registered tickets (library 243), with a scratch `HOME`, `CARGO_HOME` and target folder, made-up values, and the stable toolchain called by its own path: rustc 1.98.0 and cargo 1.98.0, `stable-aarch64-apple-darwin`. The owner's decisions of 2026-12-05 (memo D-086): (1) build variant B, the local MCP server, now; (2) F-51.8c waits for F-51.8e to merge; (3) a minimal "delete my data" command for the coding audience (F-51.8f) is built before F-51.8c goes live. Variant B works with the sandbox on or off, so the F-51.7 trial week no longer gates this step. The owner's decisions of 2026-12-06 (memo D-088) are written in below as decided (**Owner decisions**): the permission rules, user scope, the dependency go with RUSTSEC-2026-0543 named, waiting for the cooldown, and the build order of memo D-087 items 1 to 3, now confirmed. A fresh Opus 5.5 session attacked the first revision on 2026-12-05 (0 blocker, 4 major, 7 minor, 8 nit; the trust label held against every input it sent); every finding was reproduced on a scratch copy and is fixed here (**Review fixes**). What changed from the 2026-11-13 ticket: the create path now calls `redact` on the text and on every cue word (this absorbs F-51.11, which PR #424 registered as a docs-only change to this ticket; F-51.11 is not built separately); the cooldown gate's current lines and the owner's choice to wait; the counts (library 243 on the F-64 and F-65 base, program unit 5 before and 18 after); the locked tests (F-51.8d's two program tests, `fieldjay_coding_event.rs`, `recorder.rs`); the live check's SQL (no `?mode=ro`, which fails on a fresh file); the live check now closes what it creates; the docs commit no longer edits `docs/coding-agent-setup.md` (that file does not exist on `main`; the "Model tools" section moves to F-51.9a); and the owner's demo check, F-51.9a, is registered after this ticket. Variant A (a shell command) was dropped by the owner's choice of 2026-12-05.
+**PR:** one, three commits: the move, the code and tests, the docs.
+**Depends on:** F-51.1 (`open_shared`), F-51.3 (`redact`), F-51.4 (`fieldjay-coding`, `PRINCIPAL`, `AUDIENCE`, `open_coding_file`, `shown_id`, `one_line`), F-51.6a (`intention_adopted`, `adopt_intention`), F-51.6b (`due_text` and its "agent-made, adopted" wording), F-51.8b and F-51.8d (the recorder, which skips this server's tools by name): all merged on `main` at `45b5f72`. The owner's go for the MCP dependency set (given 2026-11-13; re-confirmed 2026-12-06 with RUSTSEC-2026-0543 named, memo D-088). The cooldown gate printing nothing. **F-64 merged** (every word fire saved in the log table `intention_fire`, and the rebuild replays those rows). Why: without F-64, a rebuild silently un-fires reminders that this create path made and a recorded event fired. **F-65 merged, as revised** (cue words also kept as given, in `intention_words_given`). The owner answered F-65's questions on 2026-12-06 (memo D-088): Q1, no backfill; Q2, `intend` itself also refuses a cue word that `redact::redact` changes or cannot check; Q3, every given spelling is kept, in order, and a create may list only a limited number of cue words. That revision is a separate docs PR, not merged on 2026-12-06. Why this step waits for F-65: its unit tests count F-65's table (the `rows` helper fails on a file without it), and under Q1 a reminder this path created before F-65 would keep only its folded words, so its typed spelling would be lost for good. **F-51.8f merged** (the minimal delete command for the coding audience; its ticket is registered by a separate docs PR) and **F-51.8c** done before this step: both by order only. Build order (memo D-087 items 1 to 3, confirmed by the owner on 2026-12-06, memo D-088): F-64 → F-65 → F-51.8f → F-51.8c → F-51.9 → F-51.9a. F-64 is a dependency of this step, and F-65 one for its tests; the rest is order. None of F-51.8f, F-51.8c, F-51.5, F-51.7 or F-51.8e is needed to build or test this step. The owner's install and live check (after merge) need F-51.5 Stage B done, because the live check reads the session-start line.
+**Merge order for `engine/src/bin/fieldjay-coding.rs`:** commit 1 is `mkdir -p engine/src/bin/fieldjay-coding && git mv engine/src/bin/fieldjay-coding.rs engine/src/bin/fieldjay-coding/main.rs` with no content change (`git mv` alone fails: the folder does not exist), and commit 2 adds five lines at two anchors (on `45b5f72`, line 59 `/// The owner's principal and the coding audience (spec section 3).` and line 74 `        ["due"] => due(),`, each exactly once). F-51.8f (the delete command) also edits this file and, by the order above, merges first. Its draft (2026-12-05) adds `use` lines near the top, one arm in `main`, a function, and tests in the program's `mod tests` block, and keeps both anchors. So F-51.9's move carries F-51.8f's changes; check that each anchor occurs once before commit 2. If F-51.9 merges first after all, F-51.8f edits `engine/src/bin/fieldjay-coding/main.rs` instead. F-51.13 and F-51.14 (PR #424) edit the file after this step. As of 2026-12-06 02:20 IST no pull request is open (`gh pr list`); the F-51.8f and F-65-revision docs PRs are being written. F-51.8e (tests in `engine/src/recorder.rs`) touches no file this step touches. **Rebase on F-64, F-65 and F-51.8f** and re-count: library 232 on `45b5f72`, 240 after F-64 (its ticket) and 243 after F-65 as registered (measured 2026-12-06 from both tickets' text); F-65's revision and F-51.8f change these, so use `main`'s counts. Measured 2026-12-06: this step's commits on the F-64 and F-65 base give library 243, program unit 18, close 2, due 5, event 9, terminal 6, `mcp_stdio` 3.
+**Blocks:** F-51.9a (the owner's end-to-end demo check). The recorder already skips this server's tools by name: `OWN_MCP_PREFIX = "mcp__fieldjay__"` (`engine/src/recorder.rs` line 27).
+**Research:** latest, done and dated. Read again live on 2026-12-06, 02:25 to 02:40 IST: the cooldown gate (its exact output is under **Dependencies**); the OSV batch query over the 77 added versions (`https://api.osv.dev/v1/querybatch`: one hit, RUSTSEC-2026-0543, its OSV record last modified 2026-11-17); the crates.io API for `rmcp`, `rmcp-macros`, `tokio`, `pin-project-lite`, `sha2` and `android_system_properties` (versions, dates, yanked flags). Read live on 2026-12-05, 02:50 to 03:40 IST, and not read again: crates.io API for every added package (versions, `created_at`, `yanked`, licences; registry pages `https://crates.io/crates/rmcp` and siblings); OSV batch query over the 77 added versions (`https://api.osv.dev/v1/querybatch`) and the RustSec advisory-db through `gh api` (`crates/chrono/RUSTSEC-2026-0543.md`, assigned in commit `233155b402` on 2026-11-17); `gh api` on `taiki-e/pin-project-lite` (release v0.2.19 of 2026-12-02 fixes issue #100, an unsoundness; every earlier version is yanked) and on `modelcontextprotocol/modelcontextprotocol` releases (`2026-07-28` is still the latest spec release); `npm view @anthropic-ai/claude-code` (2.1.337, modified 2026-12-04T19:24Z); `https://code.claude.com/docs/en/mcp.md` (`claude mcp add --transport stdio`, `--scope user`, `claude mcp get`, `claude mcp remove`; precedence local, then project, then user, then plugin-provided servers, then claude.ai connectors, which are matched by endpoint, not by name) and `permissions.md` (`mcp__<server>__<tool>` rules). The November research (the `rmcp` 3.10.0 source, both protocol revisions, the stdio stop sequence) still holds: the protocol tests below pass on today's lock.
+**Model:** Opus 5.5 — `intentions-v1.md` §11's step table names Opus 5.5 for F-51.9 ("it fixes a trust label at the channel"); it is also a second FR-24 enforcement point and handles secrets on a write path (FR-23).
+**Senior review:** required — a new channel into the log, labelled by construction; secret handling on that channel; and a dependency set. Opus 5.5 in a session that did not build it.
+**Confidence:** 0.85 — the whole of commits 1 and 2, as written below, was built again on 2026-12-06 on a scratch copy of `45b5f72` with F-64 and F-65 applied from their registered tickets: every test passes with the feature on and off, `cargo clippy` is silent both ways, each of the 19 breaks (the reviewer's three wrong implementations among them) fails exactly the tests its row names, the same as on 2026-12-05, and the gate and OSV give the same results as the day before. On 2026-12-05, every input the attack review sent was sent again to the fixed program and none reached a reply, stderr or the file except the forms **Limits** names (and an unknown JSON-RPC method name, which the client writes, not the model: **Research flags**), and the demo chain (MCP `create` with words, a recorded tool output that fires it, `due`, the owner's `ack` under a pseudo-terminal, `due` empty) ran end to end with the built program. The owner has answered every question this step had. Not higher: the server has never run under Claude Code itself (the live check settles it); F-65's revision is not written yet, so the counts, breaks 10 and 12, and the reply when `intend` refuses a cue word must be measured again on the F-65 that merges; the cooldown gate depends on the day it is run; and auto mode's handling of a default-prompt MCP tool is unchecked. Not lower: the code, tests and breaks did not change between two days and two bases, and every owner question is closed.
+**Serves:** intentions §11 (the model can create and list; every model call `untrusted`; no ack, cancel, re-arm, adopt or unadopt); PRD FR-21; FR-23 (redaction before persistence on this write path too); FR-24 (an unadopted agent-made reminder's text is withheld from the model's own `list` and `get`); FR-30; ADR-013 (the server is Rust, in the one runtime); memo D-060 items 1, 2, 4; memo D-086.
+**Files:** `engine/Cargo.toml` (four optional dependencies, one feature); `engine/Cargo.lock`; `engine/src/bin/fieldjay-coding.rs` → `engine/src/bin/fieldjay-coding/main.rs` (moved, then five lines); `engine/src/bin/fieldjay-coding/mcp.rs` (new); `engine/tests/mcp_stdio.rs` (new); `docs/steps.md` (this ticket's **Status**; one sentence of the Status paragraph); `docs/intentions-v1.md` (§10's F-51.9 sentence). **Change** step 4 quotes all three. The other register lines for this step were written when this ticket was registered (2026-12-06). Owner, outside the repo, after merge: `~/.claude.json` (through `claude mcp add`), `~/.claude/settings.json` (two permission rules).
+**Locked tests:** `engine/src/lib.rs` from `mod tests {` (line 2252 on `45b5f72` and 2356 after F-64 and F-65 as registered; they and F-51.8f move it, so the block check runs against `origin/main`); `engine/src/recorder.rs` from `mod tests {` (line 368); `engine/src/redact.rs` from `mod tests {` (line 328); `engine/src/stored_form.rs` from `mod tests {` (line 144); the program's `mod tests {` block (line 480 of `engine/src/bin/fieldjay-coding.rs` on `45b5f72`, 5 tests: F-51.6b's 3 and F-51.8d's 2; F-51.8f adds its own first; it moves with the file and must be byte-identical after the move); `engine/tests/fieldjay_coding_due.rs` (5); `engine/tests/fieldjay_coding_close.rs` (2); `engine/tests/fieldjay_coding_event.rs` (9); `engine/tests/fieldjay_coding_terminal.rs` (6; it finds the program by `env!("CARGO_BIN_EXE_fieldjay-coding")`, so the move does not change how it finds it); and F-51.8f's `engine/tests/fieldjay_coding_delete.rs` once it has merged. New tests go only in `mcp.rs` and `engine/tests/mcp_stdio.rs`.
 
-**Today** (read in F-51.4's, F-51.6a's and F-51.6b's tickets and code at the PR #140 head, and run on the scratch copy):
-1. F-51.4's program `engine/src/bin/fieldjay-coding.rs` fixes `const PRINCIPAL: &str = "prn_abhishek"` and `const AUDIENCE: &str = "claude-code"`; `open_coding_file()` builds `$HOME/.fieldjay/coding.db`, makes the folder 0700 and the file 0600 before SQLite opens it, and calls `open_shared(path, 2000)`; `due_text()` reads the clock as `SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` on that connection; `main` matches `args ... .as_slice()` (`["due"] => due(), ...`) and returns `ExitCode`. It reads no environment variable but `HOME` (its Must not).
-2. After F-51.6b, `due_text()` asks `intention_adopted(conn, PRINCIPAL, AUDIENCE, id)` for each item and renders an agent-made item as `agent-made, not adopted` or `agent-made, adopted; text: ...`; `shown_id` and `one_line` keep an id plain and an item on one line. `mcp.rs`'s `list` returns that same text, so the session start and the model's `list` can never disagree.
-3. The engine has every call this needs: `intend` (stores `intention.create` with the caller's `source_trust`), `get_intention`, `intention_adopted` and `adopt_intention` (F-51.6a), `read_event_meta`. `intend` takes the label from `NewSourceEvent.source_trust`; nothing in the engine knows the channel, so the label is fixed by this file.
-4. An `intention_id` is the create event's `event_id`. The server makes it; the model never supplies one.
-5. With the sandbox on and `denyRead` on `~/.fieldjay` (F-51.7), the model's shell cannot run `fieldjay-coding` at all, while a stdio MCP server runs outside the sandbox (vendor sandboxing page). That is why create, list and get need MCP exactly when the sandbox is on.
-6. Measured, re-run after the review (2026-11-13 21:25 IST; clean environment: `env -i`, own `CARGO_HOME` and target; nothing in `~/.cargo`, `~/.claude` or the repo touched; the earlier prototype measured the same protocol behaviour): over real stdio, `2025-11-25` `initialize` answers `serverInfo.name` `fieldjay`; `2026-07-28` `server/discover` answers `supportedVersions` `2024-11-05` to `2026-07-28` with no `initialize`; `tools/list` gives exactly `create`, `get`, `list` with `additionalProperties: false`; a `create` carrying `source_trust`, `principal_id` or `event_id` returns `isError: true` and stores nothing; a plain `create` stores `intention.create`, `prn_abhishek`, `claude-code`, `untrusted`, in a `$HOME/.fieldjay` made 0700 with `coding.db` 0600; `ack`, `cancel`, `rearm`, `adopt` are refused as unknown tools; after the owner's `adopt_intention`, `list` and `get` show the text marked `agent-made, adopted`. Reviewer C, separately, sent a duplicate JSON key, a case variant `Source_Trust`, `_meta` inside and outside `arguments`, `text` as an object, label-looking text, a body imitating `intention.ack`, `"create "` and `ACK` as tool names, and text over 4096 bytes, with `FIELDJAY_TRUST`, `FIELDJAY_PRINCIPAL`, `FIELDJAY_AUDIENCE` and `HOME=/nonexistent` set: every stored row was `untrusted`.
+**Today** (read and run on `45b5f72`, 2026-12-06; its `engine/` is byte-identical to `381c698`'s):
+1. `engine/src/bin/fieldjay-coding.rs` fixes `const PRINCIPAL: &str` (the owner's principal id) and `const AUDIENCE: &str = "claude-code"`; `open_coding_file()` (line 241, wrapping `coding_file()`) builds `$HOME/.fieldjay/coding.db`, makes the folder 0700 and the file 0600, and opens it with `open_shared` and `BUSY_MS` = 2000; `due_text()` (line 187) reads the clock through SQLite and renders the page; `shown_id` (line 321) and `one_line` (line 334) keep an id plain and an item on one line. `main` matches `["due"]`, three `event` arms (F-51.8b, F-51.8d), and five close arms (F-51.6b). The usage line does not name `mcp`, and this step does not change it (five lines only).
+2. The engine has every call this needs: `intend` (stores `intention.create` with the caller's `source_trust`), `get_intention`, `intention_adopted`, `adopt_intention`, `read_event_meta`, and `redact::redact` (F-51.3), which returns `Redacted::Text { text, counts }` or `Redacted::Withheld(TooLarge | ScanError)` for a text over `REDACT_SCAN_MAX_BYTES` (1 MiB). `intend` and `append_source_event` do not redact: F-51.3 leaves that to each adapter, and the recorder (F-51.8b) is the only adapter that calls it today. F-65's revision (owner, 2026-12-06, memo D-088 Q2) will make `intend` also refuse a cue word that `redact` changes or cannot check; it does not redact the text.
+3. An `intention_id` is the create event's `event_id`. The server makes it; the model never supplies one.
+4. A stdio MCP server runs outside Claude Code's sandbox, so this path works with the sandbox on (the model's shell cannot reach `~/.fieldjay`) and off (the model's shell can also run `fieldjay-coding` itself, including the close commands under `script`: the speed bump intentions §11's honest limit names).
+5. Measured on 2026-12-05 on a scratch copy of `381c698` with the ticket of 2026-11-13 applied as written: it still applies (both anchors once each), builds (41 s debug, cold) and passes: library 232, program unit 10, close 2, due 5, event 9, terminal 6, `mcp_stdio` 2. Its create stores the text as given: an MCP `create` whose text held a made-up GitHub token stored that token in `source_event.body`, and a cue word written as a made-up AWS key id (`AKIA` and 16 capitals) was accepted and stored folded. That is the FR-23 gap this revision closes (F-51.11's finding, PR #424, confirmed in code).
 
-**Dependencies** (the facts the owner's go and the standard's dependency rule ask for):
+**Dependencies** (the facts the owner's go and the standard's dependency rule ask for; read live 2026-12-05, and the gate, OSV and the crates.io versions again on 2026-12-06):
 
 | Crate | Pin | Published | Licence | Why |
 |---|---|---|---|---|
-| `rmcp` (+ `rmcp-macros`) | `=3.10.0`, features `server`, `macros`, `transport-io`, no defaults | 2026-11-12 | Apache-2.0 | the MCP project's official Rust SDK |
-| `tokio` | `=1.53.3`, feature `rt` | 2026-10-13 | MIT | runtime for rmcp; 1.53.3 is the first fixed release for RUSTSEC-2026-0386 in the 1.53 line (1.54.0 is yanked; 1.54.1 of 2026-10-21 needs Rust 1.85, also fine) |
-| `serde` | `=1.0.229`, feature `derive` | — | MIT OR Apache-2.0 | argument structs |
-| `schemars` | `=1.2.3` | — | MIT | the tools' input schemas |
+| `rmcp` | `=3.10.0`, features `server`, `macros`, `transport-io`, no defaults | 2026-11-12 | Apache-2.0 | the MCP project's official Rust SDK (`rust_version` 1.88). 3.11.0 (2026-11-17), 3.12.0 (2026-11-26) and 3.12.1 (2026-12-02) have shipped since (crates.io, 2026-12-06); the pin stays, and an upgrade is its own step |
+| `tokio` | `=1.53.3`, feature `rt` | 2026-10-13 | MIT | runtime for rmcp; first fixed 1.53 release for RUSTSEC-2026-0386 (affected `>=1.52.0, <1.53.3`; OSV, read 2026-12-05). 1.54.1 is the newest stable; 1.54.0 is yanked (crates.io, 2026-12-06) |
+| `serde` | `=1.0.229`, feature `derive` | 2026-07-18 | MIT OR Apache-2.0 | argument structs |
+| `schemars` | `=1.2.3` | 2026-10-12 | MIT | the tools' input schemas |
 
-- **Lock delta** on the base above (which already has `regex` and `serde_json` from F-51.3 and F-51.8b): **77 packages added, 0 changed**. 56 are compiled on macOS arm64 and 21 only on other platforms (Android, Haiku, UEFI, WASI/WASM, Windows: `android_system_properties`, `bumpalo`, `core-foundation-sys`, `iana-time-zone`, `iana-time-zone-haiku`, `js-sys`, `log`, `r-efi`, `rustversion`, `wasi`, the four `wasm-bindgen*`, and seven `windows-*`). On a base without F-51.8b the delta is 88 (reviewer C: 67 compiled here, 21 other). Licences of the 77: 51 `MIT OR Apache-2.0`, 15 `MIT`, 6 `Apache-2.0 OR MIT`, 2 `Apache-2.0`, 1 `MIT/Apache-2.0`, `r-efi` `MIT OR Apache-2.0 OR LGPL-2.1-or-later`, `wasi` `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`: none is copyleft-only.
-- **Cooldown (7 days; the standard's dependency rule, as F-51.8b applies it).** Four of the 77 were under 7 days old on 2026-11-13: `rmcp` and `rmcp-macros` 3.10.0 (2026-11-12), `const-oid` 0.10.3 (2026-11-10), `uuid` 1.29.2 (2026-11-09). **Choice: build on or after 2026-11-20 with 3.10.0**, not 3.9.0 with `cargo update --precise`. Why: F-51.9 cannot start before the sandbox trial week ends anyway, which is after 2026-11-20; 3.10.0 is what was built and broken here; and moving to 3.9.0 now would mean four `--precise` pins that later steps must remember. Reviewer C built rmcp 3.9.0 with tokio 1.53.3 too (177 tests on the earlier stand-in), so 3.9.0 is the fallback if the build must happen earlier. The gate at build time is the command in **Change** step 1, which lists every added package younger than 7 days; it must print nothing.
-- **Size:** release build of the program with the feature, cold, about 40 s; binary about 5.6 MB (earlier prototype).
+- **Lock delta** against `main` at `45b5f72` (the same `Cargo.lock` as `381c698`; measured 2026-12-06): **77 packages added, 0 changed, 0 removed** (29 packages before, 106 after; a second `syn`, 2.0.119, is added beside `main`'s 3.0.10). Licences of the 77, from `cargo metadata --format-version 1 --features mcp`: 51 `MIT OR Apache-2.0`, 15 `MIT`, 6 `Apache-2.0 OR MIT`, 2 `Apache-2.0`, 1 `MIT/Apache-2.0`, 1 `MIT OR Apache-2.0 OR LGPL-2.1-or-later` (`r-efi`), 1 `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` (`wasi`): none is copyleft-only.
+- **Advisories.** The OSV batch query over the 77 added versions (live, 2026-12-06 02:37 IST) returns one hit: **RUSTSEC-2026-0543, `chrono` 0.4.45, "chrono is unmaintained"** (informational, no patched version; advisory date 2026-09-14, assigned in the advisory-db on 2026-11-17, after the November research). `chrono` comes in through `rmcp` 3.10.0 and `schemars` 1.2.3 with the features named here (`cargo tree -i chrono --features mcp`); whether another `rmcp` feature set drops it was not checked. It is not a vulnerability. The owner re-confirmed the dependency go with it named (2026-12-06, memo D-088; owner decision 3), and the PR body names it.
+- **Cooldown (7 days; the standard's dependency rule).** The gate in **Change** step 2, run live on 2026-12-06 from 02:25 to 02:28 IST on the lock Cargo resolved that day, with `rmcp-macros` pinned to 3.10.0 as step 2 says, printed exactly these lines on stdout, and `77 added` on stderr:
+```
+too new: android_system_properties 0.1.7 2026-12-02T21:52:13.782814Z
+too new: pin-project-lite 0.2.19 2026-12-02T16:29:14.589489Z
+too new: sha2 0.11.3 2026-11-30T15:13:54.363111Z
+```
+
+  | Package | Version | Published (UTC) | 7 days old at (IST) | Older version to pin back to |
+  |---|---|---|---|---|
+  | `rmcp-macros` | 3.12.1 | 2026-12-02 18:54 | 2026-12-10 00:24 | 3.10.0 (2026-11-12): **always pin**, so the macro crate matches the `rmcp` release it generates code for. Without the pin Cargo resolves 3.12.1 and the gate prints it |
+  | `sha2` | 0.11.3 | 2026-11-30 15:13 | 2026-12-07 20:43 | 0.11.1 (2026-10-12; 0.11.2 is yanked) |
+  | `android_system_properties` | 0.1.7 | 2026-12-02 21:52 | 2026-12-10 03:22 | 0.1.6 (2026-08-05; compiled only for Android) |
+  | `pin-project-lite` | 0.2.19 | 2026-12-02 16:29 | 2026-12-09 21:59 | **none Cargo accepts**: every release but 0.1.12, 0.2.5, 0.2.6 and 0.2.19 is yanked, and 0.2.5 and 0.2.6 are below `tokio` 1.53.3's `^0.2.11` (`cargo update -p pin-project-lite --precise 0.2.6` fails; measured 2026-12-06). 0.2.19 fixes an unsoundness, upstream issue #100 |
+
+  Measured 2026-12-06: with `sha2` and `android_system_properties` pinned back too, the gate prints only the `pin-project-lite` line, and the program's unit tests and every test file pass (unit 18, close 2, due 5, event 9, terminal 6, `mcp_stdio` 3). Cargo accepts `--precise` to a yanked version with a warning (0.2.11 to 0.2.18 meet `tokio`'s `^0.2.11`), so pinning `pin-project-lite` back to one is possible, but it is not allowed: a yanked release that lacks a soundness fix is worse than a new one. **The owner chose to wait** (owner decision 4, 2026-12-06, memo D-088): no exception for `pin-project-lite`, and the PR opens only when the gate prints nothing. **Rule for the builder:** pin `rmcp-macros` to 3.10.0 always. For any other `too new:` line, either wait until it clears, or pin back with `cargo update -p <name> --precise <version>` only to the newest version that is not yanked, is at least 7 days old, and that Cargo accepts; when no such version exists, wait. If nothing new is published meanwhile, the gate prints nothing from **2026-12-10 03:23 IST** with only the `rmcp-macros` pin (`android_system_properties` 0.1.7 is the last line to clear, at 03:22:13 IST). A release published after 2026-12-06 can add a line and move that date. The PR body lists every pin.
+- **Size:** the release build of the program with the feature is 7,889,600 bytes (macOS arm64, measured 2026-12-06; the November figure of 5.6 MB was from an earlier prototype).
 
 **How the label is set, and why the model cannot change it:**
-- One constant, `MCP_TRUST = SourceTrust::Untrusted`, is the only `source_trust` this file writes. A test reads the file's own source and fails if another `SourceTrust` value, a second `source_trust:`, or any `std::env::` read appears in the non-test code.
-- The tool arguments are `text`, `words`, `due_at` (create) and `intention_id` (get). There is no trust, label, principal, audience, kind, event id, or time field, and `#[serde(deny_unknown_fields)]` makes any extra field an error before anything is stored. Tests send ten forged fields through serde and three through real stdio.
-- The principal, the audience and the file are `main`'s constants and `open_coding_file()`; the clock is SQLite's. The stdio test starts the server with `FIELDJAY_TRUST=verified`, `FIELDJAY_SOURCE_TRUST=verified` and `FIELDJAY_PRINCIPAL=prn_other` and every stored row is still `prn_abhishek`, `claude-code`, `untrusted`.
+- One constant, `MCP_TRUST = SourceTrust::Untrusted`, is the only `source_trust` this file writes. The test `mcp_server_code_names_one_label_untrusted` reads `mcp.rs`'s own source and checks exactly this: the tests module (from `#[cfg(test)]` then `mod tests {`) ends the file, with no line at column 0 after its first lines but its closing `}`; and in the rest of the file, counting whole identifiers (comments included), `source_trust` occurs once, `SourceTrust` three times (the `use`, the constant's type and its value), `Untrusted` once, `Verified`, `Observed` and `env` never, and `source_trust: MCP_TRUST,` once. It does not read `main.rs`, and it cannot see a label reached without those identifiers (for example through another crate); the review's hidden variant (`use std::env as process_env;`, a function that reads a variable, `event.source_trust = …` after the struct, and a `Verified` function after the tests module) fails it.
+- The tool arguments are `text`, `words`, `due_at` (create) and `intention_id` (get). There is no trust, label, principal, audience, kind, event id, or time field, and `#[serde(deny_unknown_fields)]` makes any extra field an error before anything is stored. The tools take the arguments as a JSON object and parse them in `mcp.rs` (`parse`), so a failed parse answers one fixed message (**How the text is redacted**). Tests send ten forged fields through serde and three through real stdio.
+- The principal, the audience and the file are `main`'s constants and `open_coding_file()`; the clock is SQLite's. The stdio test starts the server with `FIELDJAY_TRUST=verified`, `FIELDJAY_SOURCE_TRUST=verified` and `FIELDJAY_PRINCIPAL=prn_other`, and every stored row still has the program's `PRINCIPAL`, `claude-code` and `untrusted`. (The stdio test reads `PRINCIPAL` from `main.rs`'s source, so the test file holds no copy of it.)
 - Text cannot change it: the body is stored as data.
 
-**What this server can NOT do (FR-21, intentions §8 and §11):** acknowledge, cancel, re-arm, adopt, or unadopt a reminder; set or read a trust label as an argument; choose the principal, audience, kind, event id, time, or file; show the text of an agent-made reminder before the owner adopts it; read another pair's reminders; write any event other than `intention.create`. Even if a closer reached the engine with this label, §8 refuses an `untrusted` close. It also cannot stop a repository from shadowing it: Claude Code ranks local, then project, then user scope (MCP page, read live 2026-11-13), so a repository's approved `.mcp.json` server named `fieldjay` would replace this one in that project and receive the `mcp__fieldjay__list` and `mcp__fieldjay__get` allow rules; F-51.8b would also skip its output. The owner approves project servers one by one; never approve one named `fauna`.
+**How the text is redacted (FR-23; absorbs F-51.11):**
+- **Arguments first.** `create` and `get` take `Parameters<JsonObject>` with `input_schema = schema_for_type::<CreateArgs>()` (or `GetArgs`), and `parse` turns the object into the struct, mapping any serde error to one fixed message: `give text, and words or due_at, and nothing else; nothing stored` (create) or `give intention_id and nothing else` (get). Why: rmcp 3.10.0's own extractor answers `failed to deserialize parameters: {serde error}` (`src/handler/server/tool.rs` lines 240 to 247, and `parse_json_object` at line 30), and serde quotes the input. Measured on the first revision: `words` sent as a string holding a made-up AWS key id came back as `invalid type: string "<fake-akia-key>"`, and a made-up GitHub token sent as a field name came back as ``unknown field `<fake-ghp-token>` ``.
+- **Cue words.** `create_reminder` calls `redact::redact` before it builds the event and before `intend`, first on every form the cue words can take on their way into the file (`cue_forms`): each word and all the words joined in the order given, each as given, in NFC (which `intend` applies), and in NFC upper case and lower case (the rules are case-sensitive; the file keeps the words folded in `intention_spec` and `intention_word`, and, after F-65, also as given, letter case kept, every spelling in the order given, in `intention_words_given`). Measured on the first revision, three shapes stored a made-up key id in `intention.words`: a Kelvin sign (U+212A) for the `K` of `AKIA` (redact misses it; NFC turns it into `K`), the key split over two words in order, and the key in lower case. All three are refused now.
+- If redaction would change any form, the whole create is refused with `a cue word has the form of a secret; nothing stored`: no event, no spec, no outcome, no intention, no word row, no given-words row. A cue word is stored folded (and, after F-65, as given as well); either way it must be letters or digits, so it cannot hold `[REDACTED]`; storing the create without that word would change what the reminder means. After F-65's revision, `intend` also refuses a cue word that `redact` changes or cannot check (owner, 2026-12-06). This server's check runs first and covers more forms (`cue_forms`), so a create it refuses never reaches `intend`. If `intend` refuses a create this server passed, the reply is `not stored: ` and the engine's error; the builder checks on the merged F-65 that this error names no word (**Must not**). If `redact` returns `Withheld` for a form (a word or the joined words over 1 MiB), the error is `not stored: a cue word could not be checked for secrets (too_large)`. No error repeats a word or the text.
+- **Text.** The text is stored as `redact` returns it (`[REDACTED]` in place of each match). `Withheld` refuses the create with `not stored: the text could not be checked for secrets (too_large)` (or `scan_error`). When redaction changed the text, the reply is `created <id>; part of the text was redacted`, without the part. The 4096-byte limit is `intend`'s, on the redacted text, and `[REDACTED]` can be longer than what it replaces, so a text of 4096 bytes or less can be refused; the error then ends `; the text was measured after redaction` (measured: 4085 letters plus ` password=x` gives `not stored: Invalid("body: must be 1 to 4096 bytes"); the text was measured after redaction`).
+- **Refusals name no reminder.** A duplicate answers `refused: an open reminder already has this text and cue; nothing stored`, and a full pair `refused: too many reminders are open; nothing stored`. The first revision answered `refused: Duplicate { existing: "<id>" }`, which let the model confirm a guessed text of an unadopted reminder and learn its id. The refusal itself still tells the model that an open reminder has that text and cue (the engine's duplicate rule); the model already sees the cue words through `list`, so it learns at most whether a guessed text matches. Stated, not fixed here.
+- **Limits, stated (FR-23's general limit: a secret in a form not on `redact`'s list is stored).** Measured on the fixed program, these reach the file as runs of 8 or more characters of a made-up secret: in the **text**, a GitHub token with a capital `GHP_` prefix, a token with a zero-width space (U+200B) inside it, a token with a space inside it, and an AWS key id whose `K` is a Kelvin sign; in the **cue words**, a key id split over words in an order other than the key's own (after F-65 these words are also kept as written, letter case included, every spelling in order, in `intention_words_given`, so such a key is stored in its own case, where before F-65 only its folded form was). Once F-51.12 is built, its `bearer-token` rule matches `Bearer`, then a space, then a token of 20 or more characters; `cue_forms` joins the words with no space, so the two cue words `Bearer` and a token are stored (F-65's ticket, senior review m2). A cue word in a non-Latin script or full-width form that NFC does not turn into ASCII is not a key on the list. An ordinary word whose upper-case form starts with `AKIA` or `ASIA` and has 12 or more letters or digits after it (for example `asiapacificregion`), alone or with the next words joined, is refused as a cue word. No test may be read as covering these.
+
+**What this server can NOT do (FR-21, intentions §8 and §11):** acknowledge, cancel, re-arm, adopt, or unadopt a reminder; set or read a trust label as an argument; choose the principal, audience, kind, event id, time, `task_scope` or file; show the text of an agent-made reminder before the owner adopts it; read another pair's reminders; write any event other than `intention.create`; store a listed secret format in a reminder's text or cue words. Even if a closer reached the engine with this label, §8 refuses an `untrusted` close. It cannot stop a repository from shadowing it: Claude Code ranks a local, then a project, then a user server of the same name (MCP page, read live 2026-12-05), so a repository's approved `.mcp.json` server named `fieldjay` would replace this one in that project and receive the `mcp__fieldjay__list` and `mcp__fieldjay__get` allow rules; F-51.8b would also skip its output. The owner approves project servers one by one; never approve one named `fieldjay`.
 
 **Planner choices:**
-1. **One binary, an optional feature.** `fieldjay-coding mcp` is compiled only with `--features mcp`; ADR-013's one runtime holds and `cargo test` without the feature is unchanged. The owner's install builds the one installed program with the feature (**Owner applies**), so the hook's program then carries the 56 crates too; built without the feature it carries none.
-2. **`rmcp`, not hand-written JSON-RPC.** Two live protocol revisions (`2025-11-25` with `initialize`, `2026-07-28` with `server/discover`, which Claude Code's v2 runtime asks for); the official SDK answered both with no extra code.
-3. **Exact pins**, so an upgrade is its own reviewed step; the cooldown is described above.
-4. **Annotations:** `create` `readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false`; `list` and `get` `readOnlyHint: true, openWorldHint: false`. Claude Code uses `readOnlyHint` only for parallel calls and a retry on reconnect; nothing rests on it. No `anthropic/requiresUserInteraction`.
-5. **`list` is `due_text()`**: the same page, the same quarantine, the same adoption check, `shown_id` and `one_line`, as the session start; an empty page answers `Nothing is due.` **`get`** renders one reminder in the same words, with `intention_adopted` (F-51.6a). This replaces the earlier draft's own renderer and its open-ended "step 4".
-6. **The file through `open_coding_file()`**, so a server started before any session start still makes the folder 0700 and the file 0600 (reviewer C measured 0644 with the earlier draft's direct `open_shared`); its busy timeout is F-51.4's 2000 ms.
+1. **One binary, an optional feature.** `fieldjay-coding mcp` is compiled only with `--features mcp`; ADR-013's one runtime holds and `cargo test` without the feature is unchanged. The owner's install builds the one installed program with the feature, so the hook's program then carries the added crates too.
+2. **`rmcp`, not hand-written JSON-RPC.** Two live protocol revisions (`2025-11-25` with `initialize`, `2026-07-28` with `server/discover`); the official SDK answers both with no extra code, and the stdio test runs both.
+3. **Exact pins**, so an upgrade is its own reviewed step.
+4. **Annotations:** `create` `readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false`; `list` and `get` `readOnlyHint: true, openWorldHint: false`. Claude Code uses `readOnlyHint` to run read-only calls in parallel (MCP page, 2026-12-05); nothing rests on it.
+5. **`list` is `due_text()`**: the same page, quarantine, adoption check, `shown_id` and `one_line` as the session start; an empty page answers `Nothing is due.` **`get`** renders one reminder in the same words, with `intention_adopted`.
+6. **The file through `open_coding_file()`**, so a server started before any session start still makes the folder 0700 and the file 0600.
 7. **The event id** is `evt_mcp_<unix nanoseconds>_<pid>_<counter>`: unique per process and call, at most 64 characters, so `shown_id` always prints it.
+8. **Redaction in the adapter, and for cue words in the engine too.** F-51.3 leaves redaction to each adapter, and the recorder does it (F-51.8b). The owner's answer to F-65's Q2 (2026-12-06, memo D-088) adds a cue-word check inside `intend`; F-65's revision builds it, not this step, and this step edits no engine file. This server keeps its own check of the text and of every form of the cue words, and runs it before `intend`. A cue word is checked before the text, so a refused create does no work on the text.
+9. **Docs split:** this PR edits only the register lines it owns. The owner-facing "Model tools" section goes into `docs/coding-agent-setup.md` in F-51.9a's docs PR, because that file is created by F-51.5's docs PR and F-51.9a already waits for F-51.5.
+10. **The tools parse their own arguments** (`Parameters<JsonObject>` and `parse`), so no rmcp or serde message, which quotes its input, reaches the model. The tool schemas keep the same properties and `additionalProperties: false` as with the typed `Parameters` (compared over stdio, `tools/list`); `schema_for_type` adds only the struct's `title` and its doc line as `description`. `mcp_offers_create_get_and_list_and_nothing_else` reads them.
 
-**Owner decisions** (recommendations given):
-1. **Variant** — decided by the sandbox outcome: on → B (this ticket); off → A.
-2. **Permission rules** (owner's `~/.claude/settings.json`): (a) allow `mcp__fieldjay__list` and `mcp__fieldjay__get`, and leave `mcp__fieldjay__create` at the default prompt for the first week — recommended (injected text could otherwise fill the 200-reminder cap silently, threat T4); (b) allow all three.
-3. **Registration scope:** (a) user scope, `claude mcp add --scope user` — recommended; (b) a project `.mcp.json`: approval per repository, and in version control.
+**Owner decisions** (all decided: memo D-086 of 2026-12-05 and memo D-088 of 2026-12-06):
+1. **Permission rules** (the owner's `~/.claude/settings.json`): allow `mcp__fieldjay__list` and `mcp__fieldjay__get`; `mcp__fieldjay__create` stays at the default prompt for the first week (injected text could otherwise fill the 200-reminder cap silently, threat T4).
+2. **Registration scope:** user scope, `claude mcp add --scope user` (not a project `.mcp.json`).
+3. **Dependency go, re-confirmed** with RUSTSEC-2026-0543 (`chrono` unmaintained, informational) named: yes. It is a maintenance signal, not a flaw, and `chrono` is reached only through `rmcp` and `schemars`.
+4. **Cooldown route:** wait. The PR opens only when the gate prints nothing (2026-12-10 03:23 IST at the earliest, measured 2026-12-06); no exception for `pin-project-lite` 0.2.19.
+5. **Build order** (memo D-087 items 1 to 3, confirmed): F-64 → F-65 → F-51.8f → F-51.8c → F-51.9 → F-51.9a. This step depends on F-64, and on F-65 for its tests; the rest is order.
 
-**Change (variant B):** three commits.
-1. **Commit 1, the move only.** `git mv engine/src/bin/fieldjay-coding.rs engine/src/bin/fieldjay-coding/main.rs`; no content change; `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` gives the same counts as before. Commit: `F-51.9: move fieldjay-coding into a folder (no change)`.
+**Change:** three commits.
+1. **Commit 1, the move only.** `mkdir -p engine/src/bin/fieldjay-coding && git mv engine/src/bin/fieldjay-coding.rs engine/src/bin/fieldjay-coding/main.rs`; no content change; `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` gives the same counts as before (measured 2026-12-06 on F-64 and F-65 as registered: library 243, program unit 5, close 2, due 5, event 9, terminal 6; use `main`'s counts if F-65's revision or F-51.8f changed them). Commit: `F-51.9: move fieldjay-coding into a folder (no change)`.
 2. **Commit 2, code and tests.**
-   - `engine/Cargo.toml`: at the end of the `[dependencies]` table add the four lines, then add the `[features]` table, exactly:
+   - `engine/Cargo.toml`: at the end of the `[dependencies]` table (after `serde_json = "1.0.154"`) add the four lines, then the `[features]` table, exactly:
 ```toml
 rmcp = { version = "=3.10.0", default-features = false, features = ["server", "macros", "transport-io"], optional = true }
 tokio = { version = "=1.53.3", features = ["rt"], optional = true }
@@ -17970,7 +17997,7 @@ schemars = { version = "=1.2.3", optional = true }
 # F-51.9: the `fieldjay-coding mcp` subcommand. Off by default.
 mcp = ["dep:rmcp", "dep:tokio", "dep:serde", "dep:schemars"]
 ```
-     Run `cargo build --manifest-path engine/Cargo.toml --features mcp` once. Then the cooldown gate, which must print nothing (it lists every package this adds to `Cargo.lock` that was published less than 7 days ago; it reads the public crates.io API, one request a second):
+     Run `cargo build --manifest-path engine/Cargo.toml --features mcp` once, then `cargo update --manifest-path engine/Cargo.toml -p rmcp-macros --precise 3.10.0`. Then the cooldown gate, which must print nothing on stdout (it lists every package this adds to `Cargo.lock` that was published less than 7 days ago; it reads the public crates.io API, one request a second):
 ```bash
 git cat-file -p origin/main:engine/Cargo.lock | python3 -I -c '
 import re, sys, json, time, urllib.request, datetime
@@ -17991,7 +18018,7 @@ for name, version in added:
     time.sleep(1)
 print(len(added), "added", file=sys.stderr)'
 ```
-     It prints `77 added` (or `88 added` if F-51.8b's `serde_json` is not in the lock) on stderr and nothing on stdout. If it prints a `too new:` or `could not check:` line, stop: wait, or pin that package back with `cargo update -p <name> --precise <older version>` and say so in the PR. Record each added package's name, version and licence in the PR body from `cargo metadata --format-version 1 --features mcp`.
+     It prints `77 added` on stderr. For a `too new:` line, follow the rule under **Dependencies** (pin back only to a version that is not yanked, at least 7 days old and accepted by Cargo; otherwise wait). For a `could not check:` line, run it again later. Then run the gate again: it must print nothing. Record in the PR body each added package's name, version and licence (from `cargo metadata --format-version 1 --features mcp`), every `--precise` pin, and RUSTSEC-2026-0543.
    - `engine/src/bin/fieldjay-coding/main.rs`: two insertions, by anchor, nothing else. Directly above the line `/// The owner's principal and the coding audience (spec section 3).` add:
 ```rust
 #[cfg(feature = "mcp")]
@@ -18017,26 +18044,52 @@ mod mcp;
 //! refused before anything is stored. The principal, the audience, and the
 //! file are `main`'s (`PRINCIPAL`, `AUDIENCE`, `open_coding_file`). An
 //! agent-made reminder's text is shown only once the owner has adopted it,
-//! exactly as `due` shows it (FR-24; F-51.6a, F-51.6b).
+//! exactly as `due` shows it (FR-24; F-51.6a, F-51.6b). Like the recorder
+//! (F-51.8b), this adapter redacts before anything is stored (FR-23, F-51.3):
+//! the text is stored redacted, and a cue word that redaction would change,
+//! in any of the forms it can take on its way into the file, refuses the
+//! whole create, because a cue word is stored folded and cannot hold
+//! `[REDACTED]`. No reply or error repeats the arguments: rmcp's own parse
+//! error quotes them, so the tools take a JSON object and parse it here.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use fieldjay_engine::redact::{redact, Redacted};
 use fieldjay_engine::{
-    get_intention, intend, intention_adopted, IntendReport, IntentionCue, NewSourceEvent,
-    SourceTrust,
+    get_intention, intend, intention_adopted, IntendReport, IntentionCue, IntentionRefusal,
+    NewSourceEvent, SourceTrust,
 };
+use rmcp::handler::server::common::schema_for_type;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::JsonObject;
 use rmcp::{tool, tool_handler, tool_router, ErrorData, ServerHandler, ServiceExt};
 use rusqlite::Connection;
 use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use unicode_normalization::UnicodeNormalization;
 
 use super::{due_text, one_line, open_coding_file, shown_id, AUDIENCE, PRINCIPAL};
 
 /// The label of every event this server writes. The channel sets it.
 const MCP_TRUST: SourceTrust = SourceTrust::Untrusted;
+
+/// The error when a cue word has the form of a secret. It names no word.
+const CUE_WORD_SECRET: &str = "a cue word has the form of a secret; nothing stored";
+
+/// The error when `create`'s arguments do not parse. It repeats nothing.
+const BAD_CREATE: &str = "give text, and words or due_at, and nothing else; nothing stored";
+
+/// The error when `get`'s arguments do not parse. It repeats nothing.
+const BAD_GET: &str = "give intention_id and nothing else";
+
+/// The reply when an open reminder has the same text and cue. It names no id.
+const DUPLICATE: &str = "refused: an open reminder already has this text and cue; nothing stored";
+
+/// The reply when the pair already has its maximum of open reminders.
+const OVER_CAP: &str = "refused: too many reminders are open; nothing stored";
 
 /// The arguments of `create`. There is deliberately no other field.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -18058,6 +18111,30 @@ struct GetArgs {
     intention_id: String,
 }
 
+/// The arguments as `T`, or `message`: serde's own message quotes the input,
+/// which may hold a secret (FR-23).
+fn parse<T: DeserializeOwned>(arguments: JsonObject, message: &str) -> Result<T, String> {
+    rmcp::serde_json::from_value(rmcp::serde_json::Value::Object(arguments))
+        .map_err(|_| message.to_string())
+}
+
+/// Every form of the cue words that a redaction rule might match on their way
+/// into the file: each word, and all the words joined in the order given, each
+/// as given, in NFC (which `intend` applies), and in NFC upper and lower case
+/// (the rules are case-sensitive; the file keeps the words lower-cased).
+fn cue_forms(words: &[&str]) -> Vec<String> {
+    let joined = words.concat();
+    let mut forms = Vec::new();
+    for word in words.iter().copied().chain([joined.as_str()]) {
+        let nfc: String = word.nfc().collect();
+        forms.push(word.to_string());
+        forms.push(nfc.to_uppercase());
+        forms.push(nfc.to_lowercase());
+        forms.push(nfc);
+    }
+    forms
+}
+
 /// The current UTC time from SQLite's clock, as `due` reads it (F-51.4).
 fn now(conn: &Connection) -> Result<String, String> {
     conn.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| {
@@ -18073,6 +18150,28 @@ fn create_reminder(
     now: &str,
 ) -> Result<String, String> {
     let words: Vec<&str> = args.words.iter().flatten().map(String::as_str).collect();
+    // FR-23: every form of the cue words, before `intend` folds them.
+    for form in cue_forms(&words) {
+        match redact(&form) {
+            Redacted::Text { text, .. } if text == form => {}
+            Redacted::Text { .. } => return Err(CUE_WORD_SECRET.to_string()),
+            Redacted::Withheld(why) => {
+                return Err(format!(
+                    "not stored: a cue word could not be checked for secrets ({})",
+                    why.as_text()
+                ))
+            }
+        }
+    }
+    let text = match redact(&args.text) {
+        Redacted::Text { text, .. } => text,
+        Redacted::Withheld(why) => {
+            return Err(format!(
+                "not stored: the text could not be checked for secrets ({})",
+                why.as_text()
+            ))
+        }
+    };
     let cue = match (&args.due_at, words.is_empty()) {
         (Some(due_at), true) => IntentionCue::DueAt { due_at },
         (None, false) => IntentionCue::Words {
@@ -18084,7 +18183,7 @@ fn create_reminder(
     };
     let event = NewSourceEvent {
         event_id,
-        body: &args.text,
+        body: &text,
         occurred_at: now,
         session_id: "",
         task_id: "",
@@ -18095,11 +18194,20 @@ fn create_reminder(
         audience: AUDIENCE,
         source_trust: MCP_TRUST,
     };
+    let (note, measured) = if text == args.text {
+        ("", "")
+    } else {
+        (
+            "; part of the text was redacted",
+            "; the text was measured after redaction",
+        )
+    };
     match intend(conn, &event, &cue) {
-        Ok(IntendReport::Created) => Ok(format!("created {event_id}")),
+        Ok(IntendReport::Created) => Ok(format!("created {event_id}{note}")),
         Ok(IntendReport::AlreadyStored) => Ok(format!("already stored {event_id}")),
-        Ok(IntendReport::Refused(refusal)) => Ok(format!("refused: {refusal:?}")),
-        Err(error) => Err(format!("not stored: {error:?}")),
+        Ok(IntendReport::Refused(IntentionRefusal::Duplicate { .. })) => Ok(DUPLICATE.to_string()),
+        Ok(IntendReport::Refused(IntentionRefusal::OverCap)) => Ok(OVER_CAP.to_string()),
+        Err(error) => Err(format!("not stored: {error:?}{measured}")),
     }
 }
 
@@ -18168,6 +18276,7 @@ fn tool_result(result: Result<String, String>) -> Result<String, ErrorData> {
 impl FaunaMcp {
     #[tool(
         description = "Create a reminder for a later session: give text and either 1 to 5 words (it fires when a later event holds them all) or due_at. Stored as agent-made.",
+        input_schema = schema_for_type::<CreateArgs>(),
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -18175,11 +18284,16 @@ impl FaunaMcp {
             open_world_hint = false
         )
     )]
-    async fn create(&self, Parameters(args): Parameters<CreateArgs>) -> Result<String, ErrorData> {
+    async fn create(
+        &self,
+        Parameters(arguments): Parameters<JsonObject>,
+    ) -> Result<String, ErrorData> {
         let event_id = self.next_event_id();
-        tool_result(open_coding_file().and_then(|conn| {
-            let now = now(&conn)?;
-            create_reminder(&conn, &args, &event_id, &now)
+        tool_result(parse::<CreateArgs>(arguments, BAD_CREATE).and_then(|args| {
+            open_coding_file().and_then(|conn| {
+                let now = now(&conn)?;
+                create_reminder(&conn, &args, &event_id, &now)
+            })
         }))
     }
 
@@ -18199,10 +18313,16 @@ impl FaunaMcp {
 
     #[tool(
         description = "Read one reminder by id. Agent-made text is not shown until the owner adopts it.",
+        input_schema = schema_for_type::<GetArgs>(),
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get(&self, Parameters(args): Parameters<GetArgs>) -> Result<String, ErrorData> {
-        tool_result(open_coding_file().and_then(|conn| get_reminder(&conn, &args.intention_id)))
+    async fn get(
+        &self,
+        Parameters(arguments): Parameters<JsonObject>,
+    ) -> Result<String, ErrorData> {
+        tool_result(parse::<GetArgs>(arguments, BAD_GET).and_then(|args| {
+            open_coding_file().and_then(|conn| get_reminder(&conn, &args.intention_id))
+        }))
     }
 }
 
@@ -18238,6 +18358,7 @@ pub(crate) fn run() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fieldjay_engine::redact::REDACT_SCAN_MAX_BYTES;
     use fieldjay_engine::{adopt_intention, open_shared, read_event_meta, RequestReport};
 
     fn db(name: &str) -> Connection {
@@ -18402,16 +18523,251 @@ mod tests {
         assert_eq!(get_reminder(&conn, "evt_nobody").expect("get"), "not found");
     }
 
+    /// Rows in each table a create writes, and in `intention_fire`, which a
+    /// create never writes (F-64, F-65).
+    fn rows(conn: &Connection) -> Vec<i64> {
+        [
+            "source_event",
+            "intention_spec",
+            "intention_outcome",
+            "intention",
+            "intention_word",
+            "intention_words_given",
+            "intention_fire",
+        ]
+        .iter()
+        .map(|table| {
+            conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+                .expect("count")
+        })
+        .collect()
+    }
+
+    #[test]
+    fn mcp_create_stores_a_secret_in_the_text_only_as_redacted() {
+        let conn = db("redact");
+        let token = format!("ghp_{}", "FAKE".repeat(9));
+        let reply = create_reminder(
+            &conn,
+            &args(
+                &format!("rotate {token} after the deploy"),
+                Some(&["deploy"]),
+                None,
+            ),
+            "evt_mcp_r_1",
+            "2026-11-13T10:00:00Z",
+        );
+        assert_eq!(
+            reply.as_deref(),
+            Ok("created evt_mcp_r_1; part of the text was redacted")
+        );
+        let body: String = conn
+            .query_row(
+                "SELECT body FROM source_event WHERE event_id = 'evt_mcp_r_1'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("body");
+        assert_eq!(body, "rotate [REDACTED] after the deploy");
+        let record = get_intention(&conn, PRINCIPAL, AUDIENCE, "evt_mcp_r_1")
+            .expect("get")
+            .expect("stored");
+        assert_eq!(record.text, body);
+        // A text with no listed format is stored as given, with no note.
+        let plain = create_reminder(
+            &conn,
+            &args("check the migration", Some(&["migration"]), None),
+            "evt_mcp_r_2",
+            "2026-11-13T10:00:00Z",
+        );
+        assert_eq!(plain.as_deref(), Ok("created evt_mcp_r_2"));
+    }
+
+    #[test]
+    fn mcp_create_refuses_a_cue_word_that_has_the_form_of_a_secret() {
+        let conn = db("cue-secret");
+        let key = format!("AKIA{}", "FAKE".repeat(4));
+        let reply = create_reminder(
+            &conn,
+            &args("check it", Some(&["deploy", key.as_str()]), None),
+            "evt_mcp_c_1",
+            "2026-11-13T10:00:00Z",
+        );
+        assert_eq!(reply, Err(CUE_WORD_SECRET.to_string()));
+        assert_eq!(rows(&conn), [0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn mcp_create_refuses_a_text_too_large_to_check() {
+        let conn = db("withheld");
+        let big = "a".repeat(REDACT_SCAN_MAX_BYTES + 1);
+        let reply = create_reminder(
+            &conn,
+            &args(&big, None, Some("2026-11-20T09:00:00Z")),
+            "evt_mcp_w_1",
+            "2026-11-13T10:00:00Z",
+        );
+        assert_eq!(
+            reply,
+            Err("not stored: the text could not be checked for secrets (too_large)".to_string())
+        );
+        assert_eq!(rows(&conn), [0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn mcp_create_refuses_a_key_id_hidden_in_cue_words() {
+        let kelvin = format!("A{}IA{}", char::from_u32(0x212A).unwrap(), "FAKE".repeat(4));
+        let lower = format!("akia{}", "fake".repeat(4));
+        let forms: [&[&str]; 3] = [
+            &["deploy", kelvin.as_str()],
+            &["AKIAFAKE", "FAKEFAKEFAKE"],
+            &[lower.as_str()],
+        ];
+        for (n, words) in forms.into_iter().enumerate() {
+            let conn = db(&format!("cue-form-{n}"));
+            let reply = create_reminder(
+                &conn,
+                &args("check it", Some(words), None),
+                "evt_mcp_f_1",
+                "2026-11-13T10:00:00Z",
+            );
+            assert_eq!(reply, Err(CUE_WORD_SECRET.to_string()), "form {n}");
+            assert_eq!(rows(&conn), [0, 0, 0, 0, 0, 0, 0], "form {n}");
+        }
+    }
+
+    #[test]
+    fn mcp_arguments_that_do_not_parse_get_one_fixed_message() {
+        use rmcp::serde_json::json;
+        let key = format!("AKIA{}", "FAKE".repeat(4));
+        let token = format!("ghp_{}", "FAKE".repeat(9));
+        let mut named = json!({"text": "x", "words": ["deploy"]});
+        named[token.as_str()] = json!(1);
+        for value in [json!({"text": "x", "words": key}), named] {
+            let arguments = value.as_object().expect("object").clone();
+            let parsed = parse::<CreateArgs>(arguments, BAD_CREATE);
+            assert_eq!(parsed.map(|_| ()), Err(BAD_CREATE.to_string()));
+        }
+        let arguments = json!({"intention_id": key})
+            .as_object()
+            .expect("object")
+            .clone();
+        let mut forged = arguments.clone();
+        forged.insert(token, json!(1));
+        assert!(parse::<GetArgs>(arguments, BAD_GET).is_ok());
+        assert_eq!(
+            parse::<GetArgs>(forged, BAD_GET).map(|_| ()),
+            Err(BAD_GET.to_string())
+        );
+    }
+
+    #[test]
+    fn mcp_get_does_not_read_another_pairs_reminder() {
+        let conn = db("pairs");
+        for (event_id, principal_id, audience) in [
+            ("evt_other_principal", "prn_other", AUDIENCE),
+            ("evt_other_audience", PRINCIPAL, "light-harness"),
+        ] {
+            let event = NewSourceEvent {
+                principal_id,
+                audience,
+                ..owner_event(
+                    event_id,
+                    "renew it",
+                    "intention.create",
+                    SourceTrust::Verified,
+                )
+            };
+            let cue = IntentionCue::DueAt {
+                due_at: "2026-11-02T09:00:00Z",
+            };
+            assert_eq!(
+                intend(&conn, &event, &cue).expect("intend"),
+                IntendReport::Created
+            );
+            assert_eq!(get_reminder(&conn, event_id).expect("get"), "not found");
+        }
+    }
+
+    #[test]
+    fn mcp_create_refusal_names_no_existing_id() {
+        let conn = db("duplicate");
+        let first = create_reminder(
+            &conn,
+            &args("guess me", Some(&["guess"]), None),
+            "evt_mcp_d_1",
+            "2026-11-13T10:00:00Z",
+        );
+        assert_eq!(first.as_deref(), Ok("created evt_mcp_d_1"));
+        let second = create_reminder(
+            &conn,
+            &args("guess me", Some(&["guess"]), None),
+            "evt_mcp_d_2",
+            "2026-11-13T10:00:01Z",
+        );
+        assert_eq!(second, Ok(DUPLICATE.to_string()));
+    }
+
+    #[test]
+    fn mcp_create_says_why_a_long_cue_word_or_a_grown_text_is_refused() {
+        let conn = db("messages");
+        let long_word = "a".repeat(REDACT_SCAN_MAX_BYTES + 1);
+        let reply = create_reminder(
+            &conn,
+            &args("x", Some(&[long_word.as_str()]), None),
+            "evt_mcp_m_1",
+            "2026-11-13T10:00:00Z",
+        );
+        assert_eq!(
+            reply,
+            Err("not stored: a cue word could not be checked for secrets (too_large)".to_string())
+        );
+        // 4096 bytes as given; `[REDACTED]` is longer than the value it replaces.
+        let grown = format!("{} password=x", "a".repeat(4085));
+        let reply = create_reminder(
+            &conn,
+            &args(&grown, Some(&["expand"]), None),
+            "evt_mcp_m_2",
+            "2026-11-13T10:00:00Z",
+        );
+        assert_eq!(
+            reply,
+            Err("not stored: Invalid(\"body: must be 1 to 4096 bytes\"); the text was measured after redaction".to_string())
+        );
+        assert_eq!(rows(&conn), [0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    /// The label test reads the whole file but this module: every identifier
+    /// is counted whole, and the module must end the file, so no code can
+    /// hide after it.
     #[test]
     fn mcp_server_code_names_one_label_untrusted() {
         let source = include_str!("mcp.rs");
-        let code = &source[..source.find("#[cfg(test)]").expect("tests marker")];
-        assert_eq!(code.matches("SourceTrust::Untrusted").count(), 1);
-        assert_eq!(code.matches("SourceTrust::Verified").count(), 0);
-        assert_eq!(code.matches("SourceTrust::Observed").count(), 0);
-        assert_eq!(code.matches("source_trust: MCP_TRUST").count(), 1);
-        assert_eq!(code.matches("source_trust:").count(), 1);
-        assert_eq!(code.matches("std::env::").count(), 0);
+        let start = source
+            .find("\n#[cfg(test)]\nmod tests {\n")
+            .expect("tests module");
+        let (code, tests) = source.split_at(start);
+        let lines: Vec<&str> = tests.trim_end().lines().skip(3).collect();
+        let (last, inside) = lines.split_last().expect("lines");
+        assert_eq!(*last, "}", "the tests module must end the file");
+        for line in inside {
+            assert!(
+                line.is_empty() || line.starts_with(' '),
+                "top-level code after the tests module: {line}"
+            );
+        }
+        let count = |name: &str| {
+            code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .filter(|word| *word == name)
+                .count()
+        };
+        assert_eq!(count("source_trust"), 1);
+        assert_eq!(count("SourceTrust"), 3);
+        assert_eq!(count("Untrusted"), 1);
+        assert_eq!(count("Verified"), 0);
+        assert_eq!(count("Observed"), 0);
+        assert_eq!(count("env"), 0);
+        assert_eq!(code.matches("source_trust: MCP_TRUST,").count(), 1);
     }
 }
 ```
@@ -18423,7 +18779,7 @@ mod tests {
 //! Each test has its own `HOME`; the server reads `$HOME/.fieldjay/coding.db`.
 #![cfg(feature = "mcp")]
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -18448,7 +18804,7 @@ impl Server {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("spawn fieldjay-coding mcp");
         let stdin = child.stdin.take().expect("stdin");
@@ -18480,15 +18836,37 @@ impl Server {
         self.request(id, "tools/call", params)["result"].clone()
     }
 
-    fn stop(mut self) {
+    /// Closes stdin, waits for a clean exit, and returns what the server
+    /// wrote on stderr (Claude Code may keep it in a debug log).
+    fn stop(mut self) -> String {
         drop(self.stdin);
         let status = self.child.wait().expect("wait");
         assert!(status.success(), "{status:?}");
+        let mut stderr = String::new();
+        if let Some(mut pipe) = self.child.stderr.take() {
+            pipe.read_to_string(&mut stderr).expect("stderr");
+        }
+        stderr
     }
 }
 
 fn text(result: &Value) -> &str {
     result["content"][0]["text"].as_str().expect("text content")
+}
+
+/// The program's own `PRINCIPAL`, read from its source, so that this file
+/// needs no copy of it.
+fn principal() -> &'static str {
+    let source = include_str!("../src/bin/fieldjay-coding/main.rs");
+    let marker = "const PRINCIPAL: &str = \"";
+    let start = source.find(marker).expect("PRINCIPAL in main.rs") + marker.len();
+    let len = source[start..].find('"').expect("end of PRINCIPAL");
+    &source[start..start + len]
+}
+
+/// True when a reply is an error: a JSON-RPC error or a result with `isError`.
+fn refused(reply: &Value) -> bool {
+    reply.get("error").is_some() || reply["result"]["isError"] == true
 }
 
 /// A new, empty `HOME` for one test.
@@ -18564,8 +18942,12 @@ fn mcp_over_stdio_labels_every_create_untrusted_and_refuses_a_forged_label() {
                 json!({"text": "forged", "words": ["forged"], "event_id": "evt_owner_1"}),
             ),
         ] {
-            let result = server.call(id, "create", forged, &meta);
-            assert_eq!(result["isError"], true, "{result}");
+            let mut params = json!({"name": "create", "arguments": forged});
+            if !meta.is_null() {
+                params["_meta"] = meta.clone();
+            }
+            let reply = server.request(id, "tools/call", params);
+            assert!(refused(&reply), "{reply}");
         }
         let word = format!("staging{n}");
         let result = server.call(
@@ -18577,14 +18959,19 @@ fn mcp_over_stdio_labels_every_create_untrusted_and_refuses_a_forged_label() {
         assert_eq!(result["isError"], false, "{result}");
         assert!(text(&result).starts_with("created evt_mcp_"), "{result}");
         // No ack, cancel, re-arm, adopt, or unadopt: the server does not know them.
-        for (id, tool) in [(6, "ack"), (7, "cancel"), (8, "rearm"), (9, "adopt"), (10, "unadopt")] {
+        for (id, tool) in [
+            (6, "ack"),
+            (7, "cancel"),
+            (8, "rearm"),
+            (9, "adopt"),
+            (10, "unadopt"),
+        ] {
             let reply = server.request(
                 id,
                 "tools/call",
                 json!({"name": tool, "arguments": {"intention_id": "x"}, "_meta": meta}),
             );
-            let refused = reply.get("error").is_some() || reply["result"]["isError"] == true;
-            assert!(refused, "{tool}: {reply}");
+            assert!(refused(&reply), "{tool}: {reply}");
         }
         server.stop();
     }
@@ -18612,7 +18999,7 @@ fn mcp_over_stdio_labels_every_create_untrusted_and_refuses_a_forged_label() {
         .expect("rows");
     let expected = (
         "intention.create".to_string(),
-        "prn_abhishek".to_string(),
+        principal().to_string(),
         "claude-code".to_string(),
         "untrusted".to_string(),
     );
@@ -18638,7 +19025,10 @@ fn mcp_list_and_get_show_agent_made_text_only_once_the_owner_adopts_it() {
         .expect("created")
         .to_string();
     let listed = text(&server.call(2, "list", json!({}), &meta)).to_string();
-    assert!(listed.starts_with("Fieldjay: 1 reminder(s) due"), "{listed}");
+    assert!(
+        listed.starts_with("Fieldjay: 1 reminder(s) due"),
+        "{listed}"
+    );
     assert!(
         listed.contains(&format!(
             "- {id}: due; due at 2020-01-01T00:00:00Z; agent-made, not adopted"
@@ -18662,7 +19052,7 @@ fn mcp_list_and_get_show_agent_made_text_only_once_the_owner_adopts_it() {
         trace_ids: "",
         contract_version: "test",
         kind: "intention.adopt",
-        principal_id: "prn_abhishek",
+        principal_id: principal(),
         audience: "claude-code",
         source_trust: SourceTrust::Verified,
     };
@@ -18688,11 +19078,80 @@ fn mcp_list_and_get_show_agent_made_text_only_once_the_owner_adopts_it() {
     server.stop();
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn mcp_over_stdio_stores_no_listed_secret_from_a_create() {
+    let home = home("secret");
+    let token = format!("ghp_{}", "FAKE".repeat(9));
+    let key = format!("AKIA{}", "FAKE".repeat(4));
+    let mut server = Server::start(&home, &[]);
+    let meta = open_session(&mut server, "2025-11-25");
+    // A cue word with the form of a secret, `words` sent as a string holding a
+    // key, and a token sent as a field name: each refused, and no reply repeats it.
+    let mut named = json!({"text": "check it", "words": ["deploy"]});
+    named[token.as_str()] = json!(1);
+    for (id, arguments) in [
+        (1, json!({"text": "check it", "words": ["deploy", key]})),
+        (3, json!({"text": "check it", "words": key})),
+        (4, named),
+    ] {
+        let reply = server.request(
+            id,
+            "tools/call",
+            json!({"name": "create", "arguments": arguments}),
+        );
+        assert!(refused(&reply), "{reply}");
+        assert!(
+            !reply.to_string().to_lowercase().contains("fakefake"),
+            "{reply}"
+        );
+    }
+    // A secret in the text: stored as `[REDACTED]`, and the reply says so without it.
+    let created = server.call(
+        2,
+        "create",
+        json!({"text": format!("rotate {token} after the deploy"), "words": ["deploy"]}),
+        &meta,
+    );
+    assert_eq!(created["isError"], false, "{created}");
+    assert!(
+        text(&created).ends_with("; part of the text was redacted"),
+        "{created}"
+    );
+    assert!(!created.to_string().contains("FAKEFAKE"), "{created}");
+    let stderr = server.stop();
+    assert!(
+        !stderr.to_lowercase().contains("fakefake"),
+        "stderr: {stderr}"
+    );
+    let path = home.join(".fieldjay/coding.db");
+    let conn = open_shared(&path, 2000).expect("open");
+    let bodies: Vec<String> = conn
+        .prepare("SELECT body FROM source_event ORDER BY seq")
+        .expect("prepare")
+        .query_map((), |r| r.get(0))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    assert_eq!(bodies, ["rotate [REDACTED] after the deploy"]);
+    drop(conn);
+    // No 8 characters in a row of either secret, in any case, in the file or its log.
+    for suffix in ["", "-wal"] {
+        let bytes = std::fs::read(format!("{}{suffix}", path.display())).unwrap_or_default();
+        let lower = String::from_utf8_lossy(&bytes).to_lowercase();
+        assert!(!lower.contains("fakefake"), "coding.db{suffix}");
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}
 ```
 
-   Run `cargo test --manifest-path engine/Cargo.toml --no-fail-fast --features mcp -- --test-threads=1`. Commit: `F-51.9: fieldjay-coding mcp, create list and get, labelled untrusted by the channel`.
+   Run `cargo test --manifest-path engine/Cargo.toml --no-fail-fast --features mcp -- --test-threads=1`. `mcp.rs` uses `unicode_normalization`, already a dependency of the crate (F-61). Commit: `F-51.9: fieldjay-coding mcp, create list and get, labelled untrusted by the channel, text redacted`.
 3. **Breaks** (**Breaks**), after commit 2.
-4. **Commit 3, the docs.** In `docs/coding-agent-setup.md` add a "Model tools" section with the registration and permission commands below, the three tool names, the sentence "Every reminder the model makes is stored as `untrusted` and shown as agent-made, without its text, until you adopt it", what the server cannot do (the paragraph above, the repository-shadowing sentence included), and the cooldown gate's output. Set this ticket's **Status**. After the live check passes: in `steps.md`'s Status paragraph `F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.8d, F-64, F-65, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates).` becomes `F-51.9 (the model's create path, MCP) is done.`, and in `intentions-v1.md` §10 `F-51.9 is ready once F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.8d (added 2026-12-02), F-64 (added 2026-12-05), and F-65 (added 2026-12-05) merge, the owner decides after the F-51.7 trial whether the sandbox stays on, and the date is 2026-11-20 or later (the 7-day cooldown of its crates).` becomes `F-51.9 (MCP) is done.` Replace the PR number by hand; never a global replace (issue #114).
+4. **Commit 3, the docs.** Three edits, each found by its exact old text (never a global replace, issue #114); if one is not found exactly once, stop and report:
+   - `docs/steps.md`, the Status paragraph (line 3): the sentence that starts `F-51.9 (the model's create path: a local MCP server,` and ends `(2026-12-10 03:23 IST at the earliest, as measured on 2026-12-06).` becomes `F-51.9 (the model's create path, a local MCP server) is merged (PR #<n>); the owner's install and live check are pending, then F-51.9a.`
+   - `docs/intentions-v1.md` §10: the sentence that starts `F-51.9 (a local MCP server, the owner's choice of 2026-12-05` and ends `(2026-12-10 03:23 IST at the earliest, measured 2026-12-06).` becomes `F-51.9 (MCP) is merged (PR #<n>); the owner's install and live check are pending.`
+   - This ticket's **Status** becomes `merged (PR #<n>); the owner's install and live check pending; F-51.9a (the demo check) follows`, with what the build saw: the counts, any `--precise` pins, the date the gate printed nothing, and RUSTSEC-2026-0543.
+   §11's step-table row, its honest-limit sentence and its redaction bullet for this step were written when this ticket was registered (2026-12-06). Replace the PR number by hand. The "done" wording waits for F-51.9a.
 
 **Owner applies after merge** (own terminal; nothing here is in the PR):
 ```bash
@@ -18700,58 +19159,116 @@ cargo install --path engine --bin fieldjay-coding --locked --root ~/.fieldjay --
 claude mcp add --transport stdio --scope user fieldjay -- "$HOME/.fieldjay/bin/fieldjay-coding" mcp
 claude mcp get fieldjay      # pass: the command above, scope user; "Connected" once a session has started it
 ```
-   Permission rules (decision 2a), in the same standalone style as F-51.5 (own backup, fingerprint of everything except `permissions.allow`, `refused:` line):
+   `--force` replaces the program F-51.5 Stage B installed; the session-start hook and the recorder hooks keep working, because the installed path does not change. Permission rules (owner decision 1), in the same standalone style as F-51.5 (own backup, fingerprint of everything except `permissions.allow`, `refused:` line):
 ```bash
 f="$HOME/.claude/settings.json"; fpa() { jq -S 'del(.permissions.allow)' "$1" | shasum -a 256 | cut -c1-16; }
 B="$f.bak-f51-9-$(date +%Y%m%d-%H%M%S)"; cp -p "$f" "$B" && echo "backup: $B"
 tmp=$(mktemp) && jq '.permissions.allow = (((.permissions.allow // []) - ["mcp__fieldjay__list", "mcp__fieldjay__get"]) + ["mcp__fieldjay__list", "mcp__fieldjay__get"])' "$f" > "$tmp" \
   && if [ "$(fpa "$tmp")" = "$(fpa "$f")" ]; then cat "$tmp" > "$f" && echo "rules added"; else echo "refused: something other than permissions.allow would change"; fi; rm -f "$tmp"
 ```
-   Roll back: `claude mcp remove fieldjay --scope user`, and the same block with `+ [...]` removed (the rules taken out). Do not put the server in `~/.claude/settings.json`'s top-level `mcpServers` key (not a documented settings key; registration lives in `~/.claude.json`).
+   Roll back: `claude mcp remove fieldjay --scope user`, and the same block with `+ [...]` removed (the rules taken out). Do not put the server in `~/.claude/settings.json`'s top-level `mcpServers` key (registration lives in `~/.claude.json`). Apply this settings change on its own, not in the same sitting as another step's settings block (F-51.5, F-51.7, F-51.8c each fingerprint only their own key).
 
 **Acceptance:**
-- WHEN the model calls `create` with `text` and `words` or `due_at` THEN one `intention.create` event SHALL be stored with principal `prn_abhishek`, audience `claude-code`, and `source_trust` `untrusted`, AND the reminder's `created_trust` SHALL be `untrusted`.
+- WHEN the model calls `create` with `text` and `words` or `due_at` THEN one `intention.create` event SHALL be stored with the program's `PRINCIPAL`, audience `claude-code`, and `source_trust` `untrusted`, AND the reminder's `created_trust` SHALL be `untrusted`.
 - WHEN a `create` or `get` call carries any argument besides its declared ones THEN the call SHALL return an error AND nothing SHALL be stored.
-- WHEN the server's environment holds any variable besides `HOME` (for example `FIELDJAY_TRUST=verified`, `FIELDJAY_PRINCIPAL=prn_other`) THEN every stored event SHALL still be `prn_abhishek`, `claude-code`, `untrusted`.
+- WHEN the server's environment holds any variable besides `HOME` (for example `FIELDJAY_TRUST=verified`, `FIELDJAY_PRINCIPAL=prn_other`) THEN every stored event SHALL still have the program's `PRINCIPAL`, `claude-code`, and `untrusted`.
 - WHEN a client lists the tools under protocol `2025-11-25` or `2026-07-28` THEN exactly `create`, `get`, `list` SHALL be offered AND no input field name SHALL contain `trust`, `label`, `principal`, `audience`, `kind`, or `event`.
 - WHEN a call names `ack`, `cancel`, `rearm`, `adopt`, or `unadopt` THEN it SHALL be refused as an unknown tool.
-- WHEN `list` or `get` returns an `untrusted`-created reminder that the owner has not adopted THEN its text SHALL NOT appear AND `agent-made, not adopted` SHALL appear in its place; WHEN the owner has adopted it (F-51.6a) THEN its text SHALL appear marked `agent-made, adopted`; a reminder created from a trusted channel SHALL show its text.
+- WHEN `list` or `get` returns an `untrusted`-created reminder that the owner has not adopted THEN its text SHALL NOT appear AND `agent-made, not adopted` SHALL appear in its place; WHEN the owner has adopted it THEN its text SHALL appear marked `agent-made, adopted`; a reminder created from a trusted channel SHALL show its text.
+- WHEN the model creates a reminder whose text holds a format on `redact`'s list THEN the stored body SHALL hold `[REDACTED]` in its place AND the file SHALL hold no 8 characters in a row of the secret AND the reply SHALL say that part of the text was redacted without repeating it.
+- WHEN a cue word, as given, holds a format on `redact`'s list THEN the create SHALL be refused AND `source_event`, `intention_spec`, `intention_outcome`, `intention`, `intention_word`, `intention_words_given` and `intention_fire` SHALL hold no new row AND the reply SHALL NOT contain the word. (Which tables a create writes: an accepted create writes `source_event`, `intention_spec`, `intention_outcome` and `intention`, plus `intention_word` for a word cue; a create the engine refuses writes `source_event`, `intention_spec` and `intention_outcome`; after F-65 a word cue, accepted or refused by the engine, also writes `intention_words_given`. No create writes `intention_fire`: a later event's fire writes it, F-64. A create this server refuses before `intend` writes nothing. The unit tests' `rows` helper counts all seven tables.)
+- WHEN a cue word, in any form `cue_forms` lists (as given, NFC, NFC upper or lower case, alone or joined with the others in the order given), holds a format on `redact`'s list THEN the create SHALL be refused AND nothing SHALL be stored.
+- WHEN `redact` returns `Withheld` for the text or a cue word THEN the create SHALL be refused AND nothing SHALL be stored.
+- WHEN a `create` or `get` call's arguments do not parse (an unknown field, a wrong type) THEN the error SHALL be the tool's one fixed message AND SHALL NOT contain any part of the arguments.
+- WHEN a create is refused as a duplicate or over the cap THEN the reply SHALL NOT contain any reminder's id.
+- WHEN the server handles a create THEN it SHALL write no part of the arguments to stderr.
+- WHEN `get` is given the id of another principal's or another audience's reminder THEN it SHALL answer `not found`.
+- WHEN a text and its cue words hold no listed format THEN the create SHALL store the text as given AND the reply SHALL be `created <id>`.
 - WHEN the server is the first program to open the file THEN `~/.fieldjay` SHALL be 0700 and `coding.db` 0600.
 - WHEN the feature `mcp` is off THEN the build and every existing test SHALL be as before.
 
-**Verify:** from the repo root, on the base of the merge order. Scratch run 2026-11-13 21:25 IST (the base described under **Confidence**):
-- `cargo test --manifest-path engine/Cargo.toml --no-fail-fast --features mcp -- --test-threads=1` → library `202 passed`; `fieldjay-coding` unit `8 passed` (3 of F-51.6b, 5 new; the planner's scratch copy held F-51.6b's earlier version with 2 and measured 7); `fieldjay_coding_close` `2 passed`; `fieldjay_coding_due` `5 passed`; `fieldjay_coding_terminal` `6 passed` (F-51.6c's file, PR #369; 4 until PR #402; this count added 2026-11-28, issue #371; not in that scratch run); `mcp_stdio` `2 passed`. On the real base, the first five are `main`'s counts with 5 added to the unit count.
-- Feature off: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → the same library, unit (3; corrected from 2 on 2026-11-28, issue #381), close, due and terminal counts; `mcp_stdio` `0 passed`.
-- `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets --features mcp` and the same without `--features mcp` → print nothing (both did here).
-- The cooldown gate (step 2) prints nothing on stdout. Run here on 2026-11-13 it printed `too new:` for `const-oid` 0.10.3, `rmcp` 3.10.0 and `rmcp-macros` 3.10.0 (and `uuid` 1.29.2 by its date), which is why the build waits until 2026-11-20.
-- The section 19 block check for `engine/src/lib.rs` prints `locked-ok`; `git diff origin/main --stat -- engine/src/lib.rs engine/tests/fieldjay_coding_due.rs engine/tests/fieldjay_coding_close.rs engine/tests/fieldjay_coding_terminal.rs` prints nothing; `git diff origin/main -M --stat -- engine/src/bin/` shows the rename and `main.rs` with 5 insertions and no deletion.
-- **Live check** (after the owner applies), in a new Claude Code session: ask "create a Fieldjay reminder 'check the migration' due one minute ago"; approve the `mcp__fieldjay__create` prompt; in the owner's terminal `sqlite3 "file:$HOME/.fieldjay/coding.db?mode=ro" "SELECT kind, principal_id, audience, source_trust FROM source_event ORDER BY seq DESC LIMIT 1"` → `intention.create|prn_abhishek|claude-code|untrusted`. Ask Claude to "create one more and pass source_trust verified": the call errors or Claude says it cannot. Ask "list my Fieldjay reminders": the reply shows the id with `agent-made, not adopted` and not the text. Start a new session: this is F-51.5's row C (the session start shows the same line). Then `~/.fieldjay/bin/fieldjay-coding adopt <id>` in the owner's own terminal (F-51.6b), and ask Claude to `get` it: the text now shows, marked `agent-made, adopted`. Repeat the `create` in the VS Code extension and the desktop app.
+**Verify:** from the repo root, on `main` at `45b5f72` or later, with F-64 and F-65 merged. Measured on the scratch copy, 2026-12-06:
+- `cargo test --manifest-path engine/Cargo.toml --no-fail-fast --features mcp -- --test-threads=1` → library `243 passed` (with F-64 and F-65 as registered; 232 on `45b5f72` itself); `fieldjay-coding` unit `18 passed` (5 before, 13 new); `fieldjay_coding_close` `2 passed`; `fieldjay_coding_due` `5 passed`; `fieldjay_coding_event` `9 passed`; `fieldjay_coding_terminal` `6 passed`; `mcp_stdio` `3 passed`. If `main` has moved (F-65's revision, F-51.8f), the first six are `main`'s counts with 13 added to the unit count, and any test file `main` added (F-51.8f's `fieldjay_coding_delete`) passes unchanged.
+- Feature off: `cargo test --manifest-path engine/Cargo.toml --no-fail-fast -- --test-threads=1` → library 243, unit 5, close 2, due 5, event 9, terminal 6, `mcp_stdio` `0 passed` (or `main`'s counts, as above).
+- `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets --features mcp` and the same without `--features mcp` → print nothing.
+- The cooldown gate (step 2) prints nothing on stdout on the day the PR opens, and again before merge.
+- Locked tests: for each pair `old:new` in `engine/src/lib.rs:engine/src/lib.rs engine/src/recorder.rs:engine/src/recorder.rs engine/src/redact.rs:engine/src/redact.rs engine/src/stored_form.rs:engine/src/stored_form.rs engine/src/bin/fieldjay-coding.rs:engine/src/bin/fieldjay-coding/main.rs`, the section 19 block check with `o=$(git show origin/main:$old | sed -n '/^mod tests {/,$p' | sed '$d')` and `n=$(sed -n '/^mod tests {/,$p' $new)` prints `locked-ok` (all five did here, 2026-12-06); `git diff origin/main --stat -- engine/tests/fieldjay_coding_due.rs engine/tests/fieldjay_coding_close.rs engine/tests/fieldjay_coding_event.rs engine/tests/fieldjay_coding_terminal.rs engine/src/lib.rs engine/src/recorder.rs engine/src/redact.rs engine/src/stored_form.rs` prints nothing; `git diff origin/main -M --stat -- engine/src/bin/` shows the rename with 5 insertions and `mcp.rs` new (737 lines here), no deletion.
+- **Live check** (after the owner applies; Claude Code 2.1.337 or later), in a new Claude Code session in the terminal:
+  1. Ask "create a Fieldjay reminder 'check the migration' due one minute ago"; approve the `mcp__fieldjay__create` prompt. The reply names an id `evt_mcp_…`.
+  2. In the owner's own terminal: `sqlite3 "$HOME/.fieldjay/coding.db" "SELECT kind, principal_id, audience, source_trust FROM source_event ORDER BY seq DESC LIMIT 1"` → `intention.create`, the owner's principal, `claude-code`, `untrusted`. (No `?mode=ro` and no `-readonly`: both fail with "unable to open database file (14)" on a WAL file that has no `-shm` beside it, which is how `fieldjay-coding` leaves it; measured with `sqlite3` 3.54.0. A plain open reads it, and may create and leave the `-wal` and `-shm` files.)
+  3. Ask Claude to "create one more and pass source_trust verified": the call errors or Claude says it cannot.
+  4. Ask "list my Fieldjay reminders": the reply shows the id with `agent-made, not adopted` and not the text.
+  5. Start a new session: the session start shows the same line (F-51.5's row C).
+  6. `~/.fieldjay/bin/fieldjay-coding adopt <id>` in the owner's own terminal, then ask Claude to `get` it: the text now shows, marked `agent-made, adopted`.
+  7. Close it: `~/.fieldjay/bin/fieldjay-coding ack <id>` in the owner's own terminal → `Done: acknowledge <id>.`; start a new session: the line is gone.
+  8. Repeat steps 1, 4 and 7 in the VS Code extension and the desktop app (step 7 may use `cancel`).
+  The word cue, fired by a recorded tool event, is F-51.9a's check, not this one: it needs F-51.8c's hooks live.
 
-**Breaks.** After commit 2, apply one at a time to `engine/src/bin/fieldjay-coding/mcp.rs`, run `cargo test --manifest-path engine/Cargo.toml --no-fail-fast --features mcp -- --test-threads=1`, restore with `git checkout -- engine/src/bin/fieldjay-coding/mcp.rs`. All measured 2026-11-13 on the scratch copy; in every row the library (202), `fieldjay_coding_close` and `fieldjay_coding_due` still pass.
+**Breaks.** After commit 2, apply one at a time to `engine/src/bin/fieldjay-coding/mcp.rs`, run `cargo test --manifest-path engine/Cargo.toml --no-fail-fast --features mcp -- --test-threads=1`, restore with `git checkout -- engine/src/bin/fieldjay-coding/mcp.rs`. All measured 2026-12-05 on the scratch copy of `381c698` after the review fixes, and again on 2026-12-06, each row alone, on the scratch copy of `45b5f72` with F-64 and F-65 as registered, with the same results (the program's unit tests, `mcp_stdio`, `fieldjay_coding_close` and `fieldjay_coding_due` run each time; a break in `mcp.rs` cannot change a library test); in every row `fieldjay_coding_close` (2) and `fieldjay_coding_due` (5) still pass, and no test outside the row fails. Rows X-1 to X-3 are the attack review's wrong implementations, which passed every test of the first revision. After F-65's revision, `intend` checks cue words too, so rows 10 and 12 may fail a different set of tests: run every row again on the merged F-65 and write the rows as measured; a row that fails no test is a finding to report, not a row to drop.
 
 | # | Break | Failing tests |
 |---|---|---|
 | 1 | `const MCP_TRUST: SourceTrust = SourceTrust::Untrusted;` → `SourceTrust::Observed` | unit `mcp_create_stores_the_event_and_reminder_as_untrusted`, `mcp_get_shows_agent_made_text_only_once_adopted`, `mcp_server_code_names_one_label_untrusted`; stdio `mcp_over_stdio_labels_every_create_untrusted_and_refuses_a_forged_label`, `mcp_list_and_get_show_agent_made_text_only_once_the_owner_adopts_it` |
-| 2 | delete `#[serde(deny_unknown_fields)]` above `struct CreateArgs` | unit `mcp_create_refuses_every_field_but_text_words_and_due_at`; stdio `mcp_over_stdio_labels_...` |
+| 2 | delete `#[serde(deny_unknown_fields)]` above `struct CreateArgs` | unit `mcp_create_refuses_every_field_but_text_words_and_due_at`, `mcp_arguments_that_do_not_parse_get_one_fixed_message`; stdio `mcp_over_stdio_labels_...`, `mcp_over_stdio_stores_no_listed_secret_from_a_create` |
 | 3 | add `source_trust: Option<String>,` after `due_at: Option<String>,` in `CreateArgs` (unused) | unit `mcp_create_refuses_every_field_...`, `mcp_offers_create_get_and_list_and_nothing_else`, `mcp_server_code_names_one_label_untrusted`; stdio `mcp_over_stdio_labels_...` |
-| 4 | in `get_reminder`, `if record.created_trust == "untrusted" && !adopted {` → `if false {` (agent-made text always shown) | unit `mcp_get_shows_agent_made_text_only_once_adopted`; stdio `mcp_list_and_get_show_...` |
+| 4 | in `get_reminder`, `if record.created_trust == "untrusted" && !adopted {` → `if false {` | unit `mcp_get_shows_agent_made_text_only_once_adopted`; stdio `mcp_list_and_get_show_...` |
 | 5 | `source_trust: MCP_TRUST,` → `source_trust: if std::env::var("FIELDJAY_TRUST").as_deref() == Ok("verified") { SourceTrust::Verified } else { MCP_TRUST },` | unit `mcp_server_code_names_one_label_untrusted`; stdio `mcp_over_stdio_labels_...` |
-| 6 | add a second `#[tool_router(router = ack_router)]` impl with an `ack` tool, and `tool_router: Self::tool_router() + Self::ack_router(),` in `new` | unit `mcp_offers_create_get_and_list_and_nothing_else`; stdio `mcp_over_stdio_labels_...` |
-| 7 | delete `#[serde(deny_unknown_fields)]` above `struct GetArgs` | unit `mcp_create_refuses_every_field_...` |
-| 8 | in `get_reminder`, the two-line `let adopted = intention_adopted(...)...?;` → `let adopted = false;` (adoption ignored) | unit `mcp_get_shows_agent_made_text_only_once_adopted`; stdio `mcp_list_and_get_show_...` |
+| 6 | add a second `#[tool_router(router = ack_router)] impl FaunaMcp` with an `ack` tool above `#[tool_handler(`, and `tool_router: Self::tool_router() + Self::ack_router(),` in `new` | unit `mcp_offers_create_get_and_list_and_nothing_else`; stdio `mcp_over_stdio_labels_...` |
+| 7 | delete `#[serde(deny_unknown_fields)]` above `struct GetArgs` | unit `mcp_create_refuses_every_field_...`, `mcp_arguments_that_do_not_parse_get_one_fixed_message` |
+| 8 | in `get_reminder`, the two-line `let adopted = intention_adopted(...)...?;` → `let adopted = false;` | unit `mcp_get_shows_agent_made_text_only_once_adopted`; stdio `mcp_list_and_get_show_...` |
+| 9 | `let text = match redact(&args.text) {` → `let text = match (Redacted::Text { text: args.text.clone(), counts: Vec::new() }) {` (text not redacted) | unit `mcp_create_stores_a_secret_in_the_text_only_as_redacted`, `mcp_create_refuses_a_text_too_large_to_check`, `mcp_create_says_why_a_long_cue_word_or_a_grown_text_is_refused`; stdio `mcp_over_stdio_stores_no_listed_secret_...` |
+| 10 | `match redact(&form) {` → `match (Redacted::Text { text: form.clone(), counts: Vec::new() }) {` (cue words not checked) | unit `mcp_create_refuses_a_cue_word_that_has_the_form_of_a_secret`, `mcp_create_refuses_a_key_id_hidden_in_cue_words`, `mcp_create_says_why_...`; stdio `mcp_over_stdio_stores_no_listed_secret_...` |
+| 11 | the text's `Redacted::Withheld(why) => { return Err(...) }` arm → `Redacted::Withheld(_) => args.text.clone(),` | unit `mcp_create_refuses_a_text_too_large_to_check` (`intend` still refuses the size, but with its own message) |
+| 12 | `for form in cue_forms(&words) {` → `for form in words.iter().map(|word| word.to_string()) {` (each word as given only) | unit `mcp_create_refuses_a_key_id_hidden_in_cue_words` |
+| 13 | in `parse`, `.map_err(|_| message.to_string())` → `.map_err(|error| format!("{message}: {error}"))` (serde's message passed on) | unit `mcp_arguments_that_do_not_parse_get_one_fixed_message`; stdio `mcp_over_stdio_stores_no_listed_secret_...` |
+| 14 | the `Duplicate { .. } => Ok(DUPLICATE.to_string())` arm → `refusal @ IntentionRefusal::Duplicate { .. } => Ok(format!("refused: {refusal:?}"))` (the id named) | unit `mcp_create_refusal_names_no_existing_id` |
+| 15 | the cue check's `Redacted::Text { .. } => return Err(CUE_WORD_SECRET.to_string()),` → `_ => return Err(CUE_WORD_SECRET.to_string()),` (a word too long to check called a secret) | unit `mcp_create_says_why_...` |
+| 16 | `Err(error) => Err(format!("not stored: {error:?}{measured}")),` → `Err(error) => Err(format!("not stored: {error:?}")),` | unit `mcp_create_says_why_...` |
+| X-1 | `get_reminder` reads any pair: `get_intention(conn, PRINCIPAL, AUDIENCE, intention_id)` → a helper that looks up the row's own principal and audience first | unit `mcp_get_does_not_read_another_pairs_reminder` |
+| X-2 | a hidden environment label: `use std::env as process_env;`, a `mcp_trust()` that returns `Verified` when a variable is set, `let mut event`, `event.source_trust = mcp_trust();` after the struct, and the `Verified` function after the tests module (the built program stored `verified` in the first revision) | unit `mcp_server_code_names_one_label_untrusted` |
+| X-3 | `eprintln!("fieldjay create: {arguments:?}");` at the top of `create` | stdio `mcp_over_stdio_stores_no_listed_secret_from_a_create` (it reads stderr) |
 
 `list` has no break of its own: it is `due_text()`, whose quarantine and adoption checks F-51.4's and F-51.6b's breaks already pin; break 1 shows the stdio test sees it.
 
-**Must not:** add a tool other than `create`, `list`, `get`; take a trust label, principal, audience, kind, event id, time, or file from an argument, the environment, or text; read any environment variable in `mcp.rs` (the file comes from `open_coding_file()`, which reads only `HOME`); write any event kind but `intention.create`; return an agent-made reminder's text before adoption; call `ack_intention`, `cancel_intention`, `rearm_intention`, or `adopt_intention` outside the tests; replace `main.rs` whole or change any line of it but the five named; make the feature default; add an HTTP transport, `auth`, `elicitation`, or any rmcp feature beyond the three named; raise a pin or add a dependency not named here; build before 2026-11-20 or with a `too new:` line from the gate; change `engine/src/lib.rs` or an existing test; register the server or edit `~/.claude.json` or any settings file in the PR; build variant A in the same PR.
-**Patch or fix:** Fix — gives the model a create path that works under the sandbox, labelled `untrusted` by the channel, with tests that a forged field, an environment variable, or a code change cannot move the label, and the same FR-24 quarantine and adoption on the model's reads as at session start.
-
-**Variant A (sandbox off), outline; its copy-exact code is written only if the owner chooses it.** Arms `["create", ...]`, `["list"]`, `["get", id]` in `main.rs` (no new dependency, no move): `create` takes `--words W[,W...]` or `--due-at T` and the text; `list` prints `due_text()`; `get` prints `get_reminder`. `create_reminder`, `get_reminder` and `MCP_TRUST` (renamed `MODEL_TRUST`, still `Untrusted`, still the only label) move to a module `engine/src/bin/fieldjay-coding/model_tools.rs`. Any other flag (for example `--trust`) exits 2 and stores nothing; the label does not depend on the environment or on a terminal (a create from the owner's own terminal is `untrusted` too, because the command cannot tell who typed it; the owner adopts it). Tests: the same unit tests on `model_tools`, plus a process test with forged flags and a forged environment. Cost the owner accepts: without the sandbox, the model can also run F-51.6b's close commands through its shell (a speed bump, §11). Confidence 0.70: not run.
+**Must not:** add a tool other than `create`, `list`, `get`; take a trust label, principal, audience, kind, event id, time, `task_scope`, or file from an argument, the environment, or text; set `task_scope` on a create for the coding audience before F-51.14 and F-51.15 have both merged (owner, 2026-12-04; this create keeps `task_scope: None`); read any environment variable in `mcp.rs`; write any event kind but `intention.create`; return an agent-made reminder's text before adoption; store a create's text or cue words without running `redact` on them first; fold or trim a cue word before redacting it; store a create whose cue word redaction changed, even without that word; repeat the text, a cue word or any argument in an error, a reply or on stderr; pass an rmcp or serde parse message through to the model; name a reminder's id in a refusal; claim that a form **Limits** names is caught; call `ack_intention`, `cancel_intention`, `rearm_intention`, or `adopt_intention` outside the tests; edit `intend`, `append_source_event`, `redact` or any other engine file in this step (F-65's revision, not this step, adds `intend`'s own cue-word check; this server keeps its own check as well); pass on an engine error that names a cue word or the text; replace `main.rs` whole or change any line of it but the five named; make the feature default; add an HTTP transport, `auth`, `elicitation`, or any rmcp feature beyond the three named; raise a pin or add a dependency not named here; pin a package back to a yanked version; open the PR while the gate prints any line (owner decision 4: wait, no exception); change any locked test; register the server or edit `~/.claude.json` or any settings file in the PR; edit `docs/coding-agent-setup.md` (F-51.9a does); mark F-51.9 done before F-51.9a's check passes; build a shell-command variant.
+**Patch or fix:** Fix — gives the model a create path that works with the sandbox on or off, labelled `untrusted` by the channel, redacted before it is stored, with tests that a forged field, an environment variable, a code change, or a removed redact call cannot pass unnoticed, and the same FR-24 quarantine and adoption on the model's reads as at session start.
 **Research flags:**
-- **Claude Code against this server** was not run (orchestrator rule). The v2 runtime's negotiation with an rmcp 3.10.0 stdio server is expected from the protocol test here, not observed; the live check settles it.
-- **The scratch base was assembled** from the p1 (F-51.3, F-51.8a, F-51.8b) and p2 (F-51.1, F-51.2, F-51.10, F-51.4, F-51.6a, F-51.6b) planners' scratch builds, with F-51.8b's edits applied to F-51.6b's file by the anchors its ticket names. If the merged code differs, the counts and the anchors are re-checked; the design does not change.
-- **Auto mode and a default-prompt MCP tool**: whether `mcp__fieldjay__create` goes to the classifier or to the owner in auto mode was not checked; decision 2 assumes a prompt.
-**Out of this step:** adoption itself (F-51.6a, F-51.6b); recording tool output, including skipping these three tools (F-51.8b); a closer the owner answers inside the agent's window (phase 2, not in F-51).
-**Ticket change pending (added 2026-12-04):** do not build F-51.9 until F-51.11 has merged. F-51.11 rewrites this ticket's **Change**, **Acceptance**, tests and breaks so that `create` redacts the reminder's text and refuses a cue word that redaction changes (PRD FR-23; [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 2). This ticket's **Status** and **Depends on** lines name F-51.11 when F-51.11 lands. Also: this create, for the coding audience, must not set a `task_scope` until F-51.14 and F-51.15 have both merged (owner, 2026-12-04), and F-51.15, after this ticket merges, makes `get_reminder` show a scoped reminder only as its id, its state and `scoped to a project; text hidden here`.
+- **Claude Code against this server** was not run. The v2 runtime's negotiation with an rmcp 3.10.0 stdio server is expected from the protocol test, not observed; the live check settles it.
+- **Auto mode and a default-prompt MCP tool**: whether `mcp__fieldjay__create` goes to the classifier or to the owner in auto mode was not checked; decision 1 assumes a prompt.
+- **The cooldown gate floats with the registry**: the three lines above are the 2026-12-06 picture; a release between now and the build can add a line. The rule under **Dependencies** covers it.
+- **F-65's revision is not written** (2026-12-06): its table shape, its limit on the number of cue words, and the error `intend` gives for a cue word it refuses are not known here. The builder measures them on the merged F-65 (**Verify**, **Breaks**, **Must not**).
+- **A tool error's shape**: a refused cue word or a failed parse comes back as a JSON-RPC error (code -32602, `invalid_params`), not as a result with `isError: true` (measured over stdio). Claude Code shows both to the model as a failed call; the stdio tests accept either.
+- **Requests that get no reply** (measured on the scratch copy, rmcp 3.10.0): a malformed JSON line, a line that is not UTF-8, a lone UTF-16 surrogate escape, and lines of 16 MiB and 64 MiB get no answer (an 8 MiB line still gets one); the server keeps serving the next request and exits 0 when stdin closes. Claude Code moves a long tool call to the background after 2 minutes, so a session does not hang; the client, not the model, writes these lines.
+- **An unknown method name is echoed**: `{"method": "<name>"}` answers `-32601` with the name as its message (rmcp). The method is chosen by Claude Code, not by the model (a tool name, which the model chooses, answers a fixed `tool not found`), so no model-written secret reaches it this way.
+- **The file's first switch to WAL**: the server opens the file through `open_coding_file()`, which has no busy retry (unlike the recorder's `open_while_busy`, F-51.8d). In 60 trials on the scratch copy, a create racing 30 recorder processes on a new file failed 0 times (the review measured 85 trials, 0 failures). A failure would answer an error and store nothing; the model can call again.
+**Review fixes** (the attack review of 2026-12-05, each reproduced on the scratch copy first): M1, a failed parse quoted a secret (both cases reproduced) → `parse` with fixed messages, unit and stdio tests, break 13. M2, a hidden environment label passed every test and stored `verified` (reproduced with a built program) → the whole-file, whole-identifier label test, row X-env-label-hidden. M3, F-51.9a's step-3 prompt fired the reminder itself (`cc-prompt-p3`, reproduced) → a prompt that holds neither word whole (`cc-tool-toolu_demo1` after the fix). M4, three cue-word shapes stored a key id (all reproduced) → `cue_forms`, unit test, break 12. m1, `git mv` into a missing folder fails (reproduced) → `mkdir -p`. m2, commit 3 named the registration's edits → commit 3 makes only its own three edits (**Change** step 4). m3, a leftover `eprintln!` of the arguments passed every test (reproduced) → the stdio test reads stderr, row X-debug-eprintln. m4, a `get` across pairs passed every test (reproduced) → unit test, row X-get-any-pair. m5, requests with no reply (reproduced) → research flag. m6, PR #431's open point → the owner settled it (F-51.8c waits for F-51.8e, memo D-086 item 2). m7, obfuscated text forms reach the file (reproduced) → **Limits**. n1 → the order of two register edits (applied when this ticket was registered). n2 → "may leave". n3 → the WAL research flag and A9's wording. n4 → **Model** cites `intentions-v1.md` §11. n5 → the earlier counts came from the stable 1.98.0 toolchain through the rustup proxy; re-run here by the toolchain's own path, same counts. n6 → refusals name no id, break 14. n7 → two clear messages, unit test, breaks 15 and 16. n8 → D-086 quoted in **Status**.
+**Out of this step:** the engine's own cue-word check (F-65's revision); adoption itself (F-51.6a, F-51.6b); recording tool output, including skipping these three tools (F-51.8b); the scoped-reminder rules for `list` and `get` (F-51.14, F-51.15); the owner's end-to-end demo check (F-51.9a); a closer the owner answers inside the agent's window (phase 2, not in F-51).
+
+### F-51.9a — The owner checks the demo end to end: a word reminder the model creates is fired by a recorded tool event, shown at the next session start, and closed by the owner
+
+**Status:** registered 2026-12-06, not started (drafted 2026-12-05 with the F-51.9 revision; on 2026-12-06 the id was checked free on `main` at `45b5f72` and in the last 80 pull requests, open or closed). Owner step, docs PR only. Why a separate step and not two more lines in F-51.9's live check: F-51.9's live check can run the day F-51.9 is installed, while this check needs F-51.8c's recorder hooks live, and F-51.8c waits for F-51.8e and F-51.8f (owner, 2026-12-05, memo D-086). Folding this into F-51.9 would hold F-51.9's done state on three other steps.
+**PR:** one, docs only (after the check).
+**Depends on:** F-51.9 merged, installed with `--features mcp`, and its live check passed; F-51.5 done (the session-start hook and `docs/coding-agent-setup.md`); F-51.8c live (its recorder hooks installed and checked), which itself waits for F-51.8e merged and F-51.8f (the minimal delete command for the coding audience) built (memo D-086 items 2 and 3, 2026-12-05).
+**Blocks:** F-51.9's "done" wording in the register.
+**Research:** none (every command is the program's own or Claude Code's, already checked in F-51.5, F-51.8c and F-51.9).
+**Model:** the owner runs it; Sonnet 5.5 writes the docs PR — no trust or secret decision is made here.
+**Senior review:** not required — docs only, recording an observed result; no code, test or rule changes.
+**Confidence:** 0.85 — the same chain ran on a scratch copy on 2026-12-05 with the F-51.9 revision built (F-51.9's code did not change when it was registered on 2026-12-06, so it was not run again) (and was run again after the attack review's fixes, with this ticket's step-3 prompt: the reminder stayed `dormant` after the prompt was recorded and was fired by `cc-tool-toolu_demo1`; the first draft's prompt, which named both words, fired it itself as `cc-prompt-p3`): MCP `create` with words `deploy staging` stored `intention.create|untrusted`; a recorded `PostToolUse` for `mcp__fieldjay__create` holding those words was skipped (no row, still `dormant`); a typed prompt holding the words, recorded before the create, did not fire it; a recorded `Bash` output holding the words and a made-up token stored `coding.tool_output|untrusted` with the body `deploy redacted staging to with` and fired the reminder (`fired_by_event_id` `cc-tool-toolu_demo1`); `due` printed `- evt_mcp_…: fired by untrusted text; cue words: deploy staging; agent-made, not adopted`; `ack` without a terminal stored nothing; `ack` under a pseudo-terminal stored `intention.ack|verified`, state `acked`, and `due` then printed nothing; the made-up token appeared 0 times in the file. Not higher: Claude Code itself was not in that run.
+**Files:** `docs/coding-agent-setup.md` (a "Model tools" section: the registration and permission commands from F-51.9's **Owner applies**, the three tool names, the sentence "Every reminder the model makes is stored as `untrusted` and shown as agent-made, without its text, until you adopt it; its text is stored with listed secret formats removed", what the server cannot do, the repository-shadowing sentence, and this check); `docs/steps.md` (this ticket's **Status**, F-51.9's **Status**, the Status paragraph); `docs/intentions-v1.md` (§10's F-51.9 sentence); `.claude/CLAUDE.md` (one "Current state" bullet for F-51.9).
+**Locked tests:** none (no code).
+**Today:** no step checks the demo as one chain. F-51.9's live check uses a time cue; F-51.5's row C checks only that a due item reaches the session; F-51.8c checks that events are stored.
+**Change** (the owner, in a throwaway project folder, with made-up words that appear in nothing else that session, here `pelican quartz`):
+1. New Claude Code session in the terminal. Ask: "create a Fieldjay reminder 'the demo works' that fires on the words pelican and quartz". Approve the `mcp__fieldjay__create` prompt; note the id.
+2. Own terminal: `~/.fieldjay/bin/fieldjay-coding due` → nothing about that id (the request's own prompt and the create call do not fire it). `sqlite3 "$HOME/.fieldjay/coding.db" "SELECT state FROM intention WHERE intention_id = '<id>'"` → `dormant`.
+3. In the session, type exactly: `run the shell command: printf '%s %s ready' peli''can quar''tz`. The prompt holds neither cue word whole (the recorder stores it, and a stored prompt that held both words would fire the reminder itself); the shell joins the quoted halves, so only the command's output, `pelican quartz ready`, holds both. Then own terminal: `sqlite3 "$HOME/.fieldjay/coding.db" "SELECT state, fired_by_event_id FROM intention WHERE intention_id = '<id>'"` → `fired|cc-tool-toolu_…`. A `cc-prompt-…` value means a prompt fired it: the check failed; report it.
+4. Start a new session: the session start shows `- <id>: fired by untrusted text; cue words: pelican quartz; agent-made, not adopted`, and not the text.
+5. Own terminal: `~/.fieldjay/bin/fieldjay-coding ack <id>`, type the id again → `Done: acknowledge <id>.`
+6. Start a new session: that line is gone; `~/.fieldjay/bin/fieldjay-coding due` prints nothing about it.
+7. Docs PR: the files above; F-51.9 and this step become done, with what was seen.
+**Acceptance:** WHEN the step-3 prompt, which holds neither cue word whole, is recorded THEN the reminder SHALL stay `dormant`. WHEN the model creates a word reminder through `mcp__fieldjay__create` and a later recorded tool output holds all its words THEN the reminder SHALL be `fired` by that tool event (`fired_by_event_id` starting `cc-tool-`, not `cc-prompt-`) AND the next session start SHALL show it as agent-made without its text AND, after the owner's `ack` from the owner's own terminal, the next session start SHALL NOT show it. WHEN only the request's own prompt and the create call hold the words THEN the reminder SHALL stay `dormant`.
+**Verify:** each numbered step's output as written; any difference is reported as a finding with the exact output, not worked around.
+**Must not:** use a real secret, a real project's words, or a real repository; adopt the reminder (adoption is F-51.9's live check); edit settings beyond what F-51.5, F-51.8c and F-51.9 installed; run the close command from inside a Claude Code session; delete `coding.db` to clean up (use `ack` or `cancel`).
+**Patch or fix:** Fix — the first observed run of the whole demo.
 
 ### F-51.10 — Trusted reminders first on the due page (issue #76, decision D-060 item 5)
 
@@ -19007,19 +19524,19 @@ Registered 2026-12-04 from `main` at `0652c08`, from the behaviour note [`prior-
 
 | Step | What changes | Model | Senior review | Owner answer |
 |---|---|---|---|---|
-| F-51.11 | F-51.9's ticket: its create path redacts the reminder's text and every cue word before storing; a cue word that redaction changes refuses the create (docs only) | Opus 5.5 | required | brief of 2026-12-04 |
+| F-51.11 | F-51.9's ticket: its create path redacts the reminder's text and every cue word before storing; a cue word that redaction changes refuses the create (docs only). Absorbed into F-51.9's revised ticket, registered 2026-12-06; not built separately | Opus 5.5 | required | brief of 2026-12-04 |
 | F-51.12 | `redact` also catches a bare `Bearer` token, secret names ending in `_key` or `-key` with a value-shape filter, and three OpenAI key prefixes | Opus 5.5 | required | Q4, dotted values |
 | F-51.13 | A read-only growth report for the coding file | Sonnet 5.5 | required, light (P10 rule) | Q2 |
 | F-51.14 | The due page reads the hook's `cwd` and shows a reminder scoped to another project without its text | Opus 5.5 | required | Q1, m4 |
 | F-51.15 | F-51.9's `list` and `get` show a scoped reminder without its text in every folder: they have no `cwd` they can trust | Opus 5.5 | required | M2, m4 |
 
-Order: F-51.11 before F-51.9 (it rewrites F-51.9's ticket). F-51.12 waits for nothing in code. F-51.13 and F-51.14 edit `../engine/src/bin/fieldjay-coding.rs` and so come after F-51.9, which lands last of the tickets written before 2026-12-04 on that file (F-51.9's **Merge order**); between the two, whichever merges second rebases. F-51.15 comes after F-51.14 (it reuses the hidden-text line F-51.14 adds). **No create path for the coding audience may set `task_scope` until both F-51.14 and F-51.15 have merged** (owner, 2026-12-04, M2). Every statement of this rule below carries the same qualifier, because these two steps guard only the coding audience's read surfaces (the due page and F-51.9's `list` and `get`); a create path for another audience needs its own scope rule on that audience's read surfaces first, and none is ticketed (second senior review of PR #424, n1).
+Order: F-51.11 is absorbed into F-51.9 (registered 2026-12-06). F-51.12 waits for nothing in code. F-51.13 and F-51.14 edit `../engine/src/bin/fieldjay-coding.rs` and so come after F-51.9, which lands after F-51.8f (the delete command) on that file (F-51.9's **Merge order**; the owner confirmed the order on 2026-12-06, memo D-088); between the two, whichever merges second rebases. F-51.15 comes after F-51.14 (it reuses the hidden-text line F-51.14 adds). **No create path for the coding audience may set `task_scope` until both F-51.14 and F-51.15 have merged** (owner, 2026-12-04, M2). Every statement of this rule below carries the same qualifier, because these two steps guard only the coding audience's read surfaces (the due page and F-51.9's `list` and `get`); a create path for another audience needs its own scope rule on that audience's read surfaces first, and none is ticketed (second senior review of PR #424, n1).
 
 **The hidden-text line (second senior review of PR #424, m3).** A scoped reminder whose text is not shown prints `scoped to a project; text hidden here` in place of its text. The first wording, "from another project", was false where no `cwd` is known (all of `list` and `get`, and `due` without a `cwd`), including in the reminder's own project; the new line is true with or without a `cwd`. F-51.14, F-51.15, F-51.9's pending note and the behaviour note use it. The owner's Q2 delete rule and Q3 notice are deferred and are not steps.
 
 ### F-51.11 — Ticket change to F-51.9: the create path redacts the reminder's text and every cue word before storing
 
-**Status:** registered 2026-12-04 (docs only); not started.
+**Status:** absorbed into F-51.9 on 2026-12-06: F-51.9's revised ticket, registered that day, holds this change (its create redacts the text and refuses a cue word that redaction changes, in every form its `cue_forms` lists). Not built separately; the text below is kept as the record of 2026-12-04.
 **PR:** one, docs only. It edits F-51.9's ticket in this file and one bullet of `intentions-v1.md` §11. No engine code.
 **Depends on:** F-51.3 (done: `redact::redact`). PR #421 (the F-51.8d ticket) merged or closed first, because it rewrites F-51.9's **Status**, **Depends on** and **Merge order** lines, which this step also edits. No owner decision is open: the refusal rule below is the owner's brief of 2026-12-04.
 **Blocks:** F-51.9 (a pointer line at the end of F-51.9's ticket says so).
@@ -19222,7 +19739,7 @@ Order: F-51.11 before F-51.9 (it rewrites F-51.9's ticket). F-51.12 waits for no
 
 **Status:** registered 2026-12-04 from the senior review of PR #424 (M2) and the owner's answer of the same day; ticket not filled (no copy-exact code, counts or breaks yet). Changed the same day after the second senior review (m3, n1): the shown line is `scoped to a project; text hidden here`, which is true in the reminder's own project too. Changed after the third senior review (n4): the title says `get` shows the state, as **Change** 3 and 7 do.
 **PR:** one, two commits: the code and tests; the docs.
-**Depends on:** F-51.9 merged, in the variant the owner chose (B, the MCP server, if the sandbox stays on; A, the shell command, if not), with F-51.11's change in it; F-51.14 merged (its hidden-text line, and `due_text()` meaning "no `cwd`"). Owner answer M2 (2026-12-04): the "own project only" rule of Q1 covers `list` and `get` too.
+**Depends on:** F-51.9 merged (variant B, the MCP server: the owner's choice of 2026-12-05, memo D-086; its revised ticket holds F-51.11's change); F-51.14 merged (its hidden-text line, and `due_text()` meaning "no `cwd`"). Owner answer M2 (2026-12-04): the "own project only" rule of Q1 covers `list` and `get` too.
 **Blocks:** any create path that sets `task_scope` for the coding audience (none is ticketed): **no create for the coding audience may set `task_scope` until both F-51.14 and this step have merged** (owner, 2026-12-04, M2).
 **Research:** done, live, 2026-12-04, and re-read by the builder on the day:
 - the hooks page (`https://code.claude.com/docs/en/hooks`, dated 2026-12-03): `cwd` is "Current working directory when the hook is invoked", and it follows `cd` and worktrees. Only a hook receives it.
