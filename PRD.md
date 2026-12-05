@@ -453,6 +453,7 @@ An open research flag blocks only the work named in that flag; it does not secre
 - [`docs/audits/2026-11-15-science-audit.md`](docs/audits/2026-11-15-science-audit.md): 68 science claims re-checked against primary sources on 2026-11-15; per-stage impact.
 - [`docs/prior-art/llm-wiki.md`](docs/prior-art/llm-wiki.md): clean-room behaviour notes on llm_wiki (GPL-3.0), read 2026-11-07 at commit `e08cfce`.
 - [`docs/prior-art/auto-ontology.md`](docs/prior-art/auto-ontology.md): behaviour notes and lessons from NVIDIA Auto Ontology (Apache-2.0), read 2026-11-09 at commit `c447003`.
+- [`docs/prior-art/cavemem-caveman.md`](docs/prior-art/cavemem-caveman.md): behaviour notes and lessons from cavemem (MIT) and caveman (Apache-2.0), read 2026-12-04 at commits `cd470f2` and `41d4d9a`; behaviour only, nothing copied; five steps (F-51.11 to F-51.15) follow from it.
 - [`docs/mechanisms/README.md`](docs/mechanisms/README.md): engine mechanism map with one dossier per stage (R-8, R-9), 2026-11-09; the planned PRD set is in [`docs/prd/index.md`](docs/prd/index.md).
 
 All biological mappings are analogies. All performance, reliability, demand, and quality claims require the named evaluation before they become product claims.
