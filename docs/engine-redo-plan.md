@@ -83,7 +83,7 @@ Marks: **KEEP** (no change), **UPDATE** (same job, better shape), **REDO** (beha
 | 15 | Event kinds | UPDATE (small) | one table of kinds in the spec: channel and highest trust for each | no | no | 7 |
 | 16 | Redactor | KEEP | nothing | no | — | — |
 | 17 | Stored forms (word set, cut text) | KEEP | nothing; they inherit the version number from row 4 *(2026-12-02: corrected in [section 9.2](#92-corrections-to-sections-1-to-8), point 6.)* | no | — | 2 |
-| 18 | Minimal per-audience delete | ADD | the PRD's own proposal; not subject erasure and no receipt | no | **yes** | 8 |
+| 18 | Minimal per-audience delete | ADD | the PRD's own proposal; not subject erasure and no receipt *(2026-12-06: ticketed for the owner's own use as F-51.8f in [`steps.md`](steps.md): the coding audience's recorded prompts and tool results, all or one, with the fires they caused taken back; the file stays, and gate 4 for anyone else is unchanged.)* | no | **yes** | 8 |
 | 19 | Reference MVP, contract tests, fixtures | KEEP | nothing | no | — | — |
 | 20 | Due line | ADD (small) | print the date the reminder was made, which the due item already carries, so that recalled text is not read as a present fact (prior-art F1) | no | no | — |
 
