@@ -271,6 +271,8 @@ Nothing built is marked for removal, as before.
 
 ### 9.7 Order of work (it replaces the table in section 5; nothing here is ticketed)
 
+*(2026-12-05: step 1 is now ticketed as F-64 and step 2 as F-65, in [`steps.md`](steps.md). The heading keeps its words so links to it still work.)*
+
 The order is the owner's answer of 2026-12-02: the core repairs first, then the owner settings, then text rules version 2. Step 9 was the split for other scripts until the owner dropped it later the same day; it is now English matching (section 9.10). One PR per step, existing tests locked while the code moves. Names are labels, not ids.
 
 | Order | Step | Rows | Waits for | Senior review | Drop it if |
