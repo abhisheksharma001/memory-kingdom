@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. F-64 (every word fire is written to the log, and the rebuild replays it; redo plan step 1) is ready; it builds the ADR-016 addendum of 2026-12-05, and F-51.8c and F-51.9 wait for it (memo D-087 item 1, Claude's default; the owner may override it). F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready once F-64 merges; it builds the ADR-016 addendum of 2026-12-05 (second), and it comes after F-64, which it rebases on, and before F-51.8c and F-51.9 in the order of memo D-087 item 1 (Claude's default; the owner may override it); F-51.9 waits for it, by order and for its tests (they count F-65's table), and F-51.8c does not, because the recorder creates no reminder. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is done (memo D-079); F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path: a local MCP server, the owner's choice of 2026-12-05, memo D-086, with the sandbox on or off) waits for F-64 and F-65 (as revised) to merge, and comes after F-51.8f and F-51.8c by order (memo D-087 items 1 to 3, confirmed by the owner on 2026-12-06, memo D-088); every other step it builds on is merged, its create redacts the reminder's text and refuses a cue word with the form of a secret (this absorbs F-51.11), and its PR opens when the 7-day cooldown gate prints nothing; the owner chose to wait (2026-12-10 03:23 IST at the earliest, as measured on 2026-12-06). F-51.9a (the owner's end-to-end demo check) follows F-51.9 and F-51.8c. Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then the fix of bug F-B2 (built after F-51.8d (ticket: PR #421), since both change the recorder); then F-51.8e (tests only; F-51.8c waits for it: owner, 2026-12-05, memo D-086 item 2) and F-64 (fires recorded in the log; F-51.8c and F-51.9 wait for it: memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088), in either order; then F-65 (cue words kept as given; after F-64, and before F-51.8c and F-51.9 in the order of memo D-087 item 1; F-51.9 waits for it by order and for its tests); then F-51.8f (the delete command); then F-51.8c; then F-51.9, then F-51.9a, the owner's demo check (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. F-64 (every word fire is written to the log, and the rebuild replays it; redo plan step 1) is ready; it builds the ADR-016 addendum of 2026-12-05, and F-51.8c and F-51.9 wait for it (memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088). F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready once F-64 merges; it builds the ADR-016 addendum of 2026-12-05 (second), and it comes after F-64, which it rebases on, and before F-51.8c and F-51.9 in the order of memo D-087 item 1 (confirmed by the owner on 2026-12-06, memo D-088); F-51.9 waits for it, by order and for its tests (they count F-65's table), and F-51.8c does not, because the recorder creates no reminder. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is done (memo D-079); F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready; F-51.8f (the owner's delete of recorded prompts and tool results; memo D-086 item 3) is ready once F-64 and F-65 are merged and built, and F-51.8c waits for it; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path: a local MCP server, the owner's choice of 2026-12-05, memo D-086, with the sandbox on or off) waits for F-64 and F-65 (as revised) to merge, and comes after F-51.8f and F-51.8c by order (memo D-087 items 1 to 3, confirmed by the owner on 2026-12-06, memo D-088); every other step it builds on is merged, its create redacts the reminder's text and refuses a cue word with the form of a secret (this absorbs F-51.11), and its PR opens when the 7-day cooldown gate prints nothing; the owner chose to wait (2026-12-10 03:23 IST at the earliest, as measured on 2026-12-06). F-51.9a (the owner's end-to-end demo check) follows F-51.9 and F-51.8c. Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then the fix of bug F-B2 (built after F-51.8d (ticket: PR #421), since both change the recorder); then F-51.8e (tests only; F-51.8c waits for it: owner, 2026-12-05, memo D-086 item 2) and F-64 (fires recorded in the log; F-51.8c and F-51.9 wait for it: memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088), in either order; then F-65 (cue words kept as given; after F-64, and before F-51.8c and F-51.9 in the order of memo D-087 item 1; F-51.9 waits for it by order and for its tests); then F-51.8f (the owner's delete of recorded events; after F-65 in the owner's order, memo D-087 item 1, confirmed in memo D-088; F-51.8c waits for it: the owner, memo D-086 item 3); then F-51.8c; then F-51.9, then F-51.9a, the owner's demo check (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -7823,12 +7823,12 @@ Restore and rerun to 171 passed. `cargo-mutants` 27.1.0 is installed on the plan
 
 **Status:** registered 2026-12-05, not started. Ticket written 2026-12-05 by an Opus 5.5 planner from `main` at `381c698`, then attacked once by a fresh review (0 blocker, 3 major, 6 minor, 5 nit); each finding was reproduced on that build before it was answered here (planner choices 5 to 9, **Blocks**, and the guard and come-back tests); "revision 1" below is the text before that review, "revision 2" this one. Registered from `main` at `f66eb9e`, whose `engine/` is byte-identical to `381c698`'s (`git diff --quiet 381c698 f66eb9e -- engine` succeeds): there the three code commits below were applied in order from this ticket's text to a scratch copy (macOS, `--offline`, made-up values), and the counts, the breaks, the lock checks and the mutants run in this ticket are from that run. **Pre-PR attack, same day:** a fresh review of the registration (0 blocker, 1 major, 6 minor, 8 nit) was reproduced on a scratch copy of `f66eb9e` and answered: the rebuild now starts its transaction with a write and runs the guard after it (planner choice 10; revision 2 ran the guard first and failed at once when another connection held the write lock); two tests were added (the busy-writer test and the random-sequence property test, planner choices 10 and 11); the delete step must leave the projection rebuilt in its own transaction (**Blocks**); a read-only file written before this step no longer opens (**Today** 4, **Research flags**); and the plan was run whole again from this text: 19 breaks. **Senior review, same day** (approve; 0 major, 2 minor, 3 nit): the guard test gains a `refired` case, so the guard's match on the event is tested (break 20); the docs commit's quotes use double-backtick spans; planner choice 11 says what the property test cannot see; the atomic-append test checks the exact error; and removing a reminder that has fire rows is listed as not decided in the addendum. The plan was run whole again from this text: 20 breaks. The probes in **Today** and the 150-seed rebuild-equals-live check ran on `381c698`. The decision this step builds, the ADR-016 addendum of 2026-12-05, is in `../DECISIONS.md` (**Addendum 2026-12-05**) since this ticket's PR, so the step's own PR does not write it.
 **PR:** one, four commits: (1) `test-change` of two locked tests; (2) the new failing tests; (3) the code; (4) the docs (**The docs**; the ADR-016 addendum of 2026-12-05 is already on `main`, so this commit does not write it).
-**Order (memo D-087 item 1: Claude's default of 2026-12-05, not confirmed by the owner, who may override it):** **F-64 lands first:** F-64, then F-65, then the delete step (draft id F-51.8f), then F-51.8c, then F-51.9. F-65 is registered (its ticket follows this one); the delete step is a draft, not registered.
+**Order (memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088):** **F-64 lands first:** F-64, then F-65, then the delete step (F-51.8f), then F-51.8c, then F-51.9. F-65 is registered (its ticket follows this one); the delete step is registered as F-51.8f (its ticket comes just before F-51.8c's).
 **Depends on:** the owner's decision D-084 item 2 (2026-12-02: every fire is recorded in the log and replayed), which this step builds; the ADR-016 addendum of 2026-12-05 in `../DECISIONS.md` (**Addendum 2026-12-05**, merged with this ticket, so the decision is on `main` before any code). Nothing in code: no open PR touches `../engine/src/lib.rs` (checked 2026-12-05 with `main` at `f66eb9e`: no pull request is open). Owner question Q1 (carry-forward of files written before) is open; this step does not need its answer, because the guard below refuses to rebuild such a file instead of damaging it. **Counts:** every count here is for `main` at `f66eb9e` (library 232). If a step that adds library tests merges first (F-51.8e, registered and not built, plans library 236; F-65, if the owner changes the order), the builder measures again on its own base before building: each library count here rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name.
 **Blocks:**
 - F-65 (cue words as given): it rebases on this, because both edit the doc comments of `open` and `rebuild_intentions`.
-- **The delete step (draft F-51.8f, not registered):** it builds on this and **owns the rebase**. Its draft moves the body of `rebuild_intentions` into `replay_log`, so after this step it moves the new body (the leading write, the guard and `replay_fires`) unchanged. Its delete must **remove the deleted event's `intention_fire` rows and leave the projection rebuilt, all in one transaction** (the ADR-016 addendum of 2026-12-05, decisions 3 and 4: a fire row is removed only with its event, and a delete takes the fire back). Removing the rows without rebuilding is not enough: on a scratch copy of `f66eb9e`, after the event and its fire rows were removed with no rebuild, the same id stored again fired nothing (the reminder was still `fired`), so the live reminder named an event with no fire row and every later rebuild stopped with `fire: the live rows hold a fire the log does not` (pre-PR attack m1). Its re-fire test, which today relies on the replay matching again, must expect the reminder to be `dormant` again, or fired by a later remaining event that has its own fire row (the ADR-016 addendum of 2026-12-05, decision 3). It must also carry this test, through its own delete function: **delete an event that fired a reminder, store the same event id again with no rebuild in between (once with the same text, once with other text), then rebuild, and the rebuilt rows equal the live rows.** F-64's own test `an_event_removed_with_its_fire_rows_can_come_back_and_rebuild_equals_live` shows the rule with hand-written SQL; its rebuild between the removal and the re-store stands for the delete step's rebuild in the same transaction.
-- **F-51.8c and F-51.9:** each gained "Depends on: F-64 merged" in this ticket's PR (memo D-087 item 1: Claude's default, the owner may override it). After F-51.8c the recorder's events can fire reminders, and every fire stored before F-64 is one the rebuild cannot replay.
+- **The delete step (F-51.8f, registered):** it builds on this and **owns the rebase**. Its ticket moves the body of `rebuild_intentions` into `replay_log`, so after this step it moves the new body (the leading write, the guard and `replay_fires`) unchanged. Its delete must **remove the deleted event's `intention_fire` rows and leave the projection rebuilt, all in one transaction** (the ADR-016 addendum of 2026-12-05, decisions 3 and 4: a fire row is removed only with its event, and a delete takes the fire back). Removing the rows without rebuilding is not enough: on a scratch copy of `f66eb9e`, after the event and its fire rows were removed with no rebuild, the same id stored again fired nothing (the reminder was still `fired`), so the live reminder named an event with no fire row and every later rebuild stopped with `fire: the live rows hold a fire the log does not` (pre-PR attack m1). Its re-fire test, which today relies on the replay matching again, must expect the reminder to be `dormant` again, or fired by a later remaining event that has its own fire row (the ADR-016 addendum of 2026-12-05, decision 3). It must also carry this test, through its own delete function: **delete an event that fired a reminder, store the same event id again with no rebuild in between (once with the same text, once with other text), then rebuild, and the rebuilt rows equal the live rows.** F-64's own test `an_event_removed_with_its_fire_rows_can_come_back_and_rebuild_equals_live` shows the rule with hand-written SQL; its rebuild between the removal and the re-store stands for the delete step's rebuild in the same transaction.
+- **F-51.8c and F-51.9:** each gained "Depends on: F-64 merged" in this ticket's PR (memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088). After F-51.8c the recorder's events can fire reminders, and every fire stored before F-64 is one the rebuild cannot replay.
 - Redo plan step 3 (file stamp and its one-time carry-forward, Q1), step 5 (`check`) and step 11 (`explain`).
 - Any prune of the coding file. None is registered on `f66eb9e`; the cavemem and caveman behaviour note ([`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md), "Unbounded growth") says pruning before fires are recorded in the log would let a rebuild un-fire reminders.
 **Research:** none. Every fact is read in `../engine/src/lib.rs` (the same at `381c698` and `f66eb9e`), in the delete step's draft, or measured on a scratch copy. No dependency, no time-varying fact.
@@ -8566,74 +8566,83 @@ If a count, a test or a break differs from this ticket, stop and report.
   - This step does not carry such a file forward; it refuses to rebuild it (the guard) and changes nothing.
   - The copy belongs with the file stamp (step 3), which runs once under a write transaction.
   - If the owner wants the copy sooner, it can go in `open`, triggered only when `intention_fire` is being created, inside a write transaction. **Planner choices** 5 gives why that was not chosen here.
-- **Order and delete semantics** (memo D-087 items 1 and 2: Claude's defaults of 2026-12-05, not confirmed by the owner, who may override them): F-64 lands before the delete step, F-51.8c and F-51.9. A delete takes a fire back.
+- **Order and delete semantics** (memo D-087 items 1 and 2, confirmed by the owner on 2026-12-06, memo D-088; no longer open): F-64 lands before the delete step, F-51.8c and F-51.9. A delete takes a fire back.
 - **A read-only file written before F-64** (pre-PR attack m2; an owner note, not a blocker): it no longer opens. `open` adds `intention_fire` with `CREATE TABLE IF NOT EXISTS`, a write, and fails with `ReadOnly`; today's build opens such a file. This is a regression for that case only. `fieldjay-coding` sets its file to 0600 on every run (F-51.4), so the coding file is writable, and a read-only file made by this step's build opens as before. A fix (skip the create on a read-only connection, or add the table with the file stamp of step 3) changes code, so it is the owner's call and not in this step.
 **Research flags:** Linux not run (low: nothing here is platform-specific). The read-only regression above was measured on macOS only.
 **Out of this step:** cue words as given (F-65); the delete command and its removal of fire rows (the delete step); the file stamp and the carry-forward (step 3); keys made again from the words as given (redo plan rule 10; step 4); `check` (step 5); erasure beyond the delete step (P08).
 
 ### F-65 — Cue words are kept as given in the log, beside their folded form (redo plan step 2, rule 1)
 
-**Status:** registered 2026-12-05, not started. Ticket written 2026-12-05 by an Opus 5.5 planner from `main` at `381c698`, on top of F-64's draft, then attacked once by a fresh review together with F-64; its points on this step (m3, m4, m5, m6, n5) were reproduced on that build and are answered here ("revision 2"). Registered from `main` at `db0a8ad`, whose `engine/` is byte-identical to `381c698`'s (`git diff --quiet 381c698 db0a8ad -- engine` succeeds). There, on a scratch copy (macOS, `--offline`, made-up values), F-64's three code commits were applied first from its registered ticket (test-change `231 passed; 1 failed`, failing tests `232 passed; 8 failed`, library 240), then this ticket's two code commits from this text; the counts, the breaks, the lock checks and the mutants run in this ticket are from that run. Against the draft: every library count is 2 higher, because F-64 as registered adds 8 library tests where its draft added 6; the patch's index line and hunk 9's header moved (hunk 9 by 3 lines); its two blank context lines are written empty; the overlap with F-51.11 is rewritten for PR #424, which merged; owner question Q1 is new; and the docs commit no longer writes the addendum or edits F-51.9's revised draft. The probes in **Today** rows 1, 2 and 5 ran on `381c698`. **Pre-PR attack, 2026-12-06:** a fresh review rebuilt the plan from this text and got the same counts, breaks, lock checks and mutants (0 blocker, 0 major, 3 minor, 4 nit), and every point is answered: a read-only file written before this step no longer opens (planner choice 1, **Research flags**); F-51.9 now waits for this step by order (**Blocks**, F-51.9's **Depends on**); F-51.11's **Overlap** line names this step; the patch's index line is for a build with one blank line before the new tests (rebuilt: no count, break or lock result changed); **The docs** 5 is reworded; and the ADR-016 addendum and the redo plan's section 9.7 are touched up. **Senior review of PR #433, 2026-12-06** (approve; 0 major, 3 minor, 3 nit), every point answered: `cue_words_are_kept_as_given_beside_the_folded_words` gains an `untrusted` create, and break 8 (a given row only for a trusted create) fails it; **What this step makes worse** and the addendum say that once F-51.12 is built two cue words joined can take a listed shape a per-word check does not see; a row of the new table is removed only with its create (the addendum's decision 4, **Out of this step**, **Must not**); Acceptance 2 names the kept word; the patch's rebuild doc comment says the rebuild does not touch the table; and the Status paragraph says F-65 is ready once F-64 merges. Run again from this text on a fresh scratch copy: commit 1 `240 passed; 3 failed`, library 243, every other target unchanged, 8 breaks exactly as tabled, locked-ok, clippy silent, mutants 5 tested, 3 caught, 2 unviable, 0 missed. The decision this step builds, the ADR-016 addendum of 2026-12-05 (second), is in `../DECISIONS.md` (**Addendum 2026-12-05, second**) since this ticket's PR, so the step's own PR does not write it.
-**PR:** one, three commits: (1) the new failing tests; (2) the code; (3) the docs (**The docs**; the ADR-016 addendum of 2026-12-05 (second) is already on `main`, so this commit does not write it).
-**Order (memo D-087 item 1: Claude's default of 2026-12-05, not confirmed by the owner, who may override it):** F-64, then **F-65**, then the delete step (draft id F-51.8f, not registered), then F-51.8c, then F-51.9.
-**Depends on:** F-64 merged (the order above). The code does not need F-64; only the patch's text does: both steps edit the doc comments of `open` and `rebuild_intentions` (hunks 1 and 9 of **The patch**), and the other seven hunks also apply to `db0a8ad` alone (checked with `git apply --reject`: only hunks 1 and 9 are refused). If the owner wants this step first, those two doc hunks take `main`'s wording and F-64 rebases instead. The ADR-016 addendum of 2026-12-05 (second) in `../DECISIONS.md`, merged with this ticket. **Owner questions Q1, Q2 and Q3** (**Open questions for the owner**) are open; the ticket is written for their defaults. The redaction rule is F-51.11's (registered, not started): see **The overlap with F-51.11**. **Counts:** every count here is for `main` at `db0a8ad` with F-64 built (library 240). If a step that adds library tests merges first (F-51.8e, registered and not built), the builder measures again on its own base before building: each library count here rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name.
+**Status:** revised 2026-12-06 for the owner's answers (memo D-088), not started. Registered 2026-12-05 by PR #433 (merged as `45b5f72`), written for the planner's defaults of its three owner questions. On 2026-12-06 the owner answered: Q1 no backfill (the default, unchanged); **Q2 the caller and the engine** (`intend` itself also refuses a cue word that `redact` changes or cannot check; not the default); **Q3 every given spelling kept, in order, with a new limit on how many cue words a create may list** (not the default); a read-only file written before this step no longer opening is accepted as a known limit (no fix step); and memo D-087 items 1 to 3 (the order below among them) are confirmed. This revision rewrites the ticket for those choices; the PR that registered it (#433) and the ADR-016 addendum of 2026-12-05 (second) keep their history, and the addendum gains a dated note of 2026-12-06 (`../DECISIONS.md`). Revised by an Opus 5.5 planner from `main` at `45b5f72`, whose `engine/` is byte-identical to `db0a8ad`'s (`git diff --quiet db0a8ad 45b5f72 -- engine` succeeds). There, on a scratch copy (macOS, `--offline`, made-up values), F-64's three code commits were applied first from its registered ticket (test-change `231 passed; 1 failed`, failing tests `232 passed; 8 failed`, library 240, every other target as **Today** 6), then this ticket's two code commits from this text; every count, break, lock check and mutant result below is from that run. No existing test changes, so there is no `test-change` commit. **Pre-PR attack on this revision, 2026-12-06:** a fresh review rebuilt it from this text and got every number (0 blocker, 0 major, 2 minor, 2 nit). Its m1 is answered in code: the as-given check let through a key id in another letter case or with a dotted capital I (`AK` + U+0130 + `A` and 16 `Z` was stored), so `intend` now also checks each word folded and upper-cased (planner choice 4), with a new test and breaks 17 and 18; every count below is from the run after that change. Its m2 (D-087 wording on line 3 and in F-64's **Order** line) is left to the PRs that already edit those lines (F-64's **Order** line done by PR #434, merged as `a2dff41`; line 3 done by PR #435); n1 and n2 are wording in the addendum's note. **Senior review of PR #436, 2026-12-06** (approve; 0 blocker, 0 major, 2 minor, 2 nit), every point answered in the text, no code changed: the AWS rule's missing word edges (an ordinary word such as `AsiaPacificRegion` is refused) and the other letters that fold or upper-case into A to Z are stated (**What this step makes worse**, the addendum's note, **The docs** 4); F-51.11's **Acceptance** note and **Must not**, and **The docs** 5, match the folded check; and the addendum's note names the folded upper-case form as the planner's choice. What #433's reviews established and this revision keeps: the table and its one row per create, a row written for a refused create, none for a time cue, a malformed create or a repeat, the rebuild not touching the table, an `untrusted` create tested, a row removed only with its create, and the read-only regression (planner choice 1).
+**PR:** one, three commits: (1) the new failing tests; (2) the code; (3) the docs (**The docs**; the ADR-016 addendum of 2026-12-05 (second) and its note of 2026-12-06 are already on `main`, so this commit does not write them).
+**Order (memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088):** F-64, then **F-65**, then F-51.8f (registered separately), then F-51.8c, then F-51.9.
+**Depends on:** F-64 merged (the order above). The code does not need F-64; only the patch's text does: both steps edit the doc comments of `open` and `rebuild_intentions` (hunks 1 and 11 of **The patch**). If the owner wants this step first, those two doc hunks take `main`'s wording and F-64 rebases instead. The owner's answers of 2026-12-06 (memo D-088) and the ADR-016 addendum of 2026-12-05 (second) with its note of 2026-12-06 in `../DECISIONS.md`, both on `main` before any code. No owner question is open. **Counts:** every count here is for `main` at `45b5f72` with F-64 built (library 240). If a step that adds library tests merges first (F-51.8e, registered and not built), the builder measures again on its own base before building: each library count here rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name.
 **Blocks:**
 - Redo plan step 4 (one versioned module for the text rules, which makes the match keys again from these words, rule 10).
-- F-51.9, by order and not by code: its **Depends on** names F-65 (memo D-087 item 1, Claude's default; the owner may override it), so that every reminder F-51.9 creates has its row (a create stored before this step never gets one: Q1).
-- Not the delete step or F-51.8c, though both come before F-51.9 in the order: neither creates a reminder. The delete step's draft touches no table this step adds (it deletes recorded `coding.*` events, never a create), and the recorder that F-51.8c installs only appends events (it calls `intend` only in its tests).
-- F-51.9's revised ticket (a draft that absorbs F-51.11, not registered) already names this step's table in its text and counts it in its tests' `rows` helper, so it waits for this step when it is registered. The five text edits the draft of this ticket listed for it are already in that draft; its own registration carries them, not this step.
-**Research:** none. Read in `../engine/src/lib.rs` at `db0a8ad` (the same as at `381c698`): `check_words` (line 1079), `intend` (line 1295), `replay_create` (line 2060); and F-51.11 in this file as PR #424 merged it; both on 2026-12-05. No dependency, no time-varying fact.
-**Model:** Opus 5.5 — the shape of the log changes, and it stores a form of words a model may give.
-**Senior review:** required — the shape of stored data changes (a new log table), and it stores a caller's words with their letter case, which is secret handling (redo plan section 9.2, point 7); the confidence is also under 0.85. Opus 5.5 in a session that did not build it.
-**Confidence:** 0.80.
-- Why this high: the gap was reproduced first, and the whole plan was run again from this text on `db0a8ad` with F-64 as registered: the patch, the tests, every break and the mutants. The attack review's probes ran on revision 2.
-- Why not higher: the review showed that this step turns an unlisted secret in a cue word into an exact copy (finding m4, **What this step makes worse**), which Q2 and Q3 decide; Q1 is open; and the words are written and not yet read by anything, so their worth is proven only when step 4 reads them. Only macOS was run.
-**Serves:** [`engine-redo-plan.md`](engine-redo-plan.md) section 2 rule 1 and section 9.6 row 3; PRD §4.0 proposed pre-install gate 2 ("Cue words kept as given, after the same redaction as other stored text"); PRD FR-23 (through F-51.11's rule); ADR-016.
-**Files:** `../engine/src/lib.rs` (code and its `mod tests`); `intentions-v1.md` (§5 one sentence, §10 one row and the list of done slices); `steps.md` (this ticket's **Status**; one phrase of the Status paragraph; F-51.11's **Today** 2); `../.claude/CLAUDE.md` (one new bullet); `../PRD.md` (§4.0: one dated mark on proposed gate 2 and one on the bullet "Cue words are kept only in their folded form"). `../DECISIONS.md` does not change: the ADR-016 addendum of 2026-12-05 (second) is already there.
+- F-51.9 (registered separately): its **Depends on** names F-65 (memo D-087 item 1, the owner's decision), so that every reminder F-51.9 creates has its row (a create stored before this step never gets one: Q1). Once this step is built, `intend` refuses some creates F-51.9 passes on (**What F-51.9 must carry**, below).
+- Not F-51.8f or F-51.8c, though both come before F-51.9 in the order: neither creates a reminder. F-51.8f touches no table this step adds (it deletes recorded `coding.*` events, never a create), and the recorder that F-51.8c installs only appends events (it calls `intend` only in its tests).
+**Research:** none. Read in `../engine/src/lib.rs` at `45b5f72`: `INTENTION_MAX_WORDS` (line 989), `check_words` (line 1079), `intend` (line 1295), `replay_create` (line 2060); in `../engine/src/redact.rs`: `Redacted` (line 65), `redact` (line 198), the rules `aws-access-key-id` (line 123) and `google-api-key` (line 126); F-51.11 and F-51.9 in this file; all on 2026-12-06. No dependency, no time-varying fact.
+**Model:** Opus 5.5 — the shape of the log changes, it stores a form of words a model may give, and `intend` gains a secret check.
+**Senior review:** required — the shape of stored data changes (a new log table), it stores a caller's words with their letter case, and `intend` now refuses on `redact`'s result, both secret handling (redo plan section 9.2, point 7); it also refuses creates accepted today. Opus 5.5 in a session that did not build it.
+**Confidence:** 0.84.
+- Why this high: the owner answered every question, no existing test changes, and the whole plan was run from this text on `45b5f72` with F-64 as registered: the tests, the patch, every break alone on a fresh copy, the lock checks, clippy and the mutants.
+- Why not higher: this step keeps an unlisted secret in a cue word exactly as given, up to five times, and some written forms of the listed shapes still pass (**What this step makes worse**); the `Withheld` half of the new refusal cannot be reached by a test (planner choice 4); the limit of 5 is the planner's number (planner choice 3); and the words are written and not yet read by anything, so their worth is proven only when step 4 reads them. Only macOS was run.
+**Serves:** [`engine-redo-plan.md`](engine-redo-plan.md) section 2 rule 1 and section 9.6 row 3; PRD §4.0 proposed pre-install gate 2 ("Cue words kept as given, after the same redaction as other stored text"); PRD FR-23 (in the engine as well as through F-51.11's rule); ADR-016; the owner's answers of 2026-12-06 (memo D-088).
+**Files:** `../engine/src/lib.rs` (code and its `mod tests`); `intentions-v1.md` (§5 one sentence, §10 one row and the list of done slices); `steps.md` (this ticket's **Status**; one phrase of the Status paragraph; F-51.11's **Today** 2); `../.claude/CLAUDE.md` (one new bullet); `../PRD.md` (§4.0: one dated mark on proposed gate 2 and one on the bullet "Cue words are kept only in their folded form"). `../DECISIONS.md` does not change: the ADR-016 addendum of 2026-12-05 (second) and its note of 2026-12-06 are already there.
 **Locked tests:** `../engine/src/lib.rs` from `mod tests {`.
-- The new tests and their helpers go at the end of the block, and the section 19 block check against `main` with F-64 merged (this step's base) prints `locked-ok` (run against F-64's code commit on the scratch build: it does).
+- The new tests and their helpers go at the end of the block, and the section 19 block check against `main` with F-64 merged (this step's base) prints `locked-ok` (run against F-64's code commit on the scratch build: it does; and commit 2 against commit 1: it does).
 - No other test file changes: `git diff --name-only origin/main -- engine/src/recorder.rs engine/src/redact.rs engine/src/stored_form.rs engine/src/bin engine/tests` prints nothing.
+- No existing test changes, so the PR has no `test-change` commit. The new limit and the new refusal break no existing test: on the scratch build every one of the 240 library tests and every other target passes after commit 2. If one fails on the builder's base, stop and report; do not edit it.
 
-**Today, measured on a scratch copy of `381c698`** (its `engine/` is byte-identical to `db0a8ad`'s; row 6 measured on `db0a8ad`):
+**Today, measured on a scratch copy of `381c698`** (its `engine/` is byte-identical to `45b5f72`'s; rows 6 and 7 measured on `45b5f72` with F-64 built):
 
 | # | What was run | Result today | With this step |
 |---|---|---|---|
 | 1 | A create with cue words `Staging`, `DEPLOY`, `OAuth2Token` | `intention_spec.words` is `staging deploy oauth2token`; a byte search of the whole file (after a WAL checkpoint) finds `Staging` 0 times, `DEPLOY` 0 times, `OAuth2Token` 0 times (and `staging` 3 times) | also `intention_words_given.words` = `Staging DEPLOY OAuth2Token` |
-| 2 | Cue words `cafe` + U+0301, `CAF` + U+00C9, U+0130 + `STANBUL` | folded `café istanbul`; the given forms are lost | given: the first and the third as typed (`cafe` + U+0301, U+0130 + `STANBUL`); the second folds to the same word as the first, so it is not kept |
+| 2 | Cue words `cafe` + U+0301, `CAF` + U+00C9, U+0130 + `STANBUL` | folded `café istanbul`; the given forms are lost | given: all three as typed, in order; the second folds to the same word as the first and is kept too |
 | 3 | Where `intend`'s words come from in a real program | nowhere yet: no program path calls `intend` (F-51.9 is not built) | unchanged |
-| 4 | Redaction of a cue word | `intend` does not call `redact` (F-51.3 left it to the caller), and nothing outside tests calls `intend` (row 3). F-51.11 (registered 2026-12-04, merged with PR #424 on 2026-12-05; a change to F-51.9's ticket, not started) makes F-51.9's create redact each cue word as given and refuse the create when redaction changes it or cannot check it. F-51.9's revised ticket (a draft, not registered) absorbs F-51.11 and checks every form a cue word takes on its way into the file | unchanged in the engine (Q2) |
-| 5 | A made-up 21-character mixed-case token and a made-up AWS key id as cue words, through `intend` directly (attack probe `zz_given_words_in_file_bytes`, run on revision 2) | the token is kept only lowercased (3 copies), never as given | the token is also kept exactly as given (1 copy). `redact` changes the AWS key id as given and does not change it lowercased (its rule is case-sensitive) |
-| 6 | Suite | library 232, program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0; with F-64 built, library 240 | library 243 (240 + 3), the rest unchanged |
+| 4 | Redaction of a cue word | `intend` does not call `redact` (F-51.3 left it to the caller), and nothing outside tests calls `intend` (row 3). F-51.11 (registered 2026-12-04, merged with PR #424 on 2026-12-05; a change to F-51.9's ticket, not started) makes F-51.9's create redact each cue word as given and refuse the create when redaction changes it or cannot check it. F-51.9's ticket (registered separately) carries F-51.11's rule and checks more forms of a cue word | `intend` also refuses a create whose cue word, as given or folded and upper-cased, `redact` changes or cannot check, and stores nothing (Q2, the owner's choice); the caller's check stays |
+| 5 | A made-up 21-character mixed-case token and a made-up AWS key id (`AKIA` and 16 capitals) as cue words, through `intend` directly (attack probe `zz_given_words_in_file_bytes`, run on #433's revision 2) | both are stored, only lowercased (the token 3 copies, never as given) | the AWS key id is refused and nothing is stored (test `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`); the token is kept exactly as given, 1 copy, beside its 3 lowercased copies (a probe on this step's scratch build, with a made-up token) |
+| 6 | Suite | library 232, program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0; with F-64 built, library 240 | library 246 (240 + 6), the rest unchanged |
+| 7 | How many words a word cue lists, over the whole suite with F-64 built (a probe in `intend` writing `words.len()` for each call; scratch only) | 12,199 calls: 1 lists none, 11,409 list 1, 749 list 2, 31 list 3, 7 list 5, 1 lists 6 and 1 lists 7. The last two are the tests `six_words_store_nothing` and `sixth_distinct_word_stops_the_check`, whose 6 and 7 words are all different and are refused today as a sixth distinct word. No create in any test lists more than 5 words and is accepted | unchanged: no existing test reaches the new limit (planner choice 3) |
 
-**Planner choices** (open to the senior reviewer's objection):
-1. **A table of its own, `intention_words_given (event_id PRIMARY KEY, words NOT NULL)`, not a new column on `intention_spec`.** A writable file made before this step then opens unchanged (`CREATE TABLE IF NOT EXISTS`); a new column would need `ALTER TABLE`, which waits for the stamp of step 3. Like `intention_spec`, it is a log table: written once by `intend`, never by the rebuild. (A read-only file written by any build before F-65, F-64's included, no longer opens: `open` adds this table with `CREATE TABLE IF NOT EXISTS`, which is a write, and fails with `ReadOnly` ("attempt to write a readonly database"; measured by the pre-PR attack on this step's build). A read-only file made by this step's build opens. F-64's **Today** 4 says a read-only file made by F-64's build opens; once this step is built, that holds only for files made by this step's build or later. The coding file is writable: `fieldjay-coding` sets it to 0600 on every run (F-51.4).)
-2. **Which given words (Q3, default):** of the words that compose and fold to one word, the first as given, in `check_words`'s order. So the given list and the folded list line up one to one (pinned by `every_word_as_given_folds_to_the_stored_word_in_its_place`), and the row is bounded by the 5-word limit. The cost: a later spelling of a word already given (`deploy` after `Deploy`) is not kept. Today's rules fold them to one, and redo plan rule 10 keeps two words that fold to one "once", so no planned rule needs the later spelling. Keeping every given word would need a new limit, because today a create may repeat a word without bound.
-3. **Written for a refused create too,** as its `intention_spec` row is: the log keeps what was asked. A malformed create, a time cue, and a repeat of a stored `event_id` write none.
-4. **The engine does not redact (Q2, default; the reasoning is under **The overlap with F-51.11**).** `given_words` composes and folds only to compare; it stores the words exactly as passed.
-5. **Nothing reads the row yet.** `replay_create` still copies `intention_spec.words`; making the keys again from the words as given is rule 10, with the versioned module of step 4. Doing it here would be a second thing in one step (rule 0.2), and the storage alone can be verified on its own (by the stored bytes).
-6. **`check_words` is unchanged** (four locked tests call it with its present signature); `given_words` is a second, small pass over words `check_words` has accepted.
-7. **No row for a create stored before this step (Q1, default).** Its spelling as given is not in the file, so no code can restore it; this step writes nothing for it at `open`, at a later create, or at a rebuild. Nothing reads the table yet, so nothing behaves differently for such a create. No real file holds one: no program calls `intend` (**Today** 3), so only development files are affected.
+**Planner choices** (open to the senior reviewer's objection; none rests on an open question):
+1. **A table of its own, `intention_words_given (event_id PRIMARY KEY, words NOT NULL)`, not a new column on `intention_spec`.** A writable file made before this step then opens unchanged (`CREATE TABLE IF NOT EXISTS`); a new column would need `ALTER TABLE`, which waits for the stamp of step 3. Like `intention_spec`, it is a log table: written once by `intend`, never by the rebuild. (A read-only file written by any build before F-65, F-64's included, no longer opens: `open` adds this table with `CREATE TABLE IF NOT EXISTS`, which is a write, and fails with `ReadOnly` ("attempt to write a readonly database"; measured by #433's pre-PR attack). The owner accepts this as a known limit, with no fix step (memo D-088). A read-only file made by this step's build opens. The coding file is writable: `fieldjay-coding` sets it to 0600 on every run (F-51.4).)
+2. **The stored shape (Q3, the owner's choice): one row per create, every word as given, in the order given, joined with single spaces.** Repeats and other spellings of one word are kept (`Deploy deploy DEPLOY`). It is the registered table unchanged: a word as given holds no space (`check_words` refuses any word that is not letters or digits once composed, and composing never removes a space), so splitting the row at spaces gives the list back exactly, and no JSON or second row per word is needed. One row per create keeps the addendum's decision 4 one statement: the row goes with its create, in the same transaction. The given words no longer line up one to one with the folded words; instead, folding each word as given and keeping each folded word once, in first-seen order, gives `intention_spec.words` (pinned by `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`).
+3. **The new limit: a word cue may list at most 5 words, repeats included (`INTENTION_MAX_WORDS_GIVEN = 5`, a new constant next to `INTENTION_MAX_WORDS`).** A longer list is refused with `Invalid("words: list at most 5 words")`, and nothing is stored. Why 5:
+   - It bounds the new row exactly as the folded words are bounded today (at most 5 words, each at most 64 letters or digits once folded), so keeping every spelling never stores more words than the folded copy may hold.
+   - The one planned caller tells the model "One to five words" (F-51.9's `CreateArgs` doc and its `create` tool description in this file), so a model that follows it never meets the limit.
+   - The data (**Today** 7): of 12,199 word-cue calls to `intend` in the whole suite with F-64 built, none that lists more than 5 words is accepted; the only two longer lists are already refused. So the limit changes no existing test.
+   - What it refuses that is accepted today: a list of 6 or more words that fold to at most 5 (`Deploy deploy DEPLOY dEpLoY deploy Deploy`). No program calls `intend` (**Today** 3), so no real create is refused.
+   - Rejected: 10 (room for two spellings of each of 5 words). No caller or test needs it, and a longer row holds more of a model's text. A separate constant rather than `INTENTION_MAX_WORDS` itself, because the two bound different things (listed words and distinct folded words) and one may change without the other.
+   - It is checked after `check_words`, so every refusal today keeps its message: a list with a sixth distinct word still gets `Invalid("words: give 1 to 5 distinct words")` (pinned by the locked test `sixth_distinct_word_stops_the_check` and by the new limit test). The cost: `check_words` still reads a long list of repeats before the limit refuses it, as it does today.
+4. **The new refusal (Q2, the owner's choice), called the secret-word refusal here:** `intend` passes each cue word to `redact::redact` in two forms, as given (not composed, not folded) and folded and upper-cased (`fold_word(&compose(word)).to_uppercase()`), and refuses the create unless both forms of every word come back as `Redacted::Text` equal to what was passed. The second form is the pre-PR attack's m1: `redact`'s two rules a word can meet are case-sensitive ASCII, so without it a key id written in lower or mixed case, or with a dotted capital I (U+0130, or `I` and U+0307), was stored. It returns `IntentionError::Invalid("words: a word has the form of a secret or could not be checked")`, and nothing is stored: no event, no spec, no outcome, no given row. The error is a fixed `&'static str`, so it never holds the word. It is a new message of the existing `Invalid`, not a new variant: `Invalid` already means "names the field and nothing was stored", and no code outside `lib.rs` matches on `IntentionError`, but a new variant would still change the public type for no gain. **Its place in the order of refusals:** `kind`; `body`; for a word cue, `check_words` (a word that is not 1 to 64 letters or digits, a common word or contraction piece, a sixth distinct word, no word), then the limit (choice 3), then the secret-word refusal, then `expires_at`, then `task_scope`; for a time cue, `due_at`; then, in the transaction, `event_id: already used`, a repeat, the duplicate and the cap. After `check_words` and the limit, `redact` runs on at most 10 short texts. **"Cannot check" (`Withheld`):** a word that passed `check_words` is far under `redact`'s 1 MiB limit, so `Withheld::TooLarge` cannot happen; `Withheld::ScanError` happens only when the rule list does not compile, which no test can cause from `lib.rs`. The code has no arm of its own for it: every result other than the text back unchanged refuses. So the refusal of a changed word is tested and broken (breaks 11 to 18), and the `Withheld` half is covered only by that one match arm. It checks each word on its own: two words that take a listed shape only together, some other written forms of the listed shapes, and any unlisted shape still pass (**What this step makes worse**).
+5. **Written for a refused create too,** as its `intention_spec` row is: the log keeps what was asked. A create that `intend` refuses before its transaction (malformed, over the limit, the secret-word refusal), a time cue, and a repeat of a stored `event_id` write none.
+6. **Nothing reads the row yet.** `replay_create` still copies `intention_spec.words`; making the keys again from the words as given is rule 10, with the versioned module of step 4. Doing it here would be a second thing in one step (rule 0.2), and the storage alone can be verified on its own (by the stored bytes).
+7. **`check_words` is unchanged** (four locked tests call it with its present signature); the limit and the secret-word refusal sit after it in `intend`, and the given row is `words.join(" ")`.
+8. **No row for a create stored before this step (Q1, the owner's choice: no backfill).** Its spelling as given is not in the file, so no code can restore it; this step writes nothing for it at `open`, at a later create, or at a rebuild. Nothing reads the table yet, so nothing behaves differently for such a create. No real file holds one: no program calls `intend` (**Today** 3), so only development files are affected. A retry of such a create whose words now meet the limit or the secret-word refusal is refused with that error instead of `AlreadyStored`, because the request is checked before the repeat; no program retries one.
 
-**The overlap with F-51.11, one rule for both.**
-- PR #424 merged on 2026-12-05 (`f66eb9e`) and registered F-51.11, a change to F-51.9's ticket (docs only, not started). With it, F-51.9's create calls `redact::redact` on each cue word as given before `intend`, and refuses the create, storing nothing, when redaction changes a word or cannot check it (`Withheld`). `intend` stays free of redaction (F-51.3; F-51.11's **Must not**).
-- F-51.11's **Overlap** line asks that whichever of F-51.9's create and this step is built second re-checks that rule, and F-51.11's **Today** 2, against the other. In the order above this step is built first, so F-51.9's builder re-checks; this step's docs commit updates **Today** 2, whose "cue words are stored lower-cased anyway" stops being true (**The docs** 5).
-- F-51.9's revised ticket (a draft that absorbs F-51.11, not registered) widens the check to every form a cue word can take on its way into the file: each word and all the words joined in the order given, each as given, in NFC, and in NFC upper case and lower case.
-- This step keeps the rule in one place, F-51.11 (and F-51.9's revised ticket once it is registered), and its text points there. Together: *the caller checks each cue word with `redact` before `intend`; a word redaction changes, or cannot check, refuses the create; `intend` stores the word as given and never calls `redact`.* So once F-51.9 is built with that rule, every word this step stores from it is one `redact` leaves unchanged in each form the caller checks. Neither half runs today: until F-51.9 is built, nothing outside tests stores a word through this step.
+**One rule, two checks (F-51.11 and this step).**
+- PR #424 merged on 2026-12-05 (`f66eb9e`) and registered F-51.11, a change to F-51.9's ticket (docs only, not started). With it, F-51.9's create calls `redact::redact` on each cue word as given before `intend`, and refuses the create, storing nothing, when redaction changes a word or cannot check it (`Withheld`).
+- The owner's answer of 2026-12-06 (Q2) keeps that check and adds a per-word check inside `intend` (each word as given, and folded and upper-cased), as defense in depth: a caller that forgets is still covered for the two listed shapes a word can take, written exactly, and for the AWS key-id shape in any letter case. Neither replaces the other. F-51.11's and F-51.9's "must not change `intend`" binds those steps, not this one; this step's docs commit and this PR's edits to F-51.11 say so.
+- F-51.11's **Overlap** line asks that whichever of F-51.9's create and this step is built second re-checks that rule, and F-51.11's **Today** 2, against the other. In the order above this step is built first, so F-51.9's builder re-checks; this step's docs commit updates **Today** 2 (**The docs** 5).
+- F-51.9's ticket (registered separately) checks more forms of a cue word than each word as given (all the words joined, NFC, NFC upper and lower case). The engine checks each word as given and folded and upper-cased; the joined forms stay the caller's.
+- **What F-51.9 must carry** once this step is built: (a) its create still runs its own check before `intend`, so its own fixed reason reaches the model and the engine's never does; (b) its cue-word test must still fail when its own `redact` call on a cue word is removed, although `intend` now refuses the same word as given: the test tells the two refusals apart by the reply (the caller's reason, not `intend`'s error), or plants what only the caller's joined form catches (a made-up key id split over two cue words, each too short for the rule alone); (c) `intend` refuses a create that lists more than 5 words, repeats included, with `Invalid("words: list at most 5 words")`, which matches the tool's "One to five words"; (d) its tests' `rows` helper counts `intention_words_given`.
 
-**What this step makes worse, stated plainly (attack finding m4, reproduced).** This is the secret-handling point the senior review reads first.
-- **What is stored, and where:** the cue words exactly as the caller passed them to `intend` (after the caller's redaction, Q2), letter case and accent composition kept, in the log table `intention_words_given`, column `words`, keyed by the create's `event_id`; the folded words stay in `intention_spec.words` as before. Nothing else about a create is stored again.
-- A cue word is letters and digits only. Of `redact`'s rules, only two can match such a word: the AWS access key id and the `AIza` form of a Google API key.
-- That is today, and per word. Once F-51.12 is built, its proposed `bearer-token` rule (`Bearer`, then spaces or tabs, then 20 or more token characters; F-51.12's **Change** 1 in this file) matches two cue words joined with a space, `Bearer` and a token of 20 or more letters and digits. A per-word check (F-51.11) does not see that, and this row keeps the words joined with a space; the folded copy in `intention_spec` has the same gap. The planned revision of F-51.9 also checks the words joined, but without a space (its `cue_forms` joins them with nothing between), which that rule does not match either. Closing it is for F-51.9's revision or F-51.12, not this step.
-- Any other secret a model puts in a cue word passes every check, before this step and after it, as FR-23 says. Before this step it was kept only lowercased. After it, it is also kept exactly as given. Run: a made-up mixed-case 21-character token as a cue word gives 1 exact copy in the file bytes after this step and 0 before it.
+**What this step makes worse, stated plainly (attack finding m4 of #433, reproduced).** This is the secret-handling point the senior review reads first.
+- **What is stored, and where:** the cue words exactly as the caller passed them to `intend`, every one, in order, letter case and accent composition kept, in the log table `intention_words_given`, column `words`, keyed by the create's `event_id`; the folded words stay in `intention_spec.words` as before. Nothing else about a create is stored again.
+- **What the engine now refuses:** a cue word that `redact` changes as given or folded and upper-cased. A cue word is letters and digits only, and of `redact`'s rules only two can match such a word: the AWS access key id (`AKIA` or `ASIA` and 12 or more capitals and digits) and the `AIza` form of a Google API key. Both are refused in `intend` now, whether or not the caller checked: either written exactly, and the AWS key id also in lower or mixed case or with a dotted capital I (tests `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` and `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i`, made-up values), and with other letters that fold or upper-case into A to Z (a Kelvin sign for `K`, a long s for `S`, a dotless i for `I`, and `ß`, which upper-cases to `SS`, in the 12 or more after the prefix; each probed on this step's scratch build: refused, nothing stored). **The AWS rule has no word edges** (`(?:AKIA|ASIA)[A-Z0-9]{12,}`), so after upper-casing an ordinary word that holds `asia` or `akia`, in any letter case, followed by 12 or more letters or digits is refused too: `AsiaPacificRegion` and `Fantasiafootballleague` are refused and nothing is stored, while `AsiaPacific` (7 after `ASIA`) is stored (probed). F-51.9's own check (PR #435) already refuses these words before `intend`, so the planned caller is not newly affected.
+- **What still passes** (probe on this step's scratch build, made-up values, each stored): an `AIza` key with its prefix in another letter case (`aIza`, `aiza`, `AIZA`: the rule wants `AIza` exactly, and the upper-cased fold gives `AIZA`); an AWS key id with a combining mark that counts as a letter inside it (`AKIA` + U+0345 + 16 `Z`, whose upper case is a Greek capital iota); an AWS key id in full-width letters (U+FF21 and on); a key id split over two cue words, each too short for the rule; two cue words that take a listed shape only together, once F-51.12 is built (its proposed `bearer-token` rule matches `Bearer` and a token of 20 or more letters and digits joined with a space, as this row stores them, and the folded copy in `intention_spec` has the same gap; F-51.9's wider check joins the words without a space, which that rule does not match either; closing it is for F-51.9 or F-51.12, not this step); and any secret of a shape `redact` does not list, as FR-23 says.
+- Such an unlisted secret was kept only lowercased before this step. After it, it is also kept exactly as given, and every spelling the caller listed is kept, up to 5 (the limit). Run on this step's scratch build: a made-up mixed-case 21-character token as a cue word gives 1 exact copy in the file bytes and 3 lowercased copies; before this step, 0 exact copies (#433's probe on its revision 2).
 - The lowercased copy was already most of the secret (an all-lowercase or hex token is the same; a mixed-case one loses its letter case). The exact copy is all of it.
-- No test here uses a real secret: the tests use ordinary words, and the probe used made-up values.
+- No test here uses a real secret: the tests use ordinary words and made-up values (`AKIA` and 16 `Z`, `AIza` and 35 `z`), and the probe used a made-up token.
 
 **Change:**
-1. **Commit 1, the failing tests:** add **The new tests** at the end of `mod tests` in `../engine/src/lib.rs` (before its last `}`). Run `cargo test --manifest-path engine/Cargo.toml --lib`: `240 passed; 3 failed`. The 3 that fail: `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place`. Commit.
+1. **Commit 1, the failing tests:** add **The new tests** at the end of `mod tests` in `../engine/src/lib.rs` (before its last `}`). Run `cargo test --manifest-path engine/Cargo.toml --lib`: `240 passed; 6 failed`. The 6 that fail: `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing` (the six-word create is accepted today), `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words` (these three: `no such table: intention_words_given`), `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` and `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` (the made-up key ids are accepted today). Commit.
 2. **Commit 2, the code:** **The patch**. `git apply` takes it on commit 1 (checked on the scratch build). Run the whole suite: **Verify**.
 3. **Commit 3, the docs:** **The docs**. If a quoted phrase is missing, stop and report.
 
-**The new tests** (commit 1), at the end of `mod tests`, after one blank line, as F-64's new tests are (the patch's index line is for that file). Non-ASCII letters are built from their code points with `cp`, so the source holds only ASCII:
+**The new tests** (commit 1), at the end of `mod tests`, after one blank line, as F-64's new tests are (the patch's index line is for that file). Non-ASCII letters are built from their code points with `cp`, so the source holds only ASCII. The two made-up key values are built with `repeat`, so no key-shaped text stands in the source:
 
 ```rust
     /// Not a test. The character with code point `code`.
@@ -8663,6 +8672,12 @@ If a count, a test or a break differs from this ticket, stop and report.
         .expect("spec words")
     }
 
+    /// Not a test. How many rows `intention_words_given` holds.
+    fn given_rows(conn: &rusqlite::Connection) -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM intention_words_given", [], |row| row.get(0))
+            .expect("count")
+    }
+
     #[test]
     fn cue_words_are_kept_as_given_beside_the_folded_words() {
         use super::rebuild_intentions;
@@ -8686,9 +8701,15 @@ If a count, a test or a break differs from this ticket, stop and report.
             &word_cue(&[decomposed.as_str(), precomposed.as_str(), dotted.as_str()]),
         );
         assert_eq!(spec_words(&conn, "evt_wg_1"), "staging deploy oauth2token");
-        assert_eq!(words_given(&conn, "evt_wg_1").as_deref(), Some("Staging DEPLOY OAuth2Token"));
+        assert_eq!(
+            words_given(&conn, "evt_wg_1").as_deref(),
+            Some("Staging DEPLOY staging OAuth2Token")
+        );
         assert_eq!(spec_words(&conn, "evt_wg_2"), format!("caf{} istanbul", cp(0xe9)));
-        assert_eq!(words_given(&conn, "evt_wg_2"), Some(format!("{decomposed} {dotted}")));
+        assert_eq!(
+            words_given(&conn, "evt_wg_2"),
+            Some(format!("{decomposed} {precomposed} {dotted}"))
+        );
         // An agent-made (`untrusted`) create keeps its words as given too.
         let untrusted = intend(
             &conn,
@@ -8705,19 +8726,20 @@ If a count, a test or a break differs from this ticket, stop and report.
     }
 
     #[test]
-    fn every_word_as_given_folds_to_the_stored_word_in_its_place() {
+    fn every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words() {
         use super::{compose, fold_word};
         // Every list is accepted, so every word in it is letters or digits once
-        // composed. The words as given and the folded words line up one to one.
+        // composed, and each lists at most five words.
         let lists: Vec<Vec<String>> = vec![
-            vec!["Deploy".into(), "deploy".into(), "DEPLOY".into(), "dEpLoY".into()],
-            ["a1", "A1", "b2", "B2", "c3", "C3", "d4", "e5"].iter().map(|w| w.to_string()).collect(),
+            ["Deploy", "deploy", "DEPLOY", "dEpLoY", "deploy"].iter().map(|w| w.to_string()).collect(),
+            ["a1", "A1", "b2", "B2", "c3"].iter().map(|w| w.to_string()).collect(),
+            ["e1", "d2", "c3", "b4", "a5"].iter().map(|w| w.to_string()).collect(),
             vec![format!("{0}T{0}M", cp(0x130)), "itim".into(), format!("I{}TIM", cp(0x307))],
             vec![format!("e{}cole", cp(0x301)), format!("{}cole", cp(0xc9)), format!("{}COLE", cp(0xe9))],
             vec![format!("{}lpha", cp(0x1f71)), format!("{}{}lpha", cp(0x3b1), cp(0x301))],
-            vec!["x".to_string(); 40],
+            vec!["x".to_string(); 5],
         ];
-        let path = intention_path("words-given-line-up");
+        let path = intention_path("words-given-in-order");
         let conn = open(&path).expect("open");
         for (n, list) in lists.iter().enumerate() {
             let words: Vec<&str> = list.iter().map(String::as_str).collect();
@@ -8730,21 +8752,17 @@ If a count, a test or a break differs from this ticket, stop and report.
             .expect("intend");
             assert_eq!(report, IntendReport::Created, "{event_id}");
             let given = words_given(&conn, &event_id).expect("words as given");
-            let refolded: Vec<String> = given.split(' ').map(|word| fold_word(&compose(word))).collect();
-            assert_eq!(refolded.join(" "), spec_words(&conn, &event_id), "{event_id}");
+            assert_eq!(given, words.join(" "), "{event_id}: not every word, in order");
+            // Folding each word as given, and keeping each folded word once in
+            // first-seen order, gives the folded words `intention_spec` holds.
+            let mut refolded: Vec<String> = Vec::new();
             for word in given.split(' ') {
-                assert!(words.contains(&word), "{event_id}: {word:?} was not given");
+                let key = fold_word(&compose(word));
+                if !refolded.contains(&key) {
+                    refolded.push(key);
+                }
             }
-            let first: Vec<&str> = words
-                .iter()
-                .enumerate()
-                .filter(|(at, word)| {
-                    let key = fold_word(&compose(word));
-                    !words[..*at].iter().any(|before| fold_word(&compose(before)) == key)
-                })
-                .map(|(_, word)| *word)
-                .collect();
-            assert_eq!(given, first.join(" "), "{event_id}: not the first form of each word");
+            assert_eq!(refolded.join(" "), spec_words(&conn, &event_id), "{event_id}");
         }
         let _ = std::fs::remove_file(&path);
     }
@@ -8780,19 +8798,147 @@ If a count, a test or a break differs from this ticket, stop and report.
         .expect("repeat");
         assert_eq!(repeat, IntendReport::AlreadyStored);
         assert_eq!(words_given(&conn, "evt_wr_1").as_deref(), Some("Invoice audit"));
-        let rows: i64 = conn
-            .query_row("SELECT COUNT(*) FROM intention_words_given", [], |row| row.get(0))
+        assert_eq!(given_rows(&conn), 2);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing() {
+        use super::IntentionError;
+        let path = intention_path("words-given-limit");
+        let conn = open(&path).expect("open");
+        // Five words, one folded word: accepted, and all five are kept.
+        create_words(
+            &conn,
+            "evt_wn_5",
+            "check the deploy",
+            &word_cue(&["Deploy", "deploy", "DEPLOY", "dEpLoY", "deploy"]),
+        );
+        let six = intend(
+            &conn,
+            &create_event("evt_wn_6", "check the deploy", SourceTrust::Observed),
+            &word_cue(&["Deploy", "deploy", "DEPLOY", "dEpLoY", "deploy", "Deploy"]),
+        );
+        assert!(
+            matches!(six, Err(IntentionError::Invalid("words: list at most 5 words"))),
+            "{six:?}"
+        );
+        assert_nothing_stored(&conn, "evt_wn_6");
+        assert_eq!(words_given(&conn, "evt_wn_6"), None);
+        // The distinct-word check runs first, so six distinct words keep its
+        // message.
+        let distinct = intend(
+            &conn,
+            &create_event("evt_wn_7", "check the deploy", SourceTrust::Observed),
+            &word_cue(&["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]),
+        );
+        assert!(
+            matches!(distinct, Err(IntentionError::Invalid("words: give 1 to 5 distinct words"))),
+            "{distinct:?}"
+        );
+        assert_eq!(given_rows(&conn), 1);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_refuses_a_cue_word_redact_changes_and_stores_nothing() {
+        use super::IntentionError;
+        let path = intention_path("words-given-secret");
+        let conn = open(&path).expect("open");
+        // Made-up values of the two listed shapes a word of letters and digits
+        // can take: an AWS access key id and a Google API key.
+        let aws = format!("AKIA{}", "Z".repeat(16));
+        let google = format!("AIza{}", "z".repeat(35));
+        for (n, secret) in [aws.as_str(), google.as_str()].into_iter().enumerate() {
+            let event_id = format!("evt_ws_{n}");
+            let refused = intend(
+                &conn,
+                &create_event(&event_id, "check the keys", SourceTrust::Observed),
+                &word_cue(&["deploy", secret]),
+            );
+            assert!(
+                matches!(
+                    refused,
+                    Err(IntentionError::Invalid(
+                        "words: a word has the form of a secret or could not be checked"
+                    ))
+                ),
+                "{event_id}: {refused:?}"
+            );
+            assert_nothing_stored(&conn, &event_id);
+            assert_eq!(words_given(&conn, &event_id), None);
+        }
+        // The word checks and the limit come first.
+        let common = intend(
+            &conn,
+            &create_event("evt_ws_c", "check the keys", SourceTrust::Observed),
+            &word_cue(&[aws.as_str(), "the"]),
+        );
+        assert!(matches!(common, Err(IntentionError::CommonWord("the"))), "{common:?}");
+        let listed = intend(
+            &conn,
+            &create_event("evt_ws_l", "check the keys", SourceTrust::Observed),
+            &word_cue(&[aws.as_str(); 6]),
+        );
+        assert!(
+            matches!(listed, Err(IntentionError::Invalid("words: list at most 5 words"))),
+            "{listed:?}"
+        );
+        // A word `redact` leaves unchanged is stored as given.
+        create_words(&conn, "evt_ws_ok", "check the keys", &word_cue(&["Deploy", "AKIA"]));
+        assert_eq!(words_given(&conn, "evt_ws_ok").as_deref(), Some("Deploy AKIA"));
+        let specs: i64 = conn
+            .query_row("SELECT COUNT(*) FROM intention_spec", [], |row| row.get(0))
             .expect("count");
-        assert_eq!(rows, 2);
+        assert_eq!(specs, 1);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i() {
+        use super::IntentionError;
+        let path = intention_path("words-given-secret-folded");
+        let conn = open(&path).expect("open");
+        // Made-up AWS access key ids that `redact` does not change as given:
+        // lower case, mixed case, a capital I with dot above, and a capital I
+        // followed by a combining dot above. Each folds and upper-cases to a
+        // listed shape.
+        let tail = "Z".repeat(16);
+        let forms = [
+            format!("akia{}", "z".repeat(16)),
+            format!("AkIa{tail}"),
+            format!("AK{}A{tail}", cp(0x130)),
+            format!("AKI{}A{tail}", cp(0x307)),
+        ];
+        for (n, form) in forms.iter().enumerate() {
+            let event_id = format!("evt_wf_{n}");
+            let refused = intend(
+                &conn,
+                &create_event(&event_id, "check the keys", SourceTrust::Observed),
+                &word_cue(&["deploy", form.as_str()]),
+            );
+            assert!(
+                matches!(
+                    refused,
+                    Err(IntentionError::Invalid(
+                        "words: a word has the form of a secret or could not be checked"
+                    ))
+                ),
+                "{event_id}: {refused:?}"
+            );
+            assert_nothing_stored(&conn, &event_id);
+            assert_eq!(words_given(&conn, &event_id), None);
+        }
+        assert_eq!(given_rows(&conn), 0);
         let _ = std::fs::remove_file(&path);
     }
 ```
 
-**The patch** (commit 2; `git diff -U2` of `../engine/src/lib.rs` between commit 1 and commit 2 on the scratch build of `db0a8ad` with F-64 applied; its blank context lines are written empty, without the leading space, which `git apply` takes):
+**The patch** (commit 2; `git diff -U2` of `../engine/src/lib.rs` between commit 1 and commit 2 on the scratch build of `45b5f72` with F-64 applied; its blank context lines are written empty, without the leading space, which `git apply` takes):
 
 ```diff
 diff --git a/engine/src/lib.rs b/engine/src/lib.rs
-index 830de46..edf0898 100644
+index 6e1546d..761b7e1 100644
 --- a/engine/src/lib.rs
 +++ b/engine/src/lib.rs
 @@ -139,5 +139,6 @@ pub mod recorder;
@@ -8812,62 +8958,88 @@ index 830de46..edf0898 100644
 +        );
          CREATE TABLE IF NOT EXISTS intention (
              intention_id TEXT PRIMARY KEY,
-@@ -1074,7 +1079,8 @@ const CONTRACTION_PIECES: &[&str] = &[
+@@ -1000,4 +1005,7 @@ pub struct IntentionRecord {
+ const INTENTION_BODY_MAX_BYTES: usize = 4096;
+ const INTENTION_MAX_WORDS: usize = 5;
++/// Most cue words one create may list, repeats and other spellings of one
++/// word included: every word is kept as given (F-65), so this bounds that row.
++const INTENTION_MAX_WORDS_GIVEN: usize = 5;
+ const INTENTION_WORD_MAX_CHARS: usize = 64;
+ const INTENTION_TASK_SCOPE_MAX_BYTES: usize = 256;
+@@ -1074,7 +1082,8 @@ const CONTRACTION_PIECES: &[&str] = &[
  ];
 
 -/// A cue that passed validation.
-+/// A cue that passed validation. `given` is `given_words` of a word cue.
++/// A cue that passed validation. `given` is a word cue's words as given.
  struct CheckedCue<'a> {
      words: Option<String>,
 +    given: Option<String>,
      due_at: Option<&'a str>,
      expires_at: Option<&'a str>,
-@@ -1126,4 +1132,24 @@ fn check_words(words: &[&str]) -> Result<String, IntentionError> {
+@@ -1126,4 +1135,25 @@ fn check_words(words: &[&str]) -> Result<String, IntentionError> {
  }
 
-+/// The cue words as the caller gave them, for words `check_words` accepted:
-+/// of the words that compose and fold to one word, the first as given, in the
-+/// order `check_words` keeps them, joined with single spaces. So the n-th word
-+/// here composes and folds to the n-th word `check_words` returns. A word as
-+/// given holds no space: `check_words` refuses any word that is not letters or
-+/// digits once composed, and composing never removes a space. Nothing is
-+/// composed, folded, or redacted here (the caller redacts, F-51.3).
-+fn given_words(words: &[&str]) -> String {
-+    let mut keys: Vec<String> = Vec::new();
-+    let mut given: Vec<&str> = Vec::new();
++/// Refuse the create when `redact` changes a cue word, as given or folded
++/// and upper-cased, or cannot check it (F-65; the caller checks first,
++/// F-51.11). The upper-cased fold catches a key id written in another letter
++/// case or with a dotted capital I. The word is not echoed.
++fn check_words_unredacted(words: &[&str]) -> Result<(), IntentionError> {
 +    for word in words {
-+        let key = fold_word(&compose(word));
-+        if !keys.contains(&key) {
-+            keys.push(key);
-+            given.push(word);
++        let upper = fold_word(&compose(word)).to_uppercase();
++        for form in [*word, upper.as_str()] {
++            match redact::redact(form) {
++                redact::Redacted::Text { text, .. } if text == form => {}
++                _ => {
++                    return Err(IntentionError::Invalid(
++                        "words: a word has the form of a secret or could not be checked",
++                    ))
++                }
++            }
 +        }
 +    }
-+    given.join(" ")
++    Ok(())
 +}
 +
  /// A time is valid when SQLite's `strftime` returns the same text, so
  /// `2026-02-30T09:00:00Z` and `2026-11-10 09:00:00Z` are refused.
-@@ -1281,5 +1307,6 @@ fn read_refusal(
- /// written. A `task_scope` must be 1 to 256 bytes. Then one transaction
- /// inserts the source event and, only if that call stored it, writes the
+@@ -1279,8 +1309,11 @@ fn read_refusal(
+ ///
+ /// The request is validated first; on `Invalid` or `CommonWord` nothing is
+-/// written. A `task_scope` must be 1 to 256 bytes. Then one transaction
+-/// inserts the source event and, only if that call stored it, writes the
 -/// `intention_spec` row and runs the policy check (duplicate, then the cap of
-+/// `intention_spec` row, for a word cue an `intention_words_given` row
-+/// (`given_words`), and runs the policy check (duplicate, then the cap of
- /// 200 active intentions per principal and audience). If policy refuses, the
+-/// 200 active intentions per principal and audience). If policy refuses, the
++/// written. A word cue lists at most 5 words, repeats included, and `redact`
++/// must return each word, as given and folded and upper-cased, unchanged. A
++/// `task_scope` must be 1 to 256 bytes. Then one transaction inserts the
++/// source event and, only if that call stored it, writes the `intention_spec`
++/// row, for a word cue an `intention_words_given` row (every word as given, in
++/// order, joined with single spaces), and runs the policy check (duplicate,
++/// then the cap of 200 active intentions per principal and audience). If policy refuses, the
  /// source event and spec stay, an `intention_outcome` row records `refused`
-@@ -1339,4 +1366,5 @@ pub fn intend(
+ /// with the reason, and no `intention` row is written: `Refused`. Otherwise
+@@ -1323,4 +1356,8 @@ pub fn intend(
+         } => {
+             let joined = check_words(words)?;
++            if words.len() > INTENTION_MAX_WORDS_GIVEN {
++                return Err(IntentionError::Invalid("words: list at most 5 words"));
++            }
++            check_words_unredacted(words)?;
+             if let Some(time) = expires_at {
+                 check_time(
+@@ -1339,4 +1376,5 @@ pub fn intend(
              CheckedCue {
                  words: Some(joined),
-+                given: Some(given_words(words)),
++                given: Some(words.join(" ")),
                  due_at: None,
                  expires_at: *expires_at,
-@@ -1352,4 +1380,5 @@ pub fn intend(
+@@ -1352,4 +1390,5 @@ pub fn intend(
              CheckedCue {
                  words: None,
 +                given: None,
                  due_at: Some(*due_at),
                  expires_at: None,
-@@ -1386,4 +1415,10 @@ pub fn intend(
+@@ -1386,4 +1425,10 @@ pub fn intend(
          ),
      )?;
 +    if let Some(given) = &checked.given {
@@ -8878,7 +9050,7 @@ index 830de46..edf0898 100644
 +    }
      if let Some(refusal) = policy_refusal(&tx, event, &checked)? {
          let (reason, existing) = match &refusal {
-@@ -2230,8 +2265,8 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
+@@ -2230,8 +2275,8 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
  /// list time, so there is nothing to replay. The log tables (`source_event`,
  /// `intention_spec`, `intention_ref`, `intention_outcome`, `intention_fire`)
 -/// are only read: the rebuild writes no event, no outcome, and no fire. On a
@@ -8894,69 +9066,81 @@ index 830de46..edf0898 100644
 ```
 
 **The docs** (commit 3). `<date>` below is the PR's merge date, written `YYYY-MM-DD`.
-1. `../DECISIONS.md`: no change. The ADR-016 addendum of 2026-12-05 (second) (**Addendum 2026-12-05, second**) went in with this ticket and already says what this step builds. If the build shows that it is wrong, stop and report.
-2. `intentions-v1.md` §5, **Word cue**: after `it is stored folded (below), 1–64 characters after folding, with duplicates removed.` add a space and then `` *(F-65)* The words are also kept as given, in the log table `intention_words_given` (the create's event id and the words): of the words that fold to one, the first as given, in the order of the folded words. The engine does not redact them; the caller checks each cue word with `redact` first and refuses the create when redaction changes a word or cannot check it (F-51.11, for F-51.9's create path). A secret of a shape `redact` does not list is kept exactly as given. Nothing reads the words yet: they are what a later version of the text rules makes its keys from, joined to `source_event` for the principal and audience. ``
-3. `intentions-v1.md` §10: after F-64's row add `` | F-65 | Cue words kept as given (redo plan step 2; added <date>) | A word create stores the first given form of each folded word, in order, beside the folded words, for an accepted and a refused create; a time cue, a malformed create and a repeat store none; the rebuild does not touch it | opus | 0.80 | ``, and add F-65 to the list of done slices in the paragraph above the table.
-4. `../.claude/CLAUDE.md`: after the F-64 bullet add `` - F-65: `intend` also stores a word cue's words as the caller gave them in the new log table `intention_words_given` (of the words that fold to one, the first as given, lined up with the folded words), for an accepted and a refused create. The engine does not redact them: the caller checks each cue word with `redact` first (F-51.11); a secret of an unlisted shape is kept exactly. Nothing reads them yet (redo plan step 4). ``
-5. `steps.md`, F-51.11's **Today** 2 (the same words stand in this instruction, so replace only the one in F-51.11): `cue words are stored lower-cased anyway, so the stored form is the same as for an upper-case one that slipped through.` becomes `since F-65 the words as given are stored too; for a lower-case key id that is the same text as the folded form.`
-6. `../PRD.md` §4.0 (findings m5, m6):
-   - Proposed gate 2 (`2. **Cue words kept as given,** ...`, line 155 at `db0a8ad`): append ` *(<date>: storage built, F-65; the redaction before it waits for F-51.9.)*`.
-   - The bullet `- **Cue words are kept only in their folded form.** ...` (line 145 at `db0a8ad`): append ` *(<date>: the words as given are kept, F-65; a rebuild repairs nothing until redo step 4 makes the keys again from them.)*`.
+1. `../DECISIONS.md`: no change. The ADR-016 addendum of 2026-12-05 (second) and its note of 2026-12-06 (the owner's answers) already say what this step builds. If the build shows that they are wrong, stop and report.
+2. `intentions-v1.md` §5, **Word cue**: after `it is stored folded (below), 1–64 characters after folding, with duplicates removed.` add a space and then `` *(F-65)* The words are also kept as given, in the log table `intention_words_given` (the create's event id and the words): every word as given, in the order given, repeats and other spellings included, joined with single spaces. A word cue may list at most 5 words, repeats included. `intend` refuses a create whose cue word, as given or folded and upper-cased, `redact` changes or cannot check, and stores nothing; the caller checks each cue word with `redact` first as well (F-51.11, for F-51.9's create path). A secret of a shape `redact` does not list is kept exactly as given. Nothing reads the words yet: they are what a later version of the text rules makes its keys from, joined to `source_event` for the principal and audience. ``
+3. `intentions-v1.md` §10: after F-64's row add `` | F-65 | Cue words kept as given (redo plan step 2; added <date>) | A word create stores every word as given, in order, beside the folded words, for an accepted and a refused create; a time cue, a malformed create and a repeat store none; a create listing more than 5 words, or a cue word `redact` changes, is refused and stores nothing; the rebuild does not touch the words | opus | 0.84 | ``, and add F-65 to the list of done slices in the paragraph above the table.
+4. `../.claude/CLAUDE.md`: after the F-64 bullet add `` - F-65: `intend` also stores a word cue's words as the caller gave them in the new log table `intention_words_given` (every word, in order, repeats included), for an accepted and a refused create. A word cue lists at most 5 words, repeats included. `intend` refuses a cue word that `redact` changes, as given or folded and upper-cased, or cannot check (owner, 2026-12-06), and the caller checks first too (F-51.11). The AWS rule has no word edges, so an ordinary word holding `asia` or `akia` in any letter case followed by 12 or more letters or digits is refused too (`AsiaPacificRegion`). Still passing: an `AIza` prefix in another letter case, a combining mark that counts as a letter, full-width letters, a key split over two words, and any unlisted shape, which is kept exactly. Nothing reads the words yet (redo plan step 4). ``
+5. `steps.md`, F-51.11's **Today** 2 (if F-51.11 is marked absorbed (F-51.9's ticket, PR #435), skip this edit: F-51.9's ticket already carries the effect; the same words stand in this instruction, so replace only the one in F-51.11): `cue words are stored lower-cased anyway, so the stored form is the same as for an upper-case one that slipped through.` becomes `` since F-65, `intend` itself refuses such a key id in any letter case (it also checks each cue word folded and upper-cased), so it is no longer stored; one written with a letter that does not fold or upper-case into A to Z, such as a full-width letter, still passes. ``
+6. `../PRD.md` §4.0 (findings m5, m6 of #433):
+   - Proposed gate 2 (`2. **Cue words kept as given,** ...`, line 155 at `45b5f72`): append `` *(<date>: storage built, F-65, and `intend` refuses a cue word `redact` changes; the caller's wider check waits for F-51.9.)* ``.
+   - The bullet `- **Cue words are kept only in their folded form.** ...` (line 145 at `45b5f72`): append ` *(<date>: the words as given are kept, F-65; a rebuild repairs nothing until redo step 4 makes the keys again from them.)*`.
    - (The risk row at line 434 is marked by F-64's docs commit.)
 7. `steps.md`:
    - This ticket's **Status**, with what was learned.
    - In the Status paragraph at the top (line 3; the same words stand in this instruction, so replace only the one on line 3), `F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready once F-64 merges` becomes `F-65 (cue words are kept as given beside their folded form; redo plan step 2) is done`.
 
 **Acceptance:**
-- WHEN `intend` stores a create with a word cue, accepted or refused, of any trust, THEN `intention_words_given` SHALL hold one row for its event id whose words are, in order, the first given form of each word `intention_spec.words` holds AND the n-th of them SHALL compose and fold to the n-th folded word.
-- WHEN a kept word (the first given form of its folded word) differs from its folded form only in letter case, accent composition, or a dotted capital I THEN the row SHALL hold it byte for byte as given.
+- WHEN `intend` stores a create with a word cue, accepted or refused by policy, of any trust, THEN `intention_words_given` SHALL hold one row for its event id whose words are every word as given, in the order given, joined with single spaces, AND folding each of them and keeping each folded word once, in first-seen order, SHALL give the words `intention_spec.words` holds.
+- WHEN a given word differs from its folded form only in letter case, accent composition, or a dotted capital I, or folds to the same word as an earlier one, THEN the row SHALL hold it byte for byte as given, in its place.
+- WHEN a word cue that `check_words` accepts lists more than 5 words, repeats included, THEN `intend` SHALL return `Invalid("words: list at most 5 words")` AND no `source_event`, `intention_spec`, `intention_outcome`, `intention` or `intention_words_given` row SHALL be written.
+- WHEN a word cue passes `check_words` and the limit AND `redact` returns a cue word changed, as given or folded and upper-cased (`fold_word(&compose(word)).to_uppercase()`), or returns `Withheld` for either form, THEN `intend` SHALL return `Invalid("words: a word has the form of a secret or could not be checked")` AND nothing SHALL be written AND the error SHALL NOT contain the word.
+- WHEN a word cue fails `check_words` THEN `intend` SHALL return the error it returns today, before the limit and the secret-word refusal.
 - WHEN a create has a time cue, is malformed, or repeats a stored `event_id` THEN no `intention_words_given` row SHALL be written or changed.
 - WHEN `rebuild_intentions` runs THEN `intention_words_given` SHALL be unchanged.
-- WHEN any of the above holds THEN what `intention_spec`, `intention`, `intention_word`, `intention_outcome` and `intention_fire` hold SHALL be what they held before this step (every existing test passes unchanged).
+- WHEN a create is not refused by the limit or the secret-word refusal THEN what `intention_spec`, `intention`, `intention_word`, `intention_outcome` and `intention_fire` hold SHALL be what they held before this step (every existing test passes unchanged).
 
 **Verify:**
-- `cargo test --manifest-path engine/Cargo.toml` → library 243 (240 + 3, on `main` with F-64 built; **Depends on** says what to do on another base), program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0, `0 failed`.
+- `cargo test --manifest-path engine/Cargo.toml` → library 246 (240 + 6, on `main` with F-64 built; **Depends on** says what to do on another base), program unit 5, close 2, due 5, event 9, terminal 6, doc-tests 0, `0 failed`.
 - `cargo clippy --manifest-path engine/Cargo.toml --all-targets -- -D warnings` prints no warning.
 - `python3 -m pytest contract/ -q` → `7 passed`; `python3 scripts/check_prd.py` → ok.
-- The block check prints `locked-ok`, and the `git diff --name-only` check under **Locked tests** prints nothing.
-- Mutation testing on the changed lines, writing nothing inside the repository (`<commit 1>` and `<commit 2>` are those commits' shas): from `engine/`, `d=$(mktemp -d); git diff --relative <commit 1> <commit 2> > "$d/f65.diff"; cargo mutants --in-diff "$d/f65.diff" -o "$d" -- --lib` (cargo-mutants 27.1.0) → `5 mutants tested in <time>: 3 caught, 2 unviable`, 0 missed (run on `db0a8ad` with F-64 as registered, `-j 1`). The two unviable ones are `open` and `intend` returning `Ok(Default::default())`, which do not compile because `Connection` and `IntendReport` have no `Default`. cargo-mutants makes no mutant inside an SQL string, so the new table and its `INSERT` are covered by breaks 1, 5 and 6 instead. Do not set one `CARGO_TARGET_DIR` for the run: a first run with `-j 2` and a shared target folder ran one job's test binary for another's mutant and reported `open` as caught (F-64's probe lesson).
+- The block check prints `locked-ok` (against `main` with F-64 merged, and commit 2 against commit 1), and the `git diff --name-only` check under **Locked tests** prints nothing.
+- Mutation testing on the changed lines, writing nothing inside the repository (`<commit 1>` and `<commit 2>` are those commits' shas): from `engine/`, `d=$(mktemp -d); git diff --relative <commit 1> <commit 2> > "$d/f65.diff"; cargo mutants --in-diff "$d/f65.diff" -o "$d" -j 1 -- --lib` (cargo-mutants 27.1.0) → `9 mutants tested in <time>: 7 caught, 2 unviable`, 0 missed (run on `45b5f72` with F-64 as registered). The two unviable ones are `open` and `intend` returning `Ok(Default::default())`, which do not compile because `Connection` and `IntendReport` have no `Default`. The 7 caught: `check_words_unredacted` returning `Ok(())`; its match guard replaced with `true` and with `false`; its `==` replaced with `!=`; and the limit's `>` replaced with `==`, `<` and `>=`. cargo-mutants makes no mutant inside an SQL string, so the new table and its `INSERT` are covered by breaks 1, 4, 5 and 6 instead. Keep `-j 1` and do not set one `CARGO_TARGET_DIR` for the run: a run with `-j 2` and a shared target folder ran one job's test binary for another's mutant and reported `open` as caught (F-64's probe lesson).
 
-**Breaks** (8 rows, run again on `db0a8ad` with F-64 as registered; row 8 was added after the senior review of PR #433; each row giving exactly this count and these tests; ⏎ marks a line break, runs of spaces (indentation included) are written as one, and `\|` in a cell is `|`; each alone on commit 2; library tests only, since nothing else calls the changed code; every other target passes; test names without `tests::`):
+**Breaks** (18 rows, run on `45b5f72` with F-64 as registered, each alone on a fresh copy of commit 2 with new file times, with `cargo test --no-fail-fast`; each row giving exactly this count and these tests; ⏎ marks a line break, and runs of spaces (indentation included) are written as one; library tests unless the row says otherwise, and every target the row does not name passes; test names without `tests::`). "The limit's three lines" are ` if words.len() > INTENTION_MAX_WORDS_GIVEN { ⏎ return Err(IntentionError::Invalid("words: list at most 5 words")); ⏎ }`:
 
 | # | Break | Library | Failing tests |
 |---|---|---|---|
-| 1 | given row not written: ` if let Some(given) = &checked.given { ⏎ tx.execute( ⏎ "INSERT INTO intention_words_given (event_id, words) VALUES (?1, ?2)", ⏎ (event.event_id, given), ⏎ )?; ⏎ }` becomes nothing | `240 passed; 3 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
-| 2 | every word given kept, repeats too: ` given: Some(given_words(words)),` becomes ` given: Some(words.join(" ")),` | `241 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
-| 3 | given keyed without compose: ` let key = fold_word(&compose(word)); ⏎ if !keys.contains(&key) {` becomes ` let key = fold_word(word); ⏎ if !keys.contains(&key) {` | `241 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
-| 4 | given lowercased: ` given.join(" ") ⏎ }` becomes ` given.join(" ").to_lowercase() ⏎ }` | `240 passed; 3 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
-| 5 | given only for an accepted create: ` if let Some(given) = &checked.given { ⏎ tx.execute(` becomes ` if let (Some(given), None) = (&checked.given, policy_refusal(&tx, event, &checked)?) { ⏎ tx.execute(` | `242 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
-| 6 | time cue gets a given row: ` words: None, ⏎ given: None,` becomes ` words: None, ⏎ given: Some(String::new()),` | `242 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
-| 7 | given keeps the last form: ` if !keys.contains(&key) { ⏎ keys.push(key); ⏎ given.push(word); ⏎ }` becomes ` if let Some(at) = keys.iter().position(\|seen\| *seen == key) { ⏎ given[at] = word; ⏎ } else { ⏎ keys.push(key); ⏎ given.push(word); ⏎ }` | `241 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_folds_to_the_stored_word_in_its_place` |
-| 8 | given row only for a trusted create: ` if let Some(given) = &checked.given {` becomes ` if let (Some(given), false) = (&checked.given, event.source_trust == SourceTrust::Untrusted) {` | `242 passed; 1 failed` | `cue_words_are_kept_as_given_beside_the_folded_words` |
+| 1 | given row not written: ` if let Some(given) = &checked.given { ⏎ tx.execute( ⏎ "INSERT INTO intention_words_given (event_id, words) VALUES (?1, ?2)", ⏎ (event.event_id, given), ⏎ )?; ⏎ }` becomes nothing | `241 passed; 5 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 2 | only the first spelling of each folded word kept (#433's default): ` given: Some(words.join(" ")),` becomes ` given: Some({ let mut keys: Vec<String> = Vec::new(); let mut first: Vec<&str> = Vec::new(); for word in words.iter() { let key = fold_word(&compose(word)); if !keys.contains(&key) { keys.push(key); first.push(word); } } first.join(" ") }),` | `244 passed; 2 failed` | `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words` |
+| 3 | given lowercased: ` given: Some(words.join(" ")),` becomes ` given: Some(words.join(" ").to_lowercase()),` | `242 passed; 4 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does`, `cue_words_are_kept_as_given_beside_the_folded_words`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 4 | given only for an accepted create: ` if let Some(given) = &checked.given {` becomes ` if let (Some(given), None) = (&checked.given, policy_refusal(&tx, event, &checked)?) {` | `245 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
+| 5 | time cue gets a given row: ` words: None, ⏎ given: None,` becomes ` words: None, ⏎ given: Some(String::new()),` | `245 passed; 1 failed` | `a_refused_create_keeps_its_words_as_given_and_nothing_else_does` |
+| 6 | given row only for a trusted create: ` if let Some(given) = &checked.given {` becomes ` if let (Some(given), false) = (&checked.given, event.source_trust == SourceTrust::Untrusted) {` | `245 passed; 1 failed` | `cue_words_are_kept_as_given_beside_the_folded_words` |
+| 7 | no limit: the limit's three lines become nothing | `244 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` (its six copies of a key id now meet the secret-word refusal instead) |
+| 8 | the limit refuses five: ` if words.len() > INTENTION_MAX_WORDS_GIVEN {` becomes ` if words.len() >= INTENTION_MAX_WORDS_GIVEN {` | `244 passed; 2 failed`, and the due target `4 passed; 1 failed` | library: `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words`; due: `due_output_stays_under_the_hook_cap_at_its_largest` |
+| 9 | the limit counts distinct words: ` if words.len() > INTENTION_MAX_WORDS_GIVEN {` becomes ` if joined.split(' ').count() > INTENTION_MAX_WORDS_GIVEN {` | `244 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 10 | the limit before the word check: the limit's three lines move to just before ` let joined = check_words(words)?;` | `244 passed; 2 failed` | `a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`, `sixth_distinct_word_stops_the_check` |
+| 11 | no secret-word check: ` check_words_unredacted(words)?;` becomes nothing | `244 passed; 2 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`, `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
+| 12 | the secret-word check before the word check: ` check_words_unredacted(words)?;` moves to just before ` let joined = check_words(words)?;` | `245 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 13 | the secret-word check before the limit: ` check_words_unredacted(words)?;` moves to just before the limit's three lines | `245 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 14 | only the folded upper-case form checked, not the word as given: ` for form in [*word, upper.as_str()] {` becomes ` for form in [upper.as_str()] {` | `245 passed; 1 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing` |
+| 15 | a changed form accepted: ` redact::Redacted::Text { text, .. } if text == form => {}` becomes ` redact::Redacted::Text { .. } => {}` | `244 passed; 2 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`, `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
+| 16 | only the first word checked: ` for word in words { ⏎ let upper` becomes ` for word in words.iter().take(1) { ⏎ let upper` | `244 passed; 2 failed` | `intend_refuses_a_cue_word_redact_changes_and_stores_nothing`, `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
+| 17 | only the word as given checked (no folded form): ` for form in [*word, upper.as_str()] {` becomes ` for form in [*word] {` | `245 passed; 1 failed` | `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
+| 18 | upper-cased without the fold: ` let upper = fold_word(&compose(word)).to_uppercase();` becomes ` let upper = word.to_uppercase();` | `245 passed; 1 failed` | `intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i` |
 
-Restore with `git checkout -- engine/src/lib.rs` and rerun to the full count.
+No break makes `redact` return `Withheld` for a cue word: no test can (planner choice 4). Restore with `git checkout -- engine/src/lib.rs` and rerun to the full count.
 
 **Must not:**
-- Call `redact` from `intend` or from the engine (Q2).
-- Fold, compose, trim or cut a word before storing it as given.
-- Store a word for a malformed create, a time cue, or a repeat; write or change the table in the rebuild; write a row for a create stored before this step (Q1).
-- Read the new table anywhere but tests (step 4 does), or delete or rewrite a row of it.
-- Change `check_words`, `replay_create`, `intention_spec`'s columns, the due page, `IntentionRecord`, or any existing test.
+- Fold, compose, trim or cut a word before storing it as given; `redact` sees each word as given, and its folded upper-case form only beside it, never in its place.
+- Echo a cue word in any error.
+- Store anything for a create refused by the limit or the secret-word refusal; store a word for a malformed create, a time cue, or a repeat; write or change the table in the rebuild; write a row for a create stored before this step (Q1).
+- Read the new table anywhere but tests (step 4 does), or delete or rewrite a row of it (a row is removed only with its create: the ADR-016 addendum of 2026-12-05 (second), decision 4).
+- Change `check_words`, `replay_create`, `intention_spec`'s columns, `IntentionError`'s variants, the due page, `IntentionRecord`, or any existing test.
+- Call `redact` anywhere else in the engine, or redact the event body in `intend`.
 - Add a dependency, a foreign key, or an `ALTER TABLE`.
 - Touch `~/.fieldjay` or run the program without a scratch `HOME`.
 
 If a count, a test or a break differs from this ticket, stop and report.
-**Patch or fix:** Fix. The log keeps what was given, which removes the cause of the "a fold change orphans a cue" risk F-61 recorded; this step stores it, step 4 uses it.
-**Open questions for the owner** (each changes code; the ticket is written for the default, which is the planner's and which the owner may override):
-- **Q1 (creates stored before this step).** Default: no backfill. Such a create keeps only its folded words in `intention_spec`, and `intention_words_given` has no row for it; the code writes none (planner choice 7), and step 4, the first reader, treats a missing row as "only the folded form is known". Other choice: a one-time copy of `intention_spec.words` into the table by the file stamp (step 3). It would store a folded form in a table whose rows mean "as given", so step 4 could not tell the two apart; the planner does not recommend it. No real file holds such a create today (**Today** 3).
-- **Q2 (where cue words are redacted).** Default: the caller, by F-51.11's rule (each cue word as given; F-51.9's revised draft checks more forms); the engine never redacts (F-51.3); any new caller's ticket must carry the same check. Other choice, defense in depth: `intend` itself also refuses a cue word `redact` changes or cannot check, so a caller that forgets is covered for the two listed shapes a word can take. That adds code to this step (a `redact::redact` call on each cue word in `intend` and a new refusal), new tests and break rows, and it changes F-51.11's and F-51.9's **Must not** ("change `intend`"). The honest weighing:
-  - For the one caller with a ticket it catches nothing more: a per-word check in `intend` sees each word as given, which is F-51.11's own check, and F-51.9's revised draft checks more forms.
-  - It would catch a listed key id from a future caller that forgets the check (Light Harness, or a test helper used in production by mistake). That is the real case for it.
-  - Neither choice stops an unlisted secret, which this step now keeps exactly (**What this step makes worse**). Only Q3's other choices, or not doing this step, would.
-  - The orchestrator's next-step message of 2026-12-05 named "both the caller and `intend`" as this ticket's default. That was a mis-statement of an earlier lean in the project memo, not an owner decision; this ticket is written and proven for the caller only, and the owner may pick either.
-- **Q3 (which spellings are kept).** Default: the first given form of each folded word (bounded, lines up with the folded words). Other choices: every given word, in order, with a new limit on how many words a create may list (today a word may be repeated without bound), which refuses some creates accepted today; or not keeping the letter case at all, which leaves an unlisted secret as it is today and gives step 4 less to work with.
-**Research flags:** Linux not run (low: nothing here is platform-specific). A read-only file written by a build before F-65, F-64's included, no longer opens (planner choice 1); measured on macOS only.
-**Out of this step:** making the keys again from these words (rule 10, step 4); the file stamp and any carry-forward (step 3, Q1); redaction itself (F-51.11, F-51.12); showing the given form anywhere (the due page, `get`); removing a create's row under erasure (P08). The rule for that removal is decided now (the ADR-016 addendum of 2026-12-05 (second), decision 4): a row of `intention_words_given` is removed only with its create, in the same transaction. A row that outlived its create would block that event id (a word create stored again under it would fail with `UNIQUE constraint failed: intention_words_given.event_id`) and would keep the old words as given. The delete step's draft deletes only recorded `coding.*` events and must not delete an `intention.` event or a row of this table, so it is not affected.
+**Patch or fix:** Fix. The log keeps what was given, which removes the cause of the "a fold change orphans a cue" risk F-61 recorded; this step stores it, step 4 uses it. The secret-word refusal closes, in the engine, the listed key shapes a caller forgets to check, as written exactly and, for the AWS key id, in any letter case.
+**Owner's decisions of 2026-12-06 (memo D-088)** (they replace the three open questions of #433; each changed code, and this ticket builds them):
+- **Q1 (creates stored before this step): no backfill**, the default. Such a create keeps only its folded words in `intention_spec`, and `intention_words_given` has no row for it; the code writes none (planner choice 8), and step 4, the first reader, treats a missing row as "only the folded form is known". A one-time copy of the folded words would have stored a folded form in a table whose rows mean "as given".
+- **Q2 (where cue words are redacted): the caller and the engine.** The caller keeps F-51.11's check; `intend` also refuses a cue word `redact` changes, as given or folded and upper-cased, or cannot check (planner choice 4; the folded upper-case form added after the pre-PR attack). Not the default of #433, which was the caller only. F-51.11's and F-51.9's "must not change `intend`" bind those steps, and this PR adds that note to F-51.11.
+- **Q3 (which spellings are kept): every given spelling, in order, with a new limit on how many cue words a create may list** (planner choices 2 and 3). Not the default of #433, which kept the first spelling of each folded word. It refuses some creates accepted today (6 or more words that fold to at most 5); none in any test.
+- **Read-only file:** a read-only file written by a build before this step no longer opens after it (planner choice 1); accepted as a known limit, no fix step.
+- **Memo D-087 items 1 to 3** (the order F-64, F-65, F-51.8f, F-51.8c, F-51.9 among them) are confirmed by the owner.
+**Research flags:** Linux not run (low: nothing here is platform-specific). A read-only file written by a build before F-65, F-64's included, no longer opens (planner choice 1); measured on macOS only; accepted by the owner.
+**Out of this step:** making the keys again from these words (rule 10, step 4); the file stamp and any carry-forward (step 3, Q1); new redaction rules (F-51.12) and the caller's wider check (F-51.11, F-51.9); showing the given form anywhere (the due page, `get`); removing a create's row under erasure (P08). The rule for that removal is decided now (the ADR-016 addendum of 2026-12-05 (second), decision 4): a row of `intention_words_given` is removed only with its create, in the same transaction. A row that outlived its create would block that event id (a word create stored again under it would fail with `UNIQUE constraint failed: intention_words_given.event_id`) and would keep the old words as given. F-51.8f (registered separately) deletes only recorded `coding.*` events and must not delete an `intention.` event or a row of this table, so it is not affected.
 
 ### Notes before F-51.1 — the public names and the crate name (2026-11-16)
 
@@ -17678,11 +17862,1592 @@ Restore and rerun to the full count.
 **Research flags:** none open. Not run: Linux.
 **Out of this step:** F-B2's open shapes and over-redaction (F-B2's **Status**); #420.
 
+### F-51.8f — `fieldjay-coding delete recorded | <event-id>`: the owner deletes recorded prompts and tool results, and takes back what they fired
+
+**Status:** registered 2026-12-06, not started. Ticket written 2026-12-05 by an Opus 5.5 planner, on the owner's decision of that day (memo D-086 item 3): a minimal "delete my data" command for the coding audience is ticketed and built **before** F-51.8c turns the recorder hooks on, because today the engine has no way to delete anything, so a secret that redaction (F-51.3) misses could never leave `~/.fieldjay/coding.db`. A fresh Opus agent attacked the draft (0 blocker, 3 major, 6 minor, 4 nit); every finding was reproduced on a scratch build before it was fixed (**Review findings**). The draft's patch was cut on a scratch build of the F-64 and F-65 drafts; that base is history. **Registered from `main` at `45b5f72`,** where F-64 (PR #432) and F-65 (PR #433) are registered tickets, not code. On a scratch copy of `45b5f72` (macOS, `--offline`, made-up values, scratch `HOME`s), F-64's three code commits and F-65's two were applied first from their registered text (each `engine/src/lib.rs` after a commit has the blob id of the `index` line of its ticket's patch: `5fe0407`, `7bcfcb3`, `830de46`, `edf0898`; library 232, then 231 passed and 1 failed, then 8 failing, then 240, then 240 passed and 3 failed, then 243, every other target as their tickets give), then this step's two code commits from this text. Every count, break, lock check, mutant and probe below is from that run. **Changes at registration** (against the draft's revision 2):
+1. `replay_log` is cut from `rebuild_intentions` as F-64 registered it: the body now starts with F-64's leading write (`DELETE FROM intention_word;`, F-64 planner choice 10), which moves with it. The lines this step moves and changes are the draft's; only the patch's context and hunk lines differ.
+2. **The delete takes the write lock before it reads** (new). The draft opened its transaction with `unchecked_transaction`, a deferred `BEGIN`, and read first (the kind of the one id, then the reminders' states). ADR-016's addendum of 2026-11-13 says every writing call starts its transaction with a write, because a call that reads first gets `SQLITE_BUSY` at once when another connection writes, without waiting for the busy timeout; F-64 (planner choice 10) applies it to the rebuild. Measured on the scratch build with F-64's own probe (another connection holds the write lock and commits after 300 ms): the draft's delete returned `Sql(SqliteFailure(... DatabaseBusy ...), "database is locked")` at once, in both forms. The transaction now starts with `BEGIN IMMEDIATE` (`rusqlite::Transaction::new_unchecked(conn, TransactionBehavior::Immediate)`; rusqlite 0.41.1, no new feature), so the delete waits and succeeds; the new test `delete_waits_for_another_writer_because_it_takes_the_write_lock_first` pins it (break 46). Nothing else in the function moved.
+3. The keep test also compares F-65's `intention_words_given` before and after the delete, and checks it holds 4 rows (F-65's addendum, decision 4: a row of it is removed only with its create). Break 45 fails it.
+4. The come-back test (`a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`) also checks the fire rows once the id is stored again: one `(cc-prompt-p1, evt_r1)` row when the text fires the reminder, none when it does not. As in the draft, it stores the id again through the recorder right after the delete function, with no rebuild in between (F-64's **Blocks**).
+5. Two doc comments name F-65's table (the module's first paragraph; the `rows` helper).
+6. Library 257 (243 + 14), not the draft's 254; the 44 breaks were run again and two added (45, 46); row 18 is re-anchored, because the registered body empties `intention` in its own statement; the mutants were run again with `-j 1`.
+7. **Pre-PR attack on the registration, 2026-12-06** (a fresh Opus review: 0 blocker, 1 major, 3 minor, 3 nit; each reproduced on the scratch build, then answered): commit 2 is applied with `--exclude` of the test file, which commit 1 already added (major; **Change** 2); the receipt's disk-full line, choice 4 and the research flag say VACUUM can need up to twice the file's size free (`lang_vacuum.html`, read live 2026-12-06; the unit test checks only the line's start, so no test or break changed); the acceptance line on missing events names only events this delete removed (the keep test keeps a planted orphan fire row); F-64's ticket no longer calls this step a draft; and three wording fixes (the P08 comment lines, what `⏎` stands for in **Breaks**, the line-3 flip of the docs commit). Run again after the text change: every count, clippy, breaks 42 to 44 (the ones on the changed line's code), and both ways of applying the patch.
+8. **Senior review of PR #434, 2026-12-06** (approve; 0 major, 3 minor, 2 nit), every point answered: the PRD log entry's two unfilled fields are filled; ADR-016's addendum of 2026-12-05 (decision 3) and `intentions-v1.md` §10 now say the owner confirmed memo D-087 items 1 and 2 (memo D-088) and that this step is registered; the review's timing of a 165 MB file (scrub 2.2 s, over the hooks' 2000 ms busy timeout) is in the research flags, and the docs commit's CLAUDE.md bullet says to run the command with no Claude Code session open; and the receipt's not-reached line says a truncated or deleted `-wal` file, or a deleted `-journal` file, is not overwritten (no test pins those words). Run again after the patch text changed: every count, clippy, break 26, and both ways of applying the patch.
+
+**Owner's decisions of 2026-12-06 (memo D-088):** the draft's five owner questions are decided, each as the draft built it (**Owner's decisions** below), and memo D-087 items 1 to 3 (the order, a delete takes a fire back, F-64's rebuild guard) are confirmed by the owner.
+
+**PR:** one, three commits (**Change**).
+**Order (memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088):** F-64, then F-65, then **F-51.8f**, then F-51.8c, then F-51.9. That F-51.8c waits for this step is the owner's own decision (memo D-086 item 3).
+**Depends on:** F-64 and F-65 **merged and built**. Today (2026-12-06) both are registered tickets with no code on `main`: this step's code needs F-64's `intention_fire` table and its `replay_fires`, and its keep test reads F-65's `intention_words_given`. Also merged already: F-51.8b (PR #404), F-51.8d (PR #427), the fix of bug F-B2 (PR #429). If F-64's or F-65's code as merged differs from its registered ticket in `rebuild_intentions`, `replay_fires`, `open` or `intend`, stop and report: this patch is then cut again on what merged. **F-65 will be revised before it is built** (memo D-088: its Q2 becomes the caller and the engine, so `intend` also refuses a cue word `redact` changes or cannot check, and its Q3 becomes every given spelling kept in order, with a limit on how many cue words a create may list); a separate ticket-revision PR changes F-65 (revised by PR #436, merged as `d72a57a`). This ticket stays proved on F-65 as registered on 2026-12-06. The delete never touches a create or `intention_words_given`, so its design does not change; the builder re-measures every count, and checks the patch's context, on the F-65 that merged, and stops and reports only if a break then fails a test its row does not name or a test of this step fails. **Counts:** every count here is for `45b5f72` with F-64 and F-65 built (library 243). If a step that adds library tests merges first (F-51.8e, registered and not built, plans 4), the builder measures again on its own base before building: each library count rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name. The owner decided Q1 to Q5 on 2026-12-06 (memo D-088), each as this ticket builds it (**Owner's decisions**); none is open.
+**Blocks:** F-51.8c (the owner, memo D-086 item 3: the recorder hooks go on after this), and through it F-51.9.
+**Research:** latest, done and dated (read live 2026-12-05 IST, `max_age_hours: 0`): sqlite.org `pragma.html` (secure_delete, wal_checkpoint), `c3ref/wal_checkpoint_v2.html`, `fileformat2.html` (freelist, WAL frames and salts), `wal.html` (sections 4 and 6), `lang_vacuum.html`, `tempfiles.html` (section 2.9); Claude Code's hooks page `code.claude.com/docs/en/hooks` (dated 2026-12-04: every hook input carries `transcript_path`, a JSONL file under `~/.claude/projects`); Claude Code's data-usage page `code.claude.com/docs/en/data-usage` (dated 2026-11-17: "Claude Code clients store session transcripts locally in plaintext under `~/.claude/projects/` for 30 days by default", adjustable with `cleanupPeriodDays`; the data sent over the network "includes all user prompts and model outputs"); sqlite.org `howtocorrupt.html` §2.2 (a `close()` on a database file cancels every POSIX lock the process holds on it, which is why the tests never open the files themselves). Re-read live at registration (2026-12-06, `max_age_hours: 0`): only `lang_vacuum.html`, after the pre-PR attack found that the draft understated VACUUM's free-space need ("as much as twice the size of the original database file is required in free disk space"); choice 4, the receipt's disk-full line and the research flag now say so. The bundled SQLite is 3.54.1 (`SELECT sqlite_version()` on the draft's scratch build; `../engine/Cargo.lock` at `45b5f72`: rusqlite 0.41.1, libsqlite3-sys 0.39.1); `PRAGMA secure_delete` reads 0 there by default.
+**Model:** Opus 5.5, high effort — it deletes rows of the log and rewrites a projection. A session on another model stops and says so.
+**Senior review:** required — deletion and the shape of stored data: the step deletes rows of the log (`source_event` and `intention_fire`) and writes the `intention` and `intention_word` projections again, and it is the first production caller of the rebuild's replay. Opus 5.5 in a session that did not build it. As for F-51.8b and F-51.8d, a fresh agent attacks the built code **before** the PR opens.
+**Confidence:** 0.80 (the draft's was 0.78).
+- Why this high: the draft's three majors and six minors were reproduced, fixed and pinned (**Review findings**); at registration the whole plan was run again from this text on the registered F-64 and F-65, rebuilt byte for byte: the patch, the counts, 46 breaks each failing what its row names, the lock checks, the mutants and the today probes. The draft's biggest risk, a base made of two drafts, is gone. A cold attack on the registration (change 7) found no design fault; each point it found is fixed and checked.
+- Why not higher: the re-cut found a fault the attack had missed (the read before the write lock, change 2), so the attacked fixes may hold more; the disk-full path and the outside-reader runs were done by hand on the draft's build, not in the suite and not again; F-65 will be revised before it is built (memo D-088; revised by PR #436, merged as `d72a57a`), so counts and the patch's context will move; macOS only; and the limits (the provider's copy, Claude Code's transcripts, backups, disk blocks) cannot be tested from here.
+**Serves:** memo D-086 item 3; `../PRD.md` §4.0 (gate 4, line 125, and the owner decision "a minimal per-audience delete ... before the adapter stores tool output", line 137) and the risk row "A secret from tool output persists before erasure exists" (line 432); FR-25's rule that a derived record is rebuilt from what remains (line 278; this step is not FR-25: no stored receipt, no subject scope); [`engine-redo-plan.md`](engine-redo-plan.md) rule 8 and row 18; ADR-016's addenda of 2026-12-05 (decision 3: only a re-arm or a delete takes a fire back; decision 4: a fire row is removed only with its event).
+**Files:** `../engine/src/delete.rs` (new: the engine half and its 14 tests); `../engine/src/lib.rs` (one `pub mod delete;` line; the body of `rebuild_intentions`, as F-64 leaves it (the leading write, the guard, the emptying, the replay with `replay_fires`), moved unchanged into `pub(crate) fn replay_log`); `../engine/src/bin/fieldjay-coding.rs` (header comment, two `use` lines, one `match` arm, `delete`, `NOT_REACHED`, `scrub_line`, `delete_error_line`, `delete_on`, and two unit tests at the end of its `mod tests`); `../engine/tests/fieldjay_coding_delete.rs` (new, 5 tests); `steps.md`; `intentions-v1.md` (§10, two flips); `prd/P00-foundation.md` (rule 1, one clause); `../PRD.md` (§4.0, one bullet); `../.claude/CLAUDE.md` (one bullet and one clause of the first invariant).
+**Locked tests:** every existing test, F-64's and F-65's included. `../engine/src/lib.rs` from `mod tests {`, `../engine/src/bin/fieldjay-coding.rs` from `mod tests {`, and `../engine/src/recorder.rs`, `../engine/src/redact.rs`, `../engine/src/stored_form.rs`, and the four files in `../engine/tests/` that exist today do not change (the program's block gains two tests at its end, and nothing above them changes): `git diff --name-only origin/main -- engine/src/recorder.rs engine/src/redact.rs engine/src/stored_form.rs engine/tests/fieldjay_coding_close.rs engine/tests/fieldjay_coding_due.rs engine/tests/fieldjay_coding_event.rs engine/tests/fieldjay_coding_terminal.rs` prints nothing, and the section 19 block check against `main` with F-64 and F-65 merged prints `locked-ok` for `lib.rs` and `fieldjay-coding.rs` (run on the scratch build: it does, for both). In particular the usage line is **not** changed: the F-51.8d test `a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error` (`../engine/tests/fieldjay_coding_event.rs` line 170) pins it (measured on the draft: adding `delete` to that line fails it).
+
+**Today** (the `45b5f72` rows were measured by the draft on `381c698`, whose `engine/` is byte-identical to `45b5f72`'s: `git diff --quiet 381c698 45b5f72 -- engine` succeeds; the F-64 + F-65 rows were measured again at registration on the scratch build of `45b5f72` with F-64 and F-65 as registered):
+
+| What | Today |
+|---|---|
+| A delete in the engine or the program | none: no `DELETE FROM source_event` in `../engine/src` outside one F-53 test (`lib.rs` line 6132 at `45b5f72`); `fieldjay-coding delete recorded` prints the usage line and exits 2 (F-64 and F-65 do not touch the program) |
+| `45b5f72`: a reminder fired by a recorded prompt, after that prompt is deleted by hand (`DELETE FROM source_event WHERE kind IN ('coding.prompt','coding.tool_output')`) | still `fired`, `fired_by_event_id` names the deleted event; the due page's `fired_by_trust` goes from `untrusted` to none, so the line reads "fired" instead of "fired by untrusted text"; `rebuild_intentions` then makes it `dormant` with its 2 `intention_word` rows |
+| F-64 + F-65 as registered: a reminder on `deploy staging` fired by the recorded prompt `cc-prompt-p1`; `cc-prompt-p2`, with the same words, stored after it (it fires nothing); then the hand delete `DELETE FROM source_event WHERE event_id = 'cc-prompt-p1'` | live still `fired` by `cc-prompt-p1`; the fire row `(cc-prompt-p1, evt_pr_1)` stays with no event; `rebuild_intentions` returns `Ok` (the guard skips a trigger that is no longer stored) and gives `dormant` (the replay matches no text, so `cc-prompt-p2` does not fire it), and the orphan fire row still stays |
+| F-64 + F-65: after that hand delete and that rebuild, the recorder stores `cc-prompt-p1` again with the same text (the attack's finding M-2) | `Sql(... UNIQUE constraint failed: intention_fire.event_id, intention_fire.intention_id)`: the append is rolled back and **the event is lost** (0 rows with that id); the orphan fire row is the cause. With no rebuild between the hand delete and the store, the store succeeds only because the reminder is still `fired`, so nothing fires and the orphan row is never written again: the reminder then stays fired by the new event whatever its text |
+| The bytes of a deleted recorded event (a made-up value counted in `coding.db` / `-wal` / `-shm`, another connection open; `45b5f72`; F-64 and F-65 add only rows of ids and of cue words) | stored: 0 / 3 / 0. Plain delete then a TRUNCATE checkpoint: **2** / 0 / 0 (the rows' space is freed, not overwritten); then VACUUM and TRUNCATE: 0 / 0 / 0. With `secure_delete = ON`: 0 / 0 / 0 after the TRUNCATE checkpoint. With another connection holding a read: the checkpoint returns busy `(1, 20, 20)` and the value stays in `-wal` (0 / **3** / 0), VACUUM or not, until the read ends. `-shm` never holds it |
+
+**What a recorded event derives, checked in the code (with F-64 and F-65):** only fires. `fire_word_cues` sets a reminder's `state = 'fired'` and `fired_by_event_id`, removes its `intention_word` rows, and writes one `intention_fire (event_id, intention_id)` row; the replay (`replay_fires`) applies those rows and matches no text. F-65's `intention_words_given` is written only by a create. Nothing else reads a `coding.*` event. The P08 comments at `lib.rs` lines 7334-7335 and 7643-7646 of `45b5f72` (and P01 D6) worry that a freed trigger id could be taken by another pair; after this step's replay no reminder and no fire row names a deleted id, so that join is never reached through it, and the id can be stored again (M-2 below, and the F-64 + F-65 rows above).
+
+**Planner choices** (open to the senior reviewer; 1, 2 and 5, and choice 1's "not the whole file", are the owner's decisions of 2026-12-06, memo D-088):
+1. **Scope: the recorder's two kinds only, all of them or one id** (the owner's decision, memo D-088 Q1: both forms). `delete recorded` removes every `coding.prompt` and `coding.tool_output` event of the coding pair (the program's fixed principal and `claude-code`); `delete <event-id>` removes that one, and refuses an id that is not a recorded event of the pair. Selection is by `kind`, which only the recorder writes, never by the `cc-` id prefix. Reminders, their create and request events, `intention_spec`, `intention_outcome`, `intention_ref`, F-65's `intention_words_given`, and the fire rows of any other event are never touched. Nothing in the program finds an id; the owner reads one with a query that writes nothing and shows no text (`sqlite3 ~/.fieldjay/coding.db "SELECT event_id, kind, occurred_at FROM source_event WHERE kind LIKE 'coding.%' ORDER BY seq DESC LIMIT 20"`). Not chosen: removing the whole file (PRD §4.0 gate 4; it also removes every reminder; the owner removes the file by hand when he wants that, and the command does not offer it: the owner's decision, memo D-088 Q4); a search for a typed value (not minimal, and it would put the secret on the terminal or in shell history); deleting reminder text (a cascade through five tables; P08, and F-51.11 redacts it at create).
+2. **A delete takes the fire back** (memo D-087 item 2, confirmed by the owner, memo D-088 Q2; ADR-016 addendum of 2026-12-05, decision 3). In the same transaction, the deleted events' `intention_fire` rows are deleted first, then the events, then the rebuild's own replay runs (`replay_log`, the unchanged body of `rebuild_intentions`). A reminder a deleted event fired becomes `dormant` again. It is fired by a later remaining event only if that event has its own fire row, which it cannot have (the reminder was already fired when it was stored), so in practice it waits for its next new cue, which fires it live. This is FR-25's rule for a derived record, it keeps the live rows equal to a rebuild, and it leaves no orphan fire row, so the same event id can be stored again (M-2). Cost: the owner loses that fire's notice.
+3. **The replay runs in production** (it follows from choice 2): this step is the first caller of the rebuild's replay outside tests (F-64's **Today** 6: nobody calls `rebuild_intentions` outside tests, and the delete step will call the rebuild's body). It runs only when at least one event was deleted. Under F-64 the replay matches no text, so it cannot move a reminder for a text-rule reason; the receipt still lists every reminder whose state or trigger changed. If the log cannot be replayed (`Unreplayable`: a hand edit, or F-64's guard, which refuses a file whose live rows hold a fire the log does not, such as one made before F-64), nothing is deleted and the program says so (a test pins both); the owner's way out is then to remove the file. The guard reads only fires whose trigger is still stored, so a delete never trips it by itself.
+4. **The bytes, as far as SQLite reaches.** `secure_delete = ON` is set before the delete, so the rows are overwritten with zeros, including their overflow pages (a test uses rows of about 7 KB on 4096-byte pages and fails under `FAST`); then `VACUUM` (which also removes text deleted earlier without it, a test pins this); then `PRAGMA wal_checkpoint(TRUNCATE)`, which copies every page into `coding.db` and leaves the `-wal` file zero bytes long when no other connection reads. Until that checkpoint completes, the zeros sit in the log and the old pages in `coding.db`: the recorder's short-lived programs checkpoint when they close, so a recorded event's text is normally in `coding.db` itself. So the receipt names **`coding.db` and `coding.db-wal`** whenever the scrub did not finish, and gives one line per cause: another program has the file open (`SQLITE_BUSY` or `SQLITE_LOCKED`, or a checkpoint that could not complete), the disk is too full (`SQLITE_FULL`; VACUUM can need up to twice the file's size free, `lang_vacuum.html`), or another error.
+5. **No receipt is stored** (the owner's decision, memo D-088 Q3: the receipt is on the terminal only). PRD §4.0 says the minimal delete "issues no receipt"; a stored event would also be cue text in the log. The receipt is what the terminal shows: counts, every changed reminder, whether the three files are clean, and what the command cannot reach.
+6. **The terminal check and the typed-again confirmation are the close commands' (F-51.6b),** and like them a speed bump without the sandbox (F-51.7): a model with a shell could run the command under `script`, but it can already remove the file with `rm`, so the command gives it nothing new. No hook, no `due`, and no MCP tool (F-51.9) reaches it. The confirmation shows counts only, never an event's text, so a leaked secret is not shown again or kept in the terminal's scrollback.
+7. **The usage line is left as it is** (a locked test pins it); the command is named in the program's header comment, in this ticket, and in the CLAUDE.md bullet.
+8. **Every run that reaches the file compacts it, and "run the same command again" always works.** When nothing is left to delete (all gone, or the one id gone or unknown), the program asks nothing, says so, and still runs the scrub, so a second run finishes a first that a reader, a full disk, or a `kill -9` stopped, for both forms. The exit code says only whether deleted text is in none of the three files (0) or may be (1); the lines above it say what was deleted. A typed line that does not match deletes nothing and does not compact. The preview counts are taken before the confirmation and say so; the receipt's counts come from the delete's own transaction.
+9. **Errors are plain lines,** never Rust's debug text: a log the replay refuses names the event and the reason and says that removing the file is the way out; SQLite's errors use the program's fixed reasons (`sql_reason`).
+10. **The write lock first** (new at registration, change 2). The delete's transaction starts with `BEGIN IMMEDIATE`, so its reads (the one id's kind, the reminders' states before) run under the write lock, as ADR-016's addendum of 2026-11-13 asks of every writing call: a recorder hook or `due` writing at that moment makes it wait up to the program's busy timeout (2000 ms, F-51.4) instead of failing at once. Not chosen: reordering the statements so a `DELETE` comes first (the one-id check must read the event before it is deleted). `scrub_file` needs no change: `VACUUM` and the checkpoint each start their own transaction, which waits on the busy timeout.
+
+**Review findings** (a fresh Opus agent attacked the first draft; each finding was reproduced on the draft's scratch build, with made-up values, then fixed; the break numbers are this ticket's):
+
+| # | Finding | Reproduced | Fix and its pin |
+|---|---|---|---|
+| M-1 | A scrub that cannot finish named only `coding.db-wal`, but the text is normally in `coding.db` | yes: two events recorded by the program, a TRUNCATE checkpoint, an outside `sqlite3` holding `BEGIN; SELECT…`: exit 1, "may still be in coding.db-wal", and the value counted 1/0/0 (db/wal/shm). Also `kill -9` of the program during VACUUM of a 148 MB file: the value stays in `coding.db` | the line names `coding.db and coding.db-wal`; the reader test checkpoints before the reader starts and checks that the value is in `coding.db` (row 43 of **Breaks**) |
+| M-2 | "Run this command again" did not work for `delete <event-id>`: the second run said "No recorded event…", exited 1, and did not compact | yes, with another connection idle-open during the rerun: exit 1, and the value stayed in `coding.db` (it left only when the last connection closed) | every run that reaches the file compacts (choice 8); the reader test runs both forms and a second run of the same command finishes, exit 0, value 0/0/0 (row 41) |
+| M-3 | The program's byte check passed with no scrub: reading the files with `std::fs` in the test process cancelled its POSIX locks, so the program closed as the "last" connection and checkpointed | yes: break 28 (fake scrub) failed only the reader test; the RESTART-for-TRUNCATE mutant passed all 5 program tests | the tests count bytes with a child process (`sh` and `grep`), never by opening the files; break 28 now fails three program tests; RESTART fails program and library tests (rows 28 and 40) |
+| m-1 | Five wrong versions passed every test: audience dropped (event DELETE only, and in all three statements), `secure_delete = FAST`, "clean" ignoring VACUUM, selection by `cc-` prefix, fire rows deleted by `NOT IN` | yes, each passed every library and program test | the keep test gains a same-principal event in another audience with its own fire, a `cc-prompt-…` id of another kind, and an orphan fire row; the zeros test uses overflowing rows; `Scrub::clean()` has a unit test; rows 34 to 39 |
+| m-2 | On a nearly full disk the receipt blamed another program | yes, on a 10 MB disk image at 1.2 MB free: the delete committed, VACUUM failed, the busy line was printed (at 400 KB free the same; the review saw "nothing deleted" there, which depends on sizes) | the VACUUM error code is kept (`failure_of`, unit-tested) and the disk-full line says so (rows 42 and 44); rerun on the image: see **Verify** |
+| m-3 | The "not reached" list missed the provider's copy and the transcripts' 30 days | read live: data-usage page | the receipt names both |
+| m-4 | `intentions-v1.md` line 264 has its own build order | yes | the registration adds this step to it; the docs commit adds nothing there |
+| m-5 | Confidence too high | — | 0.78, with reasons |
+| m-6 | A deleted `-wal` or `-journal` file is unlinked, not overwritten | — | one clause in the receipt and the flags |
+| n-1 | The preview count is taken outside the transaction | yes (by reading the code) | the preview says "as counted now"; the receipt counts what was deleted |
+| n-2 | "waits for its cue words again" is false for an acknowledged reminder | yes | "loses that fire, and an open one waits for its cue words again" |
+| n-3 | The doc comment named `rebuild_intentions`; errors printed as Rust debug text | yes | `replay_log` named; `delete_error_line` and a unit test |
+| n-4 | The hooks page date | read live: 2026-12-04 | corrected |
+
+**Change:**
+1. **Commit 1, the failing tests:** add `../engine/tests/fieldjay_coding_delete.rs` exactly as in **The patch** (`git apply --include=engine/tests/fieldjay_coding_delete.rs` takes that part of the block). Run `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_delete`: `0 passed; 5 failed` (the command is the usage error, exit 2); the library still gives 243 (measured on the scratch build). The 14 engine tests live in the new module, and the program's 2 new unit tests in its own file, so they go in commit 2 with them.
+2. **Commit 2, the code:** the rest of **The patch**. On commit 1, `git apply --exclude=engine/tests/fieldjay_coding_delete.rs` takes the rest of the block over F-64 and F-65 as registered (checked on the scratch build: commit 1's tree plus that gives the four files the counts below come from). A plain `git apply` of the whole block refuses there (`engine/tests/fieldjay_coding_delete.rs: already exists in working directory`), because commit 1 added that file. If F-64's or F-65's code as merged differs from its ticket (**Depends on**), stop and report.
+3. **Commit 3, the docs:** `<date>` is the PR's merge date, written `YYYY-MM-DD`. If a quoted phrase is missing, stop and report.
+   - `steps.md`: this ticket's **Status**, with what was learned. In the Status paragraph at the top (line 3; the same words stand in this instruction, so replace only the one on line 3), ``F-51.8f (the owner's delete of recorded prompts and tool results; memo D-086 item 3) is ready once F-64 and F-65 are merged and built, and F-51.8c waits for it`` becomes ``F-51.8f (the owner's delete of recorded prompts and tool results; memo D-086 item 3) is done``. F-51.8c's **Status** and **Depends on**, and both build orders, already name this step (this ticket's PR).
+   - `intentions-v1.md` §10 (the same words stand in this instruction, so replace only the one in `intentions-v1.md`): ``F-51.8f (the owner's delete of recorded prompts and tool results) is ready once F-64 and F-65 merge and are built. F-51.8c waits for it (the owner, 2026-12-05, memo D-086 item 3).`` becomes ``F-51.8f (the owner's delete of recorded prompts and tool results) is done.``
+   - `prd/P00-foundation.md` rule 1: after ``Nothing updates or deletes a row except legal erasure (P08)`` add ``, and the owner's delete of recorded prompts and tool results with their fire rows (F-51.8f, memo D-086)``.
+   - `../PRD.md` §4.0: after the bullet that starts ``- A minimal per-audience delete`` add the bullet ``- Taken for the owner's own use on 2026-12-05 (memo D-086) as F-51.8f, built <date>: the coding audience's recorded prompts and tool results, all or one, with the fires they caused taken back; the database file stays. Gate 4 for anyone else is unchanged.``
+   - `../.claude/CLAUDE.md`: the first invariant's ``Legal erasure is the explicit deletion exception.`` becomes ``Legal erasure is the explicit deletion exception; the owner's delete of recorded events (F-51.8f) is the one other.``, and after the bullet that starts with ``- F-51.8b:`` add one bullet: ``- F-51.8f: `fieldjay-coding delete recorded|<event-id>` (terminal only, the argument typed again; run it with no Claude Code session open, because its VACUUM can hold the file longer than a hook waits) deletes the coding audience's recorded prompts and tool results, all or one, with their `intention_fire` rows, and replays the log in the same transaction (which starts with the write lock), so a reminder one of them fired is dormant again and the ids can be stored again; then VACUUM and a TRUNCATE checkpoint. It prints what it deleted, each reminder that changed, whether the deleted text left `coding.db`, `-wal` and `-shm`, and what it cannot reach (backups, Claude Code's own transcripts, the provider's copy, disk blocks, reminder text). No receipt is stored.``
+
+**The patch** (`git diff` of the scratch build between F-65's code commit and this step's code commit, on `45b5f72` with F-64 and F-65 as registered; the hunk lines of `lib.rs` are for that build; `git apply` takes it; its blank context lines are written empty, without the leading space, which `git apply` takes):
+
+```diff
+diff --git a/engine/src/bin/fieldjay-coding.rs b/engine/src/bin/fieldjay-coding.rs
+index f9f774e..9196733 100644
+--- a/engine/src/bin/fieldjay-coding.rs
++++ b/engine/src/bin/fieldjay-coding.rs
+@@ -42,7 +42,22 @@
+ //! stored, was stored before, or is skipped; on any error it exits 1 with one
+ //! line on stderr that holds a fixed reason and no part of the input, never
+ //! exit 2.
+-
++//!
++//! `fieldjay-coding delete recorded|<event-id>` is the owner's delete of
++//! recorded prompts and tool results (F-51.8f; memo D-086), under the close
++//! commands' terminal check and with the argument typed again. It shows how
++//! many events it will delete, never their text; deletes them and works the
++//! reminders out again (`delete_recorded_events`); then compacts the file and
++//! empties its write-ahead log (`scrub_file`), and prints what it did and what
++//! it cannot reach. When nothing is left to delete it asks nothing and only
++//! compacts, so running the same command again finishes an earlier run that
++//! could not. Exit 0 when deleted text is in none of the three files, 1
++//! otherwise. No hook and no MCP tool calls it.
++
++use fieldjay_engine::delete::{
++    delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
++};
++use fieldjay_engine::RebuildError;
+ use fieldjay_engine::{
+     ack_intention, adopt_intention, cancel_intention, get_intention, intention_adopted,
+     list_due_intentions, open_shared, rearm_intention, unadopt_intention, AppendError, DueItem,
+@@ -85,6 +100,7 @@ fn main() -> ExitCode {
+         ["rearm", id] => close(Close::Rearm, id),
+         ["adopt", id] => close(Close::Adopt, id),
+         ["unadopt", id] => close(Close::Unadopt, id),
++        ["delete", what] => delete(what),
+         _ => {
+             eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
+             ExitCode::from(2)
+@@ -476,6 +492,118 @@ fn close_on(
+     }
+ }
+
++/// `fieldjay-coding delete recorded|<event-id>`: refused, deleting nothing,
++/// unless standard input and standard output are both a terminal.
++fn delete(what: &str) -> ExitCode {
++    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
++        eprintln!("fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted");
++        return ExitCode::from(1);
++    }
++    let conn = match open_coding_file() {
++        Ok(conn) => conn,
++        Err(error) => {
++            eprintln!("fieldjay-coding: {error}; nothing was deleted");
++            return ExitCode::from(1);
++        }
++    };
++    let mut input = std::io::stdin().lock();
++    match delete_on(&conn, what, &mut input, &mut std::io::stdout()) {
++        Ok(true) => ExitCode::SUCCESS,
++        Ok(false) => ExitCode::from(1),
++        Err(error) => {
++            eprintln!("fieldjay-coding: {error}");
++            ExitCode::from(1)
++        }
++    }
++}
++
++/// What the delete cannot reach, printed after every run that reaches the
++/// file.
++const NOT_REACHED: &str = "Not reached by this command: the copy Claude Code already sent to the model provider with each prompt and tool result; Claude Code's own session transcripts, kept in plain text under ~/.claude/projects for 30 days by default, which hold the same prompts and tool output before redaction; backups and copies of ~/.fieldjay (Time Machine, snapshots, synced folders); old blocks the disk keeps (a truncated or deleted -wal file, or a deleted -journal file, is not overwritten); and the text of reminders.\nRecording goes on: events recorded after this are kept.\n";
++
++/// The receipt's line about the three files.
++fn scrub_line(scrub: &Scrub) -> &'static str {
++    match (scrub.vacuum_failed, scrub.clean()) {
++        (_, true) => "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.",
++        (Some(ScrubFailure::DiskFull), _) => "The disk is too full to compact the file (it can need up to twice the file's size free): deleted text may still be in coding.db and coding.db-wal. Free some space and run the same command again.",
++        (Some(ScrubFailure::Other), _) => "The file could not be compacted: deleted text may still be in coding.db and coding.db-wal. Run the same command again.",
++        _ => "Another program has the file open (a running Claude Code session), so the file was not compacted or its write-ahead log not emptied: deleted text may still be in coding.db and coding.db-wal. Close the sessions and run the same command again.",
++    }
++}
++
++/// Why the delete stopped, as a plain line; nothing was deleted.
++fn delete_error_line(error: &DeleteError) -> String {
++    match error {
++        DeleteError::Rebuild(RebuildError::Unreplayable { event_id, reason }) => format!(
++            "nothing was deleted: the log cannot be replayed at event {} ({reason}); removing coding.db and its -wal and -shm files, while no session runs, is the way out",
++            event_id.escape_debug()
++        ),
++        DeleteError::Rebuild(RebuildError::Sql(error)) | DeleteError::Sql(error) => {
++            format!("nothing was deleted: {}", sql_reason(error))
++        }
++        DeleteError::NotFound | DeleteError::NotRecorded => String::from("nothing was deleted: the event is not a recorded event of this audience"),
++    }
++}
++
++/// Show how many recorded events `what` (`recorded`, or one event id) names,
++/// ask for `what` again on `input`, then delete, scrub, and print the
++/// receipt. When none is left, ask nothing and only scrub. `Ok(true)` when
++/// deleted text is in none of the three files. Deletes nothing when `what` is
++/// not typed again exactly, and then does not scrub either.
++fn delete_on(conn: &Connection, what: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
++    let shown = |error: std::io::Error| error.to_string();
++    let only = (what != "recorded").then_some(what);
++    let (prompts, tools) = recorded_counts(conn, PRINCIPAL, AUDIENCE, only).map_err(|e| sql_reason(&e).to_string())?;
++    if (prompts, tools) == (0, 0) {
++        match only {
++            Some(_) => writeln!(out, "No recorded event {} in this audience. Nothing was deleted.", what.escape_debug()),
++            None => writeln!(out, "No recorded prompt or tool result of this coding agent is left to delete."),
++        }
++        .map_err(shown)?;
++    } else {
++        writeln!(
++            out,
++            "This deletes {prompts} recorded prompt(s) and {tools} recorded tool result(s) of this coding agent, as counted now; the receipt counts what was deleted. Reminders are kept; a reminder one of them fired loses that fire, and an open one waits for its cue words again."
++        )
++        .map_err(shown)?;
++        write!(out, "To delete, type {} again: ", what.escape_debug()).map_err(shown)?;
++        out.flush().map_err(shown)?;
++        let mut typed = String::new();
++        input.read_line(&mut typed).map_err(shown)?;
++        if typed.trim_end_matches(['\n', '\r']) != what {
++            writeln!(out, "Not the same. Nothing was deleted.").map_err(shown)?;
++            return Ok(false);
++        }
++        let report = delete_recorded_events(conn, PRINCIPAL, AUDIENCE, only).map_err(|error| delete_error_line(&error))?;
++        writeln!(
++            out,
++            "Deleted {} recorded prompt(s) and {} recorded tool result(s).",
++            report.prompts, report.tool_results
++        )
++        .map_err(shown)?;
++        let named = |state: &Option<(String, Option<String>)>| match state {
++            Some((state, Some(by))) => format!("{} by {}", state.escape_debug(), by.escape_debug()),
++            Some((state, None)) => state.escape_debug().to_string(),
++            None => String::from("absent"),
++        };
++        for change in &report.changed {
++            writeln!(
++                out,
++                "Reminder {}: was {}, now {}.",
++                change.intention_id.escape_debug(),
++                named(&change.before),
++                named(&change.after)
++            )
++            .map_err(shown)?;
++        }
++    }
++    let scrub = scrub_file(conn)
++        .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
++    writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
++    write!(out, "{NOT_REACHED}").map_err(shown)?;
++    Ok(scrub.clean())
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::{close_on, Close, AUDIENCE, PRINCIPAL};
+@@ -754,4 +882,48 @@ mod tests {
+         assert_eq!(error.to_string(), "f: NotWal(\"memory\")");
+         assert_eq!(OpenError::Home.to_string(), "HOME is not set");
+     }
++
++    #[test]
++    fn the_receipt_names_each_scrub_outcome_and_where_text_may_be_left() {
++        use super::scrub_line;
++        use fieldjay_engine::delete::{Scrub, ScrubFailure};
++        let line = |vacuum_failed, wal_emptied| scrub_line(&Scrub { vacuum_failed, wal_emptied });
++        assert!(line(None, true).starts_with("The file was compacted and its write-ahead log emptied"));
++        for (vacuum_failed, wal_emptied, start) in [
++            (None, false, "Another program has the file open"),
++            (Some(ScrubFailure::Busy), true, "Another program has the file open"),
++            (Some(ScrubFailure::Busy), false, "Another program has the file open"),
++            (Some(ScrubFailure::DiskFull), true, "The disk is too full to compact the file"),
++            (Some(ScrubFailure::DiskFull), false, "The disk is too full to compact the file"),
++            (Some(ScrubFailure::Other), true, "The file could not be compacted"),
++        ] {
++            let text = line(vacuum_failed, wal_emptied);
++            assert!(text.starts_with(start), "{vacuum_failed:?} {wal_emptied}: {text}");
++            assert!(text.contains("may still be in coding.db and coding.db-wal"), "{text}");
++            assert!(text.to_lowercase().contains("run the same command again"), "{text}");
++        }
++    }
++
++    #[test]
++    fn a_delete_that_stops_says_so_in_plain_words() {
++        use super::delete_error_line;
++        use fieldjay_engine::delete::DeleteError;
++        use fieldjay_engine::RebuildError;
++        let unreplayable = DeleteError::Rebuild(RebuildError::Unreplayable {
++            event_id: "evt_dl_9".to_string(),
++            reason: "fire: the live rows hold a fire the log does not",
++        });
++        assert_eq!(
++            delete_error_line(&unreplayable),
++            "nothing was deleted: the log cannot be replayed at event evt_dl_9 (fire: the live rows hold a fire the log does not); removing coding.db and its -wal and -shm files, while no session runs, is the way out"
++        );
++        let full = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(13), Some("text of the file".to_string()));
++        assert_eq!(delete_error_line(&DeleteError::Sql(full)), "nothing was deleted: the disk is full");
++        let busy = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None);
++        assert_eq!(delete_error_line(&DeleteError::Rebuild(RebuildError::Sql(busy))), "nothing was deleted: the file is busy");
++        assert_eq!(
++            delete_error_line(&DeleteError::NotFound),
++            "nothing was deleted: the event is not a recorded event of this audience"
++        );
++    }
+ }
+diff --git a/engine/src/delete.rs b/engine/src/delete.rs
+new file mode 100644
+index 0000000..7a3bf30
+--- /dev/null
++++ b/engine/src/delete.rs
+@@ -0,0 +1,821 @@
++//! The owner's minimal delete of recorded events (F-51.8f; memo D-086). It is
++//! not FR-25 subject erasure: no tamper-evident receipt is stored, and only
++//! the recorder's two kinds are removed. Reminders, their requests, their
++//! outcomes, and their cue words as given (F-65) stay. What a removed event
++//! fired is taken back: its `intention_fire` rows (F-64) go with it, and the
++//! reminders are worked out again from the remaining log, as FR-25 asks of a
++//! derived record, by the rebuild's own replay, in the same transaction.
++
++use crate::{replay_log, RebuildError};
++use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
++use std::collections::BTreeMap;
++
++/// The kinds the recorder writes (F-51.8b): a typed prompt and a tool's
++/// result. Only these are ever deleted here.
++pub const RECORDED_KINDS: [&str; 2] = ["coding.prompt", "coding.tool_output"];
++
++/// What `delete_recorded_events` removed and what it changed.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct DeleteReport {
++    /// `coding.prompt` events removed.
++    pub prompts: usize,
++    /// `coding.tool_output` events removed.
++    pub tool_results: usize,
++    /// Every reminder whose state or trigger is not what it was, in id order.
++    pub changed: Vec<ReminderChange>,
++}
++
++/// One reminder whose `(state, fired_by_event_id)` changed. `None` is a
++/// reminder row that was not there.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ReminderChange {
++    pub intention_id: String,
++    pub before: Option<(String, Option<String>)>,
++    pub after: Option<(String, Option<String>)>,
++}
++
++/// Why nothing was deleted.
++#[derive(Debug)]
++pub enum DeleteError {
++    /// The one id named is not an event of this principal and audience.
++    NotFound,
++    /// The one id named is an event of this pair, but not a recorded one.
++    NotRecorded,
++    /// The remaining log cannot be replayed (`rebuild_intentions` would fail
++    /// the same way); nothing was deleted.
++    Rebuild(RebuildError),
++    Sql(rusqlite::Error),
++}
++
++impl From<rusqlite::Error> for DeleteError {
++    fn from(error: rusqlite::Error) -> Self {
++        Self::Sql(error)
++    }
++}
++
++/// How many recorded events of the pair `delete_recorded_events` would remove
++/// now: `(prompts, tool_results)`. `only` limits it to that one id. Writes
++/// nothing.
++pub fn recorded_counts(
++    conn: &Connection,
++    principal_id: &str,
++    audience: &str,
++    only: Option<&str>,
++) -> Result<(usize, usize), rusqlite::Error> {
++    let count = |kind: &str| {
++        conn.query_row(
++            "SELECT COUNT(*) FROM source_event
++             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
++               AND (?4 IS NULL OR event_id = ?4)",
++            (principal_id, audience, kind, only),
++            |row| row.get::<_, i64>(0),
++        )
++        .map(|n| n as usize)
++    };
++    Ok((count(RECORDED_KINDS[0])?, count(RECORDED_KINDS[1])?))
++}
++
++/// Each reminder's `(state, fired_by_event_id)`, by id.
++fn reminder_states(
++    conn: &Connection,
++) -> Result<BTreeMap<String, (String, Option<String>)>, rusqlite::Error> {
++    let mut statement = conn.prepare("SELECT intention_id, state, fired_by_event_id FROM intention")?;
++    let rows = statement.query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?;
++    rows.collect()
++}
++
++/// Delete the recorded events (`RECORDED_KINDS`) of one principal and
++/// audience, or only the one `only` names, and work out the reminders again
++/// from what remains, in one transaction:
++///
++/// 1. `PRAGMA secure_delete = ON` is set on `conn` (and left on), so SQLite
++///    writes zeros over the deleted rows (sqlite.org/pragma.html);
++/// 2. with `only`, an id that is not an event of the pair is `NotFound`, and
++///    one of another kind is `NotRecorded`; nothing is deleted;
++/// 3. the events' `intention_fire` rows, then the events, are deleted; no
++///    other row of the log is touched, so the event ids can be stored again;
++/// 4. when at least one was deleted, the rebuild's replay runs
++///    (`replay_log`, the body of `rebuild_intentions`), so a reminder a
++///    deleted event fired loses that fire: an open one is `dormant` again,
++///    an acknowledged or cancelled one stays closed. The replay matches no text (F-64): a later remaining
++///    event fires it only if that event has its own fire row, which it
++///    cannot have, since the reminder was already fired when it was stored.
++///    Its next new cue fires it live. A replay error rolls everything back
++///    (`Rebuild`);
++/// 5. every reminder whose state or trigger changed is reported, whether or
++///    not a deleted event caused it.
++///
++/// Nothing deleted changes nothing. It reads no clock and stores no event.
++/// The transaction starts with `BEGIN IMMEDIATE` (`Transaction::new_unchecked`),
++/// so it takes the write lock before it reads, and another writer makes it
++/// wait for the busy timeout instead of failing at once (ADR-016, addendum of
++/// 2026-11-13); it fails with `Sql` inside a caller's transaction. The
++/// deleted text can still be in the database file and the write-ahead log
++/// until a checkpoint copies the zeroed pages over it: `scrub_file` is the
++/// second half.
++pub fn delete_recorded_events(
++    conn: &Connection,
++    principal_id: &str,
++    audience: &str,
++    only: Option<&str>,
++) -> Result<DeleteReport, DeleteError> {
++    conn.execute_batch("PRAGMA secure_delete = ON")?;
++    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
++    if let Some(event_id) = only {
++        let kind: Option<String> = tx
++            .query_row(
++                "SELECT kind FROM source_event WHERE event_id = ?1 AND principal_id = ?2 AND audience = ?3",
++                (event_id, principal_id, audience),
++                |row| row.get(0),
++            )
++            .optional()?;
++        match kind {
++            None => return Err(DeleteError::NotFound),
++            Some(kind) if !RECORDED_KINDS.contains(&kind.as_str()) => return Err(DeleteError::NotRecorded),
++            Some(_) => {}
++        }
++    }
++    let before = reminder_states(&tx)?;
++    let mut removed = [0usize; 2];
++    for (n, kind) in RECORDED_KINDS.iter().enumerate() {
++        tx.execute(
++            "DELETE FROM intention_fire WHERE event_id IN (
++                 SELECT event_id FROM source_event
++                 WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
++                   AND (?4 IS NULL OR event_id = ?4))",
++            (principal_id, audience, kind, only),
++        )?;
++        removed[n] = tx.execute(
++            "DELETE FROM source_event
++             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
++               AND (?4 IS NULL OR event_id = ?4)",
++            (principal_id, audience, kind, only),
++        )?;
++    }
++    if removed == [0, 0] {
++        return Ok(DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new() });
++    }
++    replay_log(&tx).map_err(DeleteError::Rebuild)?;
++    let after = reminder_states(&tx)?;
++    tx.commit()?;
++    let mut ids: Vec<&String> = before.keys().chain(after.keys()).collect();
++    ids.sort();
++    ids.dedup();
++    let changed = ids
++        .into_iter()
++        .filter(|id| before.get(*id) != after.get(*id))
++        .map(|id| ReminderChange {
++            intention_id: id.clone(),
++            before: before.get(id).cloned(),
++            after: after.get(id).cloned(),
++        })
++        .collect();
++    Ok(DeleteReport { prompts: removed[0], tool_results: removed[1], changed })
++}
++
++/// Why `VACUUM` did not rebuild the file.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum ScrubFailure {
++    /// Another connection held a lock (`SQLITE_BUSY` or `SQLITE_LOCKED`).
++    Busy,
++    /// The disk is full (`SQLITE_FULL`); `VACUUM` can need up to twice the
++    /// file's size in free space (sqlite.org/lang_vacuum.html).
++    DiskFull,
++    /// Any other error.
++    Other,
++}
++
++/// What `scrub_file` managed.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct Scrub {
++    /// Why `VACUUM` failed, or `None` when it rebuilt the file.
++    pub vacuum_failed: Option<ScrubFailure>,
++    /// `PRAGMA wal_checkpoint(TRUNCATE)` completed, so the write-ahead log is
++    /// zero bytes long and every page is in the database file. False when
++    /// another connection was reading; deleted text can then still be in
++    /// the database file and in the log.
++    pub wal_emptied: bool,
++}
++
++impl Scrub {
++    /// Deleted content is in none of the three files: `VACUUM` rebuilt the
++    /// file and the log is empty.
++    pub fn clean(&self) -> bool {
++        self.vacuum_failed.is_none() && self.wal_emptied
++    }
++}
++
++/// Why a `VACUUM` failed, from SQLite's error code.
++fn failure_of(error: &rusqlite::Error) -> ScrubFailure {
++    match error.sqlite_error_code() {
++        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => ScrubFailure::Busy,
++        Some(ErrorCode::DiskFull) => ScrubFailure::DiskFull,
++        _ => ScrubFailure::Other,
++    }
++}
++
++/// After a delete: `VACUUM`, then `PRAGMA wal_checkpoint(TRUNCATE)`. A
++/// `VACUUM` that fails (another connection holds a lock, or the disk is full)
++/// is reported, not returned; the checkpoint still runs. Old frames stay in the
++/// write-ahead log until it is emptied (sqlite.org/fileformat2.html), and a
++/// reader of another connection keeps the checkpoint from completing
++/// (sqlite.org/wal.html, "Checkpoint starvation"). It deletes no row.
++pub fn scrub_file(conn: &Connection) -> Result<Scrub, rusqlite::Error> {
++    let vacuum_failed = conn.execute_batch("VACUUM").err().map(|error| failure_of(&error));
++    // The first column is 1 when the checkpoint could not complete
++    // (sqlite.org/pragma.html#pragma_wal_checkpoint); a completed TRUNCATE
++    // leaves the log zero bytes long (sqlite.org/c3ref/wal_checkpoint_v2.html).
++    let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
++    Ok(Scrub { vacuum_failed, wal_emptied: busy == 0 })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{
++        delete_recorded_events, recorded_counts, scrub_file, DeleteError, ReminderChange, Scrub, ScrubFailure,
++        RECORDED_KINDS,
++    };
++    use crate::recorder::{prepare, record, Channel, Prepared};
++    use crate::{
++        ack_intention, intend, open, open_shared, rebuild_intentions, rearm_intention, IntendReport,
++        IntentionCue, NewSourceEvent, RebuildError, SourceTrust,
++    };
++    use std::path::{Path, PathBuf};
++
++    const P: &str = "prn_owner";
++    const A: &str = "claude-code";
++    /// A made-up value the redaction rules do not know, so it is stored.
++    const CANARY: &str = "zqxjcanary9931";
++
++    fn path(name: &str) -> PathBuf {
++        let path = std::env::temp_dir().join(format!("fieldjay-delete-{name}-{}.db", std::process::id()));
++        for suffix in ["", "-wal", "-shm"] {
++            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
++        }
++        path
++    }
++
++    fn remove(path: &Path) {
++        for suffix in ["", "-wal", "-shm"] {
++            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
++        }
++    }
++
++    fn request<'a>(event_id: &'a str, kind: &'a str, body: &'a str, trust: SourceTrust) -> NewSourceEvent<'a> {
++        NewSourceEvent {
++            event_id,
++            body,
++            occurred_at: "2026-12-01T09:00:00Z",
++            session_id: "terminal",
++            task_id: "",
++            trace_ids: "[]",
++            contract_version: "fieldjay-coding-0.1",
++            kind,
++            principal_id: P,
++            audience: A,
++            source_trust: trust,
++        }
++    }
++
++    /// Not a test. A verified word reminder `id` on `words`.
++    fn remind(conn: &rusqlite::Connection, id: &str, text: &str, words: &[&str]) {
++        let cue = IntentionCue::Words { words, task_scope: None, expires_at: None };
++        let event = request(id, "intention.create", text, SourceTrust::Verified);
++        assert_eq!(intend(conn, &event, &cue).expect("intend"), IntendReport::Created);
++    }
++
++    /// Not a test. Records a prompt (`cc-prompt-<id>`) or a tool result
++    /// (`cc-tool-<id>`) through the recorder, for `principal` and the coding
++    /// audience.
++    fn recorded(conn: &rusqlite::Connection, channel: Channel, id: &str, text: &str, principal: &str) {
++        recorded_in(conn, channel, id, text, principal, A);
++    }
++
++    /// Not a test. `recorded`, for `principal` and `audience`.
++    fn recorded_in(conn: &rusqlite::Connection, channel: Channel, id: &str, text: &str, principal: &str, audience: &str) {
++        let input = match channel {
++            Channel::Prompt => serde_json::json!({
++                "hook_event_name": "UserPromptSubmit", "session_id": "ses_fake", "cwd": "/work/fake",
++                "prompt_id": id, "prompt": text,
++            }),
++            Channel::Tool => serde_json::json!({
++                "hook_event_name": "PostToolUse", "session_id": "ses_fake", "cwd": "/work/fake",
++                "tool_name": "Bash", "tool_use_id": id, "tool_input": {"command": "cat notes"},
++                "tool_response": {"stdout": text},
++            }),
++        };
++        let prepared = prepare(input.to_string().as_bytes(), channel).expect("prepare");
++        record(conn, &prepared, principal, audience, "2026-12-01T10:00:00Z").expect("record").expect("stored");
++    }
++
++    fn state(conn: &rusqlite::Connection, id: &str) -> (String, Option<String>) {
++        conn.query_row(
++            "SELECT state, fired_by_event_id FROM intention WHERE intention_id = ?1",
++            (id,),
++            |row| Ok((row.get(0)?, row.get(1)?)),
++        )
++        .expect("state")
++    }
++
++    fn ids(conn: &rusqlite::Connection) -> Vec<String> {
++        let mut statement = conn.prepare("SELECT event_id FROM source_event ORDER BY seq").expect("prepare");
++        statement.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("rows")
++    }
++
++    /// Every row of a projection or a log table, as text.
++    fn rows(conn: &rusqlite::Connection, table: &str) -> Vec<String> {
++        let sql = format!("SELECT * FROM {table}");
++        let mut statement = conn.prepare(&sql).expect("prepare");
++        let width = statement.column_count();
++        let mut out: Vec<String> = statement
++            .query_map([], |row| {
++                Ok((0..width).map(|n| format!("{:?}", row.get_ref(n).expect("cell"))).collect::<Vec<_>>().join("|"))
++            })
++            .expect("query")
++            .collect::<Result<_, _>>()
++            .expect("rows");
++        out.sort();
++        out
++    }
++
++    /// Every `intention_fire` row as `(event_id, intention_id)`, sorted.
++    fn fires(conn: &rusqlite::Connection) -> Vec<(String, String)> {
++        let mut statement = conn
++            .prepare("SELECT event_id, intention_id FROM intention_fire ORDER BY event_id, intention_id")
++            .expect("prepare");
++        statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).expect("query").collect::<Result<_, _>>().expect("rows")
++    }
++
++    /// How often `CANARY` is in the database file, its `-wal`, and its
++    /// `-shm`, counted by a child process. This process never opens the files
++    /// itself: its `close()` would drop every POSIX lock its own connections
++    /// hold on them (sqlite.org/howtocorrupt.html, section 2.2), and SQLite
++    /// would then act as if those connections were gone.
++    fn hits(path: &Path) -> [usize; 3] {
++        ["", "-wal", "-shm"].map(|suffix| {
++            let file = format!("{}{suffix}", path.display());
++            let out = std::process::Command::new("sh")
++                .args(["-c", r#"if [ -f "$1" ]; then grep -a -o "$2" "$1" | wc -l; else echo 0; fi"#, "sh", &file, CANARY])
++                .output()
++                .expect("run sh");
++            String::from_utf8_lossy(&out.stdout).trim().parse().expect("a count")
++        })
++    }
++
++    #[test]
++    fn the_recorder_writes_only_the_two_recorded_kinds() {
++        let prompt = serde_json::json!({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt_id": "p", "prompt": "x"});
++        let tool = serde_json::json!({"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "Bash", "tool_use_id": "t", "tool_response": "x"});
++        for (input, channel, kind) in [(prompt, Channel::Prompt, RECORDED_KINDS[0]), (tool, Channel::Tool, RECORDED_KINDS[1])] {
++            match prepare(input.to_string().as_bytes(), channel).expect("prepare") {
++                Prepared::Event { kind: stored, .. } => assert_eq!(stored, kind),
++                other => panic!("{other:?}"),
++            }
++        }
++    }
++
++    #[test]
++    fn deleting_the_recorded_events_keeps_every_other_row_of_the_log() {
++        let path = path("keeps");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        remind(&conn, "evt_r2", "renew the cert", &["renew"]);
++        // Another principal's reminder, fired by that principal's recorded prompt.
++        let other = NewSourceEvent { principal_id: "prn_other", ..request("evt_ro", "intention.create", "elsewhere", SourceTrust::Verified) };
++        let cue = IntentionCue::Words { words: &["principal"], task_scope: None, expires_at: None };
++        assert_eq!(intend(&conn, &other, &cue).expect("intend"), IntendReport::Created);
++        // The same principal's reminder in another audience, fired by a
++        // recorded prompt of that audience.
++        let elsewhere = NewSourceEvent { audience: "light-harness", ..request("evt_ra", "intention.create", "elsewhere", SourceTrust::Verified) };
++        let cue = IntentionCue::Words { words: &["audience"], task_scope: None, expires_at: None };
++        assert_eq!(intend(&conn, &elsewhere, &cue).expect("intend"), IntendReport::Created);
++        let ack = request("evt_ack", "intention.ack", "", SourceTrust::Verified);
++        recorded(&conn, Channel::Prompt, "p1", "renew it", P);
++        ack_intention(&conn, &ack, "evt_r2").expect("ack");
++        recorded(&conn, Channel::Tool, "t1", "nothing here", P);
++        recorded(&conn, Channel::Prompt, "p9", "another principal", "prn_other");
++        recorded_in(&conn, Channel::Prompt, "p8", "another audience", P, "light-harness");
++        crate::append_source_event(&conn, &request("evt_note", "test.event", "a note", SourceTrust::Observed))
++            .expect("append");
++        // A note of another kind fires `evt_r1`; that fire is not recorded data.
++        crate::append_source_event(&conn, &request("evt_note2", "test.event", "deploy staging", SourceTrust::Observed))
++            .expect("append");
++        // An event of another kind whose id looks recorded, and a fire row
++        // whose event is not in the log (a hand edit): both stay.
++        crate::append_source_event(&conn, &request("cc-prompt-zz", "test.event", "a note", SourceTrust::Observed))
++            .expect("append");
++        conn.execute("INSERT INTO intention_fire (event_id, intention_id) VALUES ('evt_gone', 'evt_r2')", []).expect("orphan");
++        // The log tables a delete never touches, F-65's words as given
++        // included (a row of it is removed only with its create).
++        let log_tables = ["intention_spec", "intention_outcome", "intention_ref", "intention_words_given"];
++        let kept = log_tables.map(|table| rows(&conn, table));
++        assert_eq!(kept[3].len(), 4);
++        assert_eq!(recorded_counts(&conn, P, A, None).expect("counts"), (1, 1));
++        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
++        assert_eq!((report.prompts, report.tool_results), (1, 1));
++        assert_eq!(
++            ids(&conn),
++            ["evt_r1", "evt_r2", "evt_ro", "evt_ra", "evt_ack", "cc-prompt-p9", "cc-prompt-p8", "evt_note", "evt_note2", "cc-prompt-zz"]
++        );
++        // Only the deleted events' fire rows went: the note's, the other
++        // principal's, the other audience's, and the orphan stay.
++        let pair = |event: &str, intention: &str| (event.to_string(), intention.to_string());
++        assert_eq!(
++            fires(&conn),
++            [
++                pair("cc-prompt-p8", "evt_ra"),
++                pair("cc-prompt-p9", "evt_ro"),
++                pair("evt_gone", "evt_r2"),
++                pair("evt_note2", "evt_r1"),
++            ]
++        );
++        assert_eq!(state(&conn, "evt_ra"), ("fired".to_string(), Some("cc-prompt-p8".to_string())));
++        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("evt_note2".to_string())));
++        assert_eq!(log_tables.map(|table| rows(&conn, table)), kept);
++        // The acked reminder stays acked; its trigger is gone.
++        assert_eq!(state(&conn, "evt_r2"), ("acked".to_string(), None));
++        assert_eq!(
++            report.changed,
++            [ReminderChange {
++                intention_id: "evt_r2".into(),
++                before: Some(("acked".into(), Some("cc-prompt-p1".into()))),
++                after: Some(("acked".into(), None)),
++            }]
++        );
++        assert_eq!(recorded_counts(&conn, P, A, None).expect("counts"), (0, 0));
++        remove(&path);
++    }
++
++    #[test]
++    fn a_reminder_a_deleted_event_fired_waits_for_its_cue_again() {
++        let path = path("unfire");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
++        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-prompt-p1".to_string())));
++        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
++        assert_eq!(
++            report.changed,
++            [ReminderChange {
++                intention_id: "evt_r1".into(),
++                before: Some(("fired".into(), Some("cc-prompt-p1".into()))),
++                after: Some(("dormant".into(), None)),
++            }]
++        );
++        assert_eq!(state(&conn, "evt_r1"), ("dormant".to_string(), None));
++        assert!(fires(&conn).is_empty());
++        let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
++        assert_eq!(live[1].len(), 2);
++        rebuild_intentions(&conn).expect("rebuild");
++        assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live);
++        // Its cue fires it again.
++        recorded(&conn, Channel::Tool, "t2", "deploy to staging", P);
++        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-tool-t2".to_string())));
++        remove(&path);
++    }
++
++    #[test]
++    fn one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again() {
++        let path = path("one");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        remind(&conn, "evt_r2", "renew the cert", &["renew"]);
++        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
++        recorded(&conn, Channel::Prompt, "p2", "renew it", P);
++        recorded(&conn, Channel::Tool, "t1", "deploy staging done", P);
++        recorded(&conn, Channel::Prompt, "p9", "elsewhere", "prn_other");
++        // Not an event of this pair, an event of another pair, and an event
++        // that is not recorded delete nothing.
++        let before = rows(&conn, "source_event");
++        assert!(matches!(delete_recorded_events(&conn, P, A, Some("cc-prompt-none")), Err(DeleteError::NotFound)));
++        assert!(matches!(delete_recorded_events(&conn, P, A, Some("cc-prompt-p9")), Err(DeleteError::NotFound)));
++        assert!(matches!(delete_recorded_events(&conn, P, A, Some("evt_r1")), Err(DeleteError::NotRecorded)));
++        assert_eq!(rows(&conn, "source_event"), before);
++        assert_eq!(recorded_counts(&conn, P, A, Some("cc-prompt-p1")).expect("counts"), (1, 0));
++        let report = delete_recorded_events(&conn, P, A, Some("cc-prompt-p1")).expect("delete");
++        assert_eq!((report.prompts, report.tool_results), (1, 0));
++        assert_eq!(ids(&conn), ["evt_r1", "evt_r2", "cc-prompt-p2", "cc-tool-t1", "cc-prompt-p9"]);
++        // `cc-tool-t1` holds the cue words but fired nothing when stored (the
++        // reminder was already fired), so the replay does not fire it now.
++        assert_eq!(state(&conn, "evt_r1"), ("dormant".to_string(), None));
++        // The other prompt's fire stays.
++        assert_eq!(state(&conn, "evt_r2"), ("fired".to_string(), Some("cc-prompt-p2".to_string())));
++        assert_eq!(fires(&conn), [("cc-prompt-p2".to_string(), "evt_r2".to_string())]);
++        assert_eq!(report.changed.len(), 1);
++        let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
++        rebuild_intentions(&conn).expect("rebuild");
++        assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live);
++        remove(&path);
++    }
++
++    #[test]
++    fn nothing_to_delete_changes_nothing() {
++        let path = path("nothing");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        // A hand-made row a replay would undo: no replay runs.
++        conn.execute("UPDATE intention SET state = 'fired', fired_by_event_id = 'cc-x'", []).expect("edit");
++        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
++        assert_eq!((report.prompts, report.tool_results, report.changed.len()), (0, 0, 0));
++        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-x".to_string())));
++        remove(&path);
++    }
++
++    #[test]
++    fn a_log_that_cannot_be_replayed_deletes_nothing() {
++        let path = path("unreplayable");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
++        conn.execute("DELETE FROM intention_outcome WHERE event_id = 'evt_r1'", []).expect("edit");
++        let before = (rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn));
++        match delete_recorded_events(&conn, P, A, None) {
++            Err(DeleteError::Rebuild(RebuildError::Unreplayable { event_id, .. })) => assert_eq!(event_id, "evt_r1"),
++            other => panic!("{other:?}"),
++        }
++        assert_eq!((rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn)), before);
++        remove(&path);
++        // F-64's guard: a live fire by a stored event of another kind whose
++        // fire row is gone (a hand edit) stops the replay; nothing is deleted.
++        let path = self::path("unreplayable-guard");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        crate::append_source_event(&conn, &request("evt_note", "test.event", "deploy staging", SourceTrust::Observed))
++            .expect("append");
++        recorded(&conn, Channel::Prompt, "p1", "nothing here", P);
++        conn.execute("DELETE FROM intention_fire WHERE event_id = 'evt_note'", []).expect("edit");
++        let before = (rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn));
++        match delete_recorded_events(&conn, P, A, None) {
++            Err(DeleteError::Rebuild(RebuildError::Unreplayable { event_id, .. })) => assert_eq!(event_id, "evt_note"),
++            other => panic!("{other:?}"),
++        }
++        assert_eq!((rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn)), before);
++        remove(&path);
++    }
++
++    #[test]
++    fn the_delete_itself_writes_zeros_over_the_deleted_text() {
++        let path = path("zeros");
++        let conn = open_shared(&path, 2000).expect("open_shared");
++        // Prompts of about 7 KB: each row runs onto overflow pages (4096-byte
++        // pages), with the value on the first page and on the overflow pages.
++        let filler = "word ".repeat(700);
++        for n in 0..6 {
++            recorded(&conn, Channel::Prompt, &format!("p{n}"), &format!("{CANARY} {filler} {CANARY} {filler} {CANARY}"), P);
++        }
++        recorded(&conn, Channel::Tool, "t1", &format!("the value is {CANARY}"), P);
++        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
++        assert_eq!(busy, 0);
++        assert!(hits(&path)[0] >= 18, "{:?}", hits(&path));
++        delete_recorded_events(&conn, P, A, None).expect("delete");
++        // Only a checkpoint, no VACUUM: the database file holds no copy.
++        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
++        assert_eq!(busy, 0);
++        assert_eq!(hits(&path), [0, 0, 0]);
++        remove(&path);
++    }
++
++    #[test]
++    fn scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads() {
++        let path = path("scrub");
++        let conn = open_shared(&path, 2000).expect("open_shared");
++        let other = open_shared(&path, 2000).expect("open_shared");
++        // Enough text that whole pages are freed.
++        for n in 0..40 {
++            let text = format!("{CANARY} {}", "word ".repeat(300));
++            recorded(&conn, Channel::Prompt, &format!("p{n}"), &text, P);
++            recorded(&conn, Channel::Tool, &format!("t{n}"), &format!("{CANARY} tool{n}"), P);
++        }
++        assert!(hits(&path)[1] > 0);
++        delete_recorded_events(&conn, P, A, None).expect("delete");
++        other.execute_batch("BEGIN; SELECT COUNT(*) FROM source_event;").expect("read");
++        let scrub = scrub_file(&conn).expect("scrub");
++        assert!(scrub.vacuum_failed.is_none() && !scrub.wal_emptied, "{scrub:?}");
++        assert!(hits(&path)[1] > 0, "{:?}", hits(&path));
++        other.execute_batch("COMMIT").expect("end read");
++        let scrub = scrub_file(&conn).expect("scrub");
++        assert!(scrub.clean(), "{scrub:?}");
++        assert_eq!(hits(&path), [0, 0, 0]);
++        assert_eq!(std::fs::metadata(format!("{}-wal", path.display())).expect("wal").len(), 0);
++        drop(other);
++        remove(&path);
++    }
++
++    #[test]
++    fn scrub_also_removes_text_deleted_earlier_without_secure_delete() {
++        let path = path("earlier");
++        let conn = open_shared(&path, 2000).expect("open_shared");
++        for n in 0..40 {
++            recorded(&conn, Channel::Prompt, &format!("p{n}"), &format!("{CANARY} {}", "word ".repeat(300)), P);
++        }
++        // A delete by another tool, with SQLite's default (secure_delete off).
++        conn.execute("DELETE FROM source_event", []).expect("hand delete");
++        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
++        assert_eq!(busy, 0);
++        assert!(hits(&path)[0] > 0, "{:?}", hits(&path));
++        let scrub = scrub_file(&conn).expect("scrub");
++        assert!(scrub.clean(), "{scrub:?}");
++        assert_eq!(hits(&path), [0, 0, 0]);
++        remove(&path);
++    }
++
++    #[test]
++    fn a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another() {
++        let path = path("again");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        for (text, fired) in [("deploy staging now", true), ("nothing here", false)] {
++            recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
++            delete_recorded_events(&conn, P, A, None).expect("delete");
++            // The same id again: no UNIQUE error, the event is stored once.
++            recorded(&conn, Channel::Prompt, "p1", text, P);
++            let stored: i64 = conn
++                .query_row("SELECT COUNT(*) FROM source_event WHERE event_id = 'cc-prompt-p1'", [], |row| row.get(0))
++                .expect("count");
++            assert_eq!(stored, 1, "{text}");
++            let expected = if fired {
++                ("fired".to_string(), Some("cc-prompt-p1".to_string()))
++            } else {
++                ("dormant".to_string(), None)
++            };
++            assert_eq!(state(&conn, "evt_r1"), expected, "{text}");
++            // One fire row when the text fires it again, none otherwise.
++            let fire_row = vec![("cc-prompt-p1".to_string(), "evt_r1".to_string())];
++            assert_eq!(fires(&conn), if fired { fire_row } else { Vec::new() }, "{text}");
++            let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
++            rebuild_intentions(&conn).expect("rebuild");
++            assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live, "{text}");
++            delete_recorded_events(&conn, P, A, None).expect("delete");
++        }
++        remove(&path);
++    }
++
++    #[test]
++    fn scrub_is_clean_only_when_vacuum_ran_and_the_log_was_emptied() {
++        let scrub = |vacuum_failed, wal_emptied| Scrub { vacuum_failed, wal_emptied };
++        assert!(scrub(None, true).clean());
++        assert!(!scrub(None, false).clean());
++        for failure in [ScrubFailure::Busy, ScrubFailure::DiskFull, ScrubFailure::Other] {
++            assert!(!scrub(Some(failure), true).clean(), "{failure:?}");
++            assert!(!scrub(Some(failure), false).clean(), "{failure:?}");
++        }
++    }
++
++    #[test]
++    fn a_failed_vacuum_is_named_by_its_error_code() {
++        use super::failure_of;
++        for (code, failure) in [
++            (5, ScrubFailure::Busy),
++            (5 | (2 << 8), ScrubFailure::Busy),
++            (6, ScrubFailure::Busy),
++            (13, ScrubFailure::DiskFull),
++            (1, ScrubFailure::Other),
++            (10, ScrubFailure::Other),
++            (14, ScrubFailure::Other),
++        ] {
++            let error = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None);
++            assert_eq!(failure_of(&error), failure, "{code}");
++        }
++        assert_eq!(failure_of(&rusqlite::Error::QueryReturnedNoRows), ScrubFailure::Other);
++    }
++
++    /// A small fixed-seed generator, so a failure repeats.
++    struct Rng(u64);
++    impl Rng {
++        fn below(&mut self, n: u64) -> u64 {
++            self.0 ^= self.0 << 13;
++            self.0 ^= self.0 >> 7;
++            self.0 ^= self.0 << 17;
++            self.0 % n
++        }
++    }
++
++    #[test]
++    fn after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing() {
++        const WORDS: [&str; 4] = ["deploy", "staging", "renew", "cert"];
++        for seed in 1..=60u64 {
++            let path = path(&format!("prop-{seed}"));
++            let conn = open(&path).expect("open");
++            let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
++            let mut reminders = Vec::new();
++            let mut recorded_ids = Vec::new();
++            for step in 0..30 {
++                let id = format!("x{step}");
++                match rng.below(6) {
++                    0 => {
++                        let a = WORDS[rng.below(4) as usize];
++                        let b = WORDS[rng.below(4) as usize];
++                        let cue = IntentionCue::Words { words: &[a, b], task_scope: None, expires_at: None };
++                        let rid = format!("evt_r{step}");
++                        let event = request(&rid, "intention.create", &rid, SourceTrust::Verified);
++                        if intend(&conn, &event, &cue).expect("intend") == IntendReport::Created {
++                            reminders.push(rid);
++                        }
++                    }
++                    1 | 2 if !reminders.is_empty() => {
++                        let target = reminders[rng.below(reminders.len() as u64) as usize].clone();
++                        let rid = format!("evt_q{step}");
++                        let event = |kind| request(&rid, kind, "", SourceTrust::Verified);
++                        if rng.below(2) == 0 {
++                            ack_intention(&conn, &event("intention.ack"), &target).expect("ack");
++                        } else {
++                            rearm_intention(&conn, &event("intention.rearm"), &target).expect("rearm");
++                        }
++                    }
++                    _ => {
++                        let text = format!("{} {}", WORDS[rng.below(4) as usize], WORDS[rng.below(4) as usize]);
++                        let channel = if rng.below(2) == 0 { Channel::Prompt } else { Channel::Tool };
++                        let principal = if rng.below(5) == 0 { "prn_other" } else { P };
++                        recorded(&conn, channel, &id, &text, principal);
++                        if principal == P {
++                            recorded_ids.push(match channel {
++                                Channel::Prompt => format!("cc-prompt-{id}"),
++                                Channel::Tool => format!("cc-tool-{id}"),
++                            });
++                        }
++                    }
++                }
++            }
++            let others_before: Vec<String> =
++                ids(&conn).into_iter().filter(|id| !recorded_ids.contains(id)).collect();
++            let only = if seed % 2 == 0 && !recorded_ids.is_empty() {
++                Some(recorded_ids[rng.below(recorded_ids.len() as u64) as usize].clone())
++            } else {
++                None
++            };
++            let report = delete_recorded_events(&conn, P, A, only.as_deref()).expect("delete");
++            let left = ids(&conn);
++            match &only {
++                None => {
++                    assert_eq!(report.prompts + report.tool_results, recorded_ids.len(), "seed {seed}");
++                    assert_eq!(left, others_before, "seed {seed}");
++                }
++                Some(one) => {
++                    assert_eq!(report.prompts + report.tool_results, 1, "seed {seed}");
++                    assert!(!left.contains(one), "seed {seed}");
++                    assert_eq!(left.len(), others_before.len() + recorded_ids.len() - 1, "seed {seed}");
++                }
++            }
++            let missing: i64 = conn
++                .query_row(
++                    "SELECT COUNT(*) FROM intention WHERE fired_by_event_id IS NOT NULL
++                       AND fired_by_event_id NOT IN (SELECT event_id FROM source_event)",
++                    [],
++                    |row| row.get(0),
++                )
++                .expect("missing");
++            assert_eq!(missing, 0, "seed {seed}");
++            let orphans: i64 = conn
++                .query_row(
++                    "SELECT COUNT(*) FROM intention_fire WHERE event_id NOT IN (SELECT event_id FROM source_event)",
++                    [],
++                    |row| row.get(0),
++                )
++                .expect("orphans");
++            assert_eq!(orphans, 0, "seed {seed}");
++            let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
++            rebuild_intentions(&conn).expect("rebuild");
++            assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live, "seed {seed}");
++            remove(&path);
++        }
++    }
++
++    #[test]
++    fn delete_waits_for_another_writer_because_it_takes_the_write_lock_first() {
++        // ADR-016, addendum of 2026-11-13: a writing call takes the write lock
++        // before it reads, so it waits for another writer instead of failing at
++        // once. Connection B holds the write lock and commits after 300 ms; the
++        // delete on connection A, started meanwhile, waits for it and succeeds,
++        // in both forms. A delete that reads first fails at once with "database
++        // is locked".
++        for only in [None, Some("cc-prompt-p1")] {
++            let path = path(&format!("waits-{}", only.is_some()));
++            let a = open_shared(&path, 5000).expect("a");
++            remind(&a, "evt_r1", "check the migration", &["deploy", "staging"]);
++            recorded(&a, Channel::Prompt, "p1", "deploy staging now", P);
++            let b = open_shared(&path, 5000).expect("b");
++            b.execute_batch("BEGIN IMMEDIATE").expect("b holds the write lock");
++            let (started, wait) = std::sync::mpsc::channel();
++            let one = only.map(str::to_string);
++            let delete = std::thread::spawn(move || {
++                started.send(()).expect("send");
++                let result = delete_recorded_events(&a, P, A, one.as_deref()).map(|report| report.prompts);
++                (result, state(&a, "evt_r1"))
++            });
++            wait.recv().expect("started");
++            std::thread::sleep(std::time::Duration::from_millis(300));
++            b.execute(
++                "INSERT INTO intention_word (principal_id, audience, word, intention_id)
++                 VALUES ('prn_other', 'claude-code', 'deploy', 'evt_none')",
++                [],
++            )
++            .expect("b writes");
++            b.execute_batch("COMMIT").expect("b commits");
++            let (result, after) = delete.join().expect("delete thread");
++            assert_eq!(result.ok(), Some(1), "{only:?}");
++            assert_eq!(after, ("dormant".to_string(), None), "{only:?}");
++            drop(b);
++            remove(&path);
++        }
++    }
++}
+diff --git a/engine/src/lib.rs b/engine/src/lib.rs
+index edf0898..c5499cb 100644
+--- a/engine/src/lib.rs
++++ b/engine/src/lib.rs
+@@ -134,6 +134,7 @@ use std::path::Path;
+ pub mod redact;
+ pub mod stored_form;
+ pub mod recorder;
++pub mod delete;
+
+ /// Open a SQLite file and create the source-event table if it is absent.
+ /// It also creates `intention_spec` and `intention` (F-46),
+@@ -2274,6 +2275,15 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
+ /// leaves dormant a reminder that only such an event fired (spec section 9).
+ pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
+     let tx = conn.unchecked_transaction()?;
++    replay_log(&tx)?;
++    tx.commit()?;
++    Ok(())
++}
++
++/// The body of `rebuild_intentions`, run inside the caller's open
++/// transaction, which the caller commits or drops. `delete::delete_recorded_events`
++/// (F-51.8f) runs it in the same transaction as its delete.
++pub(crate) fn replay_log(tx: &Connection) -> Result<(), RebuildError> {
+     tx.execute_batch("DELETE FROM intention_word;")?;
+     let unrecorded: Option<String> = tx
+         .query_row(
+@@ -2332,23 +2342,22 @@ pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
+                 },
+             };
+             match kind.as_str() {
+-                "intention.create" => replay_create(&tx, &event_id)?,
+-                "intention.ack" => replay_request(&tx, &event, RequestKind::Ack)?,
+-                "intention.cancel" => replay_request(&tx, &event, RequestKind::Cancel)?,
+-                "intention.rearm" => replay_request(&tx, &event, RequestKind::Rearm)?,
+-                "intention.adopt" => replay_request(&tx, &event, RequestKind::Adopt)?,
+-                "intention.unadopt" => replay_request(&tx, &event, RequestKind::Unadopt)?,
++                "intention.create" => replay_create(tx, &event_id)?,
++                "intention.ack" => replay_request(tx, &event, RequestKind::Ack)?,
++                "intention.cancel" => replay_request(tx, &event, RequestKind::Cancel)?,
++                "intention.rearm" => replay_request(tx, &event, RequestKind::Rearm)?,
++                "intention.adopt" => replay_request(tx, &event, RequestKind::Adopt)?,
++                "intention.unadopt" => replay_request(tx, &event, RequestKind::Unadopt)?,
+                 _ if kind.starts_with("intention.") => {
+                     return Err(RebuildError::Unreplayable {
+                         event_id,
+                         reason: "kind: not an intention request kind",
+                     });
+                 }
+-                _ => replay_fires(&tx, &event)?,
++                _ => replay_fires(tx, &event)?,
+             }
+         }
+     }
+-    tx.commit()?;
+     Ok(())
+ }
+
+diff --git a/engine/tests/fieldjay_coding_delete.rs b/engine/tests/fieldjay_coding_delete.rs
+new file mode 100644
+index 0000000..04d4ab1
+--- /dev/null
++++ b/engine/tests/fieldjay_coding_delete.rs
+@@ -0,0 +1,303 @@
++//! `fieldjay-coding delete recorded|<event-id>` (F-51.8f), run under the
++//! system `script` command as F-51.6c runs the close commands: a real
++//! pseudo-terminal, no crate. Each test has its own `HOME` and made-up values.
++
++use fieldjay_engine::{intend, open_shared, IntendReport, IntentionCue, NewSourceEvent, SourceTrust};
++use std::io::{Read, Write};
++use std::path::{Path, PathBuf};
++use std::process::{Command, Stdio};
++use std::sync::mpsc;
++use std::time::{Duration, Instant};
++
++const DEADLINE: Duration = Duration::from_secs(20);
++const REFUSAL: &str = "fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted\n";
++/// Made-up values no redaction rule knows, so the recorder stores them: one
++/// in the recorded prompt, one in the recorded tool result.
++const IN_PROMPT: &str = "zqxjcanaryp1";
++const IN_TOOL: &str = "zqxjcanaryt1";
++/// The receipt's line when deleted text may be left in the file.
++const LEFT: &str = "Another program has the file open (a running Claude Code session), so the file was not compacted or its write-ahead log not emptied: deleted text may still be in coding.db and coding.db-wal. Close the sessions and run the same command again.\n";
++/// The receipt's line when it is not.
++const CLEAN: &str = "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.\n";
++
++fn home(name: &str) -> PathBuf {
++    let home = std::env::temp_dir().join(format!("fieldjay-coding-delete-{name}-{}", std::process::id()));
++    let _ = std::fs::remove_dir_all(&home);
++    std::fs::create_dir(&home).expect("home");
++    home
++}
++
++/// Runs `fieldjay-coding event <channel>` with this `HOME` and `input` on
++/// standard input, as the recorder hook does, and checks that it stored.
++fn record(home: &Path, channel: &str, input: &serde_json::Value) {
++    let mut child = Command::new(env!("CARGO_BIN_EXE_fieldjay-coding"))
++        .args(["event", channel])
++        .env("HOME", home)
++        .stdin(Stdio::piped())
++        .stdout(Stdio::null())
++        .spawn()
++        .expect("run fieldjay-coding");
++    child.stdin.take().expect("stdin").write_all(input.to_string().as_bytes()).expect("write");
++    assert_eq!(child.wait().expect("wait").code(), Some(0));
++}
++
++/// A new `HOME` whose coding file holds, in this order: the recorded prompt
++/// `cc-prompt-p1`; a verified word reminder `evt_dl_1` on `deploy staging`;
++/// the recorded tool result `cc-tool-t1`, which fires it. Both recorded
++/// events hold a made-up value (`IN_PROMPT`, `IN_TOOL`) and are stored by the program itself; the reminder
++/// takes the principal the program stored them under. Returned open.
++fn home_with_records(name: &str) -> (PathBuf, rusqlite::Connection) {
++    let home = home(name);
++    let hook = |name: &str| serde_json::json!({"hook_event_name": name, "session_id": "ses_fake", "cwd": "/work/fake"});
++    let mut prompt = hook("UserPromptSubmit");
++    prompt["prompt_id"] = "p1".into();
++    prompt["prompt"] = format!("note {IN_PROMPT}").into();
++    record(&home, "prompt", &prompt);
++    let conn = open_shared(&home.join(".fieldjay/coding.db"), 2000).expect("open_shared");
++    let principal: String = conn
++        .query_row("SELECT principal_id FROM source_event WHERE event_id = 'cc-prompt-p1'", [], |row| row.get(0))
++        .expect("principal");
++    let create = NewSourceEvent {
++        event_id: "evt_dl_1",
++        body: "check the migration",
++        occurred_at: "2020-01-01T00:00:00Z",
++        session_id: "terminal",
++        task_id: "",
++        trace_ids: "[]",
++        contract_version: "fieldjay-coding-0.1",
++        kind: "intention.create",
++        principal_id: &principal,
++        audience: "claude-code",
++        source_trust: SourceTrust::Verified,
++    };
++    let cue = IntentionCue::Words { words: &["deploy", "staging"], task_scope: None, expires_at: None };
++    assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
++    let mut tool = hook("PostToolUse");
++    tool["tool_name"] = "Bash".into();
++    tool["tool_use_id"] = "t1".into();
++    tool["tool_input"] = serde_json::json!({"command": "cat notes"});
++    tool["tool_response"] = serde_json::json!({"stdout": format!("deploy staging {IN_TOOL}")});
++    record(&home, "tool", &tool);
++    (home, conn)
++}
++
++fn script(line: &str) -> Command {
++    let mut command = Command::new("script");
++    if cfg!(target_os = "linux") {
++        command.args(["-qec", line, "/dev/null"]);
++    } else {
++        command.args(["-q", "/dev/null", "/bin/sh", "-c", line]);
++    }
++    command
++}
++
++/// Runs `line` under `script` with this `HOME` and the program in
++/// `$PROGRAM`, types `typed` once `again: ` is on the terminal, and returns
++/// the exit code and what the terminal showed, without carriage returns.
++fn on_terminal(home: &Path, line: &str, typed: Option<&str>) -> (Option<i32>, String) {
++    let mut child = script(line)
++        .env("HOME", home)
++        .env("SHELL", "/bin/sh")
++        .env("PROGRAM", env!("CARGO_BIN_EXE_fieldjay-coding"))
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .spawn()
++        .expect("run the system `script` command");
++    let mut keyboard = child.stdin.take().expect("stdin");
++    let mut screen = child.stdout.take().expect("stdout");
++    let (send, receive) = mpsc::channel();
++    let reader = std::thread::spawn(move || {
++        let mut chunk = [0u8; 4096];
++        while let Ok(read @ 1..) = screen.read(&mut chunk) {
++            let _ = send.send(chunk[..read].to_vec());
++        }
++    });
++    let start = Instant::now();
++    let mut shown = Vec::new();
++    let mut typed = typed;
++    let status = loop {
++        if let Ok(bytes) = receive.recv_timeout(Duration::from_millis(10)) {
++            shown.extend(bytes);
++        }
++        if let Some(text) = typed {
++            if String::from_utf8_lossy(&shown).contains("again: ") {
++                let _ = keyboard.write_all(format!("{text}\n").as_bytes());
++                typed = None;
++            }
++        }
++        if let Some(status) = child.try_wait().expect("try_wait") {
++            break status;
++        }
++        if start.elapsed() > DEADLINE {
++            let _ = child.kill();
++            let _ = child.wait();
++            panic!("no exit after {DEADLINE:?}; the terminal showed {:?}", String::from_utf8_lossy(&shown));
++        }
++    };
++    drop(keyboard);
++    reader.join().expect("reader");
++    shown.extend(receive.try_iter().flatten());
++    (status.code(), String::from_utf8_lossy(&shown).replace('\r', ""))
++}
++
++fn event_ids(conn: &rusqlite::Connection) -> Vec<String> {
++    let mut statement = conn.prepare("SELECT event_id FROM source_event ORDER BY seq").expect("prepare");
++    statement.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("rows")
++}
++
++fn state(conn: &rusqlite::Connection) -> (String, Option<String>) {
++    conn.query_row("SELECT state, fired_by_event_id FROM intention WHERE intention_id = 'evt_dl_1'", [], |row| {
++        Ok((row.get(0)?, row.get(1)?))
++    })
++    .expect("state")
++}
++
++/// How often `value` is in `coding.db`, its `-wal`, and its `-shm`, counted
++/// by a child process. This test process never opens the files itself: its
++/// `close()` would drop every POSIX lock its own connection holds on them
++/// (sqlite.org/howtocorrupt.html, section 2.2), and the program would then
++/// take itself for the file's last connection and empty the log on its own.
++fn hits(home: &Path, value: &str) -> [usize; 3] {
++    ["", "-wal", "-shm"].map(|suffix| {
++        let file = home.join(format!(".fieldjay/coding.db{suffix}"));
++        let out = Command::new("sh")
++            .args(["-c", r#"if [ -f "$1" ]; then grep -a -o "$2" "$1" | wc -l; else echo 0; fi"#, "sh"])
++            .arg(&file)
++            .arg(value)
++            .output()
++            .expect("run sh");
++        String::from_utf8_lossy(&out.stdout).trim().parse().expect("a count")
++    })
++}
++
++fn total(counts: [usize; 3]) -> usize {
++    counts.iter().sum()
++}
++
++#[test]
++fn delete_refuses_when_its_output_or_its_input_is_not_a_terminal() {
++    for (name, line) in [
++        ("output-file", r#"exec "$PROGRAM" delete recorded > "$HOME/stdout""#),
++        ("input-null", r#"exec "$PROGRAM" delete recorded < /dev/null"#),
++    ] {
++        let home = home(name);
++        let (code, shown) = on_terminal(&home, line, None);
++        assert_eq!(code, Some(1), "{shown:?}");
++        assert!(shown.contains(REFUSAL), "{shown:?}");
++        // Refused before the file is opened: no folder, no file.
++        assert!(!home.join(".fieldjay").exists(), "{name}");
++        let _ = std::fs::remove_dir_all(&home);
++    }
++    // On a file that holds records, nothing is deleted.
++    let (home, conn) = home_with_records("refused-with-records");
++    let (code, _) = on_terminal(&home, r#"exec "$PROGRAM" delete recorded < /dev/null"#, None);
++    assert_eq!(code, Some(1));
++    assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again() {
++    let (home, conn) = home_with_records("recorded");
++    assert_eq!(state(&conn), ("fired".to_string(), Some("cc-tool-t1".to_string())));
++    assert!(total(hits(&home, IN_PROMPT)) > 0 && total(hits(&home, IN_TOOL)) > 0);
++    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" delete recorded 2> "$HOME/stderr""#, Some("recorded"));
++    assert_eq!(code, Some(0), "{shown:?}");
++    assert!(
++        shown.starts_with(
++            "This deletes 1 recorded prompt(s) and 1 recorded tool result(s) of this coding agent, as counted now; the receipt counts what was deleted. Reminders are kept; a reminder one of them fired loses that fire, and an open one waits for its cue words again.\nTo delete, type recorded again: "
++        ),
++        "{shown:?}"
++    );
++    assert!(shown.contains(&format!("Deleted 1 recorded prompt(s) and 1 recorded tool result(s).\nReminder evt_dl_1: was fired by cc-tool-t1, now dormant.\n{CLEAN}")), "{shown:?}");
++    assert!(shown.contains("the copy Claude Code already sent to the model provider"), "{shown:?}");
++    assert!(shown.contains("kept in plain text under ~/.claude/projects for 30 days by default"), "{shown:?}");
++    assert!(shown.ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
++    assert!(!shown.contains(IN_PROMPT) && !shown.contains(IN_TOOL), "{shown:?}");
++    assert_eq!(event_ids(&conn), ["evt_dl_1"]);
++    assert_eq!(state(&conn), ("dormant".to_string(), None));
++    assert_eq!(std::fs::read(home.join("stderr")).expect("stderr"), b"");
++    // Counted while this test's connection is still open, so the program was
++    // not the file's last connection: its own scrub emptied the files.
++    assert_eq!(hits(&home, IN_PROMPT), [0, 0, 0]);
++    assert_eq!(hits(&home, IN_TOOL), [0, 0, 0]);
++    drop(conn);
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn delete_deletes_nothing_when_another_word_is_typed() {
++    let (home, conn) = home_with_records("wrong-word");
++    for typed in ["recorde", "Recorded", " recorded", "recorded ", ""] {
++        let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" delete recorded"#, Some(typed));
++        assert_eq!(code, Some(1), "{typed:?} {shown:?}");
++        assert!(shown.ends_with("Not the same. Nothing was deleted.\n"), "{typed:?} {shown:?}");
++    }
++    assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
++    assert_eq!(state(&conn), ("fired".to_string(), Some("cc-tool-t1".to_string())));
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn delete_of_one_event_id_deletes_only_that_recorded_event() {
++    let (home, conn) = home_with_records("one");
++    // Not a recorded event: the reminder's own create, and an unknown id.
++    // Nothing is asked or deleted; the file is still compacted.
++    for id in ["evt_dl_1", "cc-tool-none"] {
++        let (code, shown) = on_terminal(&home, &format!(r#"exec "$PROGRAM" delete {id}"#), None);
++        assert_eq!(code, Some(0), "{shown:?}");
++        assert!(shown.starts_with(&format!("No recorded event {id} in this audience. Nothing was deleted.\n{CLEAN}")), "{shown:?}");
++    }
++    assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
++    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" delete cc-prompt-p1"#, Some("cc-prompt-p1"));
++    assert_eq!(code, Some(0), "{shown:?}");
++    assert!(shown.starts_with("This deletes 1 recorded prompt(s) and 0 recorded tool result(s)"), "{shown:?}");
++    assert!(shown.contains(&format!("Deleted 1 recorded prompt(s) and 0 recorded tool result(s).\n{CLEAN}")), "{shown:?}");
++    assert_eq!(event_ids(&conn), ["evt_dl_1", "cc-tool-t1"]);
++    assert_eq!(state(&conn), ("fired".to_string(), Some("cc-tool-t1".to_string())));
++    assert_eq!(hits(&home, IN_PROMPT), [0, 0, 0]);
++    assert!(total(hits(&home, IN_TOOL)) > 0);
++    drop(conn);
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes() {
++    for (name, word, deleted, kept, again) in [
++        ("reader-all", "recorded", vec![IN_PROMPT, IN_TOOL], vec![], "No recorded prompt or tool result of this coding agent is left to delete.\n"),
++        ("reader-one", "cc-prompt-p1", vec![IN_PROMPT], vec![IN_TOOL], "No recorded event cc-prompt-p1 in this audience. Nothing was deleted.\n"),
++    ] {
++        let (home, conn) = home_with_records(name);
++        // Everything is copied into coding.db first, as when the recorder's
++        // short-lived programs close the file.
++        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
++        assert_eq!(busy, 0);
++        for value in &deleted {
++            assert!(hits(&home, value)[0] > 0, "{name}");
++        }
++        conn.execute_batch("BEGIN; SELECT COUNT(*) FROM source_event;").expect("read");
++        let line = format!(r#"exec "$PROGRAM" delete {word}"#);
++        let (code, shown) = on_terminal(&home, &line, Some(word));
++        assert_eq!(code, Some(1), "{name} {shown:?}");
++        assert!(shown.contains("Deleted "), "{name} {shown:?}");
++        assert!(shown.contains(LEFT), "{name} {shown:?}");
++        // The deleted text is still in coding.db, as the line says.
++        for value in &deleted {
++            assert!(hits(&home, value)[0] > 0, "{name} {value}");
++        }
++        conn.execute_batch("COMMIT").expect("end read");
++        // The same command again: nothing left to delete, nothing asked, the
++        // file compacted and its log emptied.
++        let (code, shown) = on_terminal(&home, &line, None);
++        assert_eq!(code, Some(0), "{name} {shown:?}");
++        assert!(shown.starts_with(&format!("{again}{CLEAN}")), "{name} {shown:?}");
++        for value in &deleted {
++            assert_eq!(hits(&home, value), [0, 0, 0], "{name} {value}");
++        }
++        for value in &kept {
++            assert!(total(hits(&home, value)) > 0, "{name} {value}");
++        }
++        drop(conn);
++        let _ = std::fs::remove_dir_all(&home);
++    }
++}
+```
+
+**Acceptance:**
+- WHEN the owner runs `fieldjay-coding delete recorded` with standard input and output on a terminal AND types `recorded` again THEN every `coding.prompt` and `coding.tool_output` event of the coding pair SHALL be gone, with every `intention_fire` row that names one of them, AND no other row of `source_event`, `intention_fire`, `intention_spec`, `intention_outcome`, `intention_ref`, or `intention_words_given` SHALL change.
+- WHEN `delete <event-id>` names a recorded event of the pair AND the id is typed again THEN only that event and its fire rows SHALL be deleted.
+- WHEN `delete <event-id>` names no recorded event of the pair (an unknown id, one already deleted, another pair's event, or a reminder's own event) THEN nothing SHALL be deleted, the program SHALL print `No recorded event <id> in this audience. Nothing was deleted.` without asking, AND it SHALL still compact the file. WHEN `delete recorded` finds none THEN it SHALL print `No recorded prompt or tool result of this coding agent is left to delete.` without asking, AND compact the file.
+- WHEN standard input or standard output is not a terminal THEN the program SHALL open no file, delete nothing, print `fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted` on stderr, and exit 1.
+- WHEN the typed line is not exactly the argument THEN nothing SHALL be deleted AND the program SHALL print `Not the same. Nothing was deleted.` and exit 1.
+- WHEN a deleted event fired a reminder THEN after the command that reminder SHALL be `dormant` (or what a rebuild of the remaining log gives) AND the receipt SHALL name it with its state and trigger before and after.
+- WHEN a deleted event's id is stored again right after the delete, with no rebuild in between, with the same text or another THEN the append SHALL succeed with no UNIQUE error, the event SHALL be stored once, its fire rows SHALL be exactly the fires it makes then, AND a rebuild SHALL equal the live rows.
+- After any delete, no `fired_by_event_id` and no `intention_fire` row SHALL name an event this delete removed AND `rebuild_intentions` SHALL change no row of `intention` or `intention_word` (property test, 60 seeds).
+- WHEN the remaining log cannot be replayed (a hand edit, or F-64's guard) THEN nothing SHALL be deleted.
+- WHEN another connection holds the write lock and commits within the busy timeout while a delete starts THEN the delete SHALL wait for it and succeed (its transaction takes the write lock first: ADR-016, addendum of 2026-11-13).
+- WHEN no other connection reads the file THEN after the command the deleted text SHALL be in none of `coding.db`, `coding.db-wal`, `coding.db-shm` AND the program SHALL exit 0.
+- WHEN another connection holds a read THEN the receipt SHALL say deleted text may still be in `coding.db` and `coding.db-wal` AND the program SHALL exit 1; running the same command again (either form) after the read ends SHALL ask nothing, compact the file, and exit 0 with the deleted text in none of the three files.
+- WHEN VACUUM fails because the disk is full THEN the receipt SHALL say the disk is too full, not that another program has the file open.
+- WHEN the delete stops on an error THEN its line SHALL be plain words (the event and reason of a log the replay refuses, or a fixed reason for SQLite's errors), never Rust's debug text.
+- The program SHALL never print the text of a recorded event, AND every receipt SHALL end with what the command cannot reach and `Recording goes on: events recorded after this are kept.`
+
+**Verify:**
+- From the repository root, `cargo test --manifest-path engine/Cargo.toml --offline` → library 257 (243 + 14, on `45b5f72` with F-64 and F-65 built; **Depends on** says what to do on another base), program unit 7 (5 + 2), close 2, **delete 5 (new)**, due 5, event 9, terminal 6, doc-tests 0, `0 failed`.
+- `cargo clippy --manifest-path engine/Cargo.toml --offline --all-targets -- -D warnings` prints no warning.
+- `python3 -m pytest contract/ -q` → `7 passed`; `python3 scripts/check_prd.py` → ok.
+- The block checks and the `git diff --name-only` check under **Locked tests**; with only commit 1, `0 passed; 5 failed` for the delete tests and library 243.
+- The breaks below.
+- Mutation testing on the changed functions, writing nothing inside the repository: cargo-mutants 27.1.0, from `engine/`, `d=$(mktemp -d); cargo mutants -j 1 -o "$d" -f src/delete.rs -f src/bin/fieldjay-coding.rs -f src/lib.rs -F 'in delete_recorded_events$|in delete_on$| in delete$|replace delete ->|replace delete_on ->|replace delete_recorded_events ->|"delete"|scrub_file|scrub_line|delete_error_line|failure_of|clean|recorded_counts|reminder_states|replay_log|rebuild_intentions|DeleteError'` → `60 mutants tested`: 54 caught, 2 missed, 4 unviable (run at registration in three shards, `--shard 0/3`, `1/3` and `2/3`, one after another: 11, 17 and 25 minutes). The 4 unviable are `Default::default()` for types with no `Default` (`DeleteError`, `DeleteReport`, `ScrubFailure`, `Scrub`). The 2 missed delete the `"verified"` and `"observed"` arms of the trust `match` in the moved rebuild body (`replay_log`, lines 2339 and 2340 of the scratch build): equivalent, because the replay never reads an event's trust (`replay_create` reads `source_trust` from the stored row; `replay_request`, `replay_fires` and F-64's guard use ids, the pair and the outcome only); both arms were in `rebuild_intentions` before this step. Every mutant of this step's own functions is caught or unviable. Use `-j 1`, and do not set one `CARGO_TARGET_DIR` for the run: with `-j 2` and a shared target folder one job can run another job's test binary and report a mutant as caught (F-65's **Verify**).
+- By hand, on the draft's build (not in the suite and not run again at registration; the code they exercise, `scrub_file`, `scrub_line` and `delete_on`, is unchanged since), with a scratch `HOME`: the review's M-1 and M-2 runs with an outside `sqlite3` reader, and the m-2 run on a 10 MB disk image at 1.2 MB free, gave the lines and byte counts in **Review findings**' fixes. Reader holding a read: `delete recorded` and `delete cc-prompt-p1` each exit 1 with the "Another program has the file open … may still be in coding.db and coding.db-wal" line and the value still in `coding.db` (1/0/0); the same command again (the other connection still open, no read) asks nothing, prints "No recorded prompt or tool result of this coding agent is left to delete." or "No recorded event cc-prompt-p1 in this audience. Nothing was deleted." and the compacted line, and exits 0 with the value 0/0/0. On the disk image at 1.2 MB free: exit 1, "The disk is too full to compact the file …"; after space was freed, the same command again exits 0 and compacts. The builder may repeat them; they are not required.
+
+**Breaks** (46 rows, run at registration on the scratch build of `45b5f72` with F-64 and F-65 as registered and this step, each alone, the whole suite each time, in one worktree restored with `git checkout` and `git clean` after each, every source file's time set to now before each run, and one target folder of its own; in the Break column, `⏎` and the space after it stand for a line break and the next line's indentation, whatever its width, and row 39 is described in words, not quoted; `lib` is the library's 257 tests, `unit` the program's 7, `delete` the new test file's 5; a target not named passes; test names without `delete::tests::`):
+
+| # | File | Break | Failing targets | Failing tests |
+|---|---|---|---|---|
+| 1 | `delete.rs` | `conn.execute_batch("PRAGMA secure_delete = ON")?;` becomes `conn.execute_batch("PRAGMA secure_delete = OFF")?;` | lib `256 passed; 1 failed` | `the_delete_itself_writes_zeros_over_the_deleted_text` |
+| 2 | `delete.rs` | `None => return Err(DeleteError::NotFound),` becomes `None => {}` | lib `256 passed; 1 failed` | `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again` |
+| 3 | `delete.rs` | `Some(kind) if !RECORDED_KINDS.contains(&kind.as_str()) => return Err(DeleteError::NotRecorded),` becomes nothing | lib `256 passed; 1 failed` | `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again` |
+| 4 | `delete.rs` | `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND` becomes `"DELETE FROM source_event⏎ WHERE ?1 = ?1 AND` | lib `255 passed; 2 failed` | `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 5 | `delete.rs` | `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3` becomes `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND ?3 = ?3` | lib `250 passed; 7 failed`; delete `4 passed; 1 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_log_that_cannot_be_replayed_deletes_nothing`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `nothing_to_delete_changes_nothing`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 6 | `delete.rs` | `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3⏎ AND (?4 IS NULL OR event_id = ?4)` becomes `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3⏎ AND (?4 IS NULL OR ?4 = ?4)` | lib `255 passed; 2 failed`; delete `3 passed; 2 failed` | `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 7 | `delete.rs` | `replay_log(&tx).map_err(DeleteError::Rebuild)?;` becomes nothing | lib `250 passed; 7 failed`; delete `4 passed; 1 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_log_that_cannot_be_replayed_deletes_nothing`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 8 | `delete.rs` | `if removed == [0, 0] {` becomes `if false {` | lib `256 passed; 1 failed` | `nothing_to_delete_changes_nothing` |
+| 9 | `delete.rs` | `.filter(\|id\| before.get(*id) != after.get(*id))` becomes `.filter(\|_\| false)` | lib `254 passed; 3 failed`; delete `4 passed; 1 failed` | `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 10 | `delete.rs` | `prompts: removed[0], tool_results: removed[1], changed` becomes `prompts: removed[1], tool_results: removed[0], changed` | lib `255 passed; 2 failed`; delete `4 passed; 1 failed` | `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event` |
+| 11 | `delete.rs` | `["coding.prompt", "coding.tool_output"]` becomes `["coding.prompt", "coding.tool"]` | lib `252 passed; 5 failed`; delete `3 passed; 2 failed` | `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `the_delete_itself_writes_zeros_over_the_deleted_text`, `the_recorder_writes_only_the_two_recorded_kinds`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 12 | `delete.rs` | `AND kind = ?3⏎ AND (?4 IS NULL OR event_id = ?4)",⏎ (principal_id, audience, kind, only),⏎ \|row\|` becomes `AND kind = ?3⏎ AND (?4 IS NULL OR ?4 = ?4)",⏎ (principal_id, audience, kind, only),⏎ \|row\|` | lib `256 passed; 1 failed`; delete `3 passed; 2 failed` | `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 13 | `delete.rs` | `let vacuum_failed = conn.execute_batch("VACUUM").err().map(\|error\| failure_of(&error));` becomes `let vacuum_failed = None;` | lib `255 passed; 2 failed` | `scrub_also_removes_text_deleted_earlier_without_secure_delete`, `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads` |
+| 14 | `delete.rs` | `PRAGMA wal_checkpoint(TRUNCATE)", [], \|row\| row.get(0))?;⏎ Ok(` becomes `PRAGMA wal_checkpoint(PASSIVE)", [], \|row\| row.get(0))?;⏎ Ok(` | lib `256 passed; 1 failed`; delete `3 passed; 2 failed` | `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 15 | `delete.rs` | `wal_emptied: busy == 0 })` becomes `wal_emptied: true })` | lib `256 passed; 1 failed`; delete `4 passed; 1 failed` | `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 16 | `delete.rs` | `let after = reminder_states(&tx)?;⏎ tx.commit()?;` becomes `let after = reminder_states(&tx)?;` | lib `249 passed; 8 failed`; delete `2 passed; 3 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `the_delete_itself_writes_zeros_over_the_deleted_text`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 17 | `lib.rs` | `    replay_log(&tx)?;⏎ tx.commit()?;` becomes `    replay_log(&tx)?;` | lib `247 passed; 10 failed` | `an_event_removed_with_its_fire_rows_can_come_back_and_rebuild_equals_live`, `rebuild_equals_live_after_a_scripted_sequence`, `rebuild_equals_live_for_text_with_a_separate_accent`, `rebuild_follows_the_recorded_fires_and_matches_no_event_again`, `rebuild_follows_the_recorded_outcome_and_decides_nothing`, `rebuild_of_an_empty_log_empties_both_projections`, `rebuild_replays_adopt_requests_and_keeps_adoption`, `rebuild_replays_unadopt_requests_and_keeps_the_latest_answer`, `rebuild_twice_equals_rebuild_once_and_the_rebuilt_index_fires`, `two_shared_connections_in_two_threads_lose_no_write` |
+| 18 | `lib.rs` | `    tx.execute_batch("DELETE FROM intention;")?;⏎ {` becomes `    {` | lib `233 passed; 24 failed`; delete `2 passed; 3 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`, `a_fire_is_written_to_the_log_with_its_event_and_reminder`, `an_event_removed_with_its_fire_rows_can_come_back_and_rebuild_equals_live`, `cue_words_are_kept_as_given_beside_the_folded_words`, `rebuild_equals_live_after_a_scripted_sequence`, `rebuild_equals_live_and_keeps_every_fire_over_random_sequences`, `rebuild_equals_live_for_text_with_a_separate_accent`, `rebuild_follows_the_recorded_fires_and_matches_no_event_again`, `rebuild_follows_the_recorded_outcome_and_decides_nothing`, `rebuild_names_a_row_it_cannot_replay_and_keeps_the_old_rows`, `rebuild_of_an_empty_log_empties_both_projections`, `rebuild_reads_a_body_over_8192_bytes_and_fires_nothing_unrecorded`, `rebuild_replays_a_recorded_fire_then_its_later_ack`, `rebuild_replays_adopt_requests_and_keeps_adoption`, `rebuild_replays_unadopt_requests_and_keeps_the_latest_answer`, `rebuild_stops_at_a_fire_it_cannot_replay_and_keeps_the_old_rows`, `rebuild_twice_equals_rebuild_once_and_the_rebuilt_index_fires`, `rebuild_waits_for_another_writer_because_it_starts_with_a_write`, `two_shared_connections_in_two_threads_lose_no_write` |
+| 19 | program | `["delete", what] => delete(what),` becomes nothing | delete `0 passed; 5 failed` | `delete_deletes_nothing_when_another_word_is_typed`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_refuses_when_its_output_or_its_input_is_not_a_terminal`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 20 | program | `if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {⏎ eprintln!("fieldjay-coding: delete` becomes `if !(std::io::stdin().is_terminal() \|\| std::io::stdout().is_terminal()) {⏎ eprintln!("fieldjay-coding: delete` | delete `4 passed; 1 failed` | `delete_refuses_when_its_output_or_its_input_is_not_a_terminal` |
+| 21 | program | `if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {⏎ eprintln!("fieldjay-coding: delete` becomes `if !std::io::stdout().is_terminal() {⏎ eprintln!("fieldjay-coding: delete` | delete `4 passed; 1 failed` | `delete_refuses_when_its_output_or_its_input_is_not_a_terminal` |
+| 22 | program | `if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {⏎ eprintln!("fieldjay-coding: delete` becomes `if !std::io::stdin().is_terminal() {⏎ eprintln!("fieldjay-coding: delete` | delete `4 passed; 1 failed` | `delete_refuses_when_its_output_or_its_input_is_not_a_terminal` |
+| 23 | program | `if typed.trim_end_matches(['\n', '\r']) != what {` becomes `if false {` | delete `4 passed; 1 failed` | `delete_deletes_nothing_when_another_word_is_typed` |
+| 24 | program | `if typed.trim_end_matches(['\n', '\r']) != what {` becomes `if typed.trim() != what {` | delete `4 passed; 1 failed` | `delete_deletes_nothing_when_another_word_is_typed` |
+| 25 | program | `    Ok(scrub.clean())⏎ }` becomes `    Ok(true)⏎ }` | delete `4 passed; 1 failed` | `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 26 | program | `    write!(out, "{NOT_REACHED}").map_err(shown)?;⏎ ` becomes nothing | delete `4 passed; 1 failed` | `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 27 | program | `let only = (what != "recorded").then_some(what);` becomes `let only = Some(what);` | delete `2 passed; 3 failed` | `delete_deletes_nothing_when_another_word_is_typed`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 28 | program | `    let scrub = scrub_file(conn)⏎ .map_err(\|error\| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;` becomes `    let scrub = Scrub { vacuum_failed: None, wal_emptied: true };` | delete `2 passed; 3 failed` | `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 29 | program | `    for change in &report.changed {` becomes `    for change in &report.changed[..0] {` | delete `4 passed; 1 failed` | `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 30 | program | `    if (prompts, tools) == (0, 0) {` becomes `    if false {` | delete `3 passed; 2 failed` | `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 31 | `delete.rs` | `"DELETE FROM intention_fire WHERE event_id IN (` becomes `"DELETE FROM intention_fire WHERE 0 AND event_id IN (` | lib `252 passed; 5 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again` |
+| 32 | `delete.rs` | `                   AND (?4 IS NULL OR event_id = ?4))",` becomes `                   AND (?4 IS NULL OR ?4 = ?4))",` | lib `255 passed; 2 failed`; delete `3 passed; 2 failed` | `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 33 | `delete.rs` | `                 SELECT event_id FROM source_event⏎ WHERE principal_id = ?1 AND` becomes `                 SELECT event_id FROM source_event⏎ WHERE ?1 = ?1 AND` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 34 | `delete.rs` | `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3` becomes `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND ?2 = ?2 AND kind = ?3` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 35 | `delete.rs` | `AND audience = ?2 AND kind = ?3` (all 3) becomes `AND ?2 = ?2 AND kind = ?3` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 36 | `delete.rs` | `conn.execute_batch("PRAGMA secure_delete = ON")?;` becomes `conn.execute_batch("PRAGMA secure_delete = FAST")?;` | lib `256 passed; 1 failed` | `the_delete_itself_writes_zeros_over_the_deleted_text` |
+| 37 | `delete.rs` | `self.vacuum_failed.is_none() && self.wal_emptied` becomes `self.wal_emptied` | lib `256 passed; 1 failed`; unit `6 passed; 1 failed` | `scrub_is_clean_only_when_vacuum_ran_and_the_log_was_emptied`, `the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` |
+| 38 | `delete.rs` | `AND audience = ?2 AND kind = ?3` (all 3) becomes `AND audience = ?2 AND event_id LIKE (CASE ?3 WHEN 'coding.prompt' THEN 'cc-prompt-%' ELSE 'cc-tool-%' END)` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 39 | `delete.rs` | the fire-row delete made a no-op, and after the event delete `DELETE FROM intention_fire WHERE event_id NOT IN (SELECT event_id FROM source_event)` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 40 | `delete.rs` | `"PRAGMA wal_checkpoint(TRUNCATE)", [], \|row\| row.get(0))?;` becomes `"PRAGMA wal_checkpoint(RESTART)", [], \|row\| row.get(0))?;` | lib `256 passed; 1 failed`; delete `4 passed; 1 failed` | `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 41 | program | `            None => writeln!(out, "No recorded prompt or tool result of this coding agent is left to delete."),⏎ }⏎ .map_err(shown)?;` becomes `            None => writeln!(out, "No recorded prompt or tool result of this coding agent is left to delete."),⏎ }⏎ .map_err(shown)?;⏎ return Ok(false);` | delete `3 passed; 2 failed` | `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 42 | `delete.rs` | `Some(ErrorCode::DiskFull) => ScrubFailure::DiskFull,` becomes nothing | lib `256 passed; 1 failed` | `a_failed_vacuum_is_named_by_its_error_code` |
+| 43 | program | `deleted text may still be in coding.db and coding.db-wal. Close the sessions` becomes `deleted text may still be in coding.db-wal. Close the sessions` | unit `6 passed; 1 failed`; delete `4 passed; 1 failed` | `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`, `the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` |
+| 44 | program | `        (Some(ScrubFailure::DiskFull), _) => "The disk is too full` becomes `        (Some(ScrubFailure::Busy), _) => "The disk is too full` | unit `6 passed; 1 failed` | `the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` |
+| 45 | `delete.rs` | `    if removed == [0, 0] {` becomes `    tx.execute("DELETE FROM intention_words_given", [])?;⏎ if removed == [0, 0] {` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 46 | `delete.rs` | `let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;` becomes `let tx = conn.unchecked_transaction()?;` | lib `256 passed; 1 failed` | `delete_waits_for_another_writer_because_it_takes_the_write_lock_first` |
+
+Rows 31 to 33 are the fire-row delete's own breaks; rows 34 to 40 are the review's wrong versions (m-1 and M-3); rows 41 to 44 pin the draft's fixes (M-2's rerun, m-2's disk-full line, M-1's file names); row 45 pins F-65's table (change 3) and row 46 the write lock (change 2). Row 39 is two edits: the fire-row delete made a no-op, and a `NOT IN` delete added after the event delete. Row 18 is re-anchored on the registered body (it removes `tx.execute_batch("DELETE FROM intention;")?;`, so the replay inserts over the old rows). Row 46 is a timing test, as F-64's row 18 is: if the delete's thread started only after the other connection committed (over 300 ms late), the test would pass under the break too; it cannot fail on correct code.
+
+Restore with `git checkout -- engine` and rerun to the full count.
+
+**Must not:** change any existing test (F-64's and F-65's included) or the usage line; change what `rebuild_intentions` or `replay_fires` does (the rebuild's body moves, nothing in it changes); touch `recorder.rs`, `redact.rs`, `stored_form.rs`, `open_shared`, or the close commands; add a dependency or a feature; start the delete's transaction with a read (choice 10); delete any `intention.` event, any row of `intention_spec`, `intention_outcome`, `intention_ref`, or `intention_words_given` (F-65's addendum, decision 4: a row of it is removed only with its create, and this step deletes no create), or any `intention_fire` row of an event it does not delete; delete the file; print or log any part of a recorded event's text; add a flag, an environment variable, or an argument that skips the terminal check or the typed-again confirmation, or that chooses another principal or audience; store a receipt or any other event; let `event`, `due`, or any MCP tool reach the delete; install a hook or edit `~/.claude/settings.json`; touch `~/.fieldjay`; run the program without a scratch `HOME`. If a count, a test, or a break differs from this ticket, stop and report it.
+**Patch or fix:** Patch — a new owner command and engine function; no existing behaviour changes.
+**Research flags:**
+- **Copies the command cannot reach** (stated on every receipt): the copy Claude Code already sent to the model provider with each prompt and tool result (data-usage page: the data sent "includes all user prompts and model outputs"; the provider's retention depends on the account, 30 days for commercial accounts by default, read live 2026-12-05); Claude Code's own session transcripts, kept in plain text under `~/.claude/projects` for 30 days by default (same page), which hold the same prompts and tool output before redaction (the owner's decision, memo D-088 Q5: the receipt names them, and no later step clears them); backups and copies of `~/.fieldjay` (Time Machine, snapshots, synced folders); blocks the disk or file system kept from before (a truncated or deleted `-wal` file, or a deleted `-journal` file, is not overwritten: a TRUNCATE checkpoint leaves the log "truncated to zero bytes", `c3ref/wal_checkpoint_v2.html`; not measured, low confidence either way). Whether Time Machine is on for the owner is not known here.
+- **A full disk** makes `VACUUM` fail (it can need up to twice the file's size free: "as much as twice the size of the original database file is required in free disk space", `lang_vacuum.html`, read live 2026-12-06); the receipt says so and the owner frees space and runs the same command again. Measured by hand on a 10 MB disk image only, on the draft's build.
+- **The checkpoint needs every reader gone:** with Claude Code sessions open, `due` and the recorder hooks open the file briefly; the program does not wait for a reader or retry, it says so and the owner runs the same command again. A `kill -9` during VACUUM leaves the text in `coding.db` until the next run (or the next checkpoint). While the delete or its `VACUUM` holds the write lock, a recorder hook waits up to its busy timeout (2000 ms); a VACUUM of a large file can take longer, and that hook then stores nothing and exits 1 with a fixed reason (F-51.8d). Measured by the senior review of this ticket's PR (#434), with a release build on a loaded machine: on a 165 MB file (40,000 tool outputs of about 2 KB, 20 reminders), the delete with its replay took 0.38 s and the scrub (VACUUM and the TRUNCATE checkpoint) 2.2 s, over the hooks' 2000 ms busy timeout; a hook that fired during the scrub stored nothing and exited 1. So the owner runs the command with no Claude Code session open (the CLAUDE.md bullet of the docs commit says so). The confirmation line does not say it: a test pins that line whole, and the step changes no test.
+- **The base is two registered tickets, not code.** The patch is cut on F-64 and F-65 as registered (rebuilt byte for byte). If either is changed before it is built (F-65 was: revised by PR #436, merged as `d72a57a`), or built differently, this patch is cut again on what merged (**Depends on**).
+- **Linux:** not run.
+**Order:** F-64, then F-65, then F-51.8f, then F-51.8c (memo D-086 item 3), then F-51.9 (memo D-087 item 1, confirmed by the owner, memo D-088). F-64 and F-65 change only `lib.rs`; this step's `lib.rs` change is one module line and the move of the rebuild's body (this step owns that rebase, F-64's **Blocks**). F-51.9 lands after this and still applies: its two anchors in `main` (`/// The owner's principal and the coding audience (spec section 3).`, line 59 of the program at `45b5f72`, and `["due"] => due(),`, line 74) are untouched, git follows its `git mv` of the program, and its own **Must not** forbids it to change `lib.rs` (its Verify compares `lib.rs` with `origin/main`, so this step's edits are simply part of its base); it re-measures its counts on `main` as its Status already says, and its MCP tools stay create, list, and get. F-51.8e (PR #431, tests only in `recorder.rs`) shares no code file; whichever is built second re-measures the library count. F-51.13 (PR #424, `growth`) adds an arm to the same `match`: a one-line merge. F-51.11 (PR #424) redacts a reminder's text at create, which this step does not cover.
+**Owner's decisions of 2026-12-06 (memo D-088)** (the draft's five owner questions; each is what this ticket builds):
+- **Q1 (scope of the forms):** both, `delete recorded` and `delete <event-id>`.
+- **Q2 (what a delete does to a fire):** the delete takes the fire back, and the reminder is `dormant` again (memo D-087 item 2, now confirmed; ADR-016 addendum of 2026-12-05, decision 3). Keeping the fire row with a trigger that no longer exists was not chosen: the same id could then not be stored again (M-2).
+- **Q3 (a stored receipt):** the receipt is on the terminal only; nothing is stored, as PRD §4.0 says ("issues no receipt").
+- **Q4 (the whole file):** the command does not offer to remove the whole file; the owner removes `coding.db` and its `-wal` and `-shm` files by hand, while no session runs, when he wants that.
+- **Q5 (Claude Code's transcripts):** the receipt only names Claude Code's own transcripts under `~/.claude/projects` as not reached; no later step clears them.
+
 ### F-51.8c — The owner installs the two recorder hooks and checks them live
 
-**Status:** ready once F-51.8b and F-51.8d (added 2026-12-02; memo D-079) have merged and the program is installed where F-51.5 installed `fieldjay-coding`, and bug F-B2 (this file's bug log) is fixed, and F-51.8e (tests only; added 2026-12-05, memo D-086 item 2) has merged, and F-64 (fires recorded in the log; added 2026-12-05, memo D-087 item 1, Claude's default; the owner may override it) has merged. The owner gave the go for hook edits in `~/.claude/settings.json` on 2026-11-13; this step is the owner's to apply. Nothing here was applied by the planner: the two scripts below were run only on synthetic settings files in a scratch `HOME` (**What the planner measured**). Revised 2026-11-13 after the senior review of PR #140 (reviewer A) and again after the round-2 review (reviewer D; **Review fixes** below).
+**Status:** ready once F-51.8b and F-51.8d (added 2026-12-02; memo D-079) have merged and the program is installed where F-51.5 installed `fieldjay-coding`, and bug F-B2 (this file's bug log) is fixed, and F-51.8e (tests only; added 2026-12-05, memo D-086 item 2) has merged, and F-64 (fires recorded in the log; added 2026-12-05, memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088) has merged, and F-51.8f (the owner's delete of recorded prompts and tool results; added 2026-12-06, the owner, memo D-086 item 3) has merged and is in the installed program. The owner gave the go for hook edits in `~/.claude/settings.json` on 2026-11-13; this step is the owner's to apply. Nothing here was applied by the planner: the two scripts below were run only on synthetic settings files in a scratch `HOME` (**What the planner measured**). Revised 2026-11-13 after the senior review of PR #140 (reviewer A) and again after the round-2 review (reviewer D; **Review fixes** below).
 **PR:** no code PR. One docs PR afterwards records the live result in this ticket's **Status**, flips `F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5` in the Status paragraph of `steps.md` to `F-51.8c (the owner installs its hooks) is done`, and flips `F-51.8c is the owner's hook install after it.` in `intentions-v1.md` §10 to `F-51.8c (the owner's hook install) is done.` (if either phrase is missing, stop and report).
-**Depends on:** F-51.8b merged and installed; F-51.8d merged and in the installed program (added 2026-12-02; memo D-079); F-51.5 done (its install path, and its live check that hooks run in each client the owner uses); bug F-B2 fixed (this file's bug log; added 2026-12-04: with the hooks on, a tool output that holds an `Authorization` header as a name/value pair stores its token); F-51.8e merged (added 2026-12-05; the owner, memo D-086 item 2); F-64 merged (added 2026-12-05; memo D-087 item 1, Claude's default; the owner may override it): once the hooks are on, the recorder's events can fire reminders, and a fire stored before F-64 is one a rebuild cannot replay (F-64's **Blocks**).
+**Depends on:** F-51.8b merged and installed; F-51.8d merged and in the installed program (added 2026-12-02; memo D-079); F-51.5 done (its install path, and its live check that hooks run in each client the owner uses); bug F-B2 fixed (this file's bug log; added 2026-12-04: with the hooks on, a tool output that holds an `Authorization` header as a name/value pair stores its token); F-51.8e merged (added 2026-12-05; the owner, memo D-086 item 2); F-64 merged (added 2026-12-05; memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088): once the hooks are on, the recorder's events can fire reminders, and a fire stored before F-64 is one a rebuild cannot replay (F-64's **Blocks**); F-51.8f merged and in the installed program (added 2026-12-06; the owner, memo D-086 item 3: a minimal delete of recorded data is built before the hooks go live, so that a secret redaction misses can leave the file).
 **Blocks:** F-51.9 (its create path writes into a file the recorder also writes) and the first real-week measurements (refused events, withheld events, dropped words).
 **Research:** latest: the builder re-reads the hooks page on the day for `UserPromptSubmit` and `PostToolUse` input, the shell form of a command hook, and the `onFailure`, `timeout`, and `async` fields. Read live 2026-11-13 (by the planner and by the reviewer): a command hook without `args` runs in shell form (`sh -c` on macOS); on `UserPromptSubmit` exit 2 blocks the prompt and any other non-zero exit is a non-blocking notice; a Bash command that exits non-zero fires `PostToolUseFailure`, not `PostToolUse`; `"*"` matches every tool.
 **Model:** Sonnet 5.5 prepares the commands with the owner; the owner applies them.
@@ -17902,13 +19667,13 @@ PY
 
 **Status:** registered 2026-12-06, not started. Its PR opens only when the cooldown gate (**Change** step 2) prints nothing: measured live on 2026-12-06 at 02:25 IST, that is **2026-12-10 03:23 IST at the earliest** (**Dependencies**). The owner chose to wait, with no exception for `pin-project-lite` (memo D-088, 2026-12-06). Commits 1 and 2 may be written and tested before then, once F-64 and F-65 have merged. Ticket revised 2026-12-05 from `main` at `381c698` by an Opus 5.5 planner, and registered 2026-12-06 from `main` at `45b5f72`, whose `engine/` is byte-identical to `381c698`'s. Every count, anchor, version and command below was measured again on 2026-12-06 on a scratch copy of `45b5f72` with F-64's and F-65's code commits applied from their registered tickets (library 243), with a scratch `HOME`, `CARGO_HOME` and target folder, made-up values, and the stable toolchain called by its own path: rustc 1.98.0 and cargo 1.98.0, `stable-aarch64-apple-darwin`. The owner's decisions of 2026-12-05 (memo D-086): (1) build variant B, the local MCP server, now; (2) F-51.8c waits for F-51.8e to merge; (3) a minimal "delete my data" command for the coding audience (F-51.8f) is built before F-51.8c goes live. Variant B works with the sandbox on or off, so the F-51.7 trial week no longer gates this step. The owner's decisions of 2026-12-06 (memo D-088) are written in below as decided (**Owner decisions**): the permission rules, user scope, the dependency go with RUSTSEC-2026-0543 named, waiting for the cooldown, and the build order of memo D-087 items 1 to 3, now confirmed. A fresh Opus 5.5 session attacked the first revision on 2026-12-05 (0 blocker, 4 major, 7 minor, 8 nit; the trust label held against every input it sent); every finding was reproduced on a scratch copy and is fixed here (**Review fixes**). What changed from the 2026-11-13 ticket: the create path now calls `redact` on the text and on every cue word (this absorbs F-51.11, which PR #424 registered as a docs-only change to this ticket; F-51.11 is not built separately); the cooldown gate's current lines and the owner's choice to wait; the counts (library 243 on the F-64 and F-65 base, program unit 5 before and 18 after); the locked tests (F-51.8d's two program tests, `fieldjay_coding_event.rs`, `recorder.rs`); the live check's SQL (no `?mode=ro`, which fails on a fresh file); the live check now closes what it creates; the docs commit no longer edits `docs/coding-agent-setup.md` (that file does not exist on `main`; the "Model tools" section moves to F-51.9a); and the owner's demo check, F-51.9a, is registered after this ticket. Variant A (a shell command) was dropped by the owner's choice of 2026-12-05.
 **PR:** one, three commits: the move, the code and tests, the docs.
-**Depends on:** F-51.1 (`open_shared`), F-51.3 (`redact`), F-51.4 (`fieldjay-coding`, `PRINCIPAL`, `AUDIENCE`, `open_coding_file`, `shown_id`, `one_line`), F-51.6a (`intention_adopted`, `adopt_intention`), F-51.6b (`due_text` and its "agent-made, adopted" wording), F-51.8b and F-51.8d (the recorder, which skips this server's tools by name): all merged on `main` at `45b5f72`. The owner's go for the MCP dependency set (given 2026-11-13; re-confirmed 2026-12-06 with RUSTSEC-2026-0543 named, memo D-088). The cooldown gate printing nothing. **F-64 merged** (every word fire saved in the log table `intention_fire`, and the rebuild replays those rows). Why: without F-64, a rebuild silently un-fires reminders that this create path made and a recorded event fired. **F-65 merged, as revised** (cue words also kept as given, in `intention_words_given`). The owner answered F-65's questions on 2026-12-06 (memo D-088): Q1, no backfill; Q2, `intend` itself also refuses a cue word that `redact::redact` changes or cannot check; Q3, every given spelling is kept, in order, and a create may list only a limited number of cue words. That revision is a separate docs PR, not merged on 2026-12-06. Why this step waits for F-65: its unit tests count F-65's table (the `rows` helper fails on a file without it), and under Q1 a reminder this path created before F-65 would keep only its folded words, so its typed spelling would be lost for good. **F-51.8f merged** (the minimal delete command for the coding audience; its ticket is registered by a separate docs PR) and **F-51.8c** done before this step: both by order only. Build order (memo D-087 items 1 to 3, confirmed by the owner on 2026-12-06, memo D-088): F-64 → F-65 → F-51.8f → F-51.8c → F-51.9 → F-51.9a. F-64 is a dependency of this step, and F-65 one for its tests; the rest is order. None of F-51.8f, F-51.8c, F-51.5, F-51.7 or F-51.8e is needed to build or test this step. The owner's install and live check (after merge) need F-51.5 Stage B done, because the live check reads the session-start line.
-**Merge order for `engine/src/bin/fieldjay-coding.rs`:** commit 1 is `mkdir -p engine/src/bin/fieldjay-coding && git mv engine/src/bin/fieldjay-coding.rs engine/src/bin/fieldjay-coding/main.rs` with no content change (`git mv` alone fails: the folder does not exist), and commit 2 adds five lines at two anchors (on `45b5f72`, line 59 `/// The owner's principal and the coding audience (spec section 3).` and line 74 `        ["due"] => due(),`, each exactly once). F-51.8f (the delete command) also edits this file and, by the order above, merges first. Its draft (2026-12-05) adds `use` lines near the top, one arm in `main`, a function, and tests in the program's `mod tests` block, and keeps both anchors. So F-51.9's move carries F-51.8f's changes; check that each anchor occurs once before commit 2. If F-51.9 merges first after all, F-51.8f edits `engine/src/bin/fieldjay-coding/main.rs` instead. F-51.13 and F-51.14 (PR #424) edit the file after this step. As of 2026-12-06 03:50 IST three docs PRs are open: #434 (F-51.8f's ticket), #435 (this ticket) and #436 (F-65's revision). #434 merges before #435 (the build order). #435 then merges `main` in, with no force-push, and keeps both PRs' wording in `docs/steps.md` line 3 (the Status paragraph), the order sentence of `docs/intentions-v1.md` §11 and the F-51 sentences of its §10, and `docs/prd/log.md` (both entries, `main`'s first). F-51.8e (tests in `engine/src/recorder.rs`) touches no file this step touches. **Rebase on F-64, F-65 and F-51.8f** and re-count: library 232 on `45b5f72`, 240 after F-64 (its ticket) and 243 after F-65 as registered (measured 2026-12-06 from both tickets' text); F-65's revision and F-51.8f change these, so use `main`'s counts. Measured 2026-12-06: this step's commits on the F-64 and F-65 base give library 243, program unit 18, close 2, due 5, event 9, terminal 6, `mcp_stdio` 3.
+**Depends on:** F-51.1 (`open_shared`), F-51.3 (`redact`), F-51.4 (`fieldjay-coding`, `PRINCIPAL`, `AUDIENCE`, `open_coding_file`, `shown_id`, `one_line`), F-51.6a (`intention_adopted`, `adopt_intention`), F-51.6b (`due_text` and its "agent-made, adopted" wording), F-51.8b and F-51.8d (the recorder, which skips this server's tools by name): all merged on `main` at `45b5f72`. The owner's go for the MCP dependency set (given 2026-11-13; re-confirmed 2026-12-06 with RUSTSEC-2026-0543 named, memo D-088). The cooldown gate printing nothing. **F-64 merged** (every word fire saved in the log table `intention_fire`, and the rebuild replays those rows). Why: without F-64, a rebuild silently un-fires reminders that this create path made and a recorded event fired. **F-65 merged, as revised** (cue words also kept as given, in `intention_words_given`). The owner answered F-65's questions on 2026-12-06 (memo D-088): Q1, no backfill; Q2, `intend` itself also refuses a cue word that `redact::redact` changes or cannot check; Q3, every given spelling is kept, in order, and a create may list only a limited number of cue words. That revision is PR #436, merged as `d72a57a` on 2026-12-06. Why this step waits for F-65: its unit tests count F-65's table (the `rows` helper fails on a file without it), and under Q1 a reminder this path created before F-65 would keep only its folded words, so its typed spelling would be lost for good. **F-51.8f merged** (the minimal delete command for the coding audience; its ticket is registered by PR #434, merged as `a2dff41`) and **F-51.8c** done before this step: both by order only. Build order (memo D-087 items 1 to 3, confirmed by the owner on 2026-12-06, memo D-088): F-64 → F-65 → F-51.8f → F-51.8c → F-51.9 → F-51.9a. F-64 is a dependency of this step, and F-65 one for its tests; the rest is order. None of F-51.8f, F-51.8c, F-51.5, F-51.7 or F-51.8e is needed to build or test this step. The owner's install and live check (after merge) need F-51.5 Stage B done, because the live check reads the session-start line.
+**Merge order for `engine/src/bin/fieldjay-coding.rs`:** commit 1 is `mkdir -p engine/src/bin/fieldjay-coding && git mv engine/src/bin/fieldjay-coding.rs engine/src/bin/fieldjay-coding/main.rs` with no content change (`git mv` alone fails: the folder does not exist), and commit 2 adds five lines at two anchors (on `45b5f72`, line 59 `/// The owner's principal and the coding audience (spec section 3).` and line 74 `        ["due"] => due(),`, each exactly once). F-51.8f (the delete command) also edits this file and, by the order above, merges first. Its draft (2026-12-05) adds `use` lines near the top, one arm in `main`, a function, and tests in the program's `mod tests` block, and keeps both anchors. So F-51.9's move carries F-51.8f's changes; check that each anchor occurs once before commit 2. If F-51.9 merges first after all, F-51.8f edits `engine/src/bin/fieldjay-coding/main.rs` instead. F-51.13 and F-51.14 (PR #424) edit the file after this step. PR #434 (F-51.8f's ticket) merged as `a2dff41` and PR #436 (F-65's revision) as `d72a57a`, both before this ticket's PR #435, which then merged `main` in with a merge commit (no rebase, no force-push). Git found conflicts in `docs/intentions-v1.md` §10 (the F-51 paragraph) and §11 (the F-51.8 and F-51.9 rows of the step table, and the order sentence), in `docs/prd/log.md` (#434's and #436's entries against this ticket's) and in `docs/steps.md` line 3 (the Status paragraph). Each kept both sides: §10 and line 3 keep this ticket's F-51.9 wording and add #434's F-51.8f sentence; §11 takes #434's F-51.8 row and this ticket's F-51.9 row, and §11's order sentence and line 3's order sentence name F-51.8f in #434's words; `docs/prd/log.md` keeps every entry word for word, #434's, then #436's three, then this ticket's. F-51.8e (tests in `engine/src/recorder.rs`) touches no file this step touches. **Rebase on F-64, F-65 and F-51.8f** and re-count: library 232 on `45b5f72`, 240 after F-64 (its ticket) and 243 after F-65 as registered (measured 2026-12-06 from both tickets' text); F-65's revision and F-51.8f change these, so use `main`'s counts. Measured 2026-12-06: this step's commits on the F-64 and F-65 base give library 243, program unit 18, close 2, due 5, event 9, terminal 6, `mcp_stdio` 3.
 **Blocks:** F-51.9a (the owner's end-to-end demo check). The recorder already skips this server's tools by name: `OWN_MCP_PREFIX = "mcp__fieldjay__"` (`engine/src/recorder.rs` line 27).
 **Research:** latest, done and dated. Read again live on 2026-12-06, 02:25 to 02:40 IST: the cooldown gate (its exact output is under **Dependencies**); the OSV batch query over the 77 added versions (`https://api.osv.dev/v1/querybatch`: one hit, RUSTSEC-2026-0543, its OSV record last modified 2026-11-17); the crates.io API for `rmcp`, `rmcp-macros`, `tokio`, `pin-project-lite`, `sha2` and `android_system_properties` (versions, dates, yanked flags). Read live on 2026-12-05, 02:50 to 03:40 IST, and not read again: crates.io API for every added package (versions, `created_at`, `yanked`, licences; registry pages `https://crates.io/crates/rmcp` and siblings); OSV batch query over the 77 added versions (`https://api.osv.dev/v1/querybatch`) and the RustSec advisory-db through `gh api` (`crates/chrono/RUSTSEC-2026-0543.md`, assigned in commit `233155b402` on 2026-11-17); `gh api` on `taiki-e/pin-project-lite` (release v0.2.19 of 2026-12-02 fixes issue #100, an unsoundness; every earlier version is yanked) and on `modelcontextprotocol/modelcontextprotocol` releases (`2026-07-28` is still the latest spec release); `npm view @anthropic-ai/claude-code` (2.1.337, modified 2026-12-04T19:24Z); `https://code.claude.com/docs/en/mcp.md` (`claude mcp add --transport stdio`, `--scope user`, `claude mcp get`, `claude mcp remove`; precedence local, then project, then user, then plugin-provided servers, then claude.ai connectors, which are matched by endpoint, not by name) and `permissions.md` (`mcp__<server>__<tool>` rules). The November research (the `rmcp` 3.10.0 source, both protocol revisions, the stdio stop sequence) still holds: the protocol tests below pass on today's lock.
 **Model:** Opus 5.5 — `intentions-v1.md` §11's step table names Opus 5.5 for F-51.9 ("it fixes a trust label at the channel"); it is also a second FR-24 enforcement point and handles secrets on a write path (FR-23).
 **Senior review:** required — a new channel into the log, labelled by construction; secret handling on that channel; and a dependency set. Opus 5.5 in a session that did not build it.
-**Confidence:** 0.82 — the whole of commits 1 and 2, as written below, was built again on 2026-12-06 on a scratch copy of `45b5f72` with F-64 and F-65 applied from their registered tickets: every test passes with the feature on and off, `cargo clippy` is silent both ways, each of the 23 breaks (the reviewers' three wrong implementations among them) fails exactly the tests its row names (rows 1 to 16 and X-1 to X-3 as on 2026-12-05, except that rows 2 and 7 now also fail the schema test; rows 17 to 20 added in the two review rounds below), and the gate and OSV give the same results as the day before. On 2026-12-05, every input the attack review sent was sent again to the fixed program and none reached a reply, stderr or the file except the forms **Limits** names (and an unknown JSON-RPC method name, which the client writes, not the model: **Research flags**), and the demo chain (MCP `create` with words, a recorded tool output that fires it, `due`, the owner's `ack` under a pseudo-terminal, `due` empty) ran end to end with the built program. The owner has answered every question this step had. Not higher: the server has never run under Claude Code itself (the live check settles it); F-65's revision (PR #436) is not merged yet, so the counts, breaks 10 and 12, and the reply when `intend` refuses a cue word must be measured again on the F-65 that merges; the cooldown gate depends on the day it is run; and auto mode's handling of a default-prompt MCP tool is unchecked. Why 0.82 and not 0.85: an attack on the registered ticket found a form of the cue words the check missed (the engine's fold, a dotted capital I), which stored a key id. It is fixed and tested, but the check lists forms one by one, so a form no one has listed yet may also get through; **Limits** names the ones known. Not lower: the fix was reproduced before and after on the scratch copy, the other 19 breaks still fail exactly as before, and every owner question is closed.
+**Confidence:** 0.82 — the whole of commits 1 and 2, as written below, was built again on 2026-12-06 on a scratch copy of `45b5f72` with F-64 and F-65 applied from their registered tickets: every test passes with the feature on and off, `cargo clippy` is silent both ways, each of the 23 breaks (the reviewers' three wrong implementations among them) fails exactly the tests its row names (rows 1 to 16 and X-1 to X-3 as on 2026-12-05, except that rows 2 and 7 now also fail the schema test; rows 17 to 20 added in the two review rounds below), and the gate and OSV give the same results as the day before. On 2026-12-05, every input the attack review sent was sent again to the fixed program and none reached a reply, stderr or the file except the forms **Limits** names (and an unknown JSON-RPC method name, which the client writes, not the model: **Research flags**), and the demo chain (MCP `create` with words, a recorded tool output that fires it, `due`, the owner's `ack` under a pseudo-terminal, `due` empty) ran end to end with the built program. The owner has answered every question this step had. Not higher: the server has never run under Claude Code itself (the live check settles it); F-65's revision (PR #436, merged as `d72a57a`) is a ticket, not built yet, so the counts, breaks 10 and 12, and the reply when `intend` refuses a cue word must be measured again on the F-65 that merges; the cooldown gate depends on the day it is run; and auto mode's handling of a default-prompt MCP tool is unchecked. Why 0.82 and not 0.85: an attack on the registered ticket found a form of the cue words the check missed (the engine's fold, a dotted capital I), which stored a key id. It is fixed and tested, but the check lists forms one by one, so a form no one has listed yet may also get through; **Limits** names the ones known. Not lower: the fix was reproduced before and after on the scratch copy, the other 19 breaks still fail exactly as before, and every owner question is closed.
 **Serves:** intentions §11 (the model can create and list; every model call `untrusted`; no ack, cancel, re-arm, adopt or unadopt); PRD FR-21; FR-23 (redaction before persistence on this write path too); FR-24 (an unadopted agent-made reminder's text is withheld from the model's own `list` and `get`); FR-30; ADR-013 (the server is Rust, in the one runtime); memo D-060 items 1, 2, 4; memo D-086.
 **Files:** `engine/Cargo.toml` (four optional dependencies, one feature); `engine/Cargo.lock`; `engine/src/bin/fieldjay-coding.rs` → `engine/src/bin/fieldjay-coding/main.rs` (moved, then five lines); `engine/src/bin/fieldjay-coding/mcp.rs` (new); `engine/tests/mcp_stdio.rs` (new); `docs/steps.md` (this ticket's **Status**; one sentence of the Status paragraph); `docs/intentions-v1.md` (§10's F-51.9 sentence). **Change** step 4 quotes all three. The other register lines for this step were written when this ticket was registered (2026-12-06). Owner, outside the repo, after merge: `~/.claude.json` (through `claude mcp add`), `~/.claude/settings.json` (two permission rules).
 **Locked tests:** `engine/src/lib.rs` from `mod tests {` (line 2252 on `45b5f72` and 2356 after F-64 and F-65 as registered; they and F-51.8f move it, so the block check runs against `origin/main`); `engine/src/recorder.rs` from `mod tests {` (line 368); `engine/src/redact.rs` from `mod tests {` (line 328); `engine/src/stored_form.rs` from `mod tests {` (line 144); the program's `mod tests {` block (line 480 of `engine/src/bin/fieldjay-coding.rs` on `45b5f72`, 5 tests: F-51.6b's 3 and F-51.8d's 2; F-51.8f adds its own first; it moves with the file and must be byte-identical after the move); `engine/tests/fieldjay_coding_due.rs` (5); `engine/tests/fieldjay_coding_close.rs` (2); `engine/tests/fieldjay_coding_event.rs` (9); `engine/tests/fieldjay_coding_terminal.rs` (6; it finds the program by `env!("CARGO_BIN_EXE_fieldjay-coding")`, so the move does not change how it finds it); and F-51.8f's `engine/tests/fieldjay_coding_delete.rs` once it has merged. New tests go only in `mcp.rs` and `engine/tests/mcp_stdio.rs`.
@@ -17950,7 +19715,7 @@ too new: sha2 0.11.3 2026-11-30T15:13:54.363111Z
 
 **How the label is set, and why the model cannot change it:**
 - One constant, `MCP_TRUST = SourceTrust::Untrusted`, is the only `source_trust` this file writes. The test `mcp_server_code_names_one_label_untrusted` reads `mcp.rs`'s own source and checks exactly this: the tests module (from `#[cfg(test)]` then `mod tests {`) ends the file, with no line at column 0 after its first lines but its closing `}`; and in the rest of the file, counting whole identifiers (comments included), `source_trust` occurs once, `SourceTrust` three times (the `use`, the constant's type and its value), `Untrusted` once, `Verified`, `Observed` and `env` never, and `source_trust: MCP_TRUST,` once. It does not read `main.rs`, and it cannot see a label reached without those identifiers (for example through another crate); the review's hidden variant (`use std::env as process_env;`, a function that reads a variable, `event.source_trust = …` after the struct, and a `Verified` function after the tests module) fails it.
-- The tool arguments are `text`, `words`, `due_at` (create) and `intention_id` (get); `list` takes none and refuses any (`list takes no arguments`; senior review of PR #435, n1). There is no trust, label, principal, audience, kind, event id, or time field, and `#[serde(deny_unknown_fields)]` makes any extra field an error before anything is stored. The tools take the arguments as a JSON object and parse them in `mcp.rs` (`parse`), so a failed parse answers one fixed message (**How the text is redacted**). Tests send ten forged fields through serde and three through real stdio.
+- The tool arguments are `text`, `words`, `due_at` (create) and `intention_id` (get); `list` takes none and refuses any (`list takes no arguments`; senior review of PR #435, n1). There is no trust, label, principal, audience, kind, event id, or time field, and `#[serde(deny_unknown_fields)]` makes any extra field an error before anything is stored. The tools take the arguments as a JSON object and parse them in `mcp.rs` (`parse`), so a failed parse answers one fixed message (**How the text is redacted**). Tests send ten forged fields through serde and, through real stdio, three to create and one to list.
 - The principal, the audience and the file are `main`'s constants and `open_coding_file()`; the clock is SQLite's. The stdio test starts the server with `FIELDJAY_TRUST=verified`, `FIELDJAY_SOURCE_TRUST=verified` and `FIELDJAY_PRINCIPAL=prn_other`, and every stored row still has the program's `PRINCIPAL`, `claude-code` and `untrusted`. (The stdio test reads `PRINCIPAL` from `main.rs`'s source, so the test file holds no copy of it.)
 - Text cannot change it: the body is stored as data.
 
@@ -17958,7 +19723,7 @@ too new: sha2 0.11.3 2026-11-30T15:13:54.363111Z
 - **Arguments first.** `create` and `get` take `Parameters<JsonObject>` with `input_schema = schema_for_type::<CreateArgs>()` (or `GetArgs`), and `parse` turns the object into the struct, mapping any serde error to one fixed message: `give text, and words or due_at, and nothing else; nothing stored` (create) or `give intention_id and nothing else` (get). Why: rmcp 3.10.0's own extractor answers `failed to deserialize parameters: {serde error}` (`src/handler/server/tool.rs` lines 240 to 247, and `parse_json_object`, which starts at line 27), and serde quotes the input. Measured on the first revision: `words` sent as a string holding a made-up AWS key id came back as `invalid type: string "<fake-akia-key>"`, and a made-up GitHub token sent as a field name came back as ``unknown field `<fake-ghp-token>` ``.
 - **Cue words.** `create_reminder` calls `redact::redact` before it builds the event and before `intend`, first on the forms of the cue words that `cue_forms` lists: each word and all the words joined in the order given, each as given, in NFC (which `intend` applies), in NFC upper case and lower case, and folded as the engine folds them (`fold_word` in `engine/src/lib.rs`: lower case, then U+0307 removed), alone and in upper case (the rules are case-sensitive; the file keeps the words folded in `intention_spec` and `intention_word`, and, after F-65, also as given, letter case kept, every spelling in the order given, in `intention_words_given`). Measured on the first revision, three shapes stored a made-up key id in `intention.words`: a Kelvin sign (U+212A) for the `K` of `AKIA` (redact misses it; NFC turns it into `K`), the key split over two words in order, and the key in lower case. All three are refused now. The attack on the registered ticket (2026-12-06) found three more, all stored over stdio as `akiafakefakefakefake`: the `I` of `AKIA` written as a capital I with a dot (U+0130), or as an `I` and a combining dot (U+0307), alone or split over words (`deploy`, `AK` + U+0130 + `A`, the rest). The engine's fold drops the dot, and the forms of that revision did not fold. The folded forms refuse all three now (unit test, break 18). These are the forms the server checks, not every form a word can reach the file in: **Limits** names what gets through.
 - If redaction would change any form, the whole create is refused with `a cue word has the form of a secret; nothing stored`: no event, no spec, no outcome, no intention, no word row, no given-words row. A cue word is stored folded (and, after F-65, as given as well); either way it must be letters or digits, so it cannot hold `[REDACTED]`; storing the create without that word would change what the reminder means. After F-65's revision, `intend` also refuses a cue word that `redact` changes or cannot check (owner, 2026-12-06). This server's check runs first and covers more forms (`cue_forms`), so a create it refuses never reaches `intend`. If `intend` refuses a create this server passed, the reply is `not stored: ` and the engine's error; the builder checks on the merged F-65 that this error names no word (**Must not**).
-- **After F-65's revision merges** (PR #436, not merged on 2026-12-06; the proof here is on F-65 as registered, library 243; the orchestrator reports library 246 on F-64 with the revised F-65). Its branch makes `intend` refuse a cue word with `IntentionError::Invalid("words: a word has the form of a secret or could not be checked")`, store nothing and never echo the word. The check runs after `check_words` and after the 5-word limit (`Invalid("words: list at most 5 words")`, repeats counted, `INTENTION_MAX_WORDS_GIVEN` = 5), and before `expires_at` and `task_scope`. A word is refused if `redact` changes it or cannot check it (`Withheld`), as given or as `fold_word(&compose(word)).to_uppercase()`. So `intend` also refuses `AKIA` or `ASIA` and 16 characters as given, a lower-case `akia…`, a mixed-case `AkIA…`, `AK` + U+0130 + `A…`, `AKI` + U+0307 + `A…`, and `AIza` and 35 characters as given. It still passes `aIza`, `aiza` or `AIZA` and 35 characters, `AKIA` + U+0345 + 16, full-width `ＡＫＩＡ` + 16, a key split over two words, other joined-word shapes, and every unlisted shape. After measuring again on the F-65 that merged, the builder checks: (1) this server still runs its own `redact` check before `intend`, so the model gets this server's fixed reason (`a cue word has the form of a secret; nothing stored`), not the engine's; (2) with this server's own `redact` call removed (break 10), `mcp_create_refuses_a_cue_word_that_has_the_form_of_a_secret` and `mcp_create_refuses_a_key_id_hidden_in_cue_words` still fail. A lower-case, dotted-I or combining-dot key id no longer tells the two refusals apart, because `intend` refuses those too; the tests tell them apart by the reply's reason text (they assert this server's exact message, and `intend` answers `not stored: Invalid("words: a word has the form of a secret or could not be checked")`), and by the key split over two words (`AKIAFAKE`, `FAKEFAKEFAKE`), which only this server's joined check catches; (3) a create that lists more than 5 words, repeats included, is refused by `intend`, and the reply names no word; (4) the `rows` helper counts `intention_words_given`, and a create this server refuses leaves no row in it.
+- **After the revised F-65 is built and merged** (PR #436, merged as `d72a57a` on 2026-12-06, is its ticket; the proof here is on F-65 as registered, library 243; PR #436's ticket gives library 246 (240 + 6) on F-64 with the revised F-65). Its ticket has `intend` refuse a cue word with `IntentionError::Invalid("words: a word has the form of a secret or could not be checked")`, store nothing and never echo the word. The check runs after `check_words` and after the 5-word limit (`Invalid("words: list at most 5 words")`, repeats counted, `INTENTION_MAX_WORDS_GIVEN` = 5), and before `expires_at` and `task_scope`. A word is refused if `redact` changes it or cannot check it (`Withheld`), as given or as `fold_word(&compose(word)).to_uppercase()`. So `intend` also refuses `AKIA` or `ASIA` and 16 characters as given, a lower-case `akia…`, a mixed-case `AkIA…`, `AK` + U+0130 + `A…`, `AKI` + U+0307 + `A…`, and `AIza` and 35 characters as given. It still passes `aIza`, `aiza` or `AIZA` and 35 characters, `AKIA` + U+0345 + 16, full-width `ＡＫＩＡ` + 16, a key split over two words, other joined-word shapes, and every unlisted shape. After measuring again on the F-65 that merged, the builder checks: (1) this server still runs its own `redact` check before `intend`, so the model gets this server's fixed reason (`a cue word has the form of a secret; nothing stored`), not the engine's; (2) with this server's own `redact` call removed (break 10), `mcp_create_refuses_a_cue_word_that_has_the_form_of_a_secret` and `mcp_create_refuses_a_key_id_hidden_in_cue_words` still fail. A lower-case, dotted-I or combining-dot key id no longer tells the two refusals apart, because `intend` refuses those too; the tests tell them apart by the reply's reason text (they assert this server's exact message, and `intend` answers `not stored: Invalid("words: a word has the form of a secret or could not be checked")`), and by the key split over two words (`AKIAFAKE`, `FAKEFAKEFAKE`), which only this server's joined check catches; (3) a create that lists more than 5 words, repeats included, is refused by `intend`, and the reply names no word; (4) the `rows` helper counts `intention_words_given`, and a create this server refuses leaves no row in it.
 - **Text.** The text is stored as `redact` returns it (`[REDACTED]` in place of each match). `Withheld` refuses the create with `not stored: the text could not be checked for secrets (too_large)` (or `scan_error`). When redaction changed the text, the reply is `created <id>; part of the text was redacted`, without the part. The 4096-byte limit is `intend`'s, on the redacted text, and `[REDACTED]` can be longer than what it replaces, so a text of 4096 bytes or less can be refused; the error then ends `; the text was measured after redaction` (measured: 4085 letters plus ` password=x` gives `not stored: Invalid("body: must be 1 to 4096 bytes"); the text was measured after redaction`).
 - **Refusals name no reminder.** A duplicate answers `refused: an open reminder already has this text and cue; nothing stored`, and a full pair `refused: too many reminders are open; nothing stored`. The first revision answered `refused: Duplicate { existing: "<id>" }`, which let the model confirm a guessed text of an unadopted reminder and learn its id. The refusal itself still tells the model that an open reminder has that text and cue (the engine's duplicate rule); the model already sees the cue words through `list`, so it learns at most whether a guessed text matches. Stated, not fixed here.
 - **Limits, stated (FR-23's general limit: a secret in a form not on `redact`'s list is stored).** Measured on the fixed program, these reach the file as runs of 8 or more characters of a made-up secret: in the **text**, a GitHub token with a capital `GHP_` prefix, a token with a zero-width space (U+200B) inside it, a token with a space inside it, and an AWS key id whose `K` is a Kelvin sign; in the **cue words**, a key id split over words in an order other than the key's own (after F-65 these words are also kept as written, letter case included, every spelling in order, in `intention_words_given`, so such a key is stored in its own case, where before F-65 only its folded form was). Once F-51.12 is built, its `bearer-token` rule matches `Bearer`, then a space, then a token of 20 or more characters; `cue_forms` joins the words with no space, so the two cue words `Bearer` and a token are stored (F-65's ticket, senior review m2). A key whose rule needs mixed letter case, such as a Google API key (`AIza` then 20 or more characters), written in another case (`aIzaSy…`, or `Aİza…` with a capital I with a dot) matches in none of the forms `cue_forms` lists; it is created, its folded form is stored in `intention_spec` and `intention_word`, and after F-65 its given spelling is kept in `intention_words_given` (measured over stdio, 2026-12-06). A key with one non-ASCII letter or combining mark inside it (an AWS-shaped made-up key with U+0345 or `é` among its 16 characters, or U+0345 right after `AKIA`), or with `AKIA` written in full-width letters (`ＡＫＩＡ` and 16 ASCII characters), sent as one cue word, is created: no form `cue_forms` lists matches, and the rest of the key is stored in ASCII runs of 8 or more characters (measured over stdio, 2026-12-06; senior review of PR #435, m1). No test covers these shapes. They are a known limit, not refused on purpose: refusing every word that mixes ASCII and non-ASCII letters would also refuse real words such as `café`. F-65's revised check in `intend` does not catch them either, nor the mixed-case keys above. A cue word wholly in a non-Latin script or in full-width letters is not a key on the list. An ordinary word whose upper-case form starts with `AKIA` or `ASIA` and has 12 or more letters or digits after it (for example `asiapacificregion`), alone or with the next words joined, is refused as a cue word. No test may be read as covering these.
@@ -19305,7 +21070,7 @@ tmp=$(mktemp) && jq '.permissions.allow = (((.permissions.allow // []) - ["mcp__
 - **Claude Code against this server** was not run. The v2 runtime's negotiation with an rmcp 3.10.0 stdio server is expected from the protocol test, not observed; the live check settles it.
 - **Auto mode and a default-prompt MCP tool**: whether `mcp__fieldjay__create` goes to the classifier or to the owner in auto mode was not checked; decision 1 assumes a prompt.
 - **The cooldown gate floats with the registry**: the three lines above are the 2026-12-06 picture; a release between now and the build can add a line. The rule under **Dependencies** covers it.
-- **F-65's revision is not merged** (PR #436, 2026-12-06): its branch's behaviour is written under **How the text is redacted**, but the merged text may still change. The builder measures them on the merged F-65 (**Verify**, **Breaks**, **Must not**).
+- **F-65's revision is not built** (its ticket, PR #436, merged as `d72a57a` on 2026-12-06): that ticket's behaviour is written under **How the text is redacted**, but the built code may still differ. The builder measures them on the merged F-65 (**Verify**, **Breaks**, **Must not**).
 - **A tool error's shape**: a refused cue word or a failed parse comes back as a JSON-RPC error (code -32602, `invalid_params`), not as a result with `isError: true` (measured over stdio). Claude Code shows both to the model as a failed call; the stdio tests accept either.
 - **Requests that get no reply** (measured on the scratch copy, rmcp 3.10.0): a malformed JSON line, a line that is not UTF-8, a lone UTF-16 surrogate escape, and lines of 16 MiB and 64 MiB get no answer (an 8 MiB line still gets one); the server keeps serving the next request and exits 0 when stdin closes. Claude Code moves a long tool call to the background after 2 minutes, so a session does not hang; the client, not the model, writes these lines.
 - **An unknown method name is echoed**: `{"method": "<name>"}` answers `-32601` with the name as its message (rmcp). The method is chosen by Claude Code, not by the model (a tool name, which the model chooses, answers a fixed `tool not found`), so no model-written secret reaches it this way.
@@ -19609,7 +21374,7 @@ Order: F-51.11 is absorbed into F-51.9 (registered 2026-12-06). F-51.12 waits fo
 **PR:** one, docs only. It edits F-51.9's ticket in this file and one bullet of `intentions-v1.md` §11. No engine code.
 **Depends on:** F-51.3 (done: `redact::redact`). PR #421 (the F-51.8d ticket) merged or closed first, because it rewrites F-51.9's **Status**, **Depends on** and **Merge order** lines, which this step also edits. No owner decision is open: the refusal rule below is the owner's brief of 2026-12-04.
 **Blocks:** F-51.9 (a pointer line at the end of F-51.9's ticket says so).
-**Overlap (noted 2026-12-05):** step 2 of [`engine-redo-plan.md`](engine-redo-plan.md) section 9.7 (cue words kept as given; ticketed as F-65, which does not redact: the caller does, by this step's rule) keeps them as typed beside the folded form, so whichever of F-51.9's create (as this step changes it) and redo step 2 is built second re-checks this step's refusal rule and the lower-case limit in **Today** 2 against the other; this step's scope does not change.
+**Overlap (noted 2026-12-05):** step 2 of [`engine-redo-plan.md`](engine-redo-plan.md) section 9.7 (cue words kept as given; ticketed as F-65, whose `intend` also refuses a cue word `redact` changes, by the owner's answer of 2026-12-06, memo D-088, while the caller still checks first, by this step's rule) keeps them as typed beside the folded form, so whichever of F-51.9's create (as this step changes it) and redo step 2 is built second re-checks this step's refusal rule and the lower-case limit in **Today** 2 against the other; this step's scope does not change.
 **Research:** none. `redact` and `Redacted` are read in `../engine/src/redact.rs` (lines 42, 65, 198); F-51.9's `create_reminder` and its tests are read in its own ticket.
 **Model:** Opus 5.5 — secret handling at a channel; P10 gives F-51's secret steps to Opus.
 **Senior review:** required — it changes how a secret is handled on a write path (FR-23). Opus 5.5, in a session that did not write the ticket change.
@@ -19634,10 +21399,10 @@ Order: F-51.11 is absorbed into F-51.9 (registered 2026-12-06). F-51.12 waits fo
 - WHEN the model creates a reminder whose text holds a format on `redact`'s list THEN the stored body SHALL hold `[REDACTED]` AND SHALL hold no 8 characters in a row of the secret.
 - WHEN a cue word, as given, holds a format on `redact`'s list THEN the create SHALL be refused AND `source_event`, `intention_spec`, `intention_outcome` and `intention` SHALL hold no new row AND the reply SHALL NOT contain the word.
 - WHEN `redact` returns `Withheld` for the text or a cue word THEN the create SHALL be refused AND nothing SHALL be stored.
-- WHEN either redact call is removed from `create_reminder` THEN its own test SHALL fail.
+- WHEN either redact call is removed from `create_reminder` THEN its own test SHALL fail (since F-65, `intend` also refuses a cue word that `redact` changes as given or folded and upper-cased, so the cue-word test tells the caller's refusal from `intend`'s by the reply, or plants a word only the caller's wider check catches; noted 2026-12-06, memo D-088).
 - WHEN a text and its cue words hold no listed format THEN the create SHALL store exactly what F-51.9 stores today.
 **Verify:** `python3 scripts/check_prd.py` prints `ok`; `git diff --check` prints nothing; F-51.9's ticket names `redact` in its **Change**, its **Acceptance** holds the four lines above, its **Breaks** table has one row per new redact call, and its counts say which base they were measured on.
-**Must not:** change engine code; change `intend` or `append_source_event` (redaction stays the adapter's job, F-51.3); fold or trim a cue word before redacting it; store a create whose cue word redaction changed, even without that word; echo the text or a cue word in an error; change a trust label; let F-51.9's create set a `task_scope`; claim that a lower-case key id is caught; add a dependency; touch the F-51.8d ticket.
+**Must not:** change engine code; change `intend` or `append_source_event` (redaction stays the adapter's job, F-51.3; F-65 adds its own per-word check to `intend`, owner 2026-12-06, memo D-088, and the caller's check does not rely on it); fold or trim a cue word before redacting it; store a create whose cue word redaction changed, even without that word; echo the text or a cue word in an error; change a trust label; let F-51.9's create set a `task_scope`; claim that a lower-case key id is caught (the caller's own check; `intend` catches it since F-65); add a dependency; touch the F-51.8d ticket.
 **Patch or fix:** Fix — closes the FR-23 gap on the second write path before that path is built.
 
 ### F-51.12 — `redact`: a bare `Bearer` token, secret names ending in `_key` or `-key`, and three OpenAI key prefixes
