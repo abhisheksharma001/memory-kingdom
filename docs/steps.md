@@ -1,6 +1,6 @@
 # FAUNA step register and bug log
 
-Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. F-64 (every word fire is written to the log, and the rebuild replays it; redo plan step 1) is ready; it builds the ADR-016 addendum of 2026-12-05, and F-51.8c and F-51.9 wait for it (memo D-087 item 1, Claude's default; the owner may override it). F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready once F-64 merges; it builds the ADR-016 addendum of 2026-12-05 (second), and it comes after F-64, which it rebases on, and before F-51.8c and F-51.9 in the order of memo D-087 item 1 (Claude's default; the owner may override it); F-51.9 waits for it, by order and not by code, and F-51.8c does not, because the recorder creates no reminder. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is done (memo D-079); F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.8d, F-64, F-65, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then the fix of bug F-B2 (built after F-51.8d (ticket: PR #421), since both change the recorder); then F-51.8e (tests only; F-51.8c waits for it: owner, 2026-12-05, memo D-086 item 2) and F-64 (fires recorded in the log; F-51.8c and F-51.9 wait for it: memo D-087 item 1, Claude's default; the owner may override it), in either order; then F-65 (cue words kept as given; after F-64, and before F-51.8c and F-51.9 in the order of memo D-087 item 1; F-51.9 waits for it by order, not by code); then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
+Status: legacy single-writer register. Research and architecture documents plus a frozen Python/SQLite reference MVP exist; the production system and Light Harness integration are not implemented. Git is initialized. F-01 is done on the reference MVP. F-02 names who proves each core contract case. F-03 freezes the case 7 offline fixture. F-04 freezes the case 4 offline failed-transition fixture. F-05 freezes the case 10 offline subject-erasure fixture. F-06 freezes the case 5 offline verified-recovery payload. F-07 freezes the case 6 offline untrusted-request fixture. F-08 freezes the case 9 offline intention-delivery fixture. F-09 freezes the case 11 offline repeated-event fixture. On 2026-11-06 D1 was closed on those seven fixtures only. F-10 is the first Rust storage slice: one append-only source event. F-11 keeps the first body when that same event_id is appended again. F-12 reports whether that append stored the row. F-13 stores the SQLite store time on the first insert and leaves it unchanged when that event_id is appended again. F-14 stores the caller event time in `occurred_at` on the first insert and leaves it unchanged when that event_id is appended again. F-15 stores the caller session in `session_id` on the first insert and leaves it unchanged when that event_id is appended again. F-16 stores the caller task in `task_id` on the first insert and leaves it unchanged when that event_id is appended again. F-17 stores the caller trace text in `trace_ids` on the first insert and leaves that text unchanged when that event_id is appended again. That text is not parsed. F-18 stores the caller contract version in `contract_version` on the first insert and leaves that version unchanged when that event_id is appended again. F-19 stores a second row when the event_id differs, and repeating the first id leaves both rows and the first body in place. F-20 keeps that second row's own event time, session, task, trace text, and contract version when the first id is appended again. F-21 keeps that second row's own store time when the first id is appended again. The two store times may share one UTC second. F-22 keeps that second row's first body when that same event_id is appended again, reports already stored, and leaves the first row's body in place. F-23 keeps that second row's first event time, session, task, trace text, and contract version when that same event_id is appended again, and leaves the first row's five fields in place. F-24 keeps that second row's first store time when that same event_id is appended again, and leaves the first row's store time in place. The two store times may share one UTC second. F-25 keeps the first row's event time, session, task, trace text, and contract version when that event_id is appended again after a second row exists, and leaves the second row's five fields in place. It does not read the store time. F-26 keeps the first row's store time when that event_id is appended again after a second row exists, and leaves the second row's store time in place. The two store times may share one UTC second. It does not read the caller envelope. F-27 keeps both bodies after the connection is dropped and the file is opened again. It does not read the caller envelope or the store time. F-28 keeps the store time SQLite wrote for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2` and does not read the caller envelope. F-29 keeps the event time the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the session, the task, the trace text, or the contract version. F-30 keeps the session the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the task, the trace text, or the contract version. F-31 keeps the task the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the trace text, or the contract version. F-32 keeps the trace text the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the contract version. It does not parse that text. F-33 keeps the contract version the caller passed for `evt_source_1` after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, or the trace text. F-34 keeps the store time SQLite wrote for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the caller envelope and does not read the first row's store time. The two store times may share one UTC second. F-35 keeps the event time the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the session, the task, the trace text, the contract version, or the first row's event time. F-36 keeps the session the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the task, the trace text, the contract version, or the first row's session. F-37 keeps the task the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the trace text, the contract version, or the first row's task. F-38 keeps the trace text the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the contract version, or the first row's trace text. It does not parse that text. F-39 keeps the contract version the caller passed for `evt_source_2` after both rows are stored, the connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the first row's contract version. F-40 keeps the first body and reports already stored when `evt_source_1` is appended again after that connection is dropped and the file is opened again. It does not store `evt_source_2`. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. F-41 keeps `body two` and `worker started` and reports already stored when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again. It does not read the store time, the event time, the session, the task, the trace text, or the contract version. It does not store a third row. F-42 keeps `2022-03-04T05:06:07Z`, `ses_source_2`, `tsk_source_2`, `["trace_two"]`, and `lh-fauna-two` when `evt_source_2` is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves `evt_source_1` at `2020-01-02T03:04:05Z`, `ses_source_1`, `tsk_source_1`, `["trace_before","trace_after"]`, and `lh-fauna-0.1`. It does not read the store time. It does not store a third row. F-43 keeps the store time SQLite wrote for `evt_source_2` when that id is appended again after both rows are stored, that connection is dropped, and the file is opened again, and leaves the store time SQLite wrote for `evt_source_1`. The two store times may share one UTC second. It does not read the caller envelope. It does not store a third row. F-44 keeps `2000-01-01T00:00:00Z` when the test sets that store time on `evt_source_1` and appends that same id again. The report is already stored. It does not change the insert, reopen the file, or store `evt_source_2`. F-45 stores kind, principal, audience, and trust on the first insert and leaves `lh.observation`, `prn_abhishek`, `light-harness`, and `observed` when that same id is appended again with different values. It adds no intention table and does not migrate older files. It is not the production sidecar. F-46 stores an `intention.create` request as a source event and a dormant intention in one transaction, and `get_intention` returns it only to the principal and audience that made it; it does not match events, fire, list due items, or rebuild. On 2026-11-07 PRD v3.1 registered F-44 (a repeat does not refresh the store time; closes the source-event lattice), F-45 (source events carry kind, principal, audience, and trust), and F-46 (create an intention). F-47..F-51 are planned in `intentions-v1.md`, not registered. On 2026-11-09 the PRD set planned F-53 (source events carry an append sequence, `prd/P00-foundation.md`) and amended F-46 so `get_intention` reads only within its principal and audience. Later that day, after F-46 merged, F-54 (pin the eight create checks F-46 left untested; test-only) and F-52 (malformed creates store nothing) were registered as ready, and F-55 (duplicate and cap refusals are stored with their outcome) was planned in `prd/P01-intentions.md`. Build order then: F-54, F-52, F-55, F-53, then F-47. On 2026-11-10, after F-52 merged, F-55 was filled and F-56 (contraction pieces are common words; the owner's answer to memo O-014) was registered and filled; both are done. Later that day, after F-56 merged, F-57 (tests for five duplicate and cap gaps the F-55 senior review found; memo O-016) and F-58 (an expired reminder no longer blocks its renewal; the owner's decision D-056) were registered and filled. F-57 and F-58 are done. After F-58 merged (PR #62, `6ebc89b`), F-53 (source events carry an append sequence) is done. After F-53 merged (PR #64, `27523b9`), F-47 (a later event of the same pair fires a dormant word reminder once) is done. After F-47 merged (PR #66, `4dbabeb`), F-59 was filled. F-59 (the miss and lure sets for the word matcher, tests only) is done. F-48 (the due list, the time cue, and `next_due_at`) is done. F-62 (the F-48 review's follow-ups) is done. F-60 (the dotted capital İ folds to i; memo O-031 part A) is done. F-49 (ack, cancel, and re-arm under the trust rule) is done. F-50 (rebuild equals live) is done. F-61 (text is composed to NFC before the split; memo O-031 part B) is done. F-63 (tests only: nine test gaps the F-49, F-50, F-60, F-61, and F-62 reviews left open) is done. F-64 (every word fire is written to the log, and the rebuild replays it; redo plan step 1) is ready; it builds the ADR-016 addendum of 2026-12-05, and F-51.8c and F-51.9 wait for it (memo D-087 item 1, Claude's default; the owner may override it). F-65 (cue words are kept as given beside their folded form; redo plan step 2) is ready once F-64 merges; it builds the ADR-016 addendum of 2026-12-05 (second), and it comes after F-64, which it rebases on, and before F-51.8c and F-51.9 in the order of memo D-087 item 1 (Claude's default; the owner may override it); F-51.9 waits for it, by order and not by code, and F-51.8c does not, because the recorder creates no reminder. On 2026-11-13, after the R-7 senior review and the owner's answers to it (memo D-060), F-51 (the coding-agent adapter, P10) was split into steps F-51.0 to F-51.9, and its two engine steps that wait for nothing were filled: F-51.1 (`open_shared`: a SQLite file that more than one process uses) is done, and F-51.2 (a consumer event's body over 8192 bytes is refused, not cut) is done (the owner chose every consumer's events on 2026-11-13). F-51.2 does not depend on another step or on the R-7 write-up (F-51.0). F-51.3 (`redact`: the listed secret formats are removed before an adapter stores text) is done, F-51.8a (the stored forms: a word set for tool output and a cut for a typed prompt) is done, and F-51.10 (trusted reminders first on the due page, issue #76) is done; none waits for another step. Five follow-ups from the F-51.3 review (PR #229) are ticketed in the section after F-51.3, and the owner's six answers of 2026-11-16 are written into them: F-51.3a (`redact` of its own output: the exceptions named as a class and pinned, issue #230), F-51.3b (a match inside an earlier match of the same rule is found, issues #231 and #199), F-51.3c (token counts and tokenizers are not secret names, issue #234), F-51.3d (Google `ya29.` tokens, Slack trigger webhooks, and five more Authorization header forms, issue #233), and F-51.3e (comments only: the word FAUNA leaves the redactor's comments, issue #236); none waits for another step, and F-51.8b waits for F-51.3b only. F-51.3e is done (PR #241). F-51.3a is done (PR #242). F-51.3b is done (PR #246). F-51.3c is done (PR #249). F-51.3d is done (PR #250). F-51.4 (`fieldjay-coding due`) is done. F-51.5 (the owner's session-start hook) is ready once F-51.4 is installed, and its canary stage can run now. F-51.6a (`adopt` and `unadopt` in the engine) is done (PR #312); F-51.6b (the owner's close commands) is done. F-51.6c (a test of the close commands' terminal check under the system `script` command, issue #338) is done (PR #369). F-51.7 (the sandbox recipe and check script): merged, live run pending. F-51.8b (the recorder) is done; F-51.8d (the recorder's lost events and reasons) is done (memo D-079); F-51.8e (tests only: the recorder's issues #410, #411, #412, and #418; memo D-083) is ready; F-51.8f (the owner's delete of recorded prompts and tool results; memo D-086 item 3) is ready once F-64 and F-65 are merged and built, and F-51.8c waits for it; F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5. F-51.9 (the model's create path) waits for F-51.1, F-51.4, F-51.6a, F-51.6b, F-51.8b, F-51.8d, F-64, F-65, and the owner's sandbox decision after the F-51.7 trial, and is built on or after 2026-11-20 (the 7-day cooldown of its crates). Build order now: F-51.8a, F-51.10, and F-51.3a to F-51.3e in any order (F-51.1, F-51.2, and F-51.3 are done: PR #214, PR #225, PR #229); then F-51.4; then F-51.5, F-51.6a, and F-51.7; then F-51.6b; then F-51.8b; then F-51.8d; then the fix of bug F-B2 (built after F-51.8d (ticket: PR #421), since both change the recorder); then F-51.8e (tests only; F-51.8c waits for it: owner, 2026-12-05, memo D-086 item 2) and F-64 (fires recorded in the log; F-51.8c and F-51.9 wait for it: memo D-087 item 1, Claude's default; the owner may override it), in either order; then F-65 (cue words kept as given; after F-64, and before F-51.8c and F-51.9 in the order of memo D-087 item 1; F-51.9 waits for it by order, not by code); then F-51.8f (the owner's delete of recorded events; after F-65 in the owner's order, memo D-087 item 1, confirmed in memo D-088; F-51.8c waits for it: the owner, memo D-086 item 3); then F-51.8c; then F-51.9 (F-51.6b replaces `fieldjay-coding.rs` whole, so it merges before F-51.8b and F-51.9, which re-apply their edits to its version).
 
 Only known standalone work is registered here. Convert later consumer or production milestones into standalone tickets only after their dependencies and research flags supply enough evidence.
 
@@ -17678,11 +17678,1590 @@ Restore and rerun to the full count.
 **Research flags:** none open. Not run: Linux.
 **Out of this step:** F-B2's open shapes and over-redaction (F-B2's **Status**); #420.
 
+### F-51.8f — `fieldjay-coding delete recorded | <event-id>`: the owner deletes recorded prompts and tool results, and takes back what they fired
+
+**Status:** registered 2026-12-06, not started. Ticket written 2026-12-05 by an Opus 5.5 planner, on the owner's decision of that day (memo D-086 item 3): a minimal "delete my data" command for the coding audience is ticketed and built **before** F-51.8c turns the recorder hooks on, because today the engine has no way to delete anything, so a secret that redaction (F-51.3) misses could never leave `~/.fieldjay/coding.db`. A fresh Opus agent attacked the draft (0 blocker, 3 major, 6 minor, 4 nit); every finding was reproduced on a scratch build before it was fixed (**Review findings**). The draft's patch was cut on a scratch build of the F-64 and F-65 drafts; that base is history. **Registered from `main` at `45b5f72`,** where F-64 (PR #432) and F-65 (PR #433) are registered tickets, not code. On a scratch copy of `45b5f72` (macOS, `--offline`, made-up values, scratch `HOME`s), F-64's three code commits and F-65's two were applied first from their registered text (each `engine/src/lib.rs` after a commit has the blob id of the `index` line of its ticket's patch: `5fe0407`, `7bcfcb3`, `830de46`, `edf0898`; library 232, then 231 passed and 1 failed, then 8 failing, then 240, then 240 passed and 3 failed, then 243, every other target as their tickets give), then this step's two code commits from this text. Every count, break, lock check, mutant and probe below is from that run. **Changes at registration** (against the draft's revision 2):
+1. `replay_log` is cut from `rebuild_intentions` as F-64 registered it: the body now starts with F-64's leading write (`DELETE FROM intention_word;`, F-64 planner choice 10), which moves with it. The lines this step moves and changes are the draft's; only the patch's context and hunk lines differ.
+2. **The delete takes the write lock before it reads** (new). The draft opened its transaction with `unchecked_transaction`, a deferred `BEGIN`, and read first (the kind of the one id, then the reminders' states). ADR-016's addendum of 2026-11-13 says every writing call starts its transaction with a write, because a call that reads first gets `SQLITE_BUSY` at once when another connection writes, without waiting for the busy timeout; F-64 (planner choice 10) applies it to the rebuild. Measured on the scratch build with F-64's own probe (another connection holds the write lock and commits after 300 ms): the draft's delete returned `Sql(SqliteFailure(... DatabaseBusy ...), "database is locked")` at once, in both forms. The transaction now starts with `BEGIN IMMEDIATE` (`rusqlite::Transaction::new_unchecked(conn, TransactionBehavior::Immediate)`; rusqlite 0.41.1, no new feature), so the delete waits and succeeds; the new test `delete_waits_for_another_writer_because_it_takes_the_write_lock_first` pins it (break 46). Nothing else in the function moved.
+3. The keep test also compares F-65's `intention_words_given` before and after the delete, and checks it holds 4 rows (F-65's addendum, decision 4: a row of it is removed only with its create). Break 45 fails it.
+4. The come-back test (`a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`) also checks the fire rows once the id is stored again: one `(cc-prompt-p1, evt_r1)` row when the text fires the reminder, none when it does not. As in the draft, it stores the id again through the recorder right after the delete function, with no rebuild in between (F-64's **Blocks**).
+5. Two doc comments name F-65's table (the module's first paragraph; the `rows` helper).
+6. Library 257 (243 + 14), not the draft's 254; the 44 breaks were run again and two added (45, 46); row 18 is re-anchored, because the registered body empties `intention` in its own statement; the mutants were run again with `-j 1`.
+
+**Owner's decisions of 2026-12-06 (memo D-088):** the draft's five owner questions are decided, each as the draft built it (**Owner's decisions** below), and memo D-087 items 1 to 3 (the order, a delete takes a fire back, F-64's rebuild guard) are confirmed by the owner.
+
+**PR:** one, three commits (**Change**).
+**Order (memo D-087 item 1, confirmed by the owner on 2026-12-06, memo D-088):** F-64, then F-65, then **F-51.8f**, then F-51.8c, then F-51.9. That F-51.8c waits for this step is the owner's own decision (memo D-086 item 3).
+**Depends on:** F-64 and F-65 **merged and built**. Today (2026-12-06) both are registered tickets with no code on `main`: this step's code needs F-64's `intention_fire` table and its `replay_fires`, and its keep test reads F-65's `intention_words_given`. Also merged already: F-51.8b (PR #404), F-51.8d (PR #427), the fix of bug F-B2 (PR #429). If F-64's or F-65's code as merged differs from its registered ticket in `rebuild_intentions`, `replay_fires`, `open` or `intend`, stop and report: this patch is then cut again on what merged. **F-65 will be revised before it is built** (memo D-088: its Q2 becomes the caller and the engine, so `intend` also refuses a cue word `redact` changes or cannot check, and its Q3 becomes every given spelling kept in order, with a limit on how many cue words a create may list); a separate ticket-revision PR changes F-65. This ticket stays proved on F-65 as registered on 2026-12-06. The delete never touches a create or `intention_words_given`, so its design does not change; the builder re-measures every count, and checks the patch's context, on the F-65 that merged, and stops and reports only if a break then fails a test its row does not name or a test of this step fails. **Counts:** every count here is for `45b5f72` with F-64 and F-65 built (library 243). If a step that adds library tests merges first (F-51.8e, registered and not built, plans 4), the builder measures again on its own base before building: each library count rises by the tests that step added, the failing test names stay the same, and the builder stops and reports if a break then fails a test its row does not name. The owner decided Q1 to Q5 on 2026-12-06 (memo D-088), each as this ticket builds it (**Owner's decisions**); none is open.
+**Blocks:** F-51.8c (the owner, memo D-086 item 3: the recorder hooks go on after this), and through it F-51.9.
+**Research:** latest, done and dated (read live 2026-12-05 IST, `max_age_hours: 0`): sqlite.org `pragma.html` (secure_delete, wal_checkpoint), `c3ref/wal_checkpoint_v2.html`, `fileformat2.html` (freelist, WAL frames and salts), `wal.html` (sections 4 and 6), `lang_vacuum.html`, `tempfiles.html` (section 2.9); Claude Code's hooks page `code.claude.com/docs/en/hooks` (dated 2026-12-04: every hook input carries `transcript_path`, a JSONL file under `~/.claude/projects`); Claude Code's data-usage page `code.claude.com/docs/en/data-usage` (dated 2026-11-17: "Claude Code clients store session transcripts locally in plaintext under `~/.claude/projects/` for 30 days by default", adjustable with `cleanupPeriodDays`; the data sent over the network "includes all user prompts and model outputs"); sqlite.org `howtocorrupt.html` §2.2 (a `close()` on a database file cancels every POSIX lock the process holds on it, which is why the tests never open the files themselves). Not re-read at registration: no web claim changed. The bundled SQLite is 3.54.1 (`SELECT sqlite_version()` on the draft's scratch build; `../engine/Cargo.lock` at `45b5f72`: rusqlite 0.41.1, libsqlite3-sys 0.39.1); `PRAGMA secure_delete` reads 0 there by default.
+**Model:** Opus 5.5, high effort — it deletes rows of the log and rewrites a projection. A session on another model stops and says so.
+**Senior review:** required — deletion and the shape of stored data: the step deletes rows of the log (`source_event` and `intention_fire`) and writes the `intention` and `intention_word` projections again, and it is the first production caller of the rebuild's replay. Opus 5.5 in a session that did not build it. As for F-51.8b and F-51.8d, a fresh agent attacks the built code **before** the PR opens.
+**Confidence:** 0.78, unchanged from the draft.
+- Why this high: the draft's three majors and six minors were reproduced, fixed and pinned (**Review findings**); at registration the whole plan was run again from this text on the registered F-64 and F-65, rebuilt byte for byte: the patch, the counts, 46 breaks each failing what its row names, the lock checks, the mutants and the today probes. The draft's biggest risk, a base made of two drafts, is gone.
+- Why not higher: the re-cut found a fault the attack had missed (the read before the write lock, change 2), so the attacked fixes may hold more; nothing here has been attacked again since; the disk-full path and the outside-reader runs were done by hand on the draft's build, not in the suite and not again; F-65 will be revised before it is built (memo D-088), so counts and the patch's context will move; macOS only; and the limits (the provider's copy, Claude Code's transcripts, backups, disk blocks) cannot be tested from here.
+**Serves:** memo D-086 item 3; `../PRD.md` §4.0 (gate 4, line 125, and the owner decision "a minimal per-audience delete ... before the adapter stores tool output", line 137) and the risk row "A secret from tool output persists before erasure exists" (line 432); FR-25's rule that a derived record is rebuilt from what remains (line 278; this step is not FR-25: no stored receipt, no subject scope); [`engine-redo-plan.md`](engine-redo-plan.md) rule 8 and row 18; ADR-016's addenda of 2026-12-05 (decision 3: only a re-arm or a delete takes a fire back; decision 4: a fire row is removed only with its event).
+**Files:** `../engine/src/delete.rs` (new: the engine half and its 14 tests); `../engine/src/lib.rs` (one `pub mod delete;` line; the body of `rebuild_intentions`, as F-64 leaves it (the leading write, the guard, the emptying, the replay with `replay_fires`), moved unchanged into `pub(crate) fn replay_log`); `../engine/src/bin/fieldjay-coding.rs` (header comment, two `use` lines, one `match` arm, `delete`, `NOT_REACHED`, `scrub_line`, `delete_error_line`, `delete_on`, and two unit tests at the end of its `mod tests`); `../engine/tests/fieldjay_coding_delete.rs` (new, 5 tests); `steps.md`; `intentions-v1.md` (§10, two flips); `prd/P00-foundation.md` (rule 1, one clause); `../PRD.md` (§4.0, one bullet); `../.claude/CLAUDE.md` (one bullet and one clause of the first invariant).
+**Locked tests:** every existing test, F-64's and F-65's included. `../engine/src/lib.rs` from `mod tests {`, `../engine/src/bin/fieldjay-coding.rs` from `mod tests {`, and `../engine/src/recorder.rs`, `../engine/src/redact.rs`, `../engine/src/stored_form.rs`, and the four files in `../engine/tests/` that exist today do not change (the program's block gains two tests at its end, and nothing above them changes): `git diff --name-only origin/main -- engine/src/recorder.rs engine/src/redact.rs engine/src/stored_form.rs engine/tests/fieldjay_coding_close.rs engine/tests/fieldjay_coding_due.rs engine/tests/fieldjay_coding_event.rs engine/tests/fieldjay_coding_terminal.rs` prints nothing, and the section 19 block check against `main` with F-64 and F-65 merged prints `locked-ok` for `lib.rs` and `fieldjay-coding.rs` (run on the scratch build: it does, for both). In particular the usage line is **not** changed: the F-51.8d test `a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error` (`../engine/tests/fieldjay_coding_event.rs` line 170) pins it (measured on the draft: adding `delete` to that line fails it).
+
+**Today** (the `45b5f72` rows were measured by the draft on `381c698`, whose `engine/` is byte-identical to `45b5f72`'s: `git diff --quiet 381c698 45b5f72 -- engine` succeeds; the F-64 + F-65 rows were measured again at registration on the scratch build of `45b5f72` with F-64 and F-65 as registered):
+
+| What | Today |
+|---|---|
+| A delete in the engine or the program | none: no `DELETE FROM source_event` in `../engine/src` outside one F-53 test (`lib.rs` line 6132 at `45b5f72`); `fieldjay-coding delete recorded` prints the usage line and exits 2 (F-64 and F-65 do not touch the program) |
+| `45b5f72`: a reminder fired by a recorded prompt, after that prompt is deleted by hand (`DELETE FROM source_event WHERE kind IN ('coding.prompt','coding.tool_output')`) | still `fired`, `fired_by_event_id` names the deleted event; the due page's `fired_by_trust` goes from `untrusted` to none, so the line reads "fired" instead of "fired by untrusted text"; `rebuild_intentions` then makes it `dormant` with its 2 `intention_word` rows |
+| F-64 + F-65 as registered: a reminder on `deploy staging` fired by the recorded prompt `cc-prompt-p1`; `cc-prompt-p2`, with the same words, stored after it (it fires nothing); then the hand delete `DELETE FROM source_event WHERE event_id = 'cc-prompt-p1'` | live still `fired` by `cc-prompt-p1`; the fire row `(cc-prompt-p1, evt_pr_1)` stays with no event; `rebuild_intentions` returns `Ok` (the guard skips a trigger that is no longer stored) and gives `dormant` (the replay matches no text, so `cc-prompt-p2` does not fire it), and the orphan fire row still stays |
+| F-64 + F-65: after that hand delete and that rebuild, the recorder stores `cc-prompt-p1` again with the same text (the attack's finding M-2) | `Sql(... UNIQUE constraint failed: intention_fire.event_id, intention_fire.intention_id)`: the append is rolled back and **the event is lost** (0 rows with that id); the orphan fire row is the cause. With no rebuild between the hand delete and the store, the store succeeds only because the reminder is still `fired`, so nothing fires and the orphan row is never written again: the reminder then stays fired by the new event whatever its text |
+| The bytes of a deleted recorded event (a made-up value counted in `coding.db` / `-wal` / `-shm`, another connection open; `45b5f72`; F-64 and F-65 add only rows of ids and of cue words) | stored: 0 / 3 / 0. Plain delete then a TRUNCATE checkpoint: **2** / 0 / 0 (the rows' space is freed, not overwritten); then VACUUM and TRUNCATE: 0 / 0 / 0. With `secure_delete = ON`: 0 / 0 / 0 after the TRUNCATE checkpoint. With another connection holding a read: the checkpoint returns busy `(1, 20, 20)` and the value stays in `-wal` (0 / **3** / 0), VACUUM or not, until the read ends. `-shm` never holds it |
+
+**What a recorded event derives, checked in the code (with F-64 and F-65):** only fires. `fire_word_cues` sets a reminder's `state = 'fired'` and `fired_by_event_id`, removes its `intention_word` rows, and writes one `intention_fire (event_id, intention_id)` row; the replay (`replay_fires`) applies those rows and matches no text. F-65's `intention_words_given` is written only by a create. Nothing else reads a `coding.*` event. The P08 comments at `lib.rs` lines 7333-7335 and 7642-7646 of `45b5f72` (and P01 D6) worry that a freed trigger id could be taken by another pair; after this step's replay no reminder and no fire row names a deleted id, so that join is never reached through it, and the id can be stored again (M-2 below, and the F-64 + F-65 rows above).
+
+**Planner choices** (open to the senior reviewer; 1, 2 and 5, and choice 1's "not the whole file", are the owner's decisions of 2026-12-06, memo D-088):
+1. **Scope: the recorder's two kinds only, all of them or one id** (the owner's decision, memo D-088 Q1: both forms). `delete recorded` removes every `coding.prompt` and `coding.tool_output` event of the coding pair (the program's fixed principal and `claude-code`); `delete <event-id>` removes that one, and refuses an id that is not a recorded event of the pair. Selection is by `kind`, which only the recorder writes, never by the `cc-` id prefix. Reminders, their create and request events, `intention_spec`, `intention_outcome`, `intention_ref`, F-65's `intention_words_given`, and the fire rows of any other event are never touched. Nothing in the program finds an id; the owner reads one with a query that writes nothing and shows no text (`sqlite3 ~/.fieldjay/coding.db "SELECT event_id, kind, occurred_at FROM source_event WHERE kind LIKE 'coding.%' ORDER BY seq DESC LIMIT 20"`). Not chosen: removing the whole file (PRD §4.0 gate 4; it also removes every reminder; the owner removes the file by hand when he wants that, and the command does not offer it: the owner's decision, memo D-088 Q4); a search for a typed value (not minimal, and it would put the secret on the terminal or in shell history); deleting reminder text (a cascade through five tables; P08, and F-51.11 redacts it at create).
+2. **A delete takes the fire back** (memo D-087 item 2, confirmed by the owner, memo D-088 Q2; ADR-016 addendum of 2026-12-05, decision 3). In the same transaction, the deleted events' `intention_fire` rows are deleted first, then the events, then the rebuild's own replay runs (`replay_log`, the unchanged body of `rebuild_intentions`). A reminder a deleted event fired becomes `dormant` again. It is fired by a later remaining event only if that event has its own fire row, which it cannot have (the reminder was already fired when it was stored), so in practice it waits for its next new cue, which fires it live. This is FR-25's rule for a derived record, it keeps the live rows equal to a rebuild, and it leaves no orphan fire row, so the same event id can be stored again (M-2). Cost: the owner loses that fire's notice.
+3. **The replay runs in production** (it follows from choice 2): this step is the first caller of the rebuild's replay outside tests (F-64's **Today** 6: nobody calls `rebuild_intentions` outside tests, and the delete step will call the rebuild's body). It runs only when at least one event was deleted. Under F-64 the replay matches no text, so it cannot move a reminder for a text-rule reason; the receipt still lists every reminder whose state or trigger changed. If the log cannot be replayed (`Unreplayable`: a hand edit, or F-64's guard, which refuses a file whose live rows hold a fire the log does not, such as one made before F-64), nothing is deleted and the program says so (a test pins both); the owner's way out is then to remove the file. The guard reads only fires whose trigger is still stored, so a delete never trips it by itself.
+4. **The bytes, as far as SQLite reaches.** `secure_delete = ON` is set before the delete, so the rows are overwritten with zeros, including their overflow pages (a test uses rows of about 7 KB on 4096-byte pages and fails under `FAST`); then `VACUUM` (which also removes text deleted earlier without it, a test pins this); then `PRAGMA wal_checkpoint(TRUNCATE)`, which copies every page into `coding.db` and leaves the `-wal` file zero bytes long when no other connection reads. Until that checkpoint completes, the zeros sit in the log and the old pages in `coding.db`: the recorder's short-lived programs checkpoint when they close, so a recorded event's text is normally in `coding.db` itself. So the receipt names **`coding.db` and `coding.db-wal`** whenever the scrub did not finish, and gives one line per cause: another program has the file open (`SQLITE_BUSY` or `SQLITE_LOCKED`, or a checkpoint that could not complete), the disk is too full (`SQLITE_FULL`; VACUUM needs about the file's size again), or another error.
+5. **No receipt is stored** (the owner's decision, memo D-088 Q3: the receipt is on the terminal only). PRD §4.0 says the minimal delete "issues no receipt"; a stored event would also be cue text in the log. The receipt is what the terminal shows: counts, every changed reminder, whether the three files are clean, and what the command cannot reach.
+6. **The terminal check and the typed-again confirmation are the close commands' (F-51.6b),** and like them a speed bump without the sandbox (F-51.7): a model with a shell could run the command under `script`, but it can already remove the file with `rm`, so the command gives it nothing new. No hook, no `due`, and no MCP tool (F-51.9) reaches it. The confirmation shows counts only, never an event's text, so a leaked secret is not shown again or kept in the terminal's scrollback.
+7. **The usage line is left as it is** (a locked test pins it); the command is named in the program's header comment, in this ticket, and in the CLAUDE.md bullet.
+8. **Every run that reaches the file compacts it, and "run the same command again" always works.** When nothing is left to delete (all gone, or the one id gone or unknown), the program asks nothing, says so, and still runs the scrub, so a second run finishes a first that a reader, a full disk, or a `kill -9` stopped, for both forms. The exit code says only whether deleted text is in none of the three files (0) or may be (1); the lines above it say what was deleted. A typed line that does not match deletes nothing and does not compact. The preview counts are taken before the confirmation and say so; the receipt's counts come from the delete's own transaction.
+9. **Errors are plain lines,** never Rust's debug text: a log the replay refuses names the event and the reason and says that removing the file is the way out; SQLite's errors use the program's fixed reasons (`sql_reason`).
+10. **The write lock first** (new at registration, change 2). The delete's transaction starts with `BEGIN IMMEDIATE`, so its reads (the one id's kind, the reminders' states before) run under the write lock, as ADR-016's addendum of 2026-11-13 asks of every writing call: a recorder hook or `due` writing at that moment makes it wait up to the program's busy timeout (2000 ms, F-51.4) instead of failing at once. Not chosen: reordering the statements so a `DELETE` comes first (the one-id check must read the event before it is deleted). `scrub_file` needs no change: `VACUUM` and the checkpoint each start their own transaction, which waits on the busy timeout.
+
+**Review findings** (a fresh Opus agent attacked the first draft; each finding was reproduced on the draft's scratch build, with made-up values, then fixed; the break numbers are this ticket's):
+
+| # | Finding | Reproduced | Fix and its pin |
+|---|---|---|---|
+| M-1 | A scrub that cannot finish named only `coding.db-wal`, but the text is normally in `coding.db` | yes: two events recorded by the program, a TRUNCATE checkpoint, an outside `sqlite3` holding `BEGIN; SELECT…`: exit 1, "may still be in coding.db-wal", and the value counted 1/0/0 (db/wal/shm). Also `kill -9` of the program during VACUUM of a 148 MB file: the value stays in `coding.db` | the line names `coding.db and coding.db-wal`; the reader test checkpoints before the reader starts and checks that the value is in `coding.db` (row 43 of **Breaks**) |
+| M-2 | "Run this command again" did not work for `delete <event-id>`: the second run said "No recorded event…", exited 1, and did not compact | yes, with another connection idle-open during the rerun: exit 1, and the value stayed in `coding.db` (it left only when the last connection closed) | every run that reaches the file compacts (choice 8); the reader test runs both forms and a second run of the same command finishes, exit 0, value 0/0/0 (row 41) |
+| M-3 | The program's byte check passed with no scrub: reading the files with `std::fs` in the test process cancelled its POSIX locks, so the program closed as the "last" connection and checkpointed | yes: break 28 (fake scrub) failed only the reader test; the RESTART-for-TRUNCATE mutant passed all 5 program tests | the tests count bytes with a child process (`sh` and `grep`), never by opening the files; break 28 now fails three program tests; RESTART fails program and library tests (rows 28 and 40) |
+| m-1 | Five wrong versions passed every test: audience dropped (event DELETE only, and in all three statements), `secure_delete = FAST`, "clean" ignoring VACUUM, selection by `cc-` prefix, fire rows deleted by `NOT IN` | yes, each passed every library and program test | the keep test gains a same-principal event in another audience with its own fire, a `cc-prompt-…` id of another kind, and an orphan fire row; the zeros test uses overflowing rows; `Scrub::clean()` has a unit test; rows 34 to 39 |
+| m-2 | On a nearly full disk the receipt blamed another program | yes, on a 10 MB disk image at 1.2 MB free: the delete committed, VACUUM failed, the busy line was printed (at 400 KB free the same; the review saw "nothing deleted" there, which depends on sizes) | the VACUUM error code is kept (`failure_of`, unit-tested) and the disk-full line says so (rows 42 and 44); rerun on the image: see **Verify** |
+| m-3 | The "not reached" list missed the provider's copy and the transcripts' 30 days | read live: data-usage page | the receipt names both |
+| m-4 | `intentions-v1.md` line 264 has its own build order | yes | the registration adds this step to it; the docs commit adds nothing there |
+| m-5 | Confidence too high | — | 0.78, with reasons |
+| m-6 | A deleted `-wal` or `-journal` file is unlinked, not overwritten | — | one clause in the receipt and the flags |
+| n-1 | The preview count is taken outside the transaction | yes (by reading the code) | the preview says "as counted now"; the receipt counts what was deleted |
+| n-2 | "waits for its cue words again" is false for an acknowledged reminder | yes | "loses that fire, and an open one waits for its cue words again" |
+| n-3 | The doc comment named `rebuild_intentions`; errors printed as Rust debug text | yes | `replay_log` named; `delete_error_line` and a unit test |
+| n-4 | The hooks page date | read live: 2026-12-04 | corrected |
+
+**Change:**
+1. **Commit 1, the failing tests:** add `../engine/tests/fieldjay_coding_delete.rs` exactly as in **The patch**. Run `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_delete`: `0 passed; 5 failed` (the command is the usage error, exit 2); the library still gives 243 (measured on the scratch build). The 14 engine tests live in the new module, and the program's 2 new unit tests in its own file, so they go in commit 2 with them.
+2. **Commit 2, the code:** the rest of **The patch**. `git apply` takes the whole block on commit 1 over F-64 and F-65 as registered (checked on the scratch build: it gives the four files the counts below come from). If F-64's or F-65's code as merged differs from its ticket (**Depends on**), stop and report.
+3. **Commit 3, the docs:** `<date>` is the PR's merge date, written `YYYY-MM-DD`. If a quoted phrase is missing, stop and report.
+   - `steps.md`: this ticket's **Status**, with what was learned. In the Status paragraph at the top (line 3; the same words stand in this instruction, so replace only the one on line 3), ``F-51.8f (the owner's delete of recorded prompts and tool results; memo D-086 item 3) is ready once F-64 and F-65 are merged and built`` becomes ``F-51.8f (the owner's delete of recorded prompts and tool results; memo D-086 item 3) is done``. F-51.8c's **Status** and **Depends on**, and both build orders, already name this step (this ticket's PR).
+   - `intentions-v1.md` §10 (the same words stand in this instruction, so replace only the one in `intentions-v1.md`): ``F-51.8f (the owner's delete of recorded prompts and tool results) is ready once F-64 and F-65 merge and are built.`` becomes ``F-51.8f (the owner's delete of recorded prompts and tool results) is done.``
+   - `prd/P00-foundation.md` rule 1: after ``Nothing updates or deletes a row except legal erasure (P08)`` add ``, and the owner's delete of recorded prompts and tool results with their fire rows (F-51.8f, memo D-086)``.
+   - `../PRD.md` §4.0: after the bullet that starts ``- A minimal per-audience delete`` add the bullet ``- Taken for the owner's own use on 2026-12-05 (memo D-086) as F-51.8f, built <date>: the coding audience's recorded prompts and tool results, all or one, with the fires they caused taken back; the database file stays. Gate 4 for anyone else is unchanged.``
+   - `../.claude/CLAUDE.md`: the first invariant's ``Legal erasure is the explicit deletion exception.`` becomes ``Legal erasure is the explicit deletion exception; the owner's delete of recorded events (F-51.8f) is the one other.``, and after the bullet that starts with ``- F-51.8b:`` add one bullet: ``- F-51.8f: `fieldjay-coding delete recorded|<event-id>` (terminal only, the argument typed again) deletes the coding audience's recorded prompts and tool results, all or one, with their `intention_fire` rows, and replays the log in the same transaction (which starts with the write lock), so a reminder one of them fired is dormant again and the ids can be stored again; then VACUUM and a TRUNCATE checkpoint. It prints what it deleted, each reminder that changed, whether the deleted text left `coding.db`, `-wal` and `-shm`, and what it cannot reach (backups, Claude Code's own transcripts, the provider's copy, disk blocks, reminder text). No receipt is stored.``
+
+**The patch** (`git diff` of the scratch build between F-65's code commit and this step's code commit, on `45b5f72` with F-64 and F-65 as registered; the hunk lines of `lib.rs` are for that build; `git apply` takes it; its blank context lines are written empty, without the leading space, which `git apply` takes):
+
+```diff
+diff --git a/engine/src/bin/fieldjay-coding.rs b/engine/src/bin/fieldjay-coding.rs
+index f9f774e..6754e02 100644
+--- a/engine/src/bin/fieldjay-coding.rs
++++ b/engine/src/bin/fieldjay-coding.rs
+@@ -42,7 +42,22 @@
+ //! stored, was stored before, or is skipped; on any error it exits 1 with one
+ //! line on stderr that holds a fixed reason and no part of the input, never
+ //! exit 2.
+-
++//!
++//! `fieldjay-coding delete recorded|<event-id>` is the owner's delete of
++//! recorded prompts and tool results (F-51.8f; memo D-086), under the close
++//! commands' terminal check and with the argument typed again. It shows how
++//! many events it will delete, never their text; deletes them and works the
++//! reminders out again (`delete_recorded_events`); then compacts the file and
++//! empties its write-ahead log (`scrub_file`), and prints what it did and what
++//! it cannot reach. When nothing is left to delete it asks nothing and only
++//! compacts, so running the same command again finishes an earlier run that
++//! could not. Exit 0 when deleted text is in none of the three files, 1
++//! otherwise. No hook and no MCP tool calls it.
++
++use fieldjay_engine::delete::{
++    delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
++};
++use fieldjay_engine::RebuildError;
+ use fieldjay_engine::{
+     ack_intention, adopt_intention, cancel_intention, get_intention, intention_adopted,
+     list_due_intentions, open_shared, rearm_intention, unadopt_intention, AppendError, DueItem,
+@@ -85,6 +100,7 @@ fn main() -> ExitCode {
+         ["rearm", id] => close(Close::Rearm, id),
+         ["adopt", id] => close(Close::Adopt, id),
+         ["unadopt", id] => close(Close::Unadopt, id),
++        ["delete", what] => delete(what),
+         _ => {
+             eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
+             ExitCode::from(2)
+@@ -476,6 +492,118 @@ fn close_on(
+     }
+ }
+
++/// `fieldjay-coding delete recorded|<event-id>`: refused, deleting nothing,
++/// unless standard input and standard output are both a terminal.
++fn delete(what: &str) -> ExitCode {
++    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
++        eprintln!("fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted");
++        return ExitCode::from(1);
++    }
++    let conn = match open_coding_file() {
++        Ok(conn) => conn,
++        Err(error) => {
++            eprintln!("fieldjay-coding: {error}; nothing was deleted");
++            return ExitCode::from(1);
++        }
++    };
++    let mut input = std::io::stdin().lock();
++    match delete_on(&conn, what, &mut input, &mut std::io::stdout()) {
++        Ok(true) => ExitCode::SUCCESS,
++        Ok(false) => ExitCode::from(1),
++        Err(error) => {
++            eprintln!("fieldjay-coding: {error}");
++            ExitCode::from(1)
++        }
++    }
++}
++
++/// What the delete cannot reach, printed after every run that reaches the
++/// file.
++const NOT_REACHED: &str = "Not reached by this command: the copy Claude Code already sent to the model provider with each prompt and tool result; Claude Code's own session transcripts, kept in plain text under ~/.claude/projects for 30 days by default, which hold the same prompts and tool output before redaction; backups and copies of ~/.fieldjay (Time Machine, snapshots, synced folders); old blocks the disk keeps (a deleted -wal or -journal file is unlinked, not overwritten); and the text of reminders.\nRecording goes on: events recorded after this are kept.\n";
++
++/// The receipt's line about the three files.
++fn scrub_line(scrub: &Scrub) -> &'static str {
++    match (scrub.vacuum_failed, scrub.clean()) {
++        (_, true) => "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.",
++        (Some(ScrubFailure::DiskFull), _) => "The disk is too full to compact the file (it needs about the file's size again): deleted text may still be in coding.db and coding.db-wal. Free some space and run the same command again.",
++        (Some(ScrubFailure::Other), _) => "The file could not be compacted: deleted text may still be in coding.db and coding.db-wal. Run the same command again.",
++        _ => "Another program has the file open (a running Claude Code session), so the file was not compacted or its write-ahead log not emptied: deleted text may still be in coding.db and coding.db-wal. Close the sessions and run the same command again.",
++    }
++}
++
++/// Why the delete stopped, as a plain line; nothing was deleted.
++fn delete_error_line(error: &DeleteError) -> String {
++    match error {
++        DeleteError::Rebuild(RebuildError::Unreplayable { event_id, reason }) => format!(
++            "nothing was deleted: the log cannot be replayed at event {} ({reason}); removing coding.db and its -wal and -shm files, while no session runs, is the way out",
++            event_id.escape_debug()
++        ),
++        DeleteError::Rebuild(RebuildError::Sql(error)) | DeleteError::Sql(error) => {
++            format!("nothing was deleted: {}", sql_reason(error))
++        }
++        DeleteError::NotFound | DeleteError::NotRecorded => String::from("nothing was deleted: the event is not a recorded event of this audience"),
++    }
++}
++
++/// Show how many recorded events `what` (`recorded`, or one event id) names,
++/// ask for `what` again on `input`, then delete, scrub, and print the
++/// receipt. When none is left, ask nothing and only scrub. `Ok(true)` when
++/// deleted text is in none of the three files. Deletes nothing when `what` is
++/// not typed again exactly, and then does not scrub either.
++fn delete_on(conn: &Connection, what: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
++    let shown = |error: std::io::Error| error.to_string();
++    let only = (what != "recorded").then_some(what);
++    let (prompts, tools) = recorded_counts(conn, PRINCIPAL, AUDIENCE, only).map_err(|e| sql_reason(&e).to_string())?;
++    if (prompts, tools) == (0, 0) {
++        match only {
++            Some(_) => writeln!(out, "No recorded event {} in this audience. Nothing was deleted.", what.escape_debug()),
++            None => writeln!(out, "No recorded prompt or tool result of this coding agent is left to delete."),
++        }
++        .map_err(shown)?;
++    } else {
++        writeln!(
++            out,
++            "This deletes {prompts} recorded prompt(s) and {tools} recorded tool result(s) of this coding agent, as counted now; the receipt counts what was deleted. Reminders are kept; a reminder one of them fired loses that fire, and an open one waits for its cue words again."
++        )
++        .map_err(shown)?;
++        write!(out, "To delete, type {} again: ", what.escape_debug()).map_err(shown)?;
++        out.flush().map_err(shown)?;
++        let mut typed = String::new();
++        input.read_line(&mut typed).map_err(shown)?;
++        if typed.trim_end_matches(['\n', '\r']) != what {
++            writeln!(out, "Not the same. Nothing was deleted.").map_err(shown)?;
++            return Ok(false);
++        }
++        let report = delete_recorded_events(conn, PRINCIPAL, AUDIENCE, only).map_err(|error| delete_error_line(&error))?;
++        writeln!(
++            out,
++            "Deleted {} recorded prompt(s) and {} recorded tool result(s).",
++            report.prompts, report.tool_results
++        )
++        .map_err(shown)?;
++        let named = |state: &Option<(String, Option<String>)>| match state {
++            Some((state, Some(by))) => format!("{} by {}", state.escape_debug(), by.escape_debug()),
++            Some((state, None)) => state.escape_debug().to_string(),
++            None => String::from("absent"),
++        };
++        for change in &report.changed {
++            writeln!(
++                out,
++                "Reminder {}: was {}, now {}.",
++                change.intention_id.escape_debug(),
++                named(&change.before),
++                named(&change.after)
++            )
++            .map_err(shown)?;
++        }
++    }
++    let scrub = scrub_file(conn)
++        .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
++    writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
++    write!(out, "{NOT_REACHED}").map_err(shown)?;
++    Ok(scrub.clean())
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::{close_on, Close, AUDIENCE, PRINCIPAL};
+@@ -754,4 +882,48 @@ mod tests {
+         assert_eq!(error.to_string(), "f: NotWal(\"memory\")");
+         assert_eq!(OpenError::Home.to_string(), "HOME is not set");
+     }
++
++    #[test]
++    fn the_receipt_names_each_scrub_outcome_and_where_text_may_be_left() {
++        use super::scrub_line;
++        use fieldjay_engine::delete::{Scrub, ScrubFailure};
++        let line = |vacuum_failed, wal_emptied| scrub_line(&Scrub { vacuum_failed, wal_emptied });
++        assert!(line(None, true).starts_with("The file was compacted and its write-ahead log emptied"));
++        for (vacuum_failed, wal_emptied, start) in [
++            (None, false, "Another program has the file open"),
++            (Some(ScrubFailure::Busy), true, "Another program has the file open"),
++            (Some(ScrubFailure::Busy), false, "Another program has the file open"),
++            (Some(ScrubFailure::DiskFull), true, "The disk is too full to compact the file"),
++            (Some(ScrubFailure::DiskFull), false, "The disk is too full to compact the file"),
++            (Some(ScrubFailure::Other), true, "The file could not be compacted"),
++        ] {
++            let text = line(vacuum_failed, wal_emptied);
++            assert!(text.starts_with(start), "{vacuum_failed:?} {wal_emptied}: {text}");
++            assert!(text.contains("may still be in coding.db and coding.db-wal"), "{text}");
++            assert!(text.to_lowercase().contains("run the same command again"), "{text}");
++        }
++    }
++
++    #[test]
++    fn a_delete_that_stops_says_so_in_plain_words() {
++        use super::delete_error_line;
++        use fieldjay_engine::delete::DeleteError;
++        use fieldjay_engine::RebuildError;
++        let unreplayable = DeleteError::Rebuild(RebuildError::Unreplayable {
++            event_id: "evt_dl_9".to_string(),
++            reason: "fire: the live rows hold a fire the log does not",
++        });
++        assert_eq!(
++            delete_error_line(&unreplayable),
++            "nothing was deleted: the log cannot be replayed at event evt_dl_9 (fire: the live rows hold a fire the log does not); removing coding.db and its -wal and -shm files, while no session runs, is the way out"
++        );
++        let full = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(13), Some("text of the file".to_string()));
++        assert_eq!(delete_error_line(&DeleteError::Sql(full)), "nothing was deleted: the disk is full");
++        let busy = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None);
++        assert_eq!(delete_error_line(&DeleteError::Rebuild(RebuildError::Sql(busy))), "nothing was deleted: the file is busy");
++        assert_eq!(
++            delete_error_line(&DeleteError::NotFound),
++            "nothing was deleted: the event is not a recorded event of this audience"
++        );
++    }
+ }
+diff --git a/engine/src/delete.rs b/engine/src/delete.rs
+new file mode 100644
+index 0000000..a52464d
+--- /dev/null
++++ b/engine/src/delete.rs
+@@ -0,0 +1,821 @@
++//! The owner's minimal delete of recorded events (F-51.8f; memo D-086). It is
++//! not FR-25 subject erasure: no tamper-evident receipt is stored, and only
++//! the recorder's two kinds are removed. Reminders, their requests, their
++//! outcomes, and their cue words as given (F-65) stay. What a removed event
++//! fired is taken back: its `intention_fire` rows (F-64) go with it, and the
++//! reminders are worked out again from the remaining log, as FR-25 asks of a
++//! derived record, by the rebuild's own replay, in the same transaction.
++
++use crate::{replay_log, RebuildError};
++use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
++use std::collections::BTreeMap;
++
++/// The kinds the recorder writes (F-51.8b): a typed prompt and a tool's
++/// result. Only these are ever deleted here.
++pub const RECORDED_KINDS: [&str; 2] = ["coding.prompt", "coding.tool_output"];
++
++/// What `delete_recorded_events` removed and what it changed.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct DeleteReport {
++    /// `coding.prompt` events removed.
++    pub prompts: usize,
++    /// `coding.tool_output` events removed.
++    pub tool_results: usize,
++    /// Every reminder whose state or trigger is not what it was, in id order.
++    pub changed: Vec<ReminderChange>,
++}
++
++/// One reminder whose `(state, fired_by_event_id)` changed. `None` is a
++/// reminder row that was not there.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct ReminderChange {
++    pub intention_id: String,
++    pub before: Option<(String, Option<String>)>,
++    pub after: Option<(String, Option<String>)>,
++}
++
++/// Why nothing was deleted.
++#[derive(Debug)]
++pub enum DeleteError {
++    /// The one id named is not an event of this principal and audience.
++    NotFound,
++    /// The one id named is an event of this pair, but not a recorded one.
++    NotRecorded,
++    /// The remaining log cannot be replayed (`rebuild_intentions` would fail
++    /// the same way); nothing was deleted.
++    Rebuild(RebuildError),
++    Sql(rusqlite::Error),
++}
++
++impl From<rusqlite::Error> for DeleteError {
++    fn from(error: rusqlite::Error) -> Self {
++        Self::Sql(error)
++    }
++}
++
++/// How many recorded events of the pair `delete_recorded_events` would remove
++/// now: `(prompts, tool_results)`. `only` limits it to that one id. Writes
++/// nothing.
++pub fn recorded_counts(
++    conn: &Connection,
++    principal_id: &str,
++    audience: &str,
++    only: Option<&str>,
++) -> Result<(usize, usize), rusqlite::Error> {
++    let count = |kind: &str| {
++        conn.query_row(
++            "SELECT COUNT(*) FROM source_event
++             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
++               AND (?4 IS NULL OR event_id = ?4)",
++            (principal_id, audience, kind, only),
++            |row| row.get::<_, i64>(0),
++        )
++        .map(|n| n as usize)
++    };
++    Ok((count(RECORDED_KINDS[0])?, count(RECORDED_KINDS[1])?))
++}
++
++/// Each reminder's `(state, fired_by_event_id)`, by id.
++fn reminder_states(
++    conn: &Connection,
++) -> Result<BTreeMap<String, (String, Option<String>)>, rusqlite::Error> {
++    let mut statement = conn.prepare("SELECT intention_id, state, fired_by_event_id FROM intention")?;
++    let rows = statement.query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?;
++    rows.collect()
++}
++
++/// Delete the recorded events (`RECORDED_KINDS`) of one principal and
++/// audience, or only the one `only` names, and work out the reminders again
++/// from what remains, in one transaction:
++///
++/// 1. `PRAGMA secure_delete = ON` is set on `conn` (and left on), so SQLite
++///    writes zeros over the deleted rows (sqlite.org/pragma.html);
++/// 2. with `only`, an id that is not an event of the pair is `NotFound`, and
++///    one of another kind is `NotRecorded`; nothing is deleted;
++/// 3. the events' `intention_fire` rows, then the events, are deleted; no
++///    other row of the log is touched, so the event ids can be stored again;
++/// 4. when at least one was deleted, the rebuild's replay runs
++///    (`replay_log`, the body of `rebuild_intentions`), so a reminder a
++///    deleted event fired loses that fire: an open one is `dormant` again,
++///    an acknowledged or cancelled one stays closed. The replay matches no text (F-64): a later remaining
++///    event fires it only if that event has its own fire row, which it
++///    cannot have, since the reminder was already fired when it was stored.
++///    Its next new cue fires it live. A replay error rolls everything back
++///    (`Rebuild`);
++/// 5. every reminder whose state or trigger changed is reported, whether or
++///    not a deleted event caused it.
++///
++/// Nothing deleted changes nothing. It reads no clock and stores no event.
++/// The transaction starts with `BEGIN IMMEDIATE` (`Transaction::new_unchecked`),
++/// so it takes the write lock before it reads, and another writer makes it
++/// wait for the busy timeout instead of failing at once (ADR-016, addendum of
++/// 2026-11-13); it fails with `Sql` inside a caller's transaction. The
++/// deleted text can still be in the database file and the write-ahead log
++/// until a checkpoint copies the zeroed pages over it: `scrub_file` is the
++/// second half.
++pub fn delete_recorded_events(
++    conn: &Connection,
++    principal_id: &str,
++    audience: &str,
++    only: Option<&str>,
++) -> Result<DeleteReport, DeleteError> {
++    conn.execute_batch("PRAGMA secure_delete = ON")?;
++    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
++    if let Some(event_id) = only {
++        let kind: Option<String> = tx
++            .query_row(
++                "SELECT kind FROM source_event WHERE event_id = ?1 AND principal_id = ?2 AND audience = ?3",
++                (event_id, principal_id, audience),
++                |row| row.get(0),
++            )
++            .optional()?;
++        match kind {
++            None => return Err(DeleteError::NotFound),
++            Some(kind) if !RECORDED_KINDS.contains(&kind.as_str()) => return Err(DeleteError::NotRecorded),
++            Some(_) => {}
++        }
++    }
++    let before = reminder_states(&tx)?;
++    let mut removed = [0usize; 2];
++    for (n, kind) in RECORDED_KINDS.iter().enumerate() {
++        tx.execute(
++            "DELETE FROM intention_fire WHERE event_id IN (
++                 SELECT event_id FROM source_event
++                 WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
++                   AND (?4 IS NULL OR event_id = ?4))",
++            (principal_id, audience, kind, only),
++        )?;
++        removed[n] = tx.execute(
++            "DELETE FROM source_event
++             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
++               AND (?4 IS NULL OR event_id = ?4)",
++            (principal_id, audience, kind, only),
++        )?;
++    }
++    if removed == [0, 0] {
++        return Ok(DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new() });
++    }
++    replay_log(&tx).map_err(DeleteError::Rebuild)?;
++    let after = reminder_states(&tx)?;
++    tx.commit()?;
++    let mut ids: Vec<&String> = before.keys().chain(after.keys()).collect();
++    ids.sort();
++    ids.dedup();
++    let changed = ids
++        .into_iter()
++        .filter(|id| before.get(*id) != after.get(*id))
++        .map(|id| ReminderChange {
++            intention_id: id.clone(),
++            before: before.get(id).cloned(),
++            after: after.get(id).cloned(),
++        })
++        .collect();
++    Ok(DeleteReport { prompts: removed[0], tool_results: removed[1], changed })
++}
++
++/// Why `VACUUM` did not rebuild the file.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum ScrubFailure {
++    /// Another connection held a lock (`SQLITE_BUSY` or `SQLITE_LOCKED`).
++    Busy,
++    /// The disk is full (`SQLITE_FULL`); `VACUUM` needs up to the file's
++    /// size again (sqlite.org/lang_vacuum.html).
++    DiskFull,
++    /// Any other error.
++    Other,
++}
++
++/// What `scrub_file` managed.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct Scrub {
++    /// Why `VACUUM` failed, or `None` when it rebuilt the file.
++    pub vacuum_failed: Option<ScrubFailure>,
++    /// `PRAGMA wal_checkpoint(TRUNCATE)` completed, so the write-ahead log is
++    /// zero bytes long and every page is in the database file. False when
++    /// another connection was reading; deleted text can then still be in
++    /// the database file and in the log.
++    pub wal_emptied: bool,
++}
++
++impl Scrub {
++    /// Deleted content is in none of the three files: `VACUUM` rebuilt the
++    /// file and the log is empty.
++    pub fn clean(&self) -> bool {
++        self.vacuum_failed.is_none() && self.wal_emptied
++    }
++}
++
++/// Why a `VACUUM` failed, from SQLite's error code.
++fn failure_of(error: &rusqlite::Error) -> ScrubFailure {
++    match error.sqlite_error_code() {
++        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => ScrubFailure::Busy,
++        Some(ErrorCode::DiskFull) => ScrubFailure::DiskFull,
++        _ => ScrubFailure::Other,
++    }
++}
++
++/// After a delete: `VACUUM`, then `PRAGMA wal_checkpoint(TRUNCATE)`. A
++/// `VACUUM` that fails (another connection holds a lock, or the disk is full)
++/// is reported, not returned; the checkpoint still runs. Old frames stay in the
++/// write-ahead log until it is emptied (sqlite.org/fileformat2.html), and a
++/// reader of another connection keeps the checkpoint from completing
++/// (sqlite.org/wal.html, "Checkpoint starvation"). It deletes no row.
++pub fn scrub_file(conn: &Connection) -> Result<Scrub, rusqlite::Error> {
++    let vacuum_failed = conn.execute_batch("VACUUM").err().map(|error| failure_of(&error));
++    // The first column is 1 when the checkpoint could not complete
++    // (sqlite.org/pragma.html#pragma_wal_checkpoint); a completed TRUNCATE
++    // leaves the log zero bytes long (sqlite.org/c3ref/wal_checkpoint_v2.html).
++    let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
++    Ok(Scrub { vacuum_failed, wal_emptied: busy == 0 })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{
++        delete_recorded_events, recorded_counts, scrub_file, DeleteError, ReminderChange, Scrub, ScrubFailure,
++        RECORDED_KINDS,
++    };
++    use crate::recorder::{prepare, record, Channel, Prepared};
++    use crate::{
++        ack_intention, intend, open, open_shared, rebuild_intentions, rearm_intention, IntendReport,
++        IntentionCue, NewSourceEvent, RebuildError, SourceTrust,
++    };
++    use std::path::{Path, PathBuf};
++
++    const P: &str = "prn_owner";
++    const A: &str = "claude-code";
++    /// A made-up value the redaction rules do not know, so it is stored.
++    const CANARY: &str = "zqxjcanary9931";
++
++    fn path(name: &str) -> PathBuf {
++        let path = std::env::temp_dir().join(format!("fieldjay-delete-{name}-{}.db", std::process::id()));
++        for suffix in ["", "-wal", "-shm"] {
++            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
++        }
++        path
++    }
++
++    fn remove(path: &Path) {
++        for suffix in ["", "-wal", "-shm"] {
++            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
++        }
++    }
++
++    fn request<'a>(event_id: &'a str, kind: &'a str, body: &'a str, trust: SourceTrust) -> NewSourceEvent<'a> {
++        NewSourceEvent {
++            event_id,
++            body,
++            occurred_at: "2026-12-01T09:00:00Z",
++            session_id: "terminal",
++            task_id: "",
++            trace_ids: "[]",
++            contract_version: "fieldjay-coding-0.1",
++            kind,
++            principal_id: P,
++            audience: A,
++            source_trust: trust,
++        }
++    }
++
++    /// Not a test. A verified word reminder `id` on `words`.
++    fn remind(conn: &rusqlite::Connection, id: &str, text: &str, words: &[&str]) {
++        let cue = IntentionCue::Words { words, task_scope: None, expires_at: None };
++        let event = request(id, "intention.create", text, SourceTrust::Verified);
++        assert_eq!(intend(conn, &event, &cue).expect("intend"), IntendReport::Created);
++    }
++
++    /// Not a test. Records a prompt (`cc-prompt-<id>`) or a tool result
++    /// (`cc-tool-<id>`) through the recorder, for `principal` and the coding
++    /// audience.
++    fn recorded(conn: &rusqlite::Connection, channel: Channel, id: &str, text: &str, principal: &str) {
++        recorded_in(conn, channel, id, text, principal, A);
++    }
++
++    /// Not a test. `recorded`, for `principal` and `audience`.
++    fn recorded_in(conn: &rusqlite::Connection, channel: Channel, id: &str, text: &str, principal: &str, audience: &str) {
++        let input = match channel {
++            Channel::Prompt => serde_json::json!({
++                "hook_event_name": "UserPromptSubmit", "session_id": "ses_fake", "cwd": "/work/fake",
++                "prompt_id": id, "prompt": text,
++            }),
++            Channel::Tool => serde_json::json!({
++                "hook_event_name": "PostToolUse", "session_id": "ses_fake", "cwd": "/work/fake",
++                "tool_name": "Bash", "tool_use_id": id, "tool_input": {"command": "cat notes"},
++                "tool_response": {"stdout": text},
++            }),
++        };
++        let prepared = prepare(input.to_string().as_bytes(), channel).expect("prepare");
++        record(conn, &prepared, principal, audience, "2026-12-01T10:00:00Z").expect("record").expect("stored");
++    }
++
++    fn state(conn: &rusqlite::Connection, id: &str) -> (String, Option<String>) {
++        conn.query_row(
++            "SELECT state, fired_by_event_id FROM intention WHERE intention_id = ?1",
++            (id,),
++            |row| Ok((row.get(0)?, row.get(1)?)),
++        )
++        .expect("state")
++    }
++
++    fn ids(conn: &rusqlite::Connection) -> Vec<String> {
++        let mut statement = conn.prepare("SELECT event_id FROM source_event ORDER BY seq").expect("prepare");
++        statement.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("rows")
++    }
++
++    /// Every row of a projection or a log table, as text.
++    fn rows(conn: &rusqlite::Connection, table: &str) -> Vec<String> {
++        let sql = format!("SELECT * FROM {table}");
++        let mut statement = conn.prepare(&sql).expect("prepare");
++        let width = statement.column_count();
++        let mut out: Vec<String> = statement
++            .query_map([], |row| {
++                Ok((0..width).map(|n| format!("{:?}", row.get_ref(n).expect("cell"))).collect::<Vec<_>>().join("|"))
++            })
++            .expect("query")
++            .collect::<Result<_, _>>()
++            .expect("rows");
++        out.sort();
++        out
++    }
++
++    /// Every `intention_fire` row as `(event_id, intention_id)`, sorted.
++    fn fires(conn: &rusqlite::Connection) -> Vec<(String, String)> {
++        let mut statement = conn
++            .prepare("SELECT event_id, intention_id FROM intention_fire ORDER BY event_id, intention_id")
++            .expect("prepare");
++        statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).expect("query").collect::<Result<_, _>>().expect("rows")
++    }
++
++    /// How often `CANARY` is in the database file, its `-wal`, and its
++    /// `-shm`, counted by a child process. This process never opens the files
++    /// itself: its `close()` would drop every POSIX lock its own connections
++    /// hold on them (sqlite.org/howtocorrupt.html, section 2.2), and SQLite
++    /// would then act as if those connections were gone.
++    fn hits(path: &Path) -> [usize; 3] {
++        ["", "-wal", "-shm"].map(|suffix| {
++            let file = format!("{}{suffix}", path.display());
++            let out = std::process::Command::new("sh")
++                .args(["-c", r#"if [ -f "$1" ]; then grep -a -o "$2" "$1" | wc -l; else echo 0; fi"#, "sh", &file, CANARY])
++                .output()
++                .expect("run sh");
++            String::from_utf8_lossy(&out.stdout).trim().parse().expect("a count")
++        })
++    }
++
++    #[test]
++    fn the_recorder_writes_only_the_two_recorded_kinds() {
++        let prompt = serde_json::json!({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt_id": "p", "prompt": "x"});
++        let tool = serde_json::json!({"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "Bash", "tool_use_id": "t", "tool_response": "x"});
++        for (input, channel, kind) in [(prompt, Channel::Prompt, RECORDED_KINDS[0]), (tool, Channel::Tool, RECORDED_KINDS[1])] {
++            match prepare(input.to_string().as_bytes(), channel).expect("prepare") {
++                Prepared::Event { kind: stored, .. } => assert_eq!(stored, kind),
++                other => panic!("{other:?}"),
++            }
++        }
++    }
++
++    #[test]
++    fn deleting_the_recorded_events_keeps_every_other_row_of_the_log() {
++        let path = path("keeps");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        remind(&conn, "evt_r2", "renew the cert", &["renew"]);
++        // Another principal's reminder, fired by that principal's recorded prompt.
++        let other = NewSourceEvent { principal_id: "prn_other", ..request("evt_ro", "intention.create", "elsewhere", SourceTrust::Verified) };
++        let cue = IntentionCue::Words { words: &["principal"], task_scope: None, expires_at: None };
++        assert_eq!(intend(&conn, &other, &cue).expect("intend"), IntendReport::Created);
++        // The same principal's reminder in another audience, fired by a
++        // recorded prompt of that audience.
++        let elsewhere = NewSourceEvent { audience: "light-harness", ..request("evt_ra", "intention.create", "elsewhere", SourceTrust::Verified) };
++        let cue = IntentionCue::Words { words: &["audience"], task_scope: None, expires_at: None };
++        assert_eq!(intend(&conn, &elsewhere, &cue).expect("intend"), IntendReport::Created);
++        let ack = request("evt_ack", "intention.ack", "", SourceTrust::Verified);
++        recorded(&conn, Channel::Prompt, "p1", "renew it", P);
++        ack_intention(&conn, &ack, "evt_r2").expect("ack");
++        recorded(&conn, Channel::Tool, "t1", "nothing here", P);
++        recorded(&conn, Channel::Prompt, "p9", "another principal", "prn_other");
++        recorded_in(&conn, Channel::Prompt, "p8", "another audience", P, "light-harness");
++        crate::append_source_event(&conn, &request("evt_note", "test.event", "a note", SourceTrust::Observed))
++            .expect("append");
++        // A note of another kind fires `evt_r1`; that fire is not recorded data.
++        crate::append_source_event(&conn, &request("evt_note2", "test.event", "deploy staging", SourceTrust::Observed))
++            .expect("append");
++        // An event of another kind whose id looks recorded, and a fire row
++        // whose event is not in the log (a hand edit): both stay.
++        crate::append_source_event(&conn, &request("cc-prompt-zz", "test.event", "a note", SourceTrust::Observed))
++            .expect("append");
++        conn.execute("INSERT INTO intention_fire (event_id, intention_id) VALUES ('evt_gone', 'evt_r2')", []).expect("orphan");
++        // The log tables a delete never touches, F-65's words as given
++        // included (a row of it is removed only with its create).
++        let log_tables = ["intention_spec", "intention_outcome", "intention_ref", "intention_words_given"];
++        let kept = log_tables.map(|table| rows(&conn, table));
++        assert_eq!(kept[3].len(), 4);
++        assert_eq!(recorded_counts(&conn, P, A, None).expect("counts"), (1, 1));
++        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
++        assert_eq!((report.prompts, report.tool_results), (1, 1));
++        assert_eq!(
++            ids(&conn),
++            ["evt_r1", "evt_r2", "evt_ro", "evt_ra", "evt_ack", "cc-prompt-p9", "cc-prompt-p8", "evt_note", "evt_note2", "cc-prompt-zz"]
++        );
++        // Only the deleted events' fire rows went: the note's, the other
++        // principal's, the other audience's, and the orphan stay.
++        let pair = |event: &str, intention: &str| (event.to_string(), intention.to_string());
++        assert_eq!(
++            fires(&conn),
++            [
++                pair("cc-prompt-p8", "evt_ra"),
++                pair("cc-prompt-p9", "evt_ro"),
++                pair("evt_gone", "evt_r2"),
++                pair("evt_note2", "evt_r1"),
++            ]
++        );
++        assert_eq!(state(&conn, "evt_ra"), ("fired".to_string(), Some("cc-prompt-p8".to_string())));
++        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("evt_note2".to_string())));
++        assert_eq!(log_tables.map(|table| rows(&conn, table)), kept);
++        // The acked reminder stays acked; its trigger is gone.
++        assert_eq!(state(&conn, "evt_r2"), ("acked".to_string(), None));
++        assert_eq!(
++            report.changed,
++            [ReminderChange {
++                intention_id: "evt_r2".into(),
++                before: Some(("acked".into(), Some("cc-prompt-p1".into()))),
++                after: Some(("acked".into(), None)),
++            }]
++        );
++        assert_eq!(recorded_counts(&conn, P, A, None).expect("counts"), (0, 0));
++        remove(&path);
++    }
++
++    #[test]
++    fn a_reminder_a_deleted_event_fired_waits_for_its_cue_again() {
++        let path = path("unfire");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
++        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-prompt-p1".to_string())));
++        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
++        assert_eq!(
++            report.changed,
++            [ReminderChange {
++                intention_id: "evt_r1".into(),
++                before: Some(("fired".into(), Some("cc-prompt-p1".into()))),
++                after: Some(("dormant".into(), None)),
++            }]
++        );
++        assert_eq!(state(&conn, "evt_r1"), ("dormant".to_string(), None));
++        assert!(fires(&conn).is_empty());
++        let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
++        assert_eq!(live[1].len(), 2);
++        rebuild_intentions(&conn).expect("rebuild");
++        assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live);
++        // Its cue fires it again.
++        recorded(&conn, Channel::Tool, "t2", "deploy to staging", P);
++        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-tool-t2".to_string())));
++        remove(&path);
++    }
++
++    #[test]
++    fn one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again() {
++        let path = path("one");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        remind(&conn, "evt_r2", "renew the cert", &["renew"]);
++        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
++        recorded(&conn, Channel::Prompt, "p2", "renew it", P);
++        recorded(&conn, Channel::Tool, "t1", "deploy staging done", P);
++        recorded(&conn, Channel::Prompt, "p9", "elsewhere", "prn_other");
++        // Not an event of this pair, an event of another pair, and an event
++        // that is not recorded delete nothing.
++        let before = rows(&conn, "source_event");
++        assert!(matches!(delete_recorded_events(&conn, P, A, Some("cc-prompt-none")), Err(DeleteError::NotFound)));
++        assert!(matches!(delete_recorded_events(&conn, P, A, Some("cc-prompt-p9")), Err(DeleteError::NotFound)));
++        assert!(matches!(delete_recorded_events(&conn, P, A, Some("evt_r1")), Err(DeleteError::NotRecorded)));
++        assert_eq!(rows(&conn, "source_event"), before);
++        assert_eq!(recorded_counts(&conn, P, A, Some("cc-prompt-p1")).expect("counts"), (1, 0));
++        let report = delete_recorded_events(&conn, P, A, Some("cc-prompt-p1")).expect("delete");
++        assert_eq!((report.prompts, report.tool_results), (1, 0));
++        assert_eq!(ids(&conn), ["evt_r1", "evt_r2", "cc-prompt-p2", "cc-tool-t1", "cc-prompt-p9"]);
++        // `cc-tool-t1` holds the cue words but fired nothing when stored (the
++        // reminder was already fired), so the replay does not fire it now.
++        assert_eq!(state(&conn, "evt_r1"), ("dormant".to_string(), None));
++        // The other prompt's fire stays.
++        assert_eq!(state(&conn, "evt_r2"), ("fired".to_string(), Some("cc-prompt-p2".to_string())));
++        assert_eq!(fires(&conn), [("cc-prompt-p2".to_string(), "evt_r2".to_string())]);
++        assert_eq!(report.changed.len(), 1);
++        let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
++        rebuild_intentions(&conn).expect("rebuild");
++        assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live);
++        remove(&path);
++    }
++
++    #[test]
++    fn nothing_to_delete_changes_nothing() {
++        let path = path("nothing");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        // A hand-made row a replay would undo: no replay runs.
++        conn.execute("UPDATE intention SET state = 'fired', fired_by_event_id = 'cc-x'", []).expect("edit");
++        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
++        assert_eq!((report.prompts, report.tool_results, report.changed.len()), (0, 0, 0));
++        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-x".to_string())));
++        remove(&path);
++    }
++
++    #[test]
++    fn a_log_that_cannot_be_replayed_deletes_nothing() {
++        let path = path("unreplayable");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
++        conn.execute("DELETE FROM intention_outcome WHERE event_id = 'evt_r1'", []).expect("edit");
++        let before = (rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn));
++        match delete_recorded_events(&conn, P, A, None) {
++            Err(DeleteError::Rebuild(RebuildError::Unreplayable { event_id, .. })) => assert_eq!(event_id, "evt_r1"),
++            other => panic!("{other:?}"),
++        }
++        assert_eq!((rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn)), before);
++        remove(&path);
++        // F-64's guard: a live fire by a stored event of another kind whose
++        // fire row is gone (a hand edit) stops the replay; nothing is deleted.
++        let path = self::path("unreplayable-guard");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        crate::append_source_event(&conn, &request("evt_note", "test.event", "deploy staging", SourceTrust::Observed))
++            .expect("append");
++        recorded(&conn, Channel::Prompt, "p1", "nothing here", P);
++        conn.execute("DELETE FROM intention_fire WHERE event_id = 'evt_note'", []).expect("edit");
++        let before = (rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn));
++        match delete_recorded_events(&conn, P, A, None) {
++            Err(DeleteError::Rebuild(RebuildError::Unreplayable { event_id, .. })) => assert_eq!(event_id, "evt_note"),
++            other => panic!("{other:?}"),
++        }
++        assert_eq!((rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn)), before);
++        remove(&path);
++    }
++
++    #[test]
++    fn the_delete_itself_writes_zeros_over_the_deleted_text() {
++        let path = path("zeros");
++        let conn = open_shared(&path, 2000).expect("open_shared");
++        // Prompts of about 7 KB: each row runs onto overflow pages (4096-byte
++        // pages), with the value on the first page and on the overflow pages.
++        let filler = "word ".repeat(700);
++        for n in 0..6 {
++            recorded(&conn, Channel::Prompt, &format!("p{n}"), &format!("{CANARY} {filler} {CANARY} {filler} {CANARY}"), P);
++        }
++        recorded(&conn, Channel::Tool, "t1", &format!("the value is {CANARY}"), P);
++        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
++        assert_eq!(busy, 0);
++        assert!(hits(&path)[0] >= 18, "{:?}", hits(&path));
++        delete_recorded_events(&conn, P, A, None).expect("delete");
++        // Only a checkpoint, no VACUUM: the database file holds no copy.
++        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
++        assert_eq!(busy, 0);
++        assert_eq!(hits(&path), [0, 0, 0]);
++        remove(&path);
++    }
++
++    #[test]
++    fn scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads() {
++        let path = path("scrub");
++        let conn = open_shared(&path, 2000).expect("open_shared");
++        let other = open_shared(&path, 2000).expect("open_shared");
++        // Enough text that whole pages are freed.
++        for n in 0..40 {
++            let text = format!("{CANARY} {}", "word ".repeat(300));
++            recorded(&conn, Channel::Prompt, &format!("p{n}"), &text, P);
++            recorded(&conn, Channel::Tool, &format!("t{n}"), &format!("{CANARY} tool{n}"), P);
++        }
++        assert!(hits(&path)[1] > 0);
++        delete_recorded_events(&conn, P, A, None).expect("delete");
++        other.execute_batch("BEGIN; SELECT COUNT(*) FROM source_event;").expect("read");
++        let scrub = scrub_file(&conn).expect("scrub");
++        assert!(scrub.vacuum_failed.is_none() && !scrub.wal_emptied, "{scrub:?}");
++        assert!(hits(&path)[1] > 0, "{:?}", hits(&path));
++        other.execute_batch("COMMIT").expect("end read");
++        let scrub = scrub_file(&conn).expect("scrub");
++        assert!(scrub.clean(), "{scrub:?}");
++        assert_eq!(hits(&path), [0, 0, 0]);
++        assert_eq!(std::fs::metadata(format!("{}-wal", path.display())).expect("wal").len(), 0);
++        drop(other);
++        remove(&path);
++    }
++
++    #[test]
++    fn scrub_also_removes_text_deleted_earlier_without_secure_delete() {
++        let path = path("earlier");
++        let conn = open_shared(&path, 2000).expect("open_shared");
++        for n in 0..40 {
++            recorded(&conn, Channel::Prompt, &format!("p{n}"), &format!("{CANARY} {}", "word ".repeat(300)), P);
++        }
++        // A delete by another tool, with SQLite's default (secure_delete off).
++        conn.execute("DELETE FROM source_event", []).expect("hand delete");
++        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
++        assert_eq!(busy, 0);
++        assert!(hits(&path)[0] > 0, "{:?}", hits(&path));
++        let scrub = scrub_file(&conn).expect("scrub");
++        assert!(scrub.clean(), "{scrub:?}");
++        assert_eq!(hits(&path), [0, 0, 0]);
++        remove(&path);
++    }
++
++    #[test]
++    fn a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another() {
++        let path = path("again");
++        let conn = open(&path).expect("open");
++        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
++        for (text, fired) in [("deploy staging now", true), ("nothing here", false)] {
++            recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
++            delete_recorded_events(&conn, P, A, None).expect("delete");
++            // The same id again: no UNIQUE error, the event is stored once.
++            recorded(&conn, Channel::Prompt, "p1", text, P);
++            let stored: i64 = conn
++                .query_row("SELECT COUNT(*) FROM source_event WHERE event_id = 'cc-prompt-p1'", [], |row| row.get(0))
++                .expect("count");
++            assert_eq!(stored, 1, "{text}");
++            let expected = if fired {
++                ("fired".to_string(), Some("cc-prompt-p1".to_string()))
++            } else {
++                ("dormant".to_string(), None)
++            };
++            assert_eq!(state(&conn, "evt_r1"), expected, "{text}");
++            // One fire row when the text fires it again, none otherwise.
++            let fire_row = vec![("cc-prompt-p1".to_string(), "evt_r1".to_string())];
++            assert_eq!(fires(&conn), if fired { fire_row } else { Vec::new() }, "{text}");
++            let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
++            rebuild_intentions(&conn).expect("rebuild");
++            assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live, "{text}");
++            delete_recorded_events(&conn, P, A, None).expect("delete");
++        }
++        remove(&path);
++    }
++
++    #[test]
++    fn scrub_is_clean_only_when_vacuum_ran_and_the_log_was_emptied() {
++        let scrub = |vacuum_failed, wal_emptied| Scrub { vacuum_failed, wal_emptied };
++        assert!(scrub(None, true).clean());
++        assert!(!scrub(None, false).clean());
++        for failure in [ScrubFailure::Busy, ScrubFailure::DiskFull, ScrubFailure::Other] {
++            assert!(!scrub(Some(failure), true).clean(), "{failure:?}");
++            assert!(!scrub(Some(failure), false).clean(), "{failure:?}");
++        }
++    }
++
++    #[test]
++    fn a_failed_vacuum_is_named_by_its_error_code() {
++        use super::failure_of;
++        for (code, failure) in [
++            (5, ScrubFailure::Busy),
++            (5 | (2 << 8), ScrubFailure::Busy),
++            (6, ScrubFailure::Busy),
++            (13, ScrubFailure::DiskFull),
++            (1, ScrubFailure::Other),
++            (10, ScrubFailure::Other),
++            (14, ScrubFailure::Other),
++        ] {
++            let error = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None);
++            assert_eq!(failure_of(&error), failure, "{code}");
++        }
++        assert_eq!(failure_of(&rusqlite::Error::QueryReturnedNoRows), ScrubFailure::Other);
++    }
++
++    /// A small fixed-seed generator, so a failure repeats.
++    struct Rng(u64);
++    impl Rng {
++        fn below(&mut self, n: u64) -> u64 {
++            self.0 ^= self.0 << 13;
++            self.0 ^= self.0 >> 7;
++            self.0 ^= self.0 << 17;
++            self.0 % n
++        }
++    }
++
++    #[test]
++    fn after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing() {
++        const WORDS: [&str; 4] = ["deploy", "staging", "renew", "cert"];
++        for seed in 1..=60u64 {
++            let path = path(&format!("prop-{seed}"));
++            let conn = open(&path).expect("open");
++            let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
++            let mut reminders = Vec::new();
++            let mut recorded_ids = Vec::new();
++            for step in 0..30 {
++                let id = format!("x{step}");
++                match rng.below(6) {
++                    0 => {
++                        let a = WORDS[rng.below(4) as usize];
++                        let b = WORDS[rng.below(4) as usize];
++                        let cue = IntentionCue::Words { words: &[a, b], task_scope: None, expires_at: None };
++                        let rid = format!("evt_r{step}");
++                        let event = request(&rid, "intention.create", &rid, SourceTrust::Verified);
++                        if intend(&conn, &event, &cue).expect("intend") == IntendReport::Created {
++                            reminders.push(rid);
++                        }
++                    }
++                    1 | 2 if !reminders.is_empty() => {
++                        let target = reminders[rng.below(reminders.len() as u64) as usize].clone();
++                        let rid = format!("evt_q{step}");
++                        let event = |kind| request(&rid, kind, "", SourceTrust::Verified);
++                        if rng.below(2) == 0 {
++                            ack_intention(&conn, &event("intention.ack"), &target).expect("ack");
++                        } else {
++                            rearm_intention(&conn, &event("intention.rearm"), &target).expect("rearm");
++                        }
++                    }
++                    _ => {
++                        let text = format!("{} {}", WORDS[rng.below(4) as usize], WORDS[rng.below(4) as usize]);
++                        let channel = if rng.below(2) == 0 { Channel::Prompt } else { Channel::Tool };
++                        let principal = if rng.below(5) == 0 { "prn_other" } else { P };
++                        recorded(&conn, channel, &id, &text, principal);
++                        if principal == P {
++                            recorded_ids.push(match channel {
++                                Channel::Prompt => format!("cc-prompt-{id}"),
++                                Channel::Tool => format!("cc-tool-{id}"),
++                            });
++                        }
++                    }
++                }
++            }
++            let others_before: Vec<String> =
++                ids(&conn).into_iter().filter(|id| !recorded_ids.contains(id)).collect();
++            let only = if seed % 2 == 0 && !recorded_ids.is_empty() {
++                Some(recorded_ids[rng.below(recorded_ids.len() as u64) as usize].clone())
++            } else {
++                None
++            };
++            let report = delete_recorded_events(&conn, P, A, only.as_deref()).expect("delete");
++            let left = ids(&conn);
++            match &only {
++                None => {
++                    assert_eq!(report.prompts + report.tool_results, recorded_ids.len(), "seed {seed}");
++                    assert_eq!(left, others_before, "seed {seed}");
++                }
++                Some(one) => {
++                    assert_eq!(report.prompts + report.tool_results, 1, "seed {seed}");
++                    assert!(!left.contains(one), "seed {seed}");
++                    assert_eq!(left.len(), others_before.len() + recorded_ids.len() - 1, "seed {seed}");
++                }
++            }
++            let missing: i64 = conn
++                .query_row(
++                    "SELECT COUNT(*) FROM intention WHERE fired_by_event_id IS NOT NULL
++                       AND fired_by_event_id NOT IN (SELECT event_id FROM source_event)",
++                    [],
++                    |row| row.get(0),
++                )
++                .expect("missing");
++            assert_eq!(missing, 0, "seed {seed}");
++            let orphans: i64 = conn
++                .query_row(
++                    "SELECT COUNT(*) FROM intention_fire WHERE event_id NOT IN (SELECT event_id FROM source_event)",
++                    [],
++                    |row| row.get(0),
++                )
++                .expect("orphans");
++            assert_eq!(orphans, 0, "seed {seed}");
++            let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
++            rebuild_intentions(&conn).expect("rebuild");
++            assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live, "seed {seed}");
++            remove(&path);
++        }
++    }
++
++    #[test]
++    fn delete_waits_for_another_writer_because_it_takes_the_write_lock_first() {
++        // ADR-016, addendum of 2026-11-13: a writing call takes the write lock
++        // before it reads, so it waits for another writer instead of failing at
++        // once. Connection B holds the write lock and commits after 300 ms; the
++        // delete on connection A, started meanwhile, waits for it and succeeds,
++        // in both forms. A delete that reads first fails at once with "database
++        // is locked".
++        for only in [None, Some("cc-prompt-p1")] {
++            let path = path(&format!("waits-{}", only.is_some()));
++            let a = open_shared(&path, 5000).expect("a");
++            remind(&a, "evt_r1", "check the migration", &["deploy", "staging"]);
++            recorded(&a, Channel::Prompt, "p1", "deploy staging now", P);
++            let b = open_shared(&path, 5000).expect("b");
++            b.execute_batch("BEGIN IMMEDIATE").expect("b holds the write lock");
++            let (started, wait) = std::sync::mpsc::channel();
++            let one = only.map(str::to_string);
++            let delete = std::thread::spawn(move || {
++                started.send(()).expect("send");
++                let result = delete_recorded_events(&a, P, A, one.as_deref()).map(|report| report.prompts);
++                (result, state(&a, "evt_r1"))
++            });
++            wait.recv().expect("started");
++            std::thread::sleep(std::time::Duration::from_millis(300));
++            b.execute(
++                "INSERT INTO intention_word (principal_id, audience, word, intention_id)
++                 VALUES ('prn_other', 'claude-code', 'deploy', 'evt_none')",
++                [],
++            )
++            .expect("b writes");
++            b.execute_batch("COMMIT").expect("b commits");
++            let (result, after) = delete.join().expect("delete thread");
++            assert_eq!(result.ok(), Some(1), "{only:?}");
++            assert_eq!(after, ("dormant".to_string(), None), "{only:?}");
++            drop(b);
++            remove(&path);
++        }
++    }
++}
+diff --git a/engine/src/lib.rs b/engine/src/lib.rs
+index edf0898..c5499cb 100644
+--- a/engine/src/lib.rs
++++ b/engine/src/lib.rs
+@@ -134,6 +134,7 @@ use std::path::Path;
+ pub mod redact;
+ pub mod stored_form;
+ pub mod recorder;
++pub mod delete;
+
+ /// Open a SQLite file and create the source-event table if it is absent.
+ /// It also creates `intention_spec` and `intention` (F-46),
+@@ -2274,6 +2275,15 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
+ /// leaves dormant a reminder that only such an event fired (spec section 9).
+ pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
+     let tx = conn.unchecked_transaction()?;
++    replay_log(&tx)?;
++    tx.commit()?;
++    Ok(())
++}
++
++/// The body of `rebuild_intentions`, run inside the caller's open
++/// transaction, which the caller commits or drops. `delete::delete_recorded_events`
++/// (F-51.8f) runs it in the same transaction as its delete.
++pub(crate) fn replay_log(tx: &Connection) -> Result<(), RebuildError> {
+     tx.execute_batch("DELETE FROM intention_word;")?;
+     let unrecorded: Option<String> = tx
+         .query_row(
+@@ -2332,23 +2342,22 @@ pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
+                 },
+             };
+             match kind.as_str() {
+-                "intention.create" => replay_create(&tx, &event_id)?,
+-                "intention.ack" => replay_request(&tx, &event, RequestKind::Ack)?,
+-                "intention.cancel" => replay_request(&tx, &event, RequestKind::Cancel)?,
+-                "intention.rearm" => replay_request(&tx, &event, RequestKind::Rearm)?,
+-                "intention.adopt" => replay_request(&tx, &event, RequestKind::Adopt)?,
+-                "intention.unadopt" => replay_request(&tx, &event, RequestKind::Unadopt)?,
++                "intention.create" => replay_create(tx, &event_id)?,
++                "intention.ack" => replay_request(tx, &event, RequestKind::Ack)?,
++                "intention.cancel" => replay_request(tx, &event, RequestKind::Cancel)?,
++                "intention.rearm" => replay_request(tx, &event, RequestKind::Rearm)?,
++                "intention.adopt" => replay_request(tx, &event, RequestKind::Adopt)?,
++                "intention.unadopt" => replay_request(tx, &event, RequestKind::Unadopt)?,
+                 _ if kind.starts_with("intention.") => {
+                     return Err(RebuildError::Unreplayable {
+                         event_id,
+                         reason: "kind: not an intention request kind",
+                     });
+                 }
+-                _ => replay_fires(&tx, &event)?,
++                _ => replay_fires(tx, &event)?,
+             }
+         }
+     }
+-    tx.commit()?;
+     Ok(())
+ }
+
+diff --git a/engine/tests/fieldjay_coding_delete.rs b/engine/tests/fieldjay_coding_delete.rs
+new file mode 100644
+index 0000000..04d4ab1
+--- /dev/null
++++ b/engine/tests/fieldjay_coding_delete.rs
+@@ -0,0 +1,303 @@
++//! `fieldjay-coding delete recorded|<event-id>` (F-51.8f), run under the
++//! system `script` command as F-51.6c runs the close commands: a real
++//! pseudo-terminal, no crate. Each test has its own `HOME` and made-up values.
++
++use fieldjay_engine::{intend, open_shared, IntendReport, IntentionCue, NewSourceEvent, SourceTrust};
++use std::io::{Read, Write};
++use std::path::{Path, PathBuf};
++use std::process::{Command, Stdio};
++use std::sync::mpsc;
++use std::time::{Duration, Instant};
++
++const DEADLINE: Duration = Duration::from_secs(20);
++const REFUSAL: &str = "fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted\n";
++/// Made-up values no redaction rule knows, so the recorder stores them: one
++/// in the recorded prompt, one in the recorded tool result.
++const IN_PROMPT: &str = "zqxjcanaryp1";
++const IN_TOOL: &str = "zqxjcanaryt1";
++/// The receipt's line when deleted text may be left in the file.
++const LEFT: &str = "Another program has the file open (a running Claude Code session), so the file was not compacted or its write-ahead log not emptied: deleted text may still be in coding.db and coding.db-wal. Close the sessions and run the same command again.\n";
++/// The receipt's line when it is not.
++const CLEAN: &str = "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.\n";
++
++fn home(name: &str) -> PathBuf {
++    let home = std::env::temp_dir().join(format!("fieldjay-coding-delete-{name}-{}", std::process::id()));
++    let _ = std::fs::remove_dir_all(&home);
++    std::fs::create_dir(&home).expect("home");
++    home
++}
++
++/// Runs `fieldjay-coding event <channel>` with this `HOME` and `input` on
++/// standard input, as the recorder hook does, and checks that it stored.
++fn record(home: &Path, channel: &str, input: &serde_json::Value) {
++    let mut child = Command::new(env!("CARGO_BIN_EXE_fieldjay-coding"))
++        .args(["event", channel])
++        .env("HOME", home)
++        .stdin(Stdio::piped())
++        .stdout(Stdio::null())
++        .spawn()
++        .expect("run fieldjay-coding");
++    child.stdin.take().expect("stdin").write_all(input.to_string().as_bytes()).expect("write");
++    assert_eq!(child.wait().expect("wait").code(), Some(0));
++}
++
++/// A new `HOME` whose coding file holds, in this order: the recorded prompt
++/// `cc-prompt-p1`; a verified word reminder `evt_dl_1` on `deploy staging`;
++/// the recorded tool result `cc-tool-t1`, which fires it. Both recorded
++/// events hold a made-up value (`IN_PROMPT`, `IN_TOOL`) and are stored by the program itself; the reminder
++/// takes the principal the program stored them under. Returned open.
++fn home_with_records(name: &str) -> (PathBuf, rusqlite::Connection) {
++    let home = home(name);
++    let hook = |name: &str| serde_json::json!({"hook_event_name": name, "session_id": "ses_fake", "cwd": "/work/fake"});
++    let mut prompt = hook("UserPromptSubmit");
++    prompt["prompt_id"] = "p1".into();
++    prompt["prompt"] = format!("note {IN_PROMPT}").into();
++    record(&home, "prompt", &prompt);
++    let conn = open_shared(&home.join(".fieldjay/coding.db"), 2000).expect("open_shared");
++    let principal: String = conn
++        .query_row("SELECT principal_id FROM source_event WHERE event_id = 'cc-prompt-p1'", [], |row| row.get(0))
++        .expect("principal");
++    let create = NewSourceEvent {
++        event_id: "evt_dl_1",
++        body: "check the migration",
++        occurred_at: "2020-01-01T00:00:00Z",
++        session_id: "terminal",
++        task_id: "",
++        trace_ids: "[]",
++        contract_version: "fieldjay-coding-0.1",
++        kind: "intention.create",
++        principal_id: &principal,
++        audience: "claude-code",
++        source_trust: SourceTrust::Verified,
++    };
++    let cue = IntentionCue::Words { words: &["deploy", "staging"], task_scope: None, expires_at: None };
++    assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
++    let mut tool = hook("PostToolUse");
++    tool["tool_name"] = "Bash".into();
++    tool["tool_use_id"] = "t1".into();
++    tool["tool_input"] = serde_json::json!({"command": "cat notes"});
++    tool["tool_response"] = serde_json::json!({"stdout": format!("deploy staging {IN_TOOL}")});
++    record(&home, "tool", &tool);
++    (home, conn)
++}
++
++fn script(line: &str) -> Command {
++    let mut command = Command::new("script");
++    if cfg!(target_os = "linux") {
++        command.args(["-qec", line, "/dev/null"]);
++    } else {
++        command.args(["-q", "/dev/null", "/bin/sh", "-c", line]);
++    }
++    command
++}
++
++/// Runs `line` under `script` with this `HOME` and the program in
++/// `$PROGRAM`, types `typed` once `again: ` is on the terminal, and returns
++/// the exit code and what the terminal showed, without carriage returns.
++fn on_terminal(home: &Path, line: &str, typed: Option<&str>) -> (Option<i32>, String) {
++    let mut child = script(line)
++        .env("HOME", home)
++        .env("SHELL", "/bin/sh")
++        .env("PROGRAM", env!("CARGO_BIN_EXE_fieldjay-coding"))
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .spawn()
++        .expect("run the system `script` command");
++    let mut keyboard = child.stdin.take().expect("stdin");
++    let mut screen = child.stdout.take().expect("stdout");
++    let (send, receive) = mpsc::channel();
++    let reader = std::thread::spawn(move || {
++        let mut chunk = [0u8; 4096];
++        while let Ok(read @ 1..) = screen.read(&mut chunk) {
++            let _ = send.send(chunk[..read].to_vec());
++        }
++    });
++    let start = Instant::now();
++    let mut shown = Vec::new();
++    let mut typed = typed;
++    let status = loop {
++        if let Ok(bytes) = receive.recv_timeout(Duration::from_millis(10)) {
++            shown.extend(bytes);
++        }
++        if let Some(text) = typed {
++            if String::from_utf8_lossy(&shown).contains("again: ") {
++                let _ = keyboard.write_all(format!("{text}\n").as_bytes());
++                typed = None;
++            }
++        }
++        if let Some(status) = child.try_wait().expect("try_wait") {
++            break status;
++        }
++        if start.elapsed() > DEADLINE {
++            let _ = child.kill();
++            let _ = child.wait();
++            panic!("no exit after {DEADLINE:?}; the terminal showed {:?}", String::from_utf8_lossy(&shown));
++        }
++    };
++    drop(keyboard);
++    reader.join().expect("reader");
++    shown.extend(receive.try_iter().flatten());
++    (status.code(), String::from_utf8_lossy(&shown).replace('\r', ""))
++}
++
++fn event_ids(conn: &rusqlite::Connection) -> Vec<String> {
++    let mut statement = conn.prepare("SELECT event_id FROM source_event ORDER BY seq").expect("prepare");
++    statement.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("rows")
++}
++
++fn state(conn: &rusqlite::Connection) -> (String, Option<String>) {
++    conn.query_row("SELECT state, fired_by_event_id FROM intention WHERE intention_id = 'evt_dl_1'", [], |row| {
++        Ok((row.get(0)?, row.get(1)?))
++    })
++    .expect("state")
++}
++
++/// How often `value` is in `coding.db`, its `-wal`, and its `-shm`, counted
++/// by a child process. This test process never opens the files itself: its
++/// `close()` would drop every POSIX lock its own connection holds on them
++/// (sqlite.org/howtocorrupt.html, section 2.2), and the program would then
++/// take itself for the file's last connection and empty the log on its own.
++fn hits(home: &Path, value: &str) -> [usize; 3] {
++    ["", "-wal", "-shm"].map(|suffix| {
++        let file = home.join(format!(".fieldjay/coding.db{suffix}"));
++        let out = Command::new("sh")
++            .args(["-c", r#"if [ -f "$1" ]; then grep -a -o "$2" "$1" | wc -l; else echo 0; fi"#, "sh"])
++            .arg(&file)
++            .arg(value)
++            .output()
++            .expect("run sh");
++        String::from_utf8_lossy(&out.stdout).trim().parse().expect("a count")
++    })
++}
++
++fn total(counts: [usize; 3]) -> usize {
++    counts.iter().sum()
++}
++
++#[test]
++fn delete_refuses_when_its_output_or_its_input_is_not_a_terminal() {
++    for (name, line) in [
++        ("output-file", r#"exec "$PROGRAM" delete recorded > "$HOME/stdout""#),
++        ("input-null", r#"exec "$PROGRAM" delete recorded < /dev/null"#),
++    ] {
++        let home = home(name);
++        let (code, shown) = on_terminal(&home, line, None);
++        assert_eq!(code, Some(1), "{shown:?}");
++        assert!(shown.contains(REFUSAL), "{shown:?}");
++        // Refused before the file is opened: no folder, no file.
++        assert!(!home.join(".fieldjay").exists(), "{name}");
++        let _ = std::fs::remove_dir_all(&home);
++    }
++    // On a file that holds records, nothing is deleted.
++    let (home, conn) = home_with_records("refused-with-records");
++    let (code, _) = on_terminal(&home, r#"exec "$PROGRAM" delete recorded < /dev/null"#, None);
++    assert_eq!(code, Some(1));
++    assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again() {
++    let (home, conn) = home_with_records("recorded");
++    assert_eq!(state(&conn), ("fired".to_string(), Some("cc-tool-t1".to_string())));
++    assert!(total(hits(&home, IN_PROMPT)) > 0 && total(hits(&home, IN_TOOL)) > 0);
++    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" delete recorded 2> "$HOME/stderr""#, Some("recorded"));
++    assert_eq!(code, Some(0), "{shown:?}");
++    assert!(
++        shown.starts_with(
++            "This deletes 1 recorded prompt(s) and 1 recorded tool result(s) of this coding agent, as counted now; the receipt counts what was deleted. Reminders are kept; a reminder one of them fired loses that fire, and an open one waits for its cue words again.\nTo delete, type recorded again: "
++        ),
++        "{shown:?}"
++    );
++    assert!(shown.contains(&format!("Deleted 1 recorded prompt(s) and 1 recorded tool result(s).\nReminder evt_dl_1: was fired by cc-tool-t1, now dormant.\n{CLEAN}")), "{shown:?}");
++    assert!(shown.contains("the copy Claude Code already sent to the model provider"), "{shown:?}");
++    assert!(shown.contains("kept in plain text under ~/.claude/projects for 30 days by default"), "{shown:?}");
++    assert!(shown.ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
++    assert!(!shown.contains(IN_PROMPT) && !shown.contains(IN_TOOL), "{shown:?}");
++    assert_eq!(event_ids(&conn), ["evt_dl_1"]);
++    assert_eq!(state(&conn), ("dormant".to_string(), None));
++    assert_eq!(std::fs::read(home.join("stderr")).expect("stderr"), b"");
++    // Counted while this test's connection is still open, so the program was
++    // not the file's last connection: its own scrub emptied the files.
++    assert_eq!(hits(&home, IN_PROMPT), [0, 0, 0]);
++    assert_eq!(hits(&home, IN_TOOL), [0, 0, 0]);
++    drop(conn);
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn delete_deletes_nothing_when_another_word_is_typed() {
++    let (home, conn) = home_with_records("wrong-word");
++    for typed in ["recorde", "Recorded", " recorded", "recorded ", ""] {
++        let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" delete recorded"#, Some(typed));
++        assert_eq!(code, Some(1), "{typed:?} {shown:?}");
++        assert!(shown.ends_with("Not the same. Nothing was deleted.\n"), "{typed:?} {shown:?}");
++    }
++    assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
++    assert_eq!(state(&conn), ("fired".to_string(), Some("cc-tool-t1".to_string())));
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn delete_of_one_event_id_deletes_only_that_recorded_event() {
++    let (home, conn) = home_with_records("one");
++    // Not a recorded event: the reminder's own create, and an unknown id.
++    // Nothing is asked or deleted; the file is still compacted.
++    for id in ["evt_dl_1", "cc-tool-none"] {
++        let (code, shown) = on_terminal(&home, &format!(r#"exec "$PROGRAM" delete {id}"#), None);
++        assert_eq!(code, Some(0), "{shown:?}");
++        assert!(shown.starts_with(&format!("No recorded event {id} in this audience. Nothing was deleted.\n{CLEAN}")), "{shown:?}");
++    }
++    assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
++    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" delete cc-prompt-p1"#, Some("cc-prompt-p1"));
++    assert_eq!(code, Some(0), "{shown:?}");
++    assert!(shown.starts_with("This deletes 1 recorded prompt(s) and 0 recorded tool result(s)"), "{shown:?}");
++    assert!(shown.contains(&format!("Deleted 1 recorded prompt(s) and 0 recorded tool result(s).\n{CLEAN}")), "{shown:?}");
++    assert_eq!(event_ids(&conn), ["evt_dl_1", "cc-tool-t1"]);
++    assert_eq!(state(&conn), ("fired".to_string(), Some("cc-tool-t1".to_string())));
++    assert_eq!(hits(&home, IN_PROMPT), [0, 0, 0]);
++    assert!(total(hits(&home, IN_TOOL)) > 0);
++    drop(conn);
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes() {
++    for (name, word, deleted, kept, again) in [
++        ("reader-all", "recorded", vec![IN_PROMPT, IN_TOOL], vec![], "No recorded prompt or tool result of this coding agent is left to delete.\n"),
++        ("reader-one", "cc-prompt-p1", vec![IN_PROMPT], vec![IN_TOOL], "No recorded event cc-prompt-p1 in this audience. Nothing was deleted.\n"),
++    ] {
++        let (home, conn) = home_with_records(name);
++        // Everything is copied into coding.db first, as when the recorder's
++        // short-lived programs close the file.
++        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
++        assert_eq!(busy, 0);
++        for value in &deleted {
++            assert!(hits(&home, value)[0] > 0, "{name}");
++        }
++        conn.execute_batch("BEGIN; SELECT COUNT(*) FROM source_event;").expect("read");
++        let line = format!(r#"exec "$PROGRAM" delete {word}"#);
++        let (code, shown) = on_terminal(&home, &line, Some(word));
++        assert_eq!(code, Some(1), "{name} {shown:?}");
++        assert!(shown.contains("Deleted "), "{name} {shown:?}");
++        assert!(shown.contains(LEFT), "{name} {shown:?}");
++        // The deleted text is still in coding.db, as the line says.
++        for value in &deleted {
++            assert!(hits(&home, value)[0] > 0, "{name} {value}");
++        }
++        conn.execute_batch("COMMIT").expect("end read");
++        // The same command again: nothing left to delete, nothing asked, the
++        // file compacted and its log emptied.
++        let (code, shown) = on_terminal(&home, &line, None);
++        assert_eq!(code, Some(0), "{name} {shown:?}");
++        assert!(shown.starts_with(&format!("{again}{CLEAN}")), "{name} {shown:?}");
++        for value in &deleted {
++            assert_eq!(hits(&home, value), [0, 0, 0], "{name} {value}");
++        }
++        for value in &kept {
++            assert!(total(hits(&home, value)) > 0, "{name} {value}");
++        }
++        drop(conn);
++        let _ = std::fs::remove_dir_all(&home);
++    }
++}
+```
+
+**Acceptance:**
+- WHEN the owner runs `fieldjay-coding delete recorded` with standard input and output on a terminal AND types `recorded` again THEN every `coding.prompt` and `coding.tool_output` event of the coding pair SHALL be gone, with every `intention_fire` row that names one of them, AND no other row of `source_event`, `intention_fire`, `intention_spec`, `intention_outcome`, `intention_ref`, or `intention_words_given` SHALL change.
+- WHEN `delete <event-id>` names a recorded event of the pair AND the id is typed again THEN only that event and its fire rows SHALL be deleted.
+- WHEN `delete <event-id>` names no recorded event of the pair (an unknown id, one already deleted, another pair's event, or a reminder's own event) THEN nothing SHALL be deleted, the program SHALL print `No recorded event <id> in this audience. Nothing was deleted.` without asking, AND it SHALL still compact the file. WHEN `delete recorded` finds none THEN it SHALL print `No recorded prompt or tool result of this coding agent is left to delete.` without asking, AND compact the file.
+- WHEN standard input or standard output is not a terminal THEN the program SHALL open no file, delete nothing, print `fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted` on stderr, and exit 1.
+- WHEN the typed line is not exactly the argument THEN nothing SHALL be deleted AND the program SHALL print `Not the same. Nothing was deleted.` and exit 1.
+- WHEN a deleted event fired a reminder THEN after the command that reminder SHALL be `dormant` (or what a rebuild of the remaining log gives) AND the receipt SHALL name it with its state and trigger before and after.
+- WHEN a deleted event's id is stored again right after the delete, with no rebuild in between, with the same text or another THEN the append SHALL succeed with no UNIQUE error, the event SHALL be stored once, its fire rows SHALL be exactly the fires it makes then, AND a rebuild SHALL equal the live rows.
+- After any delete, no `fired_by_event_id` and no `intention_fire` row SHALL name a missing event AND `rebuild_intentions` SHALL change no row of `intention` or `intention_word` (property test, 60 seeds).
+- WHEN the remaining log cannot be replayed (a hand edit, or F-64's guard) THEN nothing SHALL be deleted.
+- WHEN another connection holds the write lock and commits within the busy timeout while a delete starts THEN the delete SHALL wait for it and succeed (its transaction takes the write lock first: ADR-016, addendum of 2026-11-13).
+- WHEN no other connection reads the file THEN after the command the deleted text SHALL be in none of `coding.db`, `coding.db-wal`, `coding.db-shm` AND the program SHALL exit 0.
+- WHEN another connection holds a read THEN the receipt SHALL say deleted text may still be in `coding.db` and `coding.db-wal` AND the program SHALL exit 1; running the same command again (either form) after the read ends SHALL ask nothing, compact the file, and exit 0 with the deleted text in none of the three files.
+- WHEN VACUUM fails because the disk is full THEN the receipt SHALL say the disk is too full, not that another program has the file open.
+- WHEN the delete stops on an error THEN its line SHALL be plain words (the event and reason of a log the replay refuses, or a fixed reason for SQLite's errors), never Rust's debug text.
+- The program SHALL never print the text of a recorded event, AND every receipt SHALL end with what the command cannot reach and `Recording goes on: events recorded after this are kept.`
+
+**Verify:**
+- From the repository root, `cargo test --manifest-path engine/Cargo.toml --offline` → library 257 (243 + 14, on `45b5f72` with F-64 and F-65 built; **Depends on** says what to do on another base), program unit 7 (5 + 2), close 2, **delete 5 (new)**, due 5, event 9, terminal 6, doc-tests 0, `0 failed`.
+- `cargo clippy --manifest-path engine/Cargo.toml --offline --all-targets -- -D warnings` prints no warning.
+- `python3 -m pytest contract/ -q` → `7 passed`; `python3 scripts/check_prd.py` → ok.
+- The block checks and the `git diff --name-only` check under **Locked tests**; with only commit 1, `0 passed; 5 failed` for the delete tests and library 243.
+- The breaks below.
+- Mutation testing on the changed functions, writing nothing inside the repository: cargo-mutants 27.1.0, from `engine/`, `d=$(mktemp -d); cargo mutants -j 1 -o "$d" -f src/delete.rs -f src/bin/fieldjay-coding.rs -f src/lib.rs -F 'in delete_recorded_events$|in delete_on$| in delete$|replace delete ->|replace delete_on ->|replace delete_recorded_events ->|"delete"|scrub_file|scrub_line|delete_error_line|failure_of|clean|recorded_counts|reminder_states|replay_log|rebuild_intentions|DeleteError'` → `60 mutants tested`: 54 caught, 2 missed, 4 unviable (run at registration in three shards, `--shard 0/3`, `1/3` and `2/3`, one after another: 11, 17 and 25 minutes). The 4 unviable are `Default::default()` for types with no `Default` (`DeleteError`, `DeleteReport`, `ScrubFailure`, `Scrub`). The 2 missed delete the `"verified"` and `"observed"` arms of the trust `match` in the moved rebuild body (`replay_log`, lines 2339 and 2340 of the scratch build): equivalent, because the replay never reads an event's trust (`replay_create` reads `source_trust` from the stored row; `replay_request`, `replay_fires` and F-64's guard use ids, the pair and the outcome only); both arms were in `rebuild_intentions` before this step. Every mutant of this step's own functions is caught or unviable. Use `-j 1`, and do not set one `CARGO_TARGET_DIR` for the run: with `-j 2` and a shared target folder one job can run another job's test binary and report a mutant as caught (F-65's **Verify**).
+- By hand, on the draft's build (not in the suite and not run again at registration; the code they exercise, `scrub_file`, `scrub_line` and `delete_on`, is unchanged since), with a scratch `HOME`: the review's M-1 and M-2 runs with an outside `sqlite3` reader, and the m-2 run on a 10 MB disk image at 1.2 MB free, gave the lines and byte counts in **Review findings**' fixes. Reader holding a read: `delete recorded` and `delete cc-prompt-p1` each exit 1 with the "Another program has the file open … may still be in coding.db and coding.db-wal" line and the value still in `coding.db` (1/0/0); the same command again (the other connection still open, no read) asks nothing, prints "No recorded prompt or tool result of this coding agent is left to delete." or "No recorded event cc-prompt-p1 in this audience. Nothing was deleted." and the compacted line, and exits 0 with the value 0/0/0. On the disk image at 1.2 MB free: exit 1, "The disk is too full to compact the file …"; after space was freed, the same command again exits 0 and compacts. The builder may repeat them; they are not required.
+
+**Breaks** (46 rows, run at registration on the scratch build of `45b5f72` with F-64 and F-65 as registered and this step, each alone, the whole suite each time, in one worktree restored with `git checkout` and `git clean` after each, every source file's time set to now before each run, and one target folder of its own; ⏎ marks a line break in the anchor; `lib` is the library's 257 tests, `unit` the program's 7, `delete` the new test file's 5; a target not named passes; test names without `delete::tests::`):
+
+| # | File | Break | Failing targets | Failing tests |
+|---|---|---|---|---|
+| 1 | `delete.rs` | `conn.execute_batch("PRAGMA secure_delete = ON")?;` becomes `conn.execute_batch("PRAGMA secure_delete = OFF")?;` | lib `256 passed; 1 failed` | `the_delete_itself_writes_zeros_over_the_deleted_text` |
+| 2 | `delete.rs` | `None => return Err(DeleteError::NotFound),` becomes `None => {}` | lib `256 passed; 1 failed` | `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again` |
+| 3 | `delete.rs` | `Some(kind) if !RECORDED_KINDS.contains(&kind.as_str()) => return Err(DeleteError::NotRecorded),` becomes nothing | lib `256 passed; 1 failed` | `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again` |
+| 4 | `delete.rs` | `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND` becomes `"DELETE FROM source_event⏎ WHERE ?1 = ?1 AND` | lib `255 passed; 2 failed` | `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 5 | `delete.rs` | `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3` becomes `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND ?3 = ?3` | lib `250 passed; 7 failed`; delete `4 passed; 1 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_log_that_cannot_be_replayed_deletes_nothing`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `nothing_to_delete_changes_nothing`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 6 | `delete.rs` | `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3⏎ AND (?4 IS NULL OR event_id = ?4)` becomes `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3⏎ AND (?4 IS NULL OR ?4 = ?4)` | lib `255 passed; 2 failed`; delete `3 passed; 2 failed` | `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 7 | `delete.rs` | `replay_log(&tx).map_err(DeleteError::Rebuild)?;` becomes nothing | lib `250 passed; 7 failed`; delete `4 passed; 1 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_log_that_cannot_be_replayed_deletes_nothing`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 8 | `delete.rs` | `if removed == [0, 0] {` becomes `if false {` | lib `256 passed; 1 failed` | `nothing_to_delete_changes_nothing` |
+| 9 | `delete.rs` | `.filter(\|id\| before.get(*id) != after.get(*id))` becomes `.filter(\|_\| false)` | lib `254 passed; 3 failed`; delete `4 passed; 1 failed` | `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 10 | `delete.rs` | `prompts: removed[0], tool_results: removed[1], changed` becomes `prompts: removed[1], tool_results: removed[0], changed` | lib `255 passed; 2 failed`; delete `4 passed; 1 failed` | `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event` |
+| 11 | `delete.rs` | `["coding.prompt", "coding.tool_output"]` becomes `["coding.prompt", "coding.tool"]` | lib `252 passed; 5 failed`; delete `3 passed; 2 failed` | `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `the_delete_itself_writes_zeros_over_the_deleted_text`, `the_recorder_writes_only_the_two_recorded_kinds`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 12 | `delete.rs` | `AND kind = ?3⏎ AND (?4 IS NULL OR event_id = ?4)",⏎ (principal_id, audience, kind, only),⏎ \|row\|` becomes `AND kind = ?3⏎ AND (?4 IS NULL OR ?4 = ?4)",⏎ (principal_id, audience, kind, only),⏎ \|row\|` | lib `256 passed; 1 failed`; delete `3 passed; 2 failed` | `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 13 | `delete.rs` | `let vacuum_failed = conn.execute_batch("VACUUM").err().map(\|error\| failure_of(&error));` becomes `let vacuum_failed = None;` | lib `255 passed; 2 failed` | `scrub_also_removes_text_deleted_earlier_without_secure_delete`, `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads` |
+| 14 | `delete.rs` | `PRAGMA wal_checkpoint(TRUNCATE)", [], \|row\| row.get(0))?;⏎ Ok(` becomes `PRAGMA wal_checkpoint(PASSIVE)", [], \|row\| row.get(0))?;⏎ Ok(` | lib `256 passed; 1 failed`; delete `3 passed; 2 failed` | `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 15 | `delete.rs` | `wal_emptied: busy == 0 })` becomes `wal_emptied: true })` | lib `256 passed; 1 failed`; delete `4 passed; 1 failed` | `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 16 | `delete.rs` | `let after = reminder_states(&tx)?;⏎ tx.commit()?;` becomes `let after = reminder_states(&tx)?;` | lib `249 passed; 8 failed`; delete `2 passed; 3 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `the_delete_itself_writes_zeros_over_the_deleted_text`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 17 | `lib.rs` | `    replay_log(&tx)?;⏎ tx.commit()?;` becomes `    replay_log(&tx)?;` | lib `247 passed; 10 failed` | `an_event_removed_with_its_fire_rows_can_come_back_and_rebuild_equals_live`, `rebuild_equals_live_after_a_scripted_sequence`, `rebuild_equals_live_for_text_with_a_separate_accent`, `rebuild_follows_the_recorded_fires_and_matches_no_event_again`, `rebuild_follows_the_recorded_outcome_and_decides_nothing`, `rebuild_of_an_empty_log_empties_both_projections`, `rebuild_replays_adopt_requests_and_keeps_adoption`, `rebuild_replays_unadopt_requests_and_keeps_the_latest_answer`, `rebuild_twice_equals_rebuild_once_and_the_rebuilt_index_fires`, `two_shared_connections_in_two_threads_lose_no_write` |
+| 18 | `lib.rs` | `    tx.execute_batch("DELETE FROM intention;")?;⏎ {` becomes `    {` | lib `233 passed; 24 failed`; delete `2 passed; 3 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `delete_waits_for_another_writer_because_it_takes_the_write_lock_first`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`, `a_fire_is_written_to_the_log_with_its_event_and_reminder`, `an_event_removed_with_its_fire_rows_can_come_back_and_rebuild_equals_live`, `cue_words_are_kept_as_given_beside_the_folded_words`, `rebuild_equals_live_after_a_scripted_sequence`, `rebuild_equals_live_and_keeps_every_fire_over_random_sequences`, `rebuild_equals_live_for_text_with_a_separate_accent`, `rebuild_follows_the_recorded_fires_and_matches_no_event_again`, `rebuild_follows_the_recorded_outcome_and_decides_nothing`, `rebuild_names_a_row_it_cannot_replay_and_keeps_the_old_rows`, `rebuild_of_an_empty_log_empties_both_projections`, `rebuild_reads_a_body_over_8192_bytes_and_fires_nothing_unrecorded`, `rebuild_replays_a_recorded_fire_then_its_later_ack`, `rebuild_replays_adopt_requests_and_keeps_adoption`, `rebuild_replays_unadopt_requests_and_keeps_the_latest_answer`, `rebuild_stops_at_a_fire_it_cannot_replay_and_keeps_the_old_rows`, `rebuild_twice_equals_rebuild_once_and_the_rebuilt_index_fires`, `rebuild_waits_for_another_writer_because_it_starts_with_a_write`, `two_shared_connections_in_two_threads_lose_no_write` |
+| 19 | program | `["delete", what] => delete(what),` becomes nothing | delete `0 passed; 5 failed` | `delete_deletes_nothing_when_another_word_is_typed`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_refuses_when_its_output_or_its_input_is_not_a_terminal`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 20 | program | `if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {⏎ eprintln!("fieldjay-coding: delete` becomes `if !(std::io::stdin().is_terminal() \|\| std::io::stdout().is_terminal()) {⏎ eprintln!("fieldjay-coding: delete` | delete `4 passed; 1 failed` | `delete_refuses_when_its_output_or_its_input_is_not_a_terminal` |
+| 21 | program | `if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {⏎ eprintln!("fieldjay-coding: delete` becomes `if !std::io::stdout().is_terminal() {⏎ eprintln!("fieldjay-coding: delete` | delete `4 passed; 1 failed` | `delete_refuses_when_its_output_or_its_input_is_not_a_terminal` |
+| 22 | program | `if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {⏎ eprintln!("fieldjay-coding: delete` becomes `if !std::io::stdin().is_terminal() {⏎ eprintln!("fieldjay-coding: delete` | delete `4 passed; 1 failed` | `delete_refuses_when_its_output_or_its_input_is_not_a_terminal` |
+| 23 | program | `if typed.trim_end_matches(['\n', '\r']) != what {` becomes `if false {` | delete `4 passed; 1 failed` | `delete_deletes_nothing_when_another_word_is_typed` |
+| 24 | program | `if typed.trim_end_matches(['\n', '\r']) != what {` becomes `if typed.trim() != what {` | delete `4 passed; 1 failed` | `delete_deletes_nothing_when_another_word_is_typed` |
+| 25 | program | `    Ok(scrub.clean())⏎ }` becomes `    Ok(true)⏎ }` | delete `4 passed; 1 failed` | `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 26 | program | `    write!(out, "{NOT_REACHED}").map_err(shown)?;⏎ ` becomes nothing | delete `4 passed; 1 failed` | `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 27 | program | `let only = (what != "recorded").then_some(what);` becomes `let only = Some(what);` | delete `2 passed; 3 failed` | `delete_deletes_nothing_when_another_word_is_typed`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 28 | program | `    let scrub = scrub_file(conn)⏎ .map_err(\|error\| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;` becomes `    let scrub = Scrub { vacuum_failed: None, wal_emptied: true };` | delete `2 passed; 3 failed` | `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 29 | program | `    for change in &report.changed {` becomes `    for change in &report.changed[..0] {` | delete `4 passed; 1 failed` | `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 30 | program | `    if (prompts, tools) == (0, 0) {` becomes `    if false {` | delete `3 passed; 2 failed` | `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 31 | `delete.rs` | `"DELETE FROM intention_fire WHERE event_id IN (` becomes `"DELETE FROM intention_fire WHERE 0 AND event_id IN (` | lib `252 passed; 5 failed` | `a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another`, `a_reminder_a_deleted_event_fired_waits_for_its_cue_again`, `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `deleting_the_recorded_events_keeps_every_other_row_of_the_log`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again` |
+| 32 | `delete.rs` | `                   AND (?4 IS NULL OR event_id = ?4))",` becomes `                   AND (?4 IS NULL OR ?4 = ?4))",` | lib `255 passed; 2 failed`; delete `3 passed; 2 failed` | `after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing`, `one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again`, `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 33 | `delete.rs` | `                 SELECT event_id FROM source_event⏎ WHERE principal_id = ?1 AND` becomes `                 SELECT event_id FROM source_event⏎ WHERE ?1 = ?1 AND` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 34 | `delete.rs` | `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3` becomes `"DELETE FROM source_event⏎ WHERE principal_id = ?1 AND ?2 = ?2 AND kind = ?3` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 35 | `delete.rs` | `AND audience = ?2 AND kind = ?3` (all 3) becomes `AND ?2 = ?2 AND kind = ?3` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 36 | `delete.rs` | `conn.execute_batch("PRAGMA secure_delete = ON")?;` becomes `conn.execute_batch("PRAGMA secure_delete = FAST")?;` | lib `256 passed; 1 failed` | `the_delete_itself_writes_zeros_over_the_deleted_text` |
+| 37 | `delete.rs` | `self.vacuum_failed.is_none() && self.wal_emptied` becomes `self.wal_emptied` | lib `256 passed; 1 failed`; unit `6 passed; 1 failed` | `scrub_is_clean_only_when_vacuum_ran_and_the_log_was_emptied`, `the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` |
+| 38 | `delete.rs` | `AND audience = ?2 AND kind = ?3` (all 3) becomes `AND audience = ?2 AND event_id LIKE (CASE ?3 WHEN 'coding.prompt' THEN 'cc-prompt-%' ELSE 'cc-tool-%' END)` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 39 | `delete.rs` | the fire-row delete made a no-op, and after the event delete `DELETE FROM intention_fire WHERE event_id NOT IN (SELECT event_id FROM source_event)` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 40 | `delete.rs` | `"PRAGMA wal_checkpoint(TRUNCATE)", [], \|row\| row.get(0))?;` becomes `"PRAGMA wal_checkpoint(RESTART)", [], \|row\| row.get(0))?;` | lib `256 passed; 1 failed`; delete `4 passed; 1 failed` | `scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`, `delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again` |
+| 41 | program | `            None => writeln!(out, "No recorded prompt or tool result of this coding agent is left to delete."),⏎ }⏎ .map_err(shown)?;` becomes `            None => writeln!(out, "No recorded prompt or tool result of this coding agent is left to delete."),⏎ }⏎ .map_err(shown)?;⏎ return Ok(false);` | delete `3 passed; 2 failed` | `delete_of_one_event_id_deletes_only_that_recorded_event`, `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` |
+| 42 | `delete.rs` | `Some(ErrorCode::DiskFull) => ScrubFailure::DiskFull,` becomes nothing | lib `256 passed; 1 failed` | `a_failed_vacuum_is_named_by_its_error_code` |
+| 43 | program | `deleted text may still be in coding.db and coding.db-wal. Close the sessions` becomes `deleted text may still be in coding.db-wal. Close the sessions` | unit `6 passed; 1 failed`; delete `4 passed; 1 failed` | `delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`, `the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` |
+| 44 | program | `        (Some(ScrubFailure::DiskFull), _) => "The disk is too full` becomes `        (Some(ScrubFailure::Busy), _) => "The disk is too full` | unit `6 passed; 1 failed` | `the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` |
+| 45 | `delete.rs` | `    if removed == [0, 0] {` becomes `    tx.execute("DELETE FROM intention_words_given", [])?;⏎ if removed == [0, 0] {` | lib `256 passed; 1 failed` | `deleting_the_recorded_events_keeps_every_other_row_of_the_log` |
+| 46 | `delete.rs` | `let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;` becomes `let tx = conn.unchecked_transaction()?;` | lib `256 passed; 1 failed` | `delete_waits_for_another_writer_because_it_takes_the_write_lock_first` |
+
+Rows 31 to 33 are the fire-row delete's own breaks; rows 34 to 40 are the review's wrong versions (m-1 and M-3); rows 41 to 44 pin the draft's fixes (M-2's rerun, m-2's disk-full line, M-1's file names); row 45 pins F-65's table (change 3) and row 46 the write lock (change 2). Row 39 is two edits: the fire-row delete made a no-op, and a `NOT IN` delete added after the event delete. Row 18 is re-anchored on the registered body (it removes `tx.execute_batch("DELETE FROM intention;")?;`, so the replay inserts over the old rows). Row 46 is a timing test, as F-64's row 18 is: if the delete's thread started only after the other connection committed (over 300 ms late), the test would pass under the break too; it cannot fail on correct code.
+
+Restore with `git checkout -- engine` and rerun to the full count.
+
+**Must not:** change any existing test (F-64's and F-65's included) or the usage line; change what `rebuild_intentions` or `replay_fires` does (the rebuild's body moves, nothing in it changes); touch `recorder.rs`, `redact.rs`, `stored_form.rs`, `open_shared`, or the close commands; add a dependency or a feature; start the delete's transaction with a read (choice 10); delete any `intention.` event, any row of `intention_spec`, `intention_outcome`, `intention_ref`, or `intention_words_given` (F-65's addendum, decision 4: a row of it is removed only with its create, and this step deletes no create), or any `intention_fire` row of an event it does not delete; delete the file; print or log any part of a recorded event's text; add a flag, an environment variable, or an argument that skips the terminal check or the typed-again confirmation, or that chooses another principal or audience; store a receipt or any other event; let `event`, `due`, or any MCP tool reach the delete; install a hook or edit `~/.claude/settings.json`; touch `~/.fieldjay`; run the program without a scratch `HOME`. If a count, a test, or a break differs from this ticket, stop and report it.
+**Patch or fix:** Patch — a new owner command and engine function; no existing behaviour changes.
+**Research flags:**
+- **Copies the command cannot reach** (stated on every receipt): the copy Claude Code already sent to the model provider with each prompt and tool result (data-usage page: the data sent "includes all user prompts and model outputs"; the provider's retention depends on the account, 30 days for commercial accounts by default, read live 2026-12-05); Claude Code's own session transcripts, kept in plain text under `~/.claude/projects` for 30 days by default (same page), which hold the same prompts and tool output before redaction (the owner's decision, memo D-088 Q5: the receipt names them, and no later step clears them); backups and copies of `~/.fieldjay` (Time Machine, snapshots, synced folders); blocks the disk or file system kept from before (a deleted `-wal` or `-journal` file is unlinked, not overwritten; not measured, low confidence either way). Whether Time Machine is on for the owner is not known here.
+- **A full disk** makes `VACUUM` fail (it needs up to the file's size again, `lang_vacuum.html`); the receipt says so and the owner frees space and runs the same command again. Measured by hand on a 10 MB disk image only, on the draft's build.
+- **The checkpoint needs every reader gone:** with Claude Code sessions open, `due` and the recorder hooks open the file briefly; the program does not wait for a reader or retry, it says so and the owner runs the same command again. A `kill -9` during VACUUM leaves the text in `coding.db` until the next run (or the next checkpoint). While the delete or its `VACUUM` holds the write lock, a recorder hook waits up to its busy timeout (2000 ms); a VACUUM of a large file can take longer, and that hook then stores nothing and exits 1 with a fixed reason (F-51.8d). Not measured at registration.
+- **The base is two registered tickets, not code.** The patch is cut on F-64 and F-65 as registered (rebuilt byte for byte). If either is changed before it is built, or built differently, this patch is cut again on what merged (**Depends on**).
+- **Linux:** not run.
+**Order:** F-64, then F-65, then F-51.8f, then F-51.8c (memo D-086 item 3), then F-51.9 (memo D-087 item 1, confirmed by the owner, memo D-088). F-64 and F-65 change only `lib.rs`; this step's `lib.rs` change is one module line and the move of the rebuild's body (this step owns that rebase, F-64's **Blocks**). F-51.9 lands after this and still applies: its two anchors in `main` (`/// The owner's principal and the coding audience (spec section 3).`, line 59 of the program at `45b5f72`, and `["due"] => due(),`, line 74) are untouched, git follows its `git mv` of the program, and its own **Must not** forbids it to change `lib.rs` (its Verify compares `lib.rs` with `origin/main`, so this step's edits are simply part of its base); it re-measures its counts on `main` as its Status already says, and its MCP tools stay create, list, and get. F-51.8e (PR #431, tests only in `recorder.rs`) shares no code file; whichever is built second re-measures the library count. F-51.13 (PR #424, `growth`) adds an arm to the same `match`: a one-line merge. F-51.11 (PR #424) redacts a reminder's text at create, which this step does not cover.
+**Owner's decisions of 2026-12-06 (memo D-088)** (the draft's five owner questions; each is what this ticket builds):
+- **Q1 (scope of the forms):** both, `delete recorded` and `delete <event-id>`.
+- **Q2 (what a delete does to a fire):** the delete takes the fire back, and the reminder is `dormant` again (memo D-087 item 2, now confirmed; ADR-016 addendum of 2026-12-05, decision 3). Keeping the fire row with a trigger that no longer exists was not chosen: the same id could then not be stored again (M-2).
+- **Q3 (a stored receipt):** the receipt is on the terminal only; nothing is stored, as PRD §4.0 says ("issues no receipt").
+- **Q4 (the whole file):** the command does not offer to remove the whole file; the owner removes `coding.db` and its `-wal` and `-shm` files by hand, while no session runs, when he wants that.
+- **Q5 (Claude Code's transcripts):** the receipt only names Claude Code's own transcripts under `~/.claude/projects` as not reached; no later step clears them.
+
 ### F-51.8c — The owner installs the two recorder hooks and checks them live
 
-**Status:** ready once F-51.8b and F-51.8d (added 2026-12-02; memo D-079) have merged and the program is installed where F-51.5 installed `fieldjay-coding`, and bug F-B2 (this file's bug log) is fixed, and F-51.8e (tests only; added 2026-12-05, memo D-086 item 2) has merged, and F-64 (fires recorded in the log; added 2026-12-05, memo D-087 item 1, Claude's default; the owner may override it) has merged. The owner gave the go for hook edits in `~/.claude/settings.json` on 2026-11-13; this step is the owner's to apply. Nothing here was applied by the planner: the two scripts below were run only on synthetic settings files in a scratch `HOME` (**What the planner measured**). Revised 2026-11-13 after the senior review of PR #140 (reviewer A) and again after the round-2 review (reviewer D; **Review fixes** below).
+**Status:** ready once F-51.8b and F-51.8d (added 2026-12-02; memo D-079) have merged and the program is installed where F-51.5 installed `fieldjay-coding`, and bug F-B2 (this file's bug log) is fixed, and F-51.8e (tests only; added 2026-12-05, memo D-086 item 2) has merged, and F-64 (fires recorded in the log; added 2026-12-05, memo D-087 item 1, Claude's default; the owner may override it) has merged, and F-51.8f (the owner's delete of recorded prompts and tool results; added 2026-12-06, the owner, memo D-086 item 3) has merged and is in the installed program. The owner gave the go for hook edits in `~/.claude/settings.json` on 2026-11-13; this step is the owner's to apply. Nothing here was applied by the planner: the two scripts below were run only on synthetic settings files in a scratch `HOME` (**What the planner measured**). Revised 2026-11-13 after the senior review of PR #140 (reviewer A) and again after the round-2 review (reviewer D; **Review fixes** below).
 **PR:** no code PR. One docs PR afterwards records the live result in this ticket's **Status**, flips `F-51.8c (the owner installs its hooks) follows F-51.8b and F-51.5` in the Status paragraph of `steps.md` to `F-51.8c (the owner installs its hooks) is done`, and flips `F-51.8c is the owner's hook install after it.` in `intentions-v1.md` §10 to `F-51.8c (the owner's hook install) is done.` (if either phrase is missing, stop and report).
-**Depends on:** F-51.8b merged and installed; F-51.8d merged and in the installed program (added 2026-12-02; memo D-079); F-51.5 done (its install path, and its live check that hooks run in each client the owner uses); bug F-B2 fixed (this file's bug log; added 2026-12-04: with the hooks on, a tool output that holds an `Authorization` header as a name/value pair stores its token); F-51.8e merged (added 2026-12-05; the owner, memo D-086 item 2); F-64 merged (added 2026-12-05; memo D-087 item 1, Claude's default; the owner may override it): once the hooks are on, the recorder's events can fire reminders, and a fire stored before F-64 is one a rebuild cannot replay (F-64's **Blocks**).
+**Depends on:** F-51.8b merged and installed; F-51.8d merged and in the installed program (added 2026-12-02; memo D-079); F-51.5 done (its install path, and its live check that hooks run in each client the owner uses); bug F-B2 fixed (this file's bug log; added 2026-12-04: with the hooks on, a tool output that holds an `Authorization` header as a name/value pair stores its token); F-51.8e merged (added 2026-12-05; the owner, memo D-086 item 2); F-64 merged (added 2026-12-05; memo D-087 item 1, Claude's default; the owner may override it): once the hooks are on, the recorder's events can fire reminders, and a fire stored before F-64 is one a rebuild cannot replay (F-64's **Blocks**); F-51.8f merged and in the installed program (added 2026-12-06; the owner, memo D-086 item 3: a minimal delete of recorded data is built before the hooks go live, so that a secret redaction misses can leave the file).
 **Blocks:** F-51.9 (its create path writes into a file the recorder also writes) and the first real-week measurements (refused events, withheld events, dropped words).
 **Research:** latest: the builder re-reads the hooks page on the day for `UserPromptSubmit` and `PostToolUse` input, the shell form of a command hook, and the `onFailure`, `timeout`, and `async` fields. Read live 2026-11-13 (by the planner and by the reviewer): a command hook without `args` runs in shell form (`sh -c` on macOS); on `UserPromptSubmit` exit 2 blocks the prompt and any other non-zero exit is a non-blocking notice; a Bash command that exits non-zero fires `PostToolUseFailure`, not `PostToolUse`; `"*"` matches every tool.
 **Model:** Sonnet 5.5 prepares the commands with the owner; the owner applies them.
