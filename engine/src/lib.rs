@@ -138,7 +138,8 @@ pub mod recorder;
 /// Open a SQLite file and create the source-event table if it is absent.
 /// It also creates `intention_spec` and `intention` (F-46),
 /// `intention_outcome` (F-55), `intention_word` (F-47), and
-/// `intention_fire`, the log of word fires (ADR-016 addendum).
+/// `intention_fire`, the log of word fires, and `intention_words_given`, the
+/// cue words as the caller gave them (ADR-016 addendum).
 ///
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
 /// both bodies on a later open. That body read does not include the caller
@@ -225,6 +226,10 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             CHECK ((words IS NULL) != (due_at IS NULL)),
             CHECK (expires_at IS NULL OR words IS NOT NULL),
             CHECK (task_scope IS NULL OR words IS NOT NULL)
+        );
+        CREATE TABLE IF NOT EXISTS intention_words_given (
+            event_id TEXT PRIMARY KEY,
+            words TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS intention (
             intention_id TEXT PRIMARY KEY,
@@ -999,6 +1004,9 @@ pub struct IntentionRecord {
 
 const INTENTION_BODY_MAX_BYTES: usize = 4096;
 const INTENTION_MAX_WORDS: usize = 5;
+/// Most cue words one create may list, repeats and other spellings of one
+/// word included: every word is kept as given (F-65), so this bounds that row.
+const INTENTION_MAX_WORDS_GIVEN: usize = 5;
 const INTENTION_WORD_MAX_CHARS: usize = 64;
 const INTENTION_TASK_SCOPE_MAX_BYTES: usize = 256;
 /// Most active (dormant or fired) intentions one principal and audience may hold.
@@ -1073,9 +1081,10 @@ const CONTRACTION_PIECES: &[&str] = &[
     "mustn", "let",
 ];
 
-/// A cue that passed validation.
+/// A cue that passed validation. `given` is a word cue's words as given.
 struct CheckedCue<'a> {
     words: Option<String>,
+    given: Option<String>,
     due_at: Option<&'a str>,
     expires_at: Option<&'a str>,
     task_scope: Option<&'a str>,
@@ -1123,6 +1132,27 @@ fn check_words(words: &[&str]) -> Result<String, IntentionError> {
         ));
     }
     Ok(kept.join(" "))
+}
+
+/// Refuse the create when `redact` changes a cue word, as given or folded
+/// and upper-cased, or cannot check it (F-65; the caller checks first,
+/// F-51.11). The upper-cased fold catches a key id written in another letter
+/// case or with a dotted capital I. The word is not echoed.
+fn check_words_unredacted(words: &[&str]) -> Result<(), IntentionError> {
+    for word in words {
+        let upper = fold_word(&compose(word)).to_uppercase();
+        for form in [*word, upper.as_str()] {
+            match redact::redact(form) {
+                redact::Redacted::Text { text, .. } if text == form => {}
+                _ => {
+                    return Err(IntentionError::Invalid(
+                        "words: a word has the form of a secret or could not be checked",
+                    ))
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A time is valid when SQLite's `strftime` returns the same text, so
@@ -1278,10 +1308,13 @@ fn read_refusal(
 /// dormant intention.
 ///
 /// The request is validated first; on `Invalid` or `CommonWord` nothing is
-/// written. A `task_scope` must be 1 to 256 bytes. Then one transaction
-/// inserts the source event and, only if that call stored it, writes the
-/// `intention_spec` row and runs the policy check (duplicate, then the cap of
-/// 200 active intentions per principal and audience). If policy refuses, the
+/// written. A word cue lists at most 5 words, repeats included, and `redact`
+/// must return each word, as given and folded and upper-cased, unchanged. A
+/// `task_scope` must be 1 to 256 bytes. Then one transaction inserts the
+/// source event and, only if that call stored it, writes the `intention_spec`
+/// row, for a word cue an `intention_words_given` row (every word as given, in
+/// order, joined with single spaces), and runs the policy check (duplicate,
+/// then the cap of 200 active intentions per principal and audience). If policy refuses, the
 /// source event and spec stay, an `intention_outcome` row records `refused`
 /// with the reason, and no `intention` row is written: `Refused`. Otherwise
 /// the `intention` row and an `accepted` outcome row are written: `Created`.
@@ -1322,6 +1355,10 @@ pub fn intend(
             expires_at,
         } => {
             let joined = check_words(words)?;
+            if words.len() > INTENTION_MAX_WORDS_GIVEN {
+                return Err(IntentionError::Invalid("words: list at most 5 words"));
+            }
+            check_words_unredacted(words)?;
             if let Some(time) = expires_at {
                 check_time(
                     conn,
@@ -1338,6 +1375,7 @@ pub fn intend(
             }
             CheckedCue {
                 words: Some(joined),
+                given: Some(words.join(" ")),
                 due_at: None,
                 expires_at: *expires_at,
                 task_scope: *task_scope,
@@ -1351,6 +1389,7 @@ pub fn intend(
             )?;
             CheckedCue {
                 words: None,
+                given: None,
                 due_at: Some(*due_at),
                 expires_at: None,
                 task_scope: None,
@@ -1385,6 +1424,12 @@ pub fn intend(
             checked.task_scope,
         ),
     )?;
+    if let Some(given) = &checked.given {
+        tx.execute(
+            "INSERT INTO intention_words_given (event_id, words) VALUES (?1, ?2)",
+            (event.event_id, given),
+        )?;
+    }
     if let Some(refusal) = policy_refusal(&tx, event, &checked)? {
         let (reason, existing) = match &refusal {
             IntentionRefusal::Duplicate { existing } => ("duplicate", Some(existing.as_str())),
@@ -2229,10 +2274,10 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
 /// A time cue has no event and an expiry writes nothing; both are read at
 /// list time, so there is nothing to replay. The log tables (`source_event`,
 /// `intention_spec`, `intention_ref`, `intention_outcome`, `intention_fire`)
-/// are only read: the rebuild writes no event, no outcome, and no fire. On a
-/// log row it cannot replay it returns `Unreplayable` naming that row, and the
-/// transaction is rolled back, so the rows from before the call stay. It reads
-/// no clock. The transaction
+/// are only read, and `intention_words_given` is not touched: the rebuild
+/// writes no event, no outcome, and no fire. On a log row it cannot replay it
+/// returns `Unreplayable` naming that row, and the transaction is rolled back,
+/// so the rows from before the call stay. It reads no clock. The transaction
 /// comes from `Connection::unchecked_transaction`, as in `intend`, so this
 /// fails with `Sql` when the caller already has a transaction open. An event
 /// stored before `intention_fire` existed has no recorded fire, so the rebuild
