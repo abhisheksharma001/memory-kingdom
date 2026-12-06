@@ -137,7 +137,8 @@ pub mod recorder;
 
 /// Open a SQLite file and create the source-event table if it is absent.
 /// It also creates `intention_spec` and `intention` (F-46),
-/// `intention_outcome` (F-55), and `intention_word` (F-47).
+/// `intention_outcome` (F-55), `intention_word` (F-47), and
+/// `intention_fire`, the log of word fires (ADR-016 addendum).
 ///
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
 /// both bodies on a later open. That body read does not include the caller
@@ -258,6 +259,11 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             word TEXT NOT NULL,
             intention_id TEXT NOT NULL,
             PRIMARY KEY (principal_id, audience, word, intention_id)
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS intention_fire (
+            event_id TEXT NOT NULL,
+            intention_id TEXT NOT NULL,
+            PRIMARY KEY (event_id, intention_id)
         ) WITHOUT ROWID;",
     )?;
     Ok(conn)
@@ -544,9 +550,7 @@ const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
 /// 3. if the intention has a `task_scope`, the event's `task_id` equals it;
 /// 4. the intention's create request, or its latest accepted re-arm request
 ///    of the same principal and audience when it has one, has a smaller `seq`
-///    than the event. Only re-arm requests count: in a replay (F-50) a
-///    dormant intention can already have a later accepted ack or cancel in
-///    the log, and that must not move the point;
+///    than the event. Only re-arm requests count;
 /// 5. the intention is `dormant`;
 /// 6. if the intention has `expires_at`, the event's `occurred_at` is before
 ///    it. The event time is used only when it is a real UTC date and time in
@@ -558,7 +562,11 @@ const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
 /// fired intention gets state `fired` and `fired_by_event_id`, and its rows
 /// leave the word index, which holds dormant intentions only. The trigger's
 /// trust is the event's own `source_trust`, kept in the log under
-/// `fired_by_event_id`. One event may fire several intentions.
+/// `fired_by_event_id`. One event may fire several intentions. Each fire is
+/// also written to `intention_fire` (the event's id and the intention's id),
+/// a log table that `rebuild_intentions` replays and never decides again
+/// (ADR-016 addendum). This runs only when an event is first stored; the
+/// rebuild never calls it.
 ///
 /// Returns how many word-index rows it read, so a test can check that the
 /// cost follows the event's words, not how many intentions are held.
@@ -630,6 +638,10 @@ fn fire_word_cues(
             "UPDATE intention SET state = 'fired', fired_by_event_id = ?2
              WHERE intention_id = ?1",
             (&intention_id, event.event_id),
+        )?;
+        conn.execute(
+            "INSERT INTO intention_fire (event_id, intention_id) VALUES (?1, ?2)",
+            (event.event_id, &intention_id),
         )?;
         for word in words.split(' ') {
             conn.execute(
@@ -2034,9 +2046,8 @@ fn recorded_outcome(conn: &Connection, event_id: &str) -> Result<Option<String>,
 
 /// Write one `intention_word` row per word of intention `intention_id`, under
 /// the intention's own principal and audience. A row that is already there is
-/// kept (`OR IGNORE`): in a replay, a re-armed intention still holds its rows,
-/// because no event before its latest accepted re-arm fires it
-/// (`fire_word_cues`, condition 4).
+/// kept (`OR IGNORE`): in a replay, an accepted re-arm of an intention that is
+/// already dormant still holds its rows.
 fn index_intention_words(conn: &Connection, intention_id: &str) -> Result<(), rusqlite::Error> {
     let (principal_id, audience, words): (String, String, Option<String>) = conn.query_row(
         "SELECT principal_id, audience, words FROM intention WHERE intention_id = ?1",
@@ -2096,10 +2107,8 @@ fn replay_create(conn: &Connection, event_id: &str) -> Result<(), RebuildError> 
 /// request's principal and audience. An ack or cancel sets `acked` or
 /// `cancelled`, keeps `fired_by_event_id`, and removes the intention's
 /// `intention_word` rows; a re-arm sets `dormant`, clears
-/// `fired_by_event_id`, and writes the rows back. In a replay a re-armed
-/// intention is already dormant, untriggered, and indexed, so the re-arm
-/// changes nothing there; it is applied anyway, so the rebuild does not lean
-/// on that.
+/// `fired_by_event_id`, and writes the rows back. The fire it undoes was
+/// replayed before it from `intention_fire` (`replay_fires`).
 fn replay_request(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -2160,6 +2169,36 @@ fn replay_request(
     Ok(())
 }
 
+/// Replay the fires recorded for one stored event that is not an
+/// `intention.` kind (ADR-016 addendum): each `intention_fire` row of the
+/// event names an intention, which gets `fired` and `fired_by_event_id` and
+/// leaves the word index, as `fire_word_cues` did when the event was stored.
+/// No word match runs, so a later change to the text rules cannot change a
+/// fire that happened. A recorded fire must name a dormant word intention of
+/// the event's own principal and audience; otherwise the rebuild stops.
+fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), RebuildError> {
+    let targets: Vec<String> = conn
+        .prepare("SELECT intention_id FROM intention_fire WHERE event_id = ?1 ORDER BY intention_id")?
+        .query_map((event.event_id,), |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    for target in targets {
+        let changed = conn.execute(
+            "UPDATE intention SET state = 'fired', fired_by_event_id = ?4
+             WHERE intention_id = ?1 AND principal_id = ?2 AND audience = ?3
+               AND state = 'dormant' AND words IS NOT NULL",
+            (&target, event.principal_id, event.audience, event.event_id),
+        )?;
+        if changed == 0 {
+            return Err(RebuildError::Unreplayable {
+                event_id: event.event_id.to_string(),
+                reason: "fire: no dormant word intention of its pair has that id",
+            });
+        }
+        conn.execute("DELETE FROM intention_word WHERE intention_id = ?1", (&target,))?;
+    }
+    Ok(())
+}
+
 /// Rebuild the two intention projections, `intention` and `intention_word`,
 /// from the log (spec section 9, P00 rules 8 and 10, NFR-6). One transaction
 /// empties both tables and replays every source event in `seq` order:
@@ -2172,22 +2211,54 @@ fn replay_request(
 ///   are not run again, so a later change to any of them cannot rewrite
 ///   history.
 /// - any other `intention.` kind: not a request kind, so the rebuild stops.
-/// - every other event: `fire_word_cues`, as `append_source_event` ran it
-///   when the event was stored. An `intention.` event is never matched, so a
-///   request's body never cues a reminder.
+/// - every other event: its recorded fires (`replay_fires`). No word match
+///   runs, so a change to the text rules cannot change what fired (ADR-016
+///   addendum). An `intention.` event has no fires, so a request's body
+///   never cues a reminder.
+///
+/// It empties `intention_word` first, so its transaction starts with a write
+/// and waits for another writer instead of failing at once (ADR-016,
+/// addendum of 2026-11-13). Then, before it empties `intention`, it checks
+/// that the log holds every fire the live rows hold: an intention whose
+/// `fired_by_event_id` names a stored event with no `intention_fire` row for
+/// that pair (a file written, or an event appended, by a build before F-64)
+/// stops the rebuild with `Unreplayable` naming that event, and the rollback
+/// puts `intention_word` back, so a rebuild never takes back a fire it cannot
+/// replay.
 ///
 /// A time cue has no event and an expiry writes nothing; both are read at
 /// list time, so there is nothing to replay. The log tables (`source_event`,
-/// `intention_spec`, `intention_ref`, `intention_outcome`) are only read: the
-/// rebuild writes no event and no outcome. On a log row it cannot replay it
-/// returns `Unreplayable` naming that row, and the transaction is rolled back,
-/// so the rows from before the call stay. It reads no clock. The transaction
+/// `intention_spec`, `intention_ref`, `intention_outcome`, `intention_fire`)
+/// are only read: the rebuild writes no event, no outcome, and no fire. On a
+/// log row it cannot replay it returns `Unreplayable` naming that row, and the
+/// transaction is rolled back, so the rows from before the call stay. It reads
+/// no clock. The transaction
 /// comes from `Connection::unchecked_transaction`, as in `intend`, so this
-/// fails with `Sql` when the caller already has a transaction open. The match
-/// uses this build's `fold_word` and `event_words` (spec section 9, F-60).
+/// fails with `Sql` when the caller already has a transaction open. An event
+/// stored before `intention_fire` existed has no recorded fire, so the rebuild
+/// leaves dormant a reminder that only such an event fired (spec section 9).
 pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
     let tx = conn.unchecked_transaction()?;
-    tx.execute_batch("DELETE FROM intention_word; DELETE FROM intention;")?;
+    tx.execute_batch("DELETE FROM intention_word;")?;
+    let unrecorded: Option<String> = tx
+        .query_row(
+            "SELECT i.fired_by_event_id FROM intention i
+             JOIN source_event e ON e.event_id = i.fired_by_event_id
+             WHERE NOT EXISTS (SELECT 1 FROM intention_fire f
+                               WHERE f.event_id = i.fired_by_event_id
+                                 AND f.intention_id = i.intention_id)
+             ORDER BY e.seq, i.intention_id LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(event_id) = unrecorded {
+        return Err(RebuildError::Unreplayable {
+            event_id,
+            reason: "fire: the live rows hold a fire the log does not",
+        });
+    }
+    tx.execute_batch("DELETE FROM intention;")?;
     {
         let mut log = tx.prepare(
             "SELECT event_id, body, occurred_at, session_id, task_id, trace_ids,
@@ -2238,9 +2309,7 @@ pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
                         reason: "kind: not an intention request kind",
                     });
                 }
-                _ => {
-                    fire_word_cues(&tx, &event)?;
-                }
+                _ => replay_fires(&tx, &event)?,
             }
         }
     }
@@ -8726,26 +8795,22 @@ mod tests {
     }
 
     #[test]
-    fn replayed_trigger_fires_again_when_only_a_later_ack_follows_it() {
-        use super::{ack_intention, fire_word_cues, RequestReport};
-        // F-50's rebuild replays the log through `fire_word_cues` while the
-        // reminder is dormant again, with its later ack already in the log.
-        // Only a re-arm moves the point, so the trigger fires as it did live.
+    fn rebuild_replays_a_recorded_fire_then_its_later_ack() {
+        use super::{ack_intention, rebuild_intentions, RequestReport};
+        // The rebuild replays the recorded fire while the reminder is dormant
+        // again, with its later ack already in the log, then the ack: the
+        // reminder ends acknowledged with the trigger it had live (ADR-016
+        // addendum; this test replaced a direct `fire_word_cues` call).
         let path = intention_path("req-replay-ack");
         let conn = open(&path).expect("open");
         create_fired(&conn, "evt_rp2_1", "check the migration", "evt_rp2_e1");
         let ack = request_event("evt_rp2_a", "intention.ack", SourceTrust::Verified);
         assert_eq!(ack_intention(&conn, &ack, "evt_rp2_1").expect("ack"), RequestReport::Accepted);
-        conn.execute_batch(
-            "UPDATE intention SET fired_by_event_id = NULL, state = 'dormant'
-             WHERE intention_id = 'evt_rp2_1';
-             INSERT INTO intention_word (principal_id, audience, word, intention_id) VALUES
-             ('prn_abhishek', 'claude-code', 'deploy', 'evt_rp2_1'),
-             ('prn_abhishek', 'claude-code', 'staging', 'evt_rp2_1');",
-        )
-        .expect("reset the projection as a rebuild would");
-        fire_word_cues(&conn, &cue_event("evt_rp2_e1", "deploy to staging")).expect("replay");
-        assert_eq!(fire_state(&conn, "evt_rp2_1"), fired_by("evt_rp2_e1"));
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(
+            fire_state(&conn, "evt_rp2_1"),
+            ("acked".to_string(), Some("evt_rp2_e1".to_string()))
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -9826,7 +9891,7 @@ mod tests {
     }
 
     #[test]
-    fn rebuild_replays_a_stored_body_over_8192_bytes() {
+    fn rebuild_reads_a_body_over_8192_bytes_and_fires_nothing_unrecorded() {
         use super::{insert_source_event, rebuild_intentions};
         let path = intention_path("body-cap-rebuild");
         let conn = open(&path).expect("open");
@@ -9840,7 +9905,9 @@ mod tests {
         );
         assert_eq!(fire_state(&conn, "evt_bcr_1"), dormant());
         rebuild_intentions(&conn).expect("rebuild");
-        assert_eq!(fire_state(&conn, "evt_bcr_1"), fired_by("evt_bcr_e1"));
+        // No fire is recorded for the row, so the rebuild fires nothing
+        // (ADR-016 addendum); before it, the rebuild matched the body again.
+        assert_eq!(fire_state(&conn, "evt_bcr_1"), dormant());
         assert_eq!(
             read_source_event(&conn, "evt_bcr_e1").expect("read").map(|body| body.len()),
             Some(8193)
@@ -10328,5 +10395,374 @@ mod tests {
         );
         assert_eq!(projection(&conn), live);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Not a test. Every `intention_fire` row as `(event_id, intention_id)`,
+    /// sorted.
+    fn fire_rows(conn: &rusqlite::Connection) -> Vec<(String, String)> {
+        let mut statement = conn
+            .prepare("SELECT event_id, intention_id FROM intention_fire ORDER BY event_id, intention_id")
+            .expect("prepare");
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("query");
+        rows.map(|row| row.expect("row")).collect()
+    }
+
+    /// Not a test. `(event_id, intention_id)` pairs as owned strings.
+    fn fires(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs.iter().map(|(e, i)| (e.to_string(), i.to_string())).collect()
+    }
+
+    #[test]
+    fn a_fire_is_written_to_the_log_with_its_event_and_reminder() {
+        use super::rebuild_intentions;
+        let path = intention_path("fire-log-written");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_fl_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        create_words(&conn, "evt_fl_2", "ping the reviewer", &word_cue(&["staging"]));
+        create_words(&conn, "evt_fl_3", "check the invoice", &word_cue(&["invoice", "audit"]));
+        append_new(&conn, &cue_event("evt_fl_e0", "worker started"));
+        assert_eq!(fire_rows(&conn), fires(&[]));
+        append_new(&conn, &cue_event("evt_fl_e1", "deploy to staging"));
+        let expected = fires(&[("evt_fl_e1", "evt_fl_1"), ("evt_fl_e1", "evt_fl_2")]);
+        assert_eq!(fire_rows(&conn), expected);
+        assert_eq!(
+            append_source_event(&conn, &cue_event("evt_fl_e1", "deploy to staging")).expect("repeat"),
+            AppendReport::AlreadyStored
+        );
+        append_new(&conn, &cue_event("evt_fl_e2", "deploy to staging again"));
+        assert_eq!(fire_rows(&conn), expected);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(fire_rows(&conn), expected);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_follows_the_recorded_fires_and_matches_no_event_again() {
+        use super::{insert_source_event, rebuild_intentions};
+        let path = intention_path("fire-log-replayed");
+        let conn = open(&path).expect("open");
+        // 1. Fired live; then its stored key is changed by hand, as a later
+        //    change to the text rules could change it. The fire stays.
+        create_fired(&conn, "evt_fp_1", "check the migration", "evt_fp_e1");
+        conn.execute(
+            "UPDATE intention_spec SET words = 'deploy stagging' WHERE event_id = 'evt_fp_1'",
+            [],
+        )
+        .expect("change the key");
+        // 2. An event that holds the words but has no recorded fire, as a file
+        //    written before the fire log holds it: it fires nothing.
+        create_words(&conn, "evt_fp_2", "check the invoice", &word_cue(&["invoice", "audit"]));
+        assert_eq!(
+            insert_source_event(&conn, &cue_event("evt_fp_e2", "invoice audit done")).expect("insert"),
+            AppendReport::Stored
+        );
+        // 3. A recorded fire whose event does not hold the words: the record
+        //    decides, not the match.
+        create_words(&conn, "evt_fp_3", "write the rollback plan", &word_cue(&["rollback", "plan"]));
+        append_new(&conn, &cue_event("evt_fp_e3", "worker started"));
+        conn.execute(
+            "INSERT INTO intention_fire (event_id, intention_id) VALUES ('evt_fp_e3', 'evt_fp_3')",
+            [],
+        )
+        .expect("record a fire by hand");
+        let record = fire_rows(&conn);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(fire_state(&conn, "evt_fp_1"), fired_by("evt_fp_e1"));
+        assert_eq!(fire_state(&conn, "evt_fp_2"), dormant());
+        assert_eq!(fire_state(&conn, "evt_fp_3"), fired_by("evt_fp_e3"));
+        assert_eq!(index_words(&conn, "evt_fp_1"), vec![]);
+        assert_eq!(index_words(&conn, "evt_fp_2"), indexed(&["audit", "invoice"]));
+        assert_eq!(index_words(&conn, "evt_fp_3"), vec![]);
+        assert_eq!(fire_rows(&conn), record);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_stops_at_a_fire_it_cannot_replay_and_keeps_the_old_rows() {
+        use super::{ack_intention, rebuild_intentions, RebuildError, RequestReport};
+        let cases = [
+            ("missing", "evt_fx_missing"),
+            ("other-principal", "evt_fx_p"),
+            ("other-audience", "evt_fx_h"),
+            ("closed", "evt_fx_1"),
+            ("fired-not-closed", "evt_fx_f"),
+            ("time-reminder", "evt_fx_t"),
+            ("not-yet-made", "evt_fx_late"),
+        ];
+        for (name, target) in cases {
+            let path = intention_path(&format!("fire-log-fail-{name}"));
+            let conn = open(&path).expect("open");
+            create_fired(&conn, "evt_fx_1", "check the migration", "evt_fx_e1");
+            let ack = request_event("evt_fx_a", "intention.ack", SourceTrust::Verified);
+            assert_eq!(ack_intention(&conn, &ack, "evt_fx_1").expect("ack"), RequestReport::Accepted);
+            let own = cue_event("evt_fx_e2", "").principal_id;
+            for (event_id, principal_id, audience) in [
+                ("evt_fx_p", "prn_other", "claude-code"),
+                ("evt_fx_h", own, "light-harness"),
+            ] {
+                let report = intend(
+                    &conn,
+                    &NewSourceEvent {
+                        principal_id,
+                        audience,
+                        ..create_event(event_id, "check the worker", SourceTrust::Observed)
+                    },
+                    &word_cue(&["worker"]),
+                )
+                .expect("other pair");
+                assert_eq!(report, IntendReport::Created);
+            }
+            create_words(&conn, "evt_fx_f", "check the queue", &word_cue(&["queue", "drained"]));
+            append_new(&conn, &cue_event("evt_fx_ef", "queue drained"));
+            create_time(&conn, "evt_fx_t", "call the vendor back", "2026-12-31T09:00:00Z");
+            append_new(&conn, &cue_event("evt_fx_e2", "worker started"));
+            create_words(&conn, "evt_fx_late", "check the worker", &word_cue(&["worker"]));
+            conn.execute(
+                "INSERT INTO intention_fire (event_id, intention_id) VALUES ('evt_fx_e2', ?1)",
+                (target,),
+            )
+            .expect("record a fire by hand");
+            let before = projection(&conn);
+            let record = log_record(&conn);
+            let fire_record = fire_rows(&conn);
+            match rebuild_intentions(&conn) {
+                Err(RebuildError::Unreplayable { event_id, reason }) => assert_eq!(
+                    (event_id.as_str(), reason),
+                    ("evt_fx_e2", "fire: no dormant word intention of its pair has that id"),
+                    "{name}"
+                ),
+                other => panic!("{name}: {other:?}"),
+            }
+            assert_eq!(projection(&conn), before, "{name}");
+            assert_eq!(log_record(&conn), record, "{name}");
+            assert_eq!(fire_rows(&conn), fire_record, "{name}");
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    #[test]
+    fn a_fire_that_cannot_be_recorded_stores_nothing() {
+        use super::AppendError;
+        let path = intention_path("fire-log-atomic");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_fa_1", "check the migration", &word_cue(&["deploy", "staging"]));
+        conn.execute(
+            "INSERT INTO intention_fire (event_id, intention_id) VALUES ('evt_fa_e1', 'evt_fa_1')",
+            [],
+        )
+        .expect("a row left by hand");
+        let before = projection(&conn);
+        let result = append_source_event(&conn, &cue_event("evt_fa_e1", "deploy to staging"));
+        match &result {
+            Err(AppendError::Sql(error)) => assert_eq!(
+                error.to_string(),
+                "UNIQUE constraint failed: intention_fire.event_id, intention_fire.intention_id"
+            ),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(read_source_event(&conn, "evt_fa_e1").expect("read"), None);
+        assert_eq!(projection(&conn), before);
+        assert_eq!(fire_state(&conn, "evt_fa_1"), dormant());
+        assert_eq!(fire_rows(&conn), fires(&[("evt_fa_e1", "evt_fa_1")]));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn rebuild_refuses_a_live_fire_the_log_does_not_hold_and_keeps_the_old_rows() {
+        use super::{ack_intention, rearm_intention, rebuild_intentions, RebuildError, RequestReport};
+        // A file written, or an event appended, by a build before F-64: the
+        // live rows hold a fire and the log has no row for it. A rebuild would
+        // take the fire back, so it refuses and changes nothing. The event
+        // fires two reminders, `evt_gd_1` and `evt_gd_2`.
+        for name in ["fired", "acked", "partial", "refired"] {
+            let path = intention_path(&format!("fire-log-guard-{name}"));
+            let conn = open(&path).expect("open");
+            create_words(&conn, "evt_gd_0", "check the invoice", &word_cue(&["invoice", "audit"]));
+            append_new(&conn, &cue_event("evt_gd_e0", "invoice audit done"));
+            create_words(&conn, "evt_gd_2", "ping the reviewer", &word_cue(&["staging"]));
+            create_fired(&conn, "evt_gd_1", "check the migration", "evt_gd_e1");
+            assert_eq!(fire_state(&conn, "evt_gd_2"), fired_by("evt_gd_e1"));
+            if name == "acked" {
+                let ack = request_event("evt_gd_a", "intention.ack", SourceTrust::Verified);
+                assert_eq!(ack_intention(&conn, &ack, "evt_gd_1").expect("ack"), RequestReport::Accepted);
+            }
+            if name == "refired" {
+                let rearm = request_event("evt_gd_r", "intention.rearm", SourceTrust::Verified);
+                assert_eq!(rearm_intention(&conn, &rearm, "evt_gd_1").expect("rearm"), RequestReport::Accepted);
+                append_new(&conn, &cue_event("evt_gd_e2", "deploy to staging"));
+                assert_eq!(fire_state(&conn, "evt_gd_1"), fired_by("evt_gd_e2"));
+            }
+            // "fired": both fires of the event lack a row. "acked" and
+            // "partial": only `evt_gd_1`'s row is missing, so the guard must
+            // look at closed reminders and at each reminder, not each event.
+            // "refired": `evt_gd_1` keeps its row for `evt_gd_e1` and lacks the
+            // one for `evt_gd_e2`, so the guard must match the event too.
+            let (missing, named) = match name {
+                "fired" => ("DELETE FROM intention_fire WHERE event_id = 'evt_gd_e1'", "evt_gd_e1"),
+                "refired" => ("DELETE FROM intention_fire WHERE event_id = 'evt_gd_e2'", "evt_gd_e2"),
+                _ => (
+                    "DELETE FROM intention_fire WHERE event_id = 'evt_gd_e1' AND intention_id = 'evt_gd_1'",
+                    "evt_gd_e1",
+                ),
+            };
+            conn.execute(missing, []).expect("a fire stored by an older build");
+            let before = projection(&conn);
+            let record = log_record(&conn);
+            let fire_record = fire_rows(&conn);
+            match rebuild_intentions(&conn) {
+                Err(RebuildError::Unreplayable { event_id, reason }) => assert_eq!(
+                    (event_id.as_str(), reason),
+                    (named, "fire: the live rows hold a fire the log does not"),
+                    "{name}"
+                ),
+                other => panic!("{name}: {other:?}"),
+            }
+            assert_eq!(projection(&conn), before, "{name}");
+            assert_eq!(log_record(&conn), record, "{name}");
+            assert_eq!(fire_rows(&conn), fire_record, "{name}");
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    #[test]
+    fn an_event_removed_with_its_fire_rows_can_come_back_and_rebuild_equals_live() {
+        use super::rebuild_intentions;
+        // An event and its fire rows leave the log together (the delete step's
+        // rule). The same id can then be stored again, with the same text or
+        // another, and the rebuild still equals the live rows.
+        for (name, body) in [("same", "deploy to staging"), ("other", "lunch break")] {
+            let path = intention_path(&format!("fire-log-comeback-{name}"));
+            let conn = open(&path).expect("open");
+            create_fired(&conn, "evt_cb_1", "check the migration", "evt_cb_e1");
+            conn.execute_batch(
+                "DELETE FROM intention_fire WHERE event_id = 'evt_cb_e1';
+                 DELETE FROM source_event WHERE event_id = 'evt_cb_e1';",
+            )
+            .expect("remove the event with its fire rows");
+            rebuild_intentions(&conn).expect("rebuild after the removal");
+            assert_eq!(fire_state(&conn, "evt_cb_1"), dormant(), "{name}");
+            append_new(&conn, &cue_event("evt_cb_e1", body));
+            let live = projection(&conn);
+            let fire_record = fire_rows(&conn);
+            rebuild_intentions(&conn).expect("rebuild");
+            assert_eq!(projection(&conn), live, "{name}");
+            assert_eq!(fire_rows(&conn), fire_record, "{name}");
+            let expected = if name == "same" { fired_by("evt_cb_e1") } else { dormant() };
+            assert_eq!(fire_state(&conn, "evt_cb_1"), expected, "{name}");
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    #[test]
+    fn rebuild_waits_for_another_writer_because_it_starts_with_a_write() {
+        use super::{open_shared, rebuild_intentions};
+        // ADR-016, addendum of 2026-11-13: every writing call starts its
+        // transaction with a write, so it waits for another writer instead of
+        // failing at once. Connection B holds the write lock and commits after
+        // 300 ms; the rebuild on connection A, started meanwhile, waits for it
+        // and succeeds. A rebuild that reads first (the guard before any write)
+        // fails at once with "database is locked".
+        let path = shared_path("rebuild-waits");
+        let a = open_shared(&path, 5000).expect("a");
+        create_fired(&a, "evt_bw_1", "check the migration", "evt_bw_e1");
+        let b = open_shared(&path, 5000).expect("b");
+        b.execute_batch("BEGIN IMMEDIATE").expect("b holds the write lock");
+        let (started, wait) = std::sync::mpsc::channel();
+        let rebuild = std::thread::spawn(move || {
+            started.send(()).expect("send");
+            let result = rebuild_intentions(&a);
+            (result, fire_state(&a, "evt_bw_1"))
+        });
+        wait.recv().expect("started");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        b.execute(
+            "INSERT INTO intention_word (principal_id, audience, word, intention_id)
+             VALUES ('prn_other', 'claude-code', 'deploy', 'evt_bw_none')",
+            [],
+        )
+        .expect("b writes");
+        b.execute_batch("COMMIT").expect("b commits");
+        let (result, state) = rebuild.join().expect("rebuild thread");
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(state, fired_by("evt_bw_e1"));
+        drop(b);
+        remove_shared(&path);
+    }
+
+    #[test]
+    fn rebuild_equals_live_and_keeps_every_fire_over_random_sequences() {
+        use super::{
+            ack_intention, adopt_intention, cancel_intention, rearm_intention, rebuild_intentions,
+            unadopt_intention,
+        };
+        // The property behind "a rebuild never takes back a fire" (ADR-016
+        // addendum of 2026-12-05): over 100 fixed random sequences of creates,
+        // events, acks, cancels, re-arms, adopts and unadopts, a rebuild after
+        // every step leaves the projections and the fire rows as they were live,
+        // under one build. That a rebuild matches no event again is pinned by
+        // `rebuild_follows_the_recorded_fires_and_matches_no_event_again`.
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = |n: usize| -> usize {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let words = ["deploy", "staging", "invoice", "audit", "queue"];
+        let trusts = [SourceTrust::Verified, SourceTrust::Observed, SourceTrust::Untrusted];
+        let mut fires_seen = 0;
+        for run in 0..100 {
+            let path = intention_path(&format!("fire-log-random-{run}"));
+            let conn = open(&path).expect("open");
+            let mut made: Vec<String> = Vec::new();
+            for step in 0..16 {
+                let id = format!("evt_rn_{run}_{step}");
+                let pick = next(4);
+                if pick == 0 {
+                    let (first, second) = (words[next(5)], words[next(5)]);
+                    let cue: Vec<&str> = if first == second { vec![first] } else { vec![first, second] };
+                    let body = format!("check {first} {second}");
+                    let create = create_event(&id, &body, SourceTrust::Observed);
+                    if intend(&conn, &create, &word_cue(&cue)).expect("intend") == IntendReport::Created {
+                        made.push(id.clone());
+                    }
+                } else if pick == 1 || made.is_empty() {
+                    let body = format!("{} {} {}", words[next(5)], words[next(5)], words[next(5)]);
+                    append_new(&conn, &cue_event(&id, &body));
+                } else {
+                    let target = made[next(made.len())].clone();
+                    let kinds = [
+                        "intention.ack",
+                        "intention.cancel",
+                        "intention.rearm",
+                        "intention.adopt",
+                        "intention.unadopt",
+                    ];
+                    let kind = next(kinds.len());
+                    let request = request_event(&id, kinds[kind], trusts[next(3)]);
+                    let report = match kind {
+                        0 => ack_intention(&conn, &request, &target),
+                        1 => cancel_intention(&conn, &request, &target),
+                        2 => rearm_intention(&conn, &request, &target),
+                        3 => adopt_intention(&conn, &request, &target),
+                        _ => unadopt_intention(&conn, &request, &target),
+                    };
+                    report.expect("request");
+                }
+                let live = projection(&conn);
+                let fire_record = fire_rows(&conn);
+                if let Err(error) = rebuild_intentions(&conn) {
+                    panic!("run {run} step {step}: {error:?}");
+                }
+                assert_eq!(projection(&conn), live, "run {run} step {step}");
+                assert_eq!(fire_rows(&conn), fire_record, "run {run} step {step}");
+            }
+            fires_seen += fire_rows(&conn).len();
+            let _ = std::fs::remove_file(&path);
+        }
+        // The sequences fire reminders, so the property is not empty.
+        assert!(fires_seen >= 100, "{fires_seen}");
     }
 }
