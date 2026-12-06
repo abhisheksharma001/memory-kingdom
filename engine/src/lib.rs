@@ -8726,26 +8726,22 @@ mod tests {
     }
 
     #[test]
-    fn replayed_trigger_fires_again_when_only_a_later_ack_follows_it() {
-        use super::{ack_intention, fire_word_cues, RequestReport};
-        // F-50's rebuild replays the log through `fire_word_cues` while the
-        // reminder is dormant again, with its later ack already in the log.
-        // Only a re-arm moves the point, so the trigger fires as it did live.
+    fn rebuild_replays_a_recorded_fire_then_its_later_ack() {
+        use super::{ack_intention, rebuild_intentions, RequestReport};
+        // The rebuild replays the recorded fire while the reminder is dormant
+        // again, with its later ack already in the log, then the ack: the
+        // reminder ends acknowledged with the trigger it had live (ADR-016
+        // addendum; this test replaced a direct `fire_word_cues` call).
         let path = intention_path("req-replay-ack");
         let conn = open(&path).expect("open");
         create_fired(&conn, "evt_rp2_1", "check the migration", "evt_rp2_e1");
         let ack = request_event("evt_rp2_a", "intention.ack", SourceTrust::Verified);
         assert_eq!(ack_intention(&conn, &ack, "evt_rp2_1").expect("ack"), RequestReport::Accepted);
-        conn.execute_batch(
-            "UPDATE intention SET fired_by_event_id = NULL, state = 'dormant'
-             WHERE intention_id = 'evt_rp2_1';
-             INSERT INTO intention_word (principal_id, audience, word, intention_id) VALUES
-             ('prn_abhishek', 'claude-code', 'deploy', 'evt_rp2_1'),
-             ('prn_abhishek', 'claude-code', 'staging', 'evt_rp2_1');",
-        )
-        .expect("reset the projection as a rebuild would");
-        fire_word_cues(&conn, &cue_event("evt_rp2_e1", "deploy to staging")).expect("replay");
-        assert_eq!(fire_state(&conn, "evt_rp2_1"), fired_by("evt_rp2_e1"));
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(
+            fire_state(&conn, "evt_rp2_1"),
+            ("acked".to_string(), Some("evt_rp2_e1".to_string()))
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -9826,7 +9822,7 @@ mod tests {
     }
 
     #[test]
-    fn rebuild_replays_a_stored_body_over_8192_bytes() {
+    fn rebuild_reads_a_body_over_8192_bytes_and_fires_nothing_unrecorded() {
         use super::{insert_source_event, rebuild_intentions};
         let path = intention_path("body-cap-rebuild");
         let conn = open(&path).expect("open");
@@ -9840,7 +9836,9 @@ mod tests {
         );
         assert_eq!(fire_state(&conn, "evt_bcr_1"), dormant());
         rebuild_intentions(&conn).expect("rebuild");
-        assert_eq!(fire_state(&conn, "evt_bcr_1"), fired_by("evt_bcr_e1"));
+        // No fire is recorded for the row, so the rebuild fires nothing
+        // (ADR-016 addendum); before it, the rebuild matched the body again.
+        assert_eq!(fire_state(&conn, "evt_bcr_1"), dormant());
         assert_eq!(
             read_source_event(&conn, "evt_bcr_e1").expect("read").map(|body| body.len()),
             Some(8193)
