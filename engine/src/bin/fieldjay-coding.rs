@@ -42,7 +42,22 @@
 //! stored, was stored before, or is skipped; on any error it exits 1 with one
 //! line on stderr that holds a fixed reason and no part of the input, never
 //! exit 2.
+//!
+//! `fieldjay-coding delete recorded|<event-id>` is the owner's delete of
+//! recorded prompts and tool results (F-51.8f; memo D-086), under the close
+//! commands' terminal check and with the argument typed again. It shows how
+//! many events it will delete, never their text; deletes them and works the
+//! reminders out again (`delete_recorded_events`); then compacts the file and
+//! empties its write-ahead log (`scrub_file`), and prints what it did and what
+//! it cannot reach. When nothing is left to delete it asks nothing and only
+//! compacts, so running the same command again finishes an earlier run that
+//! could not. Exit 0 when deleted text is in none of the three files, 1
+//! otherwise. No hook and no MCP tool calls it.
 
+use fieldjay_engine::delete::{
+    delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
+};
+use fieldjay_engine::RebuildError;
 use fieldjay_engine::{
     ack_intention, adopt_intention, cancel_intention, get_intention, intention_adopted,
     list_due_intentions, open_shared, rearm_intention, unadopt_intention, AppendError, DueItem,
@@ -85,6 +100,7 @@ fn main() -> ExitCode {
         ["rearm", id] => close(Close::Rearm, id),
         ["adopt", id] => close(Close::Adopt, id),
         ["unadopt", id] => close(Close::Unadopt, id),
+        ["delete", what] => delete(what),
         _ => {
             eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
             ExitCode::from(2)
@@ -476,6 +492,118 @@ fn close_on(
     }
 }
 
+/// `fieldjay-coding delete recorded|<event-id>`: refused, deleting nothing,
+/// unless standard input and standard output are both a terminal.
+fn delete(what: &str) -> ExitCode {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
+        eprintln!("fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted");
+        return ExitCode::from(1);
+    }
+    let conn = match open_coding_file() {
+        Ok(conn) => conn,
+        Err(error) => {
+            eprintln!("fieldjay-coding: {error}; nothing was deleted");
+            return ExitCode::from(1);
+        }
+    };
+    let mut input = std::io::stdin().lock();
+    match delete_on(&conn, what, &mut input, &mut std::io::stdout()) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(error) => {
+            eprintln!("fieldjay-coding: {error}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// What the delete cannot reach, printed after every run that reaches the
+/// file.
+const NOT_REACHED: &str = "Not reached by this command: the copy Claude Code already sent to the model provider with each prompt and tool result; Claude Code's own session transcripts, kept in plain text under ~/.claude/projects for 30 days by default, which hold the same prompts and tool output before redaction; backups and copies of ~/.fieldjay (Time Machine, snapshots, synced folders); old blocks the disk keeps (a truncated or deleted -wal file, or a deleted -journal file, is not overwritten); and the text of reminders.\nRecording goes on: events recorded after this are kept.\n";
+
+/// The receipt's line about the three files.
+fn scrub_line(scrub: &Scrub) -> &'static str {
+    match (scrub.vacuum_failed, scrub.clean()) {
+        (_, true) => "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.",
+        (Some(ScrubFailure::DiskFull), _) => "The disk is too full to compact the file (it can need up to twice the file's size free): deleted text may still be in coding.db and coding.db-wal. Free some space and run the same command again.",
+        (Some(ScrubFailure::Other), _) => "The file could not be compacted: deleted text may still be in coding.db and coding.db-wal. Run the same command again.",
+        _ => "Another program has the file open (a running Claude Code session), so the file was not compacted or its write-ahead log not emptied: deleted text may still be in coding.db and coding.db-wal. Close the sessions and run the same command again.",
+    }
+}
+
+/// Why the delete stopped, as a plain line; nothing was deleted.
+fn delete_error_line(error: &DeleteError) -> String {
+    match error {
+        DeleteError::Rebuild(RebuildError::Unreplayable { event_id, reason }) => format!(
+            "nothing was deleted: the log cannot be replayed at event {} ({reason}); removing coding.db and its -wal and -shm files, while no session runs, is the way out",
+            event_id.escape_debug()
+        ),
+        DeleteError::Rebuild(RebuildError::Sql(error)) | DeleteError::Sql(error) => {
+            format!("nothing was deleted: {}", sql_reason(error))
+        }
+        DeleteError::NotFound | DeleteError::NotRecorded => String::from("nothing was deleted: the event is not a recorded event of this audience"),
+    }
+}
+
+/// Show how many recorded events `what` (`recorded`, or one event id) names,
+/// ask for `what` again on `input`, then delete, scrub, and print the
+/// receipt. When none is left, ask nothing and only scrub. `Ok(true)` when
+/// deleted text is in none of the three files. Deletes nothing when `what` is
+/// not typed again exactly, and then does not scrub either.
+fn delete_on(conn: &Connection, what: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
+    let shown = |error: std::io::Error| error.to_string();
+    let only = (what != "recorded").then_some(what);
+    let (prompts, tools) = recorded_counts(conn, PRINCIPAL, AUDIENCE, only).map_err(|e| sql_reason(&e).to_string())?;
+    if (prompts, tools) == (0, 0) {
+        match only {
+            Some(_) => writeln!(out, "No recorded event {} in this audience. Nothing was deleted.", what.escape_debug()),
+            None => writeln!(out, "No recorded prompt or tool result of this coding agent is left to delete."),
+        }
+        .map_err(shown)?;
+    } else {
+        writeln!(
+            out,
+            "This deletes {prompts} recorded prompt(s) and {tools} recorded tool result(s) of this coding agent, as counted now; the receipt counts what was deleted. Reminders are kept; a reminder one of them fired loses that fire, and an open one waits for its cue words again."
+        )
+        .map_err(shown)?;
+        write!(out, "To delete, type {} again: ", what.escape_debug()).map_err(shown)?;
+        out.flush().map_err(shown)?;
+        let mut typed = String::new();
+        input.read_line(&mut typed).map_err(shown)?;
+        if typed.trim_end_matches(['\n', '\r']) != what {
+            writeln!(out, "Not the same. Nothing was deleted.").map_err(shown)?;
+            return Ok(false);
+        }
+        let report = delete_recorded_events(conn, PRINCIPAL, AUDIENCE, only).map_err(|error| delete_error_line(&error))?;
+        writeln!(
+            out,
+            "Deleted {} recorded prompt(s) and {} recorded tool result(s).",
+            report.prompts, report.tool_results
+        )
+        .map_err(shown)?;
+        let named = |state: &Option<(String, Option<String>)>| match state {
+            Some((state, Some(by))) => format!("{} by {}", state.escape_debug(), by.escape_debug()),
+            Some((state, None)) => state.escape_debug().to_string(),
+            None => String::from("absent"),
+        };
+        for change in &report.changed {
+            writeln!(
+                out,
+                "Reminder {}: was {}, now {}.",
+                change.intention_id.escape_debug(),
+                named(&change.before),
+                named(&change.after)
+            )
+            .map_err(shown)?;
+        }
+    }
+    let scrub = scrub_file(conn)
+        .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
+    writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
+    write!(out, "{NOT_REACHED}").map_err(shown)?;
+    Ok(scrub.clean())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{close_on, Close, AUDIENCE, PRINCIPAL};
@@ -753,5 +881,49 @@ mod tests {
         // The line `due` and the close commands show names the file and the error.
         assert_eq!(error.to_string(), "f: NotWal(\"memory\")");
         assert_eq!(OpenError::Home.to_string(), "HOME is not set");
+    }
+
+    #[test]
+    fn the_receipt_names_each_scrub_outcome_and_where_text_may_be_left() {
+        use super::scrub_line;
+        use fieldjay_engine::delete::{Scrub, ScrubFailure};
+        let line = |vacuum_failed, wal_emptied| scrub_line(&Scrub { vacuum_failed, wal_emptied });
+        assert!(line(None, true).starts_with("The file was compacted and its write-ahead log emptied"));
+        for (vacuum_failed, wal_emptied, start) in [
+            (None, false, "Another program has the file open"),
+            (Some(ScrubFailure::Busy), true, "Another program has the file open"),
+            (Some(ScrubFailure::Busy), false, "Another program has the file open"),
+            (Some(ScrubFailure::DiskFull), true, "The disk is too full to compact the file"),
+            (Some(ScrubFailure::DiskFull), false, "The disk is too full to compact the file"),
+            (Some(ScrubFailure::Other), true, "The file could not be compacted"),
+        ] {
+            let text = line(vacuum_failed, wal_emptied);
+            assert!(text.starts_with(start), "{vacuum_failed:?} {wal_emptied}: {text}");
+            assert!(text.contains("may still be in coding.db and coding.db-wal"), "{text}");
+            assert!(text.to_lowercase().contains("run the same command again"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_delete_that_stops_says_so_in_plain_words() {
+        use super::delete_error_line;
+        use fieldjay_engine::delete::DeleteError;
+        use fieldjay_engine::RebuildError;
+        let unreplayable = DeleteError::Rebuild(RebuildError::Unreplayable {
+            event_id: "evt_dl_9".to_string(),
+            reason: "fire: the live rows hold a fire the log does not",
+        });
+        assert_eq!(
+            delete_error_line(&unreplayable),
+            "nothing was deleted: the log cannot be replayed at event evt_dl_9 (fire: the live rows hold a fire the log does not); removing coding.db and its -wal and -shm files, while no session runs, is the way out"
+        );
+        let full = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(13), Some("text of the file".to_string()));
+        assert_eq!(delete_error_line(&DeleteError::Sql(full)), "nothing was deleted: the disk is full");
+        let busy = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None);
+        assert_eq!(delete_error_line(&DeleteError::Rebuild(RebuildError::Sql(busy))), "nothing was deleted: the file is busy");
+        assert_eq!(
+            delete_error_line(&DeleteError::NotFound),
+            "nothing was deleted: the event is not a recorded event of this audience"
+        );
     }
 }

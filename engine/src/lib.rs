@@ -134,6 +134,7 @@ use std::path::Path;
 pub mod redact;
 pub mod stored_form;
 pub mod recorder;
+pub mod delete;
 
 /// Open a SQLite file and create the source-event table if it is absent.
 /// It also creates `intention_spec` and `intention` (F-46),
@@ -2284,6 +2285,15 @@ fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), Reb
 /// leaves dormant a reminder that only such an event fired (spec section 9).
 pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
     let tx = conn.unchecked_transaction()?;
+    replay_log(&tx)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// The body of `rebuild_intentions`, run inside the caller's open
+/// transaction, which the caller commits or drops. `delete::delete_recorded_events`
+/// (F-51.8f) runs it in the same transaction as its delete.
+pub(crate) fn replay_log(tx: &Connection) -> Result<(), RebuildError> {
     tx.execute_batch("DELETE FROM intention_word;")?;
     let unrecorded: Option<String> = tx
         .query_row(
@@ -2342,23 +2352,22 @@ pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
                 },
             };
             match kind.as_str() {
-                "intention.create" => replay_create(&tx, &event_id)?,
-                "intention.ack" => replay_request(&tx, &event, RequestKind::Ack)?,
-                "intention.cancel" => replay_request(&tx, &event, RequestKind::Cancel)?,
-                "intention.rearm" => replay_request(&tx, &event, RequestKind::Rearm)?,
-                "intention.adopt" => replay_request(&tx, &event, RequestKind::Adopt)?,
-                "intention.unadopt" => replay_request(&tx, &event, RequestKind::Unadopt)?,
+                "intention.create" => replay_create(tx, &event_id)?,
+                "intention.ack" => replay_request(tx, &event, RequestKind::Ack)?,
+                "intention.cancel" => replay_request(tx, &event, RequestKind::Cancel)?,
+                "intention.rearm" => replay_request(tx, &event, RequestKind::Rearm)?,
+                "intention.adopt" => replay_request(tx, &event, RequestKind::Adopt)?,
+                "intention.unadopt" => replay_request(tx, &event, RequestKind::Unadopt)?,
                 _ if kind.starts_with("intention.") => {
                     return Err(RebuildError::Unreplayable {
                         event_id,
                         reason: "kind: not an intention request kind",
                     });
                 }
-                _ => replay_fires(&tx, &event)?,
+                _ => replay_fires(tx, &event)?,
             }
         }
     }
-    tx.commit()?;
     Ok(())
 }
 
