@@ -142,7 +142,7 @@ Nothing in this subsection is built or decided. On 2026-11-15 the owner asked fo
 
 *Two more engineering gaps, each run in the probe:*
 
-- **Cue words are kept only in their folded form.** `Staging` is stored as `staging`, and the spelling as given is nowhere in the file. A cue folded by an older rule never fires again, and a rebuild does not repair it. The migration gap above names the cause (F-61); this is its effect.
+- **Cue words are kept only in their folded form.** `Staging` is stored as `staging`, and the spelling as given is nowhere in the file. A cue folded by an older rule never fires again, and a rebuild does not repair it. The migration gap above names the cause (F-61); this is its effect. *(2026-12-06: the words as given are kept, F-65; a rebuild repairs nothing until redo step 4 makes the keys again from them.)*
 - **The past is worked out again.** A fire is not recorded in the log. A rebuild runs the word match again under the text rules of the day, so after a rule change a rebuild can un-fire a reminder the owner was already shown. *(Closed 2026-12-06 by F-64: fires are recorded and replayed.)*
 
 *The one rule proposed for all of it:* the log keeps what was given and what happened. Every form the engine works out from it names the version of the rules that made it, and is made again when those rules change. Nothing that already happened is decided a second time.
@@ -152,7 +152,7 @@ Nothing in this subsection is built or decided. On 2026-11-15 the owner asked fo
 *Before anyone outside installs it, in addition to gates 1 to 7 (proposed):*
 
 1. **A file stamp.** Open refuses a file written by a newer or unknown version and changes nothing in it; it carries an older, listed version forward in one transaction. This sharpens the schema-version check proposed above.
-2. **Cue words kept as given,** after the same redaction as other stored text.
+2. **Cue words kept as given,** after the same redaction as other stored text. *(2026-12-06: storage built, F-65, and `intend` refuses a cue word `redact` changes; the caller's wider check waits for F-51.9.)*
 3. **Fires recorded in the log,** so a rebuild replays what happened and matches nothing again. This applies ADR-016 ([`DECISIONS.md`](DECISIONS.md)) to the one decision it missed, and needs an addendum to it. *(Built 2026-12-06: F-64.)*
 4. **One versioned module for the text rules** (compose, split, fold, the word test), used by every caller, the recorder included. The file stores the version its match keys were made under; a stored word set stores the version that made it. A change of version is a secret-handling change.
 5. **A read-only check command** that replays the log, makes every match key again, compares both with the live rows, and lists every reminder a rule change touched.
