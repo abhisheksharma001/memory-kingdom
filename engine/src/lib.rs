@@ -10765,4 +10765,292 @@ mod tests {
         // The sequences fire reminders, so the property is not empty.
         assert!(fires_seen >= 100, "{fires_seen}");
     }
+
+    /// Not a test. The character with code point `code`.
+    fn cp(code: u32) -> char {
+        char::from_u32(code).expect("a character")
+    }
+
+    /// Not a test. The `intention_words_given` row of one create, or `None`.
+    fn words_given(conn: &rusqlite::Connection, event_id: &str) -> Option<String> {
+        use rusqlite::OptionalExtension;
+        conn.query_row(
+            "SELECT words FROM intention_words_given WHERE event_id = ?1",
+            (event_id,),
+            |row| row.get(0),
+        )
+        .optional()
+        .expect("read words as given")
+    }
+
+    /// Not a test. The folded words `intention_spec` holds for one create.
+    fn spec_words(conn: &rusqlite::Connection, event_id: &str) -> String {
+        conn.query_row(
+            "SELECT words FROM intention_spec WHERE event_id = ?1",
+            (event_id,),
+            |row| row.get(0),
+        )
+        .expect("spec words")
+    }
+
+    /// Not a test. How many rows `intention_words_given` holds.
+    fn given_rows(conn: &rusqlite::Connection) -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM intention_words_given", [], |row| row.get(0))
+            .expect("count")
+    }
+
+    #[test]
+    fn cue_words_are_kept_as_given_beside_the_folded_words() {
+        use super::rebuild_intentions;
+        let path = intention_path("words-given");
+        let conn = open(&path).expect("open");
+        create_words(
+            &conn,
+            "evt_wg_1",
+            "check the release",
+            &word_cue(&["Staging", "DEPLOY", "staging", "OAuth2Token"]),
+        );
+        // `cafe` and a separate acute accent; `CAF` and a precomposed capital
+        // E with acute; a capital I with dot above, then `STANBUL`.
+        let decomposed = format!("cafe{}", cp(0x301));
+        let precomposed = format!("CAF{}", cp(0xc9));
+        let dotted = format!("{}STANBUL", cp(0x130));
+        create_words(
+            &conn,
+            "evt_wg_2",
+            "book a table",
+            &word_cue(&[decomposed.as_str(), precomposed.as_str(), dotted.as_str()]),
+        );
+        assert_eq!(spec_words(&conn, "evt_wg_1"), "staging deploy oauth2token");
+        assert_eq!(
+            words_given(&conn, "evt_wg_1").as_deref(),
+            Some("Staging DEPLOY staging OAuth2Token")
+        );
+        assert_eq!(spec_words(&conn, "evt_wg_2"), format!("caf{} istanbul", cp(0xe9)));
+        assert_eq!(
+            words_given(&conn, "evt_wg_2"),
+            Some(format!("{decomposed} {precomposed} {dotted}"))
+        );
+        // An agent-made (`untrusted`) create keeps its words as given too.
+        let untrusted = intend(
+            &conn,
+            &create_event("evt_wg_3", "write the release notes", SourceTrust::Untrusted),
+            &word_cue(&["Release", "NOTES"]),
+        )
+        .expect("untrusted create");
+        assert_eq!(untrusted, IntendReport::Created);
+        assert_eq!(words_given(&conn, "evt_wg_3").as_deref(), Some("Release NOTES"));
+        let live = words_given(&conn, "evt_wg_1");
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(words_given(&conn, "evt_wg_1"), live);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn every_word_as_given_is_kept_in_order_and_folds_to_the_stored_words() {
+        use super::{compose, fold_word};
+        // Every list is accepted, so every word in it is letters or digits once
+        // composed, and each lists at most five words.
+        let lists: Vec<Vec<String>> = vec![
+            ["Deploy", "deploy", "DEPLOY", "dEpLoY", "deploy"].iter().map(|w| w.to_string()).collect(),
+            ["a1", "A1", "b2", "B2", "c3"].iter().map(|w| w.to_string()).collect(),
+            ["e1", "d2", "c3", "b4", "a5"].iter().map(|w| w.to_string()).collect(),
+            vec![format!("{0}T{0}M", cp(0x130)), "itim".into(), format!("I{}TIM", cp(0x307))],
+            vec![format!("e{}cole", cp(0x301)), format!("{}cole", cp(0xc9)), format!("{}COLE", cp(0xe9))],
+            vec![format!("{}lpha", cp(0x1f71)), format!("{}{}lpha", cp(0x3b1), cp(0x301))],
+            vec!["x".to_string(); 5],
+        ];
+        let path = intention_path("words-given-in-order");
+        let conn = open(&path).expect("open");
+        for (n, list) in lists.iter().enumerate() {
+            let words: Vec<&str> = list.iter().map(String::as_str).collect();
+            let event_id = format!("evt_wl_{n}");
+            let report = intend(
+                &conn,
+                &create_event(&event_id, "check the list", SourceTrust::Observed),
+                &word_cue(&words),
+            )
+            .expect("intend");
+            assert_eq!(report, IntendReport::Created, "{event_id}");
+            let given = words_given(&conn, &event_id).expect("words as given");
+            assert_eq!(given, words.join(" "), "{event_id}: not every word, in order");
+            // Folding each word as given, and keeping each folded word once in
+            // first-seen order, gives the folded words `intention_spec` holds.
+            let mut refolded: Vec<String> = Vec::new();
+            for word in given.split(' ') {
+                let key = fold_word(&compose(word));
+                if !refolded.contains(&key) {
+                    refolded.push(key);
+                }
+            }
+            assert_eq!(refolded.join(" "), spec_words(&conn, &event_id), "{event_id}");
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_refused_create_keeps_its_words_as_given_and_nothing_else_does() {
+        use super::IntentionError;
+        let path = intention_path("words-given-refused");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_wr_1", "check the invoice", &word_cue(&["Invoice", "audit"]));
+        let report = intend(
+            &conn,
+            &create_event("evt_wr_2", "check the invoice", SourceTrust::Observed),
+            &word_cue(&["AUDIT", "invoice"]),
+        )
+        .expect("duplicate");
+        assert!(matches!(report, IntendReport::Refused(_)), "{report:?}");
+        assert_eq!(words_given(&conn, "evt_wr_2").as_deref(), Some("AUDIT invoice"));
+        create_time(&conn, "evt_wr_3", "call the vendor back", "2026-11-10T09:00:00Z");
+        assert_eq!(words_given(&conn, "evt_wr_3"), None);
+        let refused = intend(
+            &conn,
+            &create_event("evt_wr_4", "check the invoice", SourceTrust::Observed),
+            &word_cue(&["Invoice", "The"]),
+        );
+        assert!(matches!(refused, Err(IntentionError::CommonWord("the"))), "{refused:?}");
+        assert_eq!(words_given(&conn, "evt_wr_4"), None);
+        let repeat = intend(
+            &conn,
+            &create_event("evt_wr_1", "check the invoice", SourceTrust::Observed),
+            &word_cue(&["INVOICE", "Audit"]),
+        )
+        .expect("repeat");
+        assert_eq!(repeat, IntendReport::AlreadyStored);
+        assert_eq!(words_given(&conn, "evt_wr_1").as_deref(), Some("Invoice audit"));
+        assert_eq!(given_rows(&conn), 2);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing() {
+        use super::IntentionError;
+        let path = intention_path("words-given-limit");
+        let conn = open(&path).expect("open");
+        // Five words, one folded word: accepted, and all five are kept.
+        create_words(
+            &conn,
+            "evt_wn_5",
+            "check the deploy",
+            &word_cue(&["Deploy", "deploy", "DEPLOY", "dEpLoY", "deploy"]),
+        );
+        let six = intend(
+            &conn,
+            &create_event("evt_wn_6", "check the deploy", SourceTrust::Observed),
+            &word_cue(&["Deploy", "deploy", "DEPLOY", "dEpLoY", "deploy", "Deploy"]),
+        );
+        assert!(
+            matches!(six, Err(IntentionError::Invalid("words: list at most 5 words"))),
+            "{six:?}"
+        );
+        assert_nothing_stored(&conn, "evt_wn_6");
+        assert_eq!(words_given(&conn, "evt_wn_6"), None);
+        // The distinct-word check runs first, so six distinct words keep its
+        // message.
+        let distinct = intend(
+            &conn,
+            &create_event("evt_wn_7", "check the deploy", SourceTrust::Observed),
+            &word_cue(&["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]),
+        );
+        assert!(
+            matches!(distinct, Err(IntentionError::Invalid("words: give 1 to 5 distinct words"))),
+            "{distinct:?}"
+        );
+        assert_eq!(given_rows(&conn), 1);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_refuses_a_cue_word_redact_changes_and_stores_nothing() {
+        use super::IntentionError;
+        let path = intention_path("words-given-secret");
+        let conn = open(&path).expect("open");
+        // Made-up values of the two listed shapes a word of letters and digits
+        // can take: an AWS access key id and a Google API key.
+        let aws = format!("AKIA{}", "Z".repeat(16));
+        let google = format!("AIza{}", "z".repeat(35));
+        for (n, secret) in [aws.as_str(), google.as_str()].into_iter().enumerate() {
+            let event_id = format!("evt_ws_{n}");
+            let refused = intend(
+                &conn,
+                &create_event(&event_id, "check the keys", SourceTrust::Observed),
+                &word_cue(&["deploy", secret]),
+            );
+            assert!(
+                matches!(
+                    refused,
+                    Err(IntentionError::Invalid(
+                        "words: a word has the form of a secret or could not be checked"
+                    ))
+                ),
+                "{event_id}: {refused:?}"
+            );
+            assert_nothing_stored(&conn, &event_id);
+            assert_eq!(words_given(&conn, &event_id), None);
+        }
+        // The word checks and the limit come first.
+        let common = intend(
+            &conn,
+            &create_event("evt_ws_c", "check the keys", SourceTrust::Observed),
+            &word_cue(&[aws.as_str(), "the"]),
+        );
+        assert!(matches!(common, Err(IntentionError::CommonWord("the"))), "{common:?}");
+        let listed = intend(
+            &conn,
+            &create_event("evt_ws_l", "check the keys", SourceTrust::Observed),
+            &word_cue(&[aws.as_str(); 6]),
+        );
+        assert!(
+            matches!(listed, Err(IntentionError::Invalid("words: list at most 5 words"))),
+            "{listed:?}"
+        );
+        // A word `redact` leaves unchanged is stored as given.
+        create_words(&conn, "evt_ws_ok", "check the keys", &word_cue(&["Deploy", "AKIA"]));
+        assert_eq!(words_given(&conn, "evt_ws_ok").as_deref(), Some("Deploy AKIA"));
+        let specs: i64 = conn
+            .query_row("SELECT COUNT(*) FROM intention_spec", [], |row| row.get(0))
+            .expect("count");
+        assert_eq!(specs, 1);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn intend_refuses_a_key_id_in_any_letter_case_or_with_a_dotted_capital_i() {
+        use super::IntentionError;
+        let path = intention_path("words-given-secret-folded");
+        let conn = open(&path).expect("open");
+        // Made-up AWS access key ids that `redact` does not change as given:
+        // lower case, mixed case, a capital I with dot above, and a capital I
+        // followed by a combining dot above. Each folds and upper-cases to a
+        // listed shape.
+        let tail = "Z".repeat(16);
+        let forms = [
+            format!("akia{}", "z".repeat(16)),
+            format!("AkIa{tail}"),
+            format!("AK{}A{tail}", cp(0x130)),
+            format!("AKI{}A{tail}", cp(0x307)),
+        ];
+        for (n, form) in forms.iter().enumerate() {
+            let event_id = format!("evt_wf_{n}");
+            let refused = intend(
+                &conn,
+                &create_event(&event_id, "check the keys", SourceTrust::Observed),
+                &word_cue(&["deploy", form.as_str()]),
+            );
+            assert!(
+                matches!(
+                    refused,
+                    Err(IntentionError::Invalid(
+                        "words: a word has the form of a secret or could not be checked"
+                    ))
+                ),
+                "{event_id}: {refused:?}"
+            );
+            assert_nothing_stored(&conn, &event_id);
+            assert_eq!(words_given(&conn, &event_id), None);
+        }
+        assert_eq!(given_rows(&conn), 0);
+        let _ = std::fs::remove_file(&path);
+    }
 }
