@@ -137,7 +137,8 @@ pub mod recorder;
 
 /// Open a SQLite file and create the source-event table if it is absent.
 /// It also creates `intention_spec` and `intention` (F-46),
-/// `intention_outcome` (F-55), and `intention_word` (F-47).
+/// `intention_outcome` (F-55), `intention_word` (F-47), and
+/// `intention_fire`, the log of word fires (ADR-016 addendum).
 ///
 /// A file that already holds `evt_source_1` and `evt_source_2` still returns
 /// both bodies on a later open. That body read does not include the caller
@@ -258,6 +259,11 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             word TEXT NOT NULL,
             intention_id TEXT NOT NULL,
             PRIMARY KEY (principal_id, audience, word, intention_id)
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS intention_fire (
+            event_id TEXT NOT NULL,
+            intention_id TEXT NOT NULL,
+            PRIMARY KEY (event_id, intention_id)
         ) WITHOUT ROWID;",
     )?;
     Ok(conn)
@@ -544,9 +550,7 @@ const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
 /// 3. if the intention has a `task_scope`, the event's `task_id` equals it;
 /// 4. the intention's create request, or its latest accepted re-arm request
 ///    of the same principal and audience when it has one, has a smaller `seq`
-///    than the event. Only re-arm requests count: in a replay (F-50) a
-///    dormant intention can already have a later accepted ack or cancel in
-///    the log, and that must not move the point;
+///    than the event. Only re-arm requests count;
 /// 5. the intention is `dormant`;
 /// 6. if the intention has `expires_at`, the event's `occurred_at` is before
 ///    it. The event time is used only when it is a real UTC date and time in
@@ -558,7 +562,11 @@ const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
 /// fired intention gets state `fired` and `fired_by_event_id`, and its rows
 /// leave the word index, which holds dormant intentions only. The trigger's
 /// trust is the event's own `source_trust`, kept in the log under
-/// `fired_by_event_id`. One event may fire several intentions.
+/// `fired_by_event_id`. One event may fire several intentions. Each fire is
+/// also written to `intention_fire` (the event's id and the intention's id),
+/// a log table that `rebuild_intentions` replays and never decides again
+/// (ADR-016 addendum). This runs only when an event is first stored; the
+/// rebuild never calls it.
 ///
 /// Returns how many word-index rows it read, so a test can check that the
 /// cost follows the event's words, not how many intentions are held.
@@ -630,6 +638,10 @@ fn fire_word_cues(
             "UPDATE intention SET state = 'fired', fired_by_event_id = ?2
              WHERE intention_id = ?1",
             (&intention_id, event.event_id),
+        )?;
+        conn.execute(
+            "INSERT INTO intention_fire (event_id, intention_id) VALUES (?1, ?2)",
+            (event.event_id, &intention_id),
         )?;
         for word in words.split(' ') {
             conn.execute(
@@ -2034,9 +2046,8 @@ fn recorded_outcome(conn: &Connection, event_id: &str) -> Result<Option<String>,
 
 /// Write one `intention_word` row per word of intention `intention_id`, under
 /// the intention's own principal and audience. A row that is already there is
-/// kept (`OR IGNORE`): in a replay, a re-armed intention still holds its rows,
-/// because no event before its latest accepted re-arm fires it
-/// (`fire_word_cues`, condition 4).
+/// kept (`OR IGNORE`): in a replay, an accepted re-arm of an intention that is
+/// already dormant still holds its rows.
 fn index_intention_words(conn: &Connection, intention_id: &str) -> Result<(), rusqlite::Error> {
     let (principal_id, audience, words): (String, String, Option<String>) = conn.query_row(
         "SELECT principal_id, audience, words FROM intention WHERE intention_id = ?1",
@@ -2096,10 +2107,8 @@ fn replay_create(conn: &Connection, event_id: &str) -> Result<(), RebuildError> 
 /// request's principal and audience. An ack or cancel sets `acked` or
 /// `cancelled`, keeps `fired_by_event_id`, and removes the intention's
 /// `intention_word` rows; a re-arm sets `dormant`, clears
-/// `fired_by_event_id`, and writes the rows back. In a replay a re-armed
-/// intention is already dormant, untriggered, and indexed, so the re-arm
-/// changes nothing there; it is applied anyway, so the rebuild does not lean
-/// on that.
+/// `fired_by_event_id`, and writes the rows back. The fire it undoes was
+/// replayed before it from `intention_fire` (`replay_fires`).
 fn replay_request(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
@@ -2160,6 +2169,36 @@ fn replay_request(
     Ok(())
 }
 
+/// Replay the fires recorded for one stored event that is not an
+/// `intention.` kind (ADR-016 addendum): each `intention_fire` row of the
+/// event names an intention, which gets `fired` and `fired_by_event_id` and
+/// leaves the word index, as `fire_word_cues` did when the event was stored.
+/// No word match runs, so a later change to the text rules cannot change a
+/// fire that happened. A recorded fire must name a dormant word intention of
+/// the event's own principal and audience; otherwise the rebuild stops.
+fn replay_fires(conn: &Connection, event: &NewSourceEvent<'_>) -> Result<(), RebuildError> {
+    let targets: Vec<String> = conn
+        .prepare("SELECT intention_id FROM intention_fire WHERE event_id = ?1 ORDER BY intention_id")?
+        .query_map((event.event_id,), |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    for target in targets {
+        let changed = conn.execute(
+            "UPDATE intention SET state = 'fired', fired_by_event_id = ?4
+             WHERE intention_id = ?1 AND principal_id = ?2 AND audience = ?3
+               AND state = 'dormant' AND words IS NOT NULL",
+            (&target, event.principal_id, event.audience, event.event_id),
+        )?;
+        if changed == 0 {
+            return Err(RebuildError::Unreplayable {
+                event_id: event.event_id.to_string(),
+                reason: "fire: no dormant word intention of its pair has that id",
+            });
+        }
+        conn.execute("DELETE FROM intention_word WHERE intention_id = ?1", (&target,))?;
+    }
+    Ok(())
+}
+
 /// Rebuild the two intention projections, `intention` and `intention_word`,
 /// from the log (spec section 9, P00 rules 8 and 10, NFR-6). One transaction
 /// empties both tables and replays every source event in `seq` order:
@@ -2172,22 +2211,54 @@ fn replay_request(
 ///   are not run again, so a later change to any of them cannot rewrite
 ///   history.
 /// - any other `intention.` kind: not a request kind, so the rebuild stops.
-/// - every other event: `fire_word_cues`, as `append_source_event` ran it
-///   when the event was stored. An `intention.` event is never matched, so a
-///   request's body never cues a reminder.
+/// - every other event: its recorded fires (`replay_fires`). No word match
+///   runs, so a change to the text rules cannot change what fired (ADR-016
+///   addendum). An `intention.` event has no fires, so a request's body
+///   never cues a reminder.
+///
+/// It empties `intention_word` first, so its transaction starts with a write
+/// and waits for another writer instead of failing at once (ADR-016,
+/// addendum of 2026-11-13). Then, before it empties `intention`, it checks
+/// that the log holds every fire the live rows hold: an intention whose
+/// `fired_by_event_id` names a stored event with no `intention_fire` row for
+/// that pair (a file written, or an event appended, by a build before F-64)
+/// stops the rebuild with `Unreplayable` naming that event, and the rollback
+/// puts `intention_word` back, so a rebuild never takes back a fire it cannot
+/// replay.
 ///
 /// A time cue has no event and an expiry writes nothing; both are read at
 /// list time, so there is nothing to replay. The log tables (`source_event`,
-/// `intention_spec`, `intention_ref`, `intention_outcome`) are only read: the
-/// rebuild writes no event and no outcome. On a log row it cannot replay it
-/// returns `Unreplayable` naming that row, and the transaction is rolled back,
-/// so the rows from before the call stay. It reads no clock. The transaction
+/// `intention_spec`, `intention_ref`, `intention_outcome`, `intention_fire`)
+/// are only read: the rebuild writes no event, no outcome, and no fire. On a
+/// log row it cannot replay it returns `Unreplayable` naming that row, and the
+/// transaction is rolled back, so the rows from before the call stay. It reads
+/// no clock. The transaction
 /// comes from `Connection::unchecked_transaction`, as in `intend`, so this
-/// fails with `Sql` when the caller already has a transaction open. The match
-/// uses this build's `fold_word` and `event_words` (spec section 9, F-60).
+/// fails with `Sql` when the caller already has a transaction open. An event
+/// stored before `intention_fire` existed has no recorded fire, so the rebuild
+/// leaves dormant a reminder that only such an event fired (spec section 9).
 pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
     let tx = conn.unchecked_transaction()?;
-    tx.execute_batch("DELETE FROM intention_word; DELETE FROM intention;")?;
+    tx.execute_batch("DELETE FROM intention_word;")?;
+    let unrecorded: Option<String> = tx
+        .query_row(
+            "SELECT i.fired_by_event_id FROM intention i
+             JOIN source_event e ON e.event_id = i.fired_by_event_id
+             WHERE NOT EXISTS (SELECT 1 FROM intention_fire f
+                               WHERE f.event_id = i.fired_by_event_id
+                                 AND f.intention_id = i.intention_id)
+             ORDER BY e.seq, i.intention_id LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(event_id) = unrecorded {
+        return Err(RebuildError::Unreplayable {
+            event_id,
+            reason: "fire: the live rows hold a fire the log does not",
+        });
+    }
+    tx.execute_batch("DELETE FROM intention;")?;
     {
         let mut log = tx.prepare(
             "SELECT event_id, body, occurred_at, session_id, task_id, trace_ids,
@@ -2238,9 +2309,7 @@ pub fn rebuild_intentions(conn: &Connection) -> Result<(), RebuildError> {
                         reason: "kind: not an intention request kind",
                     });
                 }
-                _ => {
-                    fire_word_cues(&tx, &event)?;
-                }
+                _ => replay_fires(&tx, &event)?,
             }
         }
     }
