@@ -872,12 +872,18 @@ mod tests {
                 let prepared = prepare(&input, channel).expect("prepare");
                 let Prepared::Event { event_id, body, trace, .. } = &prepared else { panic!() };
                 // Case-blind: a word set holds its words folded to lower case.
-                let piece = token[4..20].to_lowercase();
-                assert!(!body.to_lowercase().contains(&piece), "seed {seed}");
-                assert!(!trace.to_lowercase().contains(&piece), "seed {seed}");
+                // No 8 characters in a row of the token, anywhere in it
+                // (F-51.8b's acceptance; issue #418).
+                let lower = token.to_lowercase();
+                let leaks = |text: &str| {
+                    let text = text.to_lowercase();
+                    (0..=lower.len() - 8).any(|i| text.contains(&lower[i..i + 8]))
+                };
+                assert!(!leaks(body), "seed {seed}");
+                assert!(!leaks(trace), "seed {seed}");
                 record(&conn, &prepared, "prn_o", "coding", "2026-11-13T10:00:00Z").expect("record");
                 let stored = read_source_event(&conn, event_id).expect("read").expect("row");
-                assert!(stored.len() <= EVENT_BODY_MAX_BYTES && !stored.to_lowercase().contains(&piece), "seed {seed}");
+                assert!(stored.len() <= EVENT_BODY_MAX_BYTES && !leaks(&stored), "seed {seed}");
                 assert_eq!(read_event_meta(&conn, event_id).expect("meta").expect("row").source_trust, "untrusted");
             }
         }
@@ -998,5 +1004,127 @@ mod tests {
         // One character is an id.
         assert!(prepare(&tool_input("t", "Bash", "ls", "deploy"), Channel::Tool).is_ok());
         assert!(prepare(&prompt_input("p", "deploy"), Channel::Prompt).is_ok());
+    }
+
+    #[test]
+    fn the_words_taken_out_of_each_string_add_up_over_the_strings() {
+        // Issue #410: the words pass A took out of the first string are kept
+        // from the third as well as those it took out of the second.
+        assert_eq!(
+            stored(json!({"password": "S3cretOne99", "token": "T0kenTwo88", "x": "S3cretOne99 T0kenTwo88 deploy"})),
+            ("deploy redacted".to_string(), json!({"secret-assignment": 2}))
+        );
+    }
+
+    #[test]
+    fn a_word_any_rule_took_out_of_a_plain_string_is_not_kept_from_another() {
+        // Issue #411: not only a string under a secret's name. A word that any
+        // one rule (an assignment, an `Authorization` header, `<private>`, a
+        // URL's password, or a private-key block), or several at once, took
+        // out of a string under no such name is kept from no other string.
+        let dashes = "-".repeat(5);
+        let name = ["PRIVATE", "KEY"].join(" ");
+        let pem = format!("{dashes}BEGIN {name}{dashes}\nQz7Pk2Lm9Xw4Rt\n{dashes}END {name}{dashes}");
+        for (response, kept) in [
+            (json!({"a": "api_key=Zq8Rk2Lm9Xw4", "b": "Zq8Rk2Lm9Xw4 deploy"}), ("api deploy key redacted", json!({"secret-assignment": 1}))),
+            (
+                json!({"a": "Authorization: Bearer abc123def456ghi", "b": "abc123def456ghi deploy"}),
+                ("authorization bearer deploy redacted", json!({"authorization-header": 1})),
+            ),
+            (json!({"a": "<private>hiddenword99</private>", "b": "hiddenword99 deploy"}), ("deploy", json!({"private-tag": 1}))),
+            (
+                json!({"a": "https://bob:Pw9xQz7Lk2@db.example.test/x", "b": "Pw9xQz7Lk2 deploy"}),
+                ("bob db deploy example https redacted test x", json!({"url-password": 1})),
+            ),
+            (json!({"a": pem, "b": "Qz7Pk2Lm9Xw4Rt deploy"}), ("deploy redacted", json!({"pem-private-key": 1}))),
+            (
+                json!({"a": "<private>hiddenword99</private> api_key=Zq8Rk2Lm9Xw4", "b": "hiddenword99 deploy"}),
+                ("api deploy key redacted", json!({"private-tag": 1, "secret-assignment": 1})),
+            ),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response), (kept.0.to_string(), kept.1), "{shown}");
+        }
+    }
+
+    #[test]
+    fn text_bytes_counts_the_empty_string_a_block_s_key_adds() {
+        // Issue #412: a key that holds a block's start adds an empty string,
+        // whose line break `text_bytes` counts.
+        for (response, text_bytes) in [
+            (json!({"<private>": "hidden"}), 7),
+            (json!({"<private>": 1}), 0),
+            (json!({"<private>": "hidden", "n": "deploy"}), 14),
+        ] {
+            let shown = response.to_string();
+            let input = json!({"session_id": "s", "tool_use_id": "t", "hook_event_name": "PostToolUse",
+                "tool_name": "mcp__db__query", "tool_input": {}, "tool_response": response});
+            let Ok(Prepared::Event { body, trace, .. }) = prepare(input.to_string().as_bytes(), Channel::Tool) else { panic!() };
+            let trace: serde_json::Value = serde_json::from_str(&trace).expect("trace");
+            assert_eq!((body.as_str(), &trace["text_bytes"]), ("redacted", &json!(text_bytes)), "{shown}");
+        }
+    }
+
+    #[test]
+    fn a_word_any_listed_rule_took_out_of_a_string_is_kept_from_no_other() {
+        // Senior review of the F-51.8e ticket: every rule on `redact`'s list,
+        // and `<private>`, takes words out of a plain string. String `a` holds
+        // a made-up value in each rule's format (a `|` in its parts is left
+        // out, so no whole vendor prefix is written here); string `b` holds
+        // `a`'s words in lower case, as a word set stores them, which no rule
+        // matches there. No 8 characters in a row of the secret part are kept.
+        let g = Gen::new(71);
+        let mixed = g.text(ALNUM, 40);
+        let long = g.text(ALNUM, 90);
+        let upper = g.text("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 24);
+        let dashes = "-".repeat(5);
+        let pem = (format!("{dashes}BEGIN PRIVATE| KEY{dashes}\n"), format!("\n{dashes}END PRIVATE| KEY{dashes}"));
+        let cases = [
+            ("pem-private-key", pem.0.as_str(), &mixed, pem.1.as_str()),
+            ("github-token", "gh|p_", &mixed, ""),
+            ("gitlab-token", "gl|pat-", &mixed, ""),
+            ("npm-token", "np|m_", &mixed, ""),
+            ("pypi-token", "py|pi-", &long, ""),
+            ("huggingface-token", "h|f_", &mixed, ""),
+            ("docker-token", "dc|kr_pat_", &mixed, ""),
+            ("vault-token", "hv|s.", &mixed, ""),
+            ("sentry-token", "sntr|ys_", &mixed, ""),
+            ("grafana-token", "gl|sa_", &mixed, ""),
+            ("tailscale-key", "tsk|ey-api-", &mixed, ""),
+            ("doppler-token", "d|p.pt.", &mixed, ""),
+            ("linear-key", "li|n_api_", &mixed, ""),
+            ("buildkite-token", "bk|ua_", &mixed, ""),
+            ("aws-access-key-id", "AK|IA", &upper, ""),
+            ("google-api-key", "AI|za", &mixed, ""),
+            ("slack-token", "xo|xb-", &mixed, ""),
+            ("slack-webhook", "https://hooks.sl|ack.com/services/", &mixed, ""),
+            ("discord-webhook", "https://disc|ord.com/api/webhooks/123456/", &mixed, ""),
+            ("stripe-key", "sk|_live_", &mixed, ""),
+            ("sendgrid-key", "S|G.", &mixed, ".abcdefghij12"),
+            ("anthropic-key", "sk-|ant-", &mixed, ""),
+            ("supabase-secret-key", "sb_|secret_", &mixed, ""),
+            ("digitalocean-token", "do|p_v1_", &mixed, ""),
+            ("shopify-token", "shp|at_", &mixed, ""),
+            ("replicate-token", "r|8_", &mixed, ""),
+            ("notion-token", "nt|n_", &mixed, ""),
+            ("groq-key", "gs|k_", &mixed, ""),
+            ("xai-key", "xa|i-", &mixed, ""),
+            ("telegram-bot-token", "123456789:", &mixed, ""),
+            ("age-secret-key", "AGE-SECRET-|KEY-1", &upper, ""),
+            ("jwt", "ey|J", &mixed, ".eyJabc12345.sig"),
+            ("authorization-header", "Authorization: Bearer ", &mixed, ""),
+            ("url-password", "https://bob:", &mixed, "@db.example.test/x"),
+            ("secret-assignment", "api_key=", &mixed, ""),
+            ("private-tag", "<private>", &mixed, "</private>"),
+        ];
+        assert_eq!(cases.len(), 36);
+        for (rule, before, secret, after) in cases {
+            let a = format!("{}{secret}{}", before.replace('|', ""), after.replace('|', ""));
+            let b: String = a.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+            let (body, counts) = stored(json!({"a": a, "b": format!("{b} deploy")}));
+            let lower = secret.to_lowercase();
+            let leaks = (0..=lower.len() - 8).any(|i| body.contains(&lower[i..i + 8]));
+            assert!(counts.get(rule).is_some() && body.split(' ').any(|w| w == "deploy") && !leaks, "{rule}: {body:?} {counts}");
+        }
     }
 }
