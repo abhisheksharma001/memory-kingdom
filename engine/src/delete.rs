@@ -1,0 +1,821 @@
+//! The owner's minimal delete of recorded events (F-51.8f; memo D-086). It is
+//! not FR-25 subject erasure: no tamper-evident receipt is stored, and only
+//! the recorder's two kinds are removed. Reminders, their requests, their
+//! outcomes, and their cue words as given (F-65) stay. What a removed event
+//! fired is taken back: its `intention_fire` rows (F-64) go with it, and the
+//! reminders are worked out again from the remaining log, as FR-25 asks of a
+//! derived record, by the rebuild's own replay, in the same transaction.
+
+use crate::{replay_log, RebuildError};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
+use std::collections::BTreeMap;
+
+/// The kinds the recorder writes (F-51.8b): a typed prompt and a tool's
+/// result. Only these are ever deleted here.
+pub const RECORDED_KINDS: [&str; 2] = ["coding.prompt", "coding.tool_output"];
+
+/// What `delete_recorded_events` removed and what it changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteReport {
+    /// `coding.prompt` events removed.
+    pub prompts: usize,
+    /// `coding.tool_output` events removed.
+    pub tool_results: usize,
+    /// Every reminder whose state or trigger is not what it was, in id order.
+    pub changed: Vec<ReminderChange>,
+}
+
+/// One reminder whose `(state, fired_by_event_id)` changed. `None` is a
+/// reminder row that was not there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReminderChange {
+    pub intention_id: String,
+    pub before: Option<(String, Option<String>)>,
+    pub after: Option<(String, Option<String>)>,
+}
+
+/// Why nothing was deleted.
+#[derive(Debug)]
+pub enum DeleteError {
+    /// The one id named is not an event of this principal and audience.
+    NotFound,
+    /// The one id named is an event of this pair, but not a recorded one.
+    NotRecorded,
+    /// The remaining log cannot be replayed (`rebuild_intentions` would fail
+    /// the same way); nothing was deleted.
+    Rebuild(RebuildError),
+    Sql(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for DeleteError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sql(error)
+    }
+}
+
+/// How many recorded events of the pair `delete_recorded_events` would remove
+/// now: `(prompts, tool_results)`. `only` limits it to that one id. Writes
+/// nothing.
+pub fn recorded_counts(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    only: Option<&str>,
+) -> Result<(usize, usize), rusqlite::Error> {
+    let count = |kind: &str| {
+        conn.query_row(
+            "SELECT COUNT(*) FROM source_event
+             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
+               AND (?4 IS NULL OR event_id = ?4)",
+            (principal_id, audience, kind, only),
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|n| n as usize)
+    };
+    Ok((count(RECORDED_KINDS[0])?, count(RECORDED_KINDS[1])?))
+}
+
+/// Each reminder's `(state, fired_by_event_id)`, by id.
+fn reminder_states(
+    conn: &Connection,
+) -> Result<BTreeMap<String, (String, Option<String>)>, rusqlite::Error> {
+    let mut statement = conn.prepare("SELECT intention_id, state, fired_by_event_id FROM intention")?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?;
+    rows.collect()
+}
+
+/// Delete the recorded events (`RECORDED_KINDS`) of one principal and
+/// audience, or only the one `only` names, and work out the reminders again
+/// from what remains, in one transaction:
+///
+/// 1. `PRAGMA secure_delete = ON` is set on `conn` (and left on), so SQLite
+///    writes zeros over the deleted rows (sqlite.org/pragma.html);
+/// 2. with `only`, an id that is not an event of the pair is `NotFound`, and
+///    one of another kind is `NotRecorded`; nothing is deleted;
+/// 3. the events' `intention_fire` rows, then the events, are deleted; no
+///    other row of the log is touched, so the event ids can be stored again;
+/// 4. when at least one was deleted, the rebuild's replay runs
+///    (`replay_log`, the body of `rebuild_intentions`), so a reminder a
+///    deleted event fired loses that fire: an open one is `dormant` again,
+///    an acknowledged or cancelled one stays closed. The replay matches no text (F-64): a later remaining
+///    event fires it only if that event has its own fire row, which it
+///    cannot have, since the reminder was already fired when it was stored.
+///    Its next new cue fires it live. A replay error rolls everything back
+///    (`Rebuild`);
+/// 5. every reminder whose state or trigger changed is reported, whether or
+///    not a deleted event caused it.
+///
+/// Nothing deleted changes nothing. It reads no clock and stores no event.
+/// The transaction starts with `BEGIN IMMEDIATE` (`Transaction::new_unchecked`),
+/// so it takes the write lock before it reads, and another writer makes it
+/// wait for the busy timeout instead of failing at once (ADR-016, addendum of
+/// 2026-11-13); it fails with `Sql` inside a caller's transaction. The
+/// deleted text can still be in the database file and the write-ahead log
+/// until a checkpoint copies the zeroed pages over it: `scrub_file` is the
+/// second half.
+pub fn delete_recorded_events(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    only: Option<&str>,
+) -> Result<DeleteReport, DeleteError> {
+    conn.execute_batch("PRAGMA secure_delete = ON")?;
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    if let Some(event_id) = only {
+        let kind: Option<String> = tx
+            .query_row(
+                "SELECT kind FROM source_event WHERE event_id = ?1 AND principal_id = ?2 AND audience = ?3",
+                (event_id, principal_id, audience),
+                |row| row.get(0),
+            )
+            .optional()?;
+        match kind {
+            None => return Err(DeleteError::NotFound),
+            Some(kind) if !RECORDED_KINDS.contains(&kind.as_str()) => return Err(DeleteError::NotRecorded),
+            Some(_) => {}
+        }
+    }
+    let before = reminder_states(&tx)?;
+    let mut removed = [0usize; 2];
+    for (n, kind) in RECORDED_KINDS.iter().enumerate() {
+        tx.execute(
+            "DELETE FROM intention_fire WHERE event_id IN (
+                 SELECT event_id FROM source_event
+                 WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
+                   AND (?4 IS NULL OR event_id = ?4))",
+            (principal_id, audience, kind, only),
+        )?;
+        removed[n] = tx.execute(
+            "DELETE FROM source_event
+             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
+               AND (?4 IS NULL OR event_id = ?4)",
+            (principal_id, audience, kind, only),
+        )?;
+    }
+    if removed == [0, 0] {
+        return Ok(DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new() });
+    }
+    replay_log(&tx).map_err(DeleteError::Rebuild)?;
+    let after = reminder_states(&tx)?;
+    tx.commit()?;
+    let mut ids: Vec<&String> = before.keys().chain(after.keys()).collect();
+    ids.sort();
+    ids.dedup();
+    let changed = ids
+        .into_iter()
+        .filter(|id| before.get(*id) != after.get(*id))
+        .map(|id| ReminderChange {
+            intention_id: id.clone(),
+            before: before.get(id).cloned(),
+            after: after.get(id).cloned(),
+        })
+        .collect();
+    Ok(DeleteReport { prompts: removed[0], tool_results: removed[1], changed })
+}
+
+/// Why `VACUUM` did not rebuild the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrubFailure {
+    /// Another connection held a lock (`SQLITE_BUSY` or `SQLITE_LOCKED`).
+    Busy,
+    /// The disk is full (`SQLITE_FULL`); `VACUUM` can need up to twice the
+    /// file's size in free space (sqlite.org/lang_vacuum.html).
+    DiskFull,
+    /// Any other error.
+    Other,
+}
+
+/// What `scrub_file` managed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scrub {
+    /// Why `VACUUM` failed, or `None` when it rebuilt the file.
+    pub vacuum_failed: Option<ScrubFailure>,
+    /// `PRAGMA wal_checkpoint(TRUNCATE)` completed, so the write-ahead log is
+    /// zero bytes long and every page is in the database file. False when
+    /// another connection was reading; deleted text can then still be in
+    /// the database file and in the log.
+    pub wal_emptied: bool,
+}
+
+impl Scrub {
+    /// Deleted content is in none of the three files: `VACUUM` rebuilt the
+    /// file and the log is empty.
+    pub fn clean(&self) -> bool {
+        self.vacuum_failed.is_none() && self.wal_emptied
+    }
+}
+
+/// Why a `VACUUM` failed, from SQLite's error code.
+fn failure_of(error: &rusqlite::Error) -> ScrubFailure {
+    match error.sqlite_error_code() {
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => ScrubFailure::Busy,
+        Some(ErrorCode::DiskFull) => ScrubFailure::DiskFull,
+        _ => ScrubFailure::Other,
+    }
+}
+
+/// After a delete: `VACUUM`, then `PRAGMA wal_checkpoint(TRUNCATE)`. A
+/// `VACUUM` that fails (another connection holds a lock, or the disk is full)
+/// is reported, not returned; the checkpoint still runs. Old frames stay in the
+/// write-ahead log until it is emptied (sqlite.org/fileformat2.html), and a
+/// reader of another connection keeps the checkpoint from completing
+/// (sqlite.org/wal.html, "Checkpoint starvation"). It deletes no row.
+pub fn scrub_file(conn: &Connection) -> Result<Scrub, rusqlite::Error> {
+    let vacuum_failed = conn.execute_batch("VACUUM").err().map(|error| failure_of(&error));
+    // The first column is 1 when the checkpoint could not complete
+    // (sqlite.org/pragma.html#pragma_wal_checkpoint); a completed TRUNCATE
+    // leaves the log zero bytes long (sqlite.org/c3ref/wal_checkpoint_v2.html).
+    let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+    Ok(Scrub { vacuum_failed, wal_emptied: busy == 0 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        delete_recorded_events, recorded_counts, scrub_file, DeleteError, ReminderChange, Scrub, ScrubFailure,
+        RECORDED_KINDS,
+    };
+    use crate::recorder::{prepare, record, Channel, Prepared};
+    use crate::{
+        ack_intention, intend, open, open_shared, rebuild_intentions, rearm_intention, IntendReport,
+        IntentionCue, NewSourceEvent, RebuildError, SourceTrust,
+    };
+    use std::path::{Path, PathBuf};
+
+    const P: &str = "prn_owner";
+    const A: &str = "claude-code";
+    /// A made-up value the redaction rules do not know, so it is stored.
+    const CANARY: &str = "zqxjcanary9931";
+
+    fn path(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("fieldjay-delete-{name}-{}.db", std::process::id()));
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+        path
+    }
+
+    fn remove(path: &Path) {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    fn request<'a>(event_id: &'a str, kind: &'a str, body: &'a str, trust: SourceTrust) -> NewSourceEvent<'a> {
+        NewSourceEvent {
+            event_id,
+            body,
+            occurred_at: "2026-12-01T09:00:00Z",
+            session_id: "terminal",
+            task_id: "",
+            trace_ids: "[]",
+            contract_version: "fieldjay-coding-0.1",
+            kind,
+            principal_id: P,
+            audience: A,
+            source_trust: trust,
+        }
+    }
+
+    /// Not a test. A verified word reminder `id` on `words`.
+    fn remind(conn: &rusqlite::Connection, id: &str, text: &str, words: &[&str]) {
+        let cue = IntentionCue::Words { words, task_scope: None, expires_at: None };
+        let event = request(id, "intention.create", text, SourceTrust::Verified);
+        assert_eq!(intend(conn, &event, &cue).expect("intend"), IntendReport::Created);
+    }
+
+    /// Not a test. Records a prompt (`cc-prompt-<id>`) or a tool result
+    /// (`cc-tool-<id>`) through the recorder, for `principal` and the coding
+    /// audience.
+    fn recorded(conn: &rusqlite::Connection, channel: Channel, id: &str, text: &str, principal: &str) {
+        recorded_in(conn, channel, id, text, principal, A);
+    }
+
+    /// Not a test. `recorded`, for `principal` and `audience`.
+    fn recorded_in(conn: &rusqlite::Connection, channel: Channel, id: &str, text: &str, principal: &str, audience: &str) {
+        let input = match channel {
+            Channel::Prompt => serde_json::json!({
+                "hook_event_name": "UserPromptSubmit", "session_id": "ses_fake", "cwd": "/work/fake",
+                "prompt_id": id, "prompt": text,
+            }),
+            Channel::Tool => serde_json::json!({
+                "hook_event_name": "PostToolUse", "session_id": "ses_fake", "cwd": "/work/fake",
+                "tool_name": "Bash", "tool_use_id": id, "tool_input": {"command": "cat notes"},
+                "tool_response": {"stdout": text},
+            }),
+        };
+        let prepared = prepare(input.to_string().as_bytes(), channel).expect("prepare");
+        record(conn, &prepared, principal, audience, "2026-12-01T10:00:00Z").expect("record").expect("stored");
+    }
+
+    fn state(conn: &rusqlite::Connection, id: &str) -> (String, Option<String>) {
+        conn.query_row(
+            "SELECT state, fired_by_event_id FROM intention WHERE intention_id = ?1",
+            (id,),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("state")
+    }
+
+    fn ids(conn: &rusqlite::Connection) -> Vec<String> {
+        let mut statement = conn.prepare("SELECT event_id FROM source_event ORDER BY seq").expect("prepare");
+        statement.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("rows")
+    }
+
+    /// Every row of a projection or a log table, as text.
+    fn rows(conn: &rusqlite::Connection, table: &str) -> Vec<String> {
+        let sql = format!("SELECT * FROM {table}");
+        let mut statement = conn.prepare(&sql).expect("prepare");
+        let width = statement.column_count();
+        let mut out: Vec<String> = statement
+            .query_map([], |row| {
+                Ok((0..width).map(|n| format!("{:?}", row.get_ref(n).expect("cell"))).collect::<Vec<_>>().join("|"))
+            })
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("rows");
+        out.sort();
+        out
+    }
+
+    /// Every `intention_fire` row as `(event_id, intention_id)`, sorted.
+    fn fires(conn: &rusqlite::Connection) -> Vec<(String, String)> {
+        let mut statement = conn
+            .prepare("SELECT event_id, intention_id FROM intention_fire ORDER BY event_id, intention_id")
+            .expect("prepare");
+        statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).expect("query").collect::<Result<_, _>>().expect("rows")
+    }
+
+    /// How often `CANARY` is in the database file, its `-wal`, and its
+    /// `-shm`, counted by a child process. This process never opens the files
+    /// itself: its `close()` would drop every POSIX lock its own connections
+    /// hold on them (sqlite.org/howtocorrupt.html, section 2.2), and SQLite
+    /// would then act as if those connections were gone.
+    fn hits(path: &Path) -> [usize; 3] {
+        ["", "-wal", "-shm"].map(|suffix| {
+            let file = format!("{}{suffix}", path.display());
+            let out = std::process::Command::new("sh")
+                .args(["-c", r#"if [ -f "$1" ]; then grep -a -o "$2" "$1" | wc -l; else echo 0; fi"#, "sh", &file, CANARY])
+                .output()
+                .expect("run sh");
+            String::from_utf8_lossy(&out.stdout).trim().parse().expect("a count")
+        })
+    }
+
+    #[test]
+    fn the_recorder_writes_only_the_two_recorded_kinds() {
+        let prompt = serde_json::json!({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt_id": "p", "prompt": "x"});
+        let tool = serde_json::json!({"hook_event_name": "PostToolUse", "session_id": "s", "tool_name": "Bash", "tool_use_id": "t", "tool_response": "x"});
+        for (input, channel, kind) in [(prompt, Channel::Prompt, RECORDED_KINDS[0]), (tool, Channel::Tool, RECORDED_KINDS[1])] {
+            match prepare(input.to_string().as_bytes(), channel).expect("prepare") {
+                Prepared::Event { kind: stored, .. } => assert_eq!(stored, kind),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn deleting_the_recorded_events_keeps_every_other_row_of_the_log() {
+        let path = path("keeps");
+        let conn = open(&path).expect("open");
+        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
+        remind(&conn, "evt_r2", "renew the cert", &["renew"]);
+        // Another principal's reminder, fired by that principal's recorded prompt.
+        let other = NewSourceEvent { principal_id: "prn_other", ..request("evt_ro", "intention.create", "elsewhere", SourceTrust::Verified) };
+        let cue = IntentionCue::Words { words: &["principal"], task_scope: None, expires_at: None };
+        assert_eq!(intend(&conn, &other, &cue).expect("intend"), IntendReport::Created);
+        // The same principal's reminder in another audience, fired by a
+        // recorded prompt of that audience.
+        let elsewhere = NewSourceEvent { audience: "light-harness", ..request("evt_ra", "intention.create", "elsewhere", SourceTrust::Verified) };
+        let cue = IntentionCue::Words { words: &["audience"], task_scope: None, expires_at: None };
+        assert_eq!(intend(&conn, &elsewhere, &cue).expect("intend"), IntendReport::Created);
+        let ack = request("evt_ack", "intention.ack", "", SourceTrust::Verified);
+        recorded(&conn, Channel::Prompt, "p1", "renew it", P);
+        ack_intention(&conn, &ack, "evt_r2").expect("ack");
+        recorded(&conn, Channel::Tool, "t1", "nothing here", P);
+        recorded(&conn, Channel::Prompt, "p9", "another principal", "prn_other");
+        recorded_in(&conn, Channel::Prompt, "p8", "another audience", P, "light-harness");
+        crate::append_source_event(&conn, &request("evt_note", "test.event", "a note", SourceTrust::Observed))
+            .expect("append");
+        // A note of another kind fires `evt_r1`; that fire is not recorded data.
+        crate::append_source_event(&conn, &request("evt_note2", "test.event", "deploy staging", SourceTrust::Observed))
+            .expect("append");
+        // An event of another kind whose id looks recorded, and a fire row
+        // whose event is not in the log (a hand edit): both stay.
+        crate::append_source_event(&conn, &request("cc-prompt-zz", "test.event", "a note", SourceTrust::Observed))
+            .expect("append");
+        conn.execute("INSERT INTO intention_fire (event_id, intention_id) VALUES ('evt_gone', 'evt_r2')", []).expect("orphan");
+        // The log tables a delete never touches, F-65's words as given
+        // included (a row of it is removed only with its create).
+        let log_tables = ["intention_spec", "intention_outcome", "intention_ref", "intention_words_given"];
+        let kept = log_tables.map(|table| rows(&conn, table));
+        assert_eq!(kept[3].len(), 4);
+        assert_eq!(recorded_counts(&conn, P, A, None).expect("counts"), (1, 1));
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        assert_eq!((report.prompts, report.tool_results), (1, 1));
+        assert_eq!(
+            ids(&conn),
+            ["evt_r1", "evt_r2", "evt_ro", "evt_ra", "evt_ack", "cc-prompt-p9", "cc-prompt-p8", "evt_note", "evt_note2", "cc-prompt-zz"]
+        );
+        // Only the deleted events' fire rows went: the note's, the other
+        // principal's, the other audience's, and the orphan stay.
+        let pair = |event: &str, intention: &str| (event.to_string(), intention.to_string());
+        assert_eq!(
+            fires(&conn),
+            [
+                pair("cc-prompt-p8", "evt_ra"),
+                pair("cc-prompt-p9", "evt_ro"),
+                pair("evt_gone", "evt_r2"),
+                pair("evt_note2", "evt_r1"),
+            ]
+        );
+        assert_eq!(state(&conn, "evt_ra"), ("fired".to_string(), Some("cc-prompt-p8".to_string())));
+        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("evt_note2".to_string())));
+        assert_eq!(log_tables.map(|table| rows(&conn, table)), kept);
+        // The acked reminder stays acked; its trigger is gone.
+        assert_eq!(state(&conn, "evt_r2"), ("acked".to_string(), None));
+        assert_eq!(
+            report.changed,
+            [ReminderChange {
+                intention_id: "evt_r2".into(),
+                before: Some(("acked".into(), Some("cc-prompt-p1".into()))),
+                after: Some(("acked".into(), None)),
+            }]
+        );
+        assert_eq!(recorded_counts(&conn, P, A, None).expect("counts"), (0, 0));
+        remove(&path);
+    }
+
+    #[test]
+    fn a_reminder_a_deleted_event_fired_waits_for_its_cue_again() {
+        let path = path("unfire");
+        let conn = open(&path).expect("open");
+        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
+        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
+        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-prompt-p1".to_string())));
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        assert_eq!(
+            report.changed,
+            [ReminderChange {
+                intention_id: "evt_r1".into(),
+                before: Some(("fired".into(), Some("cc-prompt-p1".into()))),
+                after: Some(("dormant".into(), None)),
+            }]
+        );
+        assert_eq!(state(&conn, "evt_r1"), ("dormant".to_string(), None));
+        assert!(fires(&conn).is_empty());
+        let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
+        assert_eq!(live[1].len(), 2);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live);
+        // Its cue fires it again.
+        recorded(&conn, Channel::Tool, "t2", "deploy to staging", P);
+        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-tool-t2".to_string())));
+        remove(&path);
+    }
+
+    #[test]
+    fn one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again() {
+        let path = path("one");
+        let conn = open(&path).expect("open");
+        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
+        remind(&conn, "evt_r2", "renew the cert", &["renew"]);
+        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
+        recorded(&conn, Channel::Prompt, "p2", "renew it", P);
+        recorded(&conn, Channel::Tool, "t1", "deploy staging done", P);
+        recorded(&conn, Channel::Prompt, "p9", "elsewhere", "prn_other");
+        // Not an event of this pair, an event of another pair, and an event
+        // that is not recorded delete nothing.
+        let before = rows(&conn, "source_event");
+        assert!(matches!(delete_recorded_events(&conn, P, A, Some("cc-prompt-none")), Err(DeleteError::NotFound)));
+        assert!(matches!(delete_recorded_events(&conn, P, A, Some("cc-prompt-p9")), Err(DeleteError::NotFound)));
+        assert!(matches!(delete_recorded_events(&conn, P, A, Some("evt_r1")), Err(DeleteError::NotRecorded)));
+        assert_eq!(rows(&conn, "source_event"), before);
+        assert_eq!(recorded_counts(&conn, P, A, Some("cc-prompt-p1")).expect("counts"), (1, 0));
+        let report = delete_recorded_events(&conn, P, A, Some("cc-prompt-p1")).expect("delete");
+        assert_eq!((report.prompts, report.tool_results), (1, 0));
+        assert_eq!(ids(&conn), ["evt_r1", "evt_r2", "cc-prompt-p2", "cc-tool-t1", "cc-prompt-p9"]);
+        // `cc-tool-t1` holds the cue words but fired nothing when stored (the
+        // reminder was already fired), so the replay does not fire it now.
+        assert_eq!(state(&conn, "evt_r1"), ("dormant".to_string(), None));
+        // The other prompt's fire stays.
+        assert_eq!(state(&conn, "evt_r2"), ("fired".to_string(), Some("cc-prompt-p2".to_string())));
+        assert_eq!(fires(&conn), [("cc-prompt-p2".to_string(), "evt_r2".to_string())]);
+        assert_eq!(report.changed.len(), 1);
+        let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live);
+        remove(&path);
+    }
+
+    #[test]
+    fn nothing_to_delete_changes_nothing() {
+        let path = path("nothing");
+        let conn = open(&path).expect("open");
+        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
+        // A hand-made row a replay would undo: no replay runs.
+        conn.execute("UPDATE intention SET state = 'fired', fired_by_event_id = 'cc-x'", []).expect("edit");
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        assert_eq!((report.prompts, report.tool_results, report.changed.len()), (0, 0, 0));
+        assert_eq!(state(&conn, "evt_r1"), ("fired".to_string(), Some("cc-x".to_string())));
+        remove(&path);
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_replayed_deletes_nothing() {
+        let path = path("unreplayable");
+        let conn = open(&path).expect("open");
+        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
+        recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
+        conn.execute("DELETE FROM intention_outcome WHERE event_id = 'evt_r1'", []).expect("edit");
+        let before = (rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn));
+        match delete_recorded_events(&conn, P, A, None) {
+            Err(DeleteError::Rebuild(RebuildError::Unreplayable { event_id, .. })) => assert_eq!(event_id, "evt_r1"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!((rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn)), before);
+        remove(&path);
+        // F-64's guard: a live fire by a stored event of another kind whose
+        // fire row is gone (a hand edit) stops the replay; nothing is deleted.
+        let path = self::path("unreplayable-guard");
+        let conn = open(&path).expect("open");
+        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
+        crate::append_source_event(&conn, &request("evt_note", "test.event", "deploy staging", SourceTrust::Observed))
+            .expect("append");
+        recorded(&conn, Channel::Prompt, "p1", "nothing here", P);
+        conn.execute("DELETE FROM intention_fire WHERE event_id = 'evt_note'", []).expect("edit");
+        let before = (rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn));
+        match delete_recorded_events(&conn, P, A, None) {
+            Err(DeleteError::Rebuild(RebuildError::Unreplayable { event_id, .. })) => assert_eq!(event_id, "evt_note"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!((rows(&conn, "source_event"), rows(&conn, "intention"), fires(&conn)), before);
+        remove(&path);
+    }
+
+    #[test]
+    fn the_delete_itself_writes_zeros_over_the_deleted_text() {
+        let path = path("zeros");
+        let conn = open_shared(&path, 2000).expect("open_shared");
+        // Prompts of about 7 KB: each row runs onto overflow pages (4096-byte
+        // pages), with the value on the first page and on the overflow pages.
+        let filler = "word ".repeat(700);
+        for n in 0..6 {
+            recorded(&conn, Channel::Prompt, &format!("p{n}"), &format!("{CANARY} {filler} {CANARY} {filler} {CANARY}"), P);
+        }
+        recorded(&conn, Channel::Tool, "t1", &format!("the value is {CANARY}"), P);
+        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
+        assert_eq!(busy, 0);
+        assert!(hits(&path)[0] >= 18, "{:?}", hits(&path));
+        delete_recorded_events(&conn, P, A, None).expect("delete");
+        // Only a checkpoint, no VACUUM: the database file holds no copy.
+        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
+        assert_eq!(busy, 0);
+        assert_eq!(hits(&path), [0, 0, 0]);
+        remove(&path);
+    }
+
+    #[test]
+    fn scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads() {
+        let path = path("scrub");
+        let conn = open_shared(&path, 2000).expect("open_shared");
+        let other = open_shared(&path, 2000).expect("open_shared");
+        // Enough text that whole pages are freed.
+        for n in 0..40 {
+            let text = format!("{CANARY} {}", "word ".repeat(300));
+            recorded(&conn, Channel::Prompt, &format!("p{n}"), &text, P);
+            recorded(&conn, Channel::Tool, &format!("t{n}"), &format!("{CANARY} tool{n}"), P);
+        }
+        assert!(hits(&path)[1] > 0);
+        delete_recorded_events(&conn, P, A, None).expect("delete");
+        other.execute_batch("BEGIN; SELECT COUNT(*) FROM source_event;").expect("read");
+        let scrub = scrub_file(&conn).expect("scrub");
+        assert!(scrub.vacuum_failed.is_none() && !scrub.wal_emptied, "{scrub:?}");
+        assert!(hits(&path)[1] > 0, "{:?}", hits(&path));
+        other.execute_batch("COMMIT").expect("end read");
+        let scrub = scrub_file(&conn).expect("scrub");
+        assert!(scrub.clean(), "{scrub:?}");
+        assert_eq!(hits(&path), [0, 0, 0]);
+        assert_eq!(std::fs::metadata(format!("{}-wal", path.display())).expect("wal").len(), 0);
+        drop(other);
+        remove(&path);
+    }
+
+    #[test]
+    fn scrub_also_removes_text_deleted_earlier_without_secure_delete() {
+        let path = path("earlier");
+        let conn = open_shared(&path, 2000).expect("open_shared");
+        for n in 0..40 {
+            recorded(&conn, Channel::Prompt, &format!("p{n}"), &format!("{CANARY} {}", "word ".repeat(300)), P);
+        }
+        // A delete by another tool, with SQLite's default (secure_delete off).
+        conn.execute("DELETE FROM source_event", []).expect("hand delete");
+        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
+        assert_eq!(busy, 0);
+        assert!(hits(&path)[0] > 0, "{:?}", hits(&path));
+        let scrub = scrub_file(&conn).expect("scrub");
+        assert!(scrub.clean(), "{scrub:?}");
+        assert_eq!(hits(&path), [0, 0, 0]);
+        remove(&path);
+    }
+
+    #[test]
+    fn a_deleted_event_id_can_be_recorded_again_with_the_same_text_or_another() {
+        let path = path("again");
+        let conn = open(&path).expect("open");
+        remind(&conn, "evt_r1", "check the migration", &["deploy", "staging"]);
+        for (text, fired) in [("deploy staging now", true), ("nothing here", false)] {
+            recorded(&conn, Channel::Prompt, "p1", "deploy staging now", P);
+            delete_recorded_events(&conn, P, A, None).expect("delete");
+            // The same id again: no UNIQUE error, the event is stored once.
+            recorded(&conn, Channel::Prompt, "p1", text, P);
+            let stored: i64 = conn
+                .query_row("SELECT COUNT(*) FROM source_event WHERE event_id = 'cc-prompt-p1'", [], |row| row.get(0))
+                .expect("count");
+            assert_eq!(stored, 1, "{text}");
+            let expected = if fired {
+                ("fired".to_string(), Some("cc-prompt-p1".to_string()))
+            } else {
+                ("dormant".to_string(), None)
+            };
+            assert_eq!(state(&conn, "evt_r1"), expected, "{text}");
+            // One fire row when the text fires it again, none otherwise.
+            let fire_row = vec![("cc-prompt-p1".to_string(), "evt_r1".to_string())];
+            assert_eq!(fires(&conn), if fired { fire_row } else { Vec::new() }, "{text}");
+            let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
+            rebuild_intentions(&conn).expect("rebuild");
+            assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live, "{text}");
+            delete_recorded_events(&conn, P, A, None).expect("delete");
+        }
+        remove(&path);
+    }
+
+    #[test]
+    fn scrub_is_clean_only_when_vacuum_ran_and_the_log_was_emptied() {
+        let scrub = |vacuum_failed, wal_emptied| Scrub { vacuum_failed, wal_emptied };
+        assert!(scrub(None, true).clean());
+        assert!(!scrub(None, false).clean());
+        for failure in [ScrubFailure::Busy, ScrubFailure::DiskFull, ScrubFailure::Other] {
+            assert!(!scrub(Some(failure), true).clean(), "{failure:?}");
+            assert!(!scrub(Some(failure), false).clean(), "{failure:?}");
+        }
+    }
+
+    #[test]
+    fn a_failed_vacuum_is_named_by_its_error_code() {
+        use super::failure_of;
+        for (code, failure) in [
+            (5, ScrubFailure::Busy),
+            (5 | (2 << 8), ScrubFailure::Busy),
+            (6, ScrubFailure::Busy),
+            (13, ScrubFailure::DiskFull),
+            (1, ScrubFailure::Other),
+            (10, ScrubFailure::Other),
+            (14, ScrubFailure::Other),
+        ] {
+            let error = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None);
+            assert_eq!(failure_of(&error), failure, "{code}");
+        }
+        assert_eq!(failure_of(&rusqlite::Error::QueryReturnedNoRows), ScrubFailure::Other);
+    }
+
+    /// A small fixed-seed generator, so a failure repeats.
+    struct Rng(u64);
+    impl Rng {
+        fn below(&mut self, n: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 % n
+        }
+    }
+
+    #[test]
+    fn after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing() {
+        const WORDS: [&str; 4] = ["deploy", "staging", "renew", "cert"];
+        for seed in 1..=60u64 {
+            let path = path(&format!("prop-{seed}"));
+            let conn = open(&path).expect("open");
+            let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+            let mut reminders = Vec::new();
+            let mut recorded_ids = Vec::new();
+            for step in 0..30 {
+                let id = format!("x{step}");
+                match rng.below(6) {
+                    0 => {
+                        let a = WORDS[rng.below(4) as usize];
+                        let b = WORDS[rng.below(4) as usize];
+                        let cue = IntentionCue::Words { words: &[a, b], task_scope: None, expires_at: None };
+                        let rid = format!("evt_r{step}");
+                        let event = request(&rid, "intention.create", &rid, SourceTrust::Verified);
+                        if intend(&conn, &event, &cue).expect("intend") == IntendReport::Created {
+                            reminders.push(rid);
+                        }
+                    }
+                    1 | 2 if !reminders.is_empty() => {
+                        let target = reminders[rng.below(reminders.len() as u64) as usize].clone();
+                        let rid = format!("evt_q{step}");
+                        let event = |kind| request(&rid, kind, "", SourceTrust::Verified);
+                        if rng.below(2) == 0 {
+                            ack_intention(&conn, &event("intention.ack"), &target).expect("ack");
+                        } else {
+                            rearm_intention(&conn, &event("intention.rearm"), &target).expect("rearm");
+                        }
+                    }
+                    _ => {
+                        let text = format!("{} {}", WORDS[rng.below(4) as usize], WORDS[rng.below(4) as usize]);
+                        let channel = if rng.below(2) == 0 { Channel::Prompt } else { Channel::Tool };
+                        let principal = if rng.below(5) == 0 { "prn_other" } else { P };
+                        recorded(&conn, channel, &id, &text, principal);
+                        if principal == P {
+                            recorded_ids.push(match channel {
+                                Channel::Prompt => format!("cc-prompt-{id}"),
+                                Channel::Tool => format!("cc-tool-{id}"),
+                            });
+                        }
+                    }
+                }
+            }
+            let others_before: Vec<String> =
+                ids(&conn).into_iter().filter(|id| !recorded_ids.contains(id)).collect();
+            let only = if seed % 2 == 0 && !recorded_ids.is_empty() {
+                Some(recorded_ids[rng.below(recorded_ids.len() as u64) as usize].clone())
+            } else {
+                None
+            };
+            let report = delete_recorded_events(&conn, P, A, only.as_deref()).expect("delete");
+            let left = ids(&conn);
+            match &only {
+                None => {
+                    assert_eq!(report.prompts + report.tool_results, recorded_ids.len(), "seed {seed}");
+                    assert_eq!(left, others_before, "seed {seed}");
+                }
+                Some(one) => {
+                    assert_eq!(report.prompts + report.tool_results, 1, "seed {seed}");
+                    assert!(!left.contains(one), "seed {seed}");
+                    assert_eq!(left.len(), others_before.len() + recorded_ids.len() - 1, "seed {seed}");
+                }
+            }
+            let missing: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM intention WHERE fired_by_event_id IS NOT NULL
+                       AND fired_by_event_id NOT IN (SELECT event_id FROM source_event)",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("missing");
+            assert_eq!(missing, 0, "seed {seed}");
+            let orphans: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM intention_fire WHERE event_id NOT IN (SELECT event_id FROM source_event)",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("orphans");
+            assert_eq!(orphans, 0, "seed {seed}");
+            let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
+            rebuild_intentions(&conn).expect("rebuild");
+            assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live, "seed {seed}");
+            remove(&path);
+        }
+    }
+
+    #[test]
+    fn delete_waits_for_another_writer_because_it_takes_the_write_lock_first() {
+        // ADR-016, addendum of 2026-11-13: a writing call takes the write lock
+        // before it reads, so it waits for another writer instead of failing at
+        // once. Connection B holds the write lock and commits after 300 ms; the
+        // delete on connection A, started meanwhile, waits for it and succeeds,
+        // in both forms. A delete that reads first fails at once with "database
+        // is locked".
+        for only in [None, Some("cc-prompt-p1")] {
+            let path = path(&format!("waits-{}", only.is_some()));
+            let a = open_shared(&path, 5000).expect("a");
+            remind(&a, "evt_r1", "check the migration", &["deploy", "staging"]);
+            recorded(&a, Channel::Prompt, "p1", "deploy staging now", P);
+            let b = open_shared(&path, 5000).expect("b");
+            b.execute_batch("BEGIN IMMEDIATE").expect("b holds the write lock");
+            let (started, wait) = std::sync::mpsc::channel();
+            let one = only.map(str::to_string);
+            let delete = std::thread::spawn(move || {
+                started.send(()).expect("send");
+                let result = delete_recorded_events(&a, P, A, one.as_deref()).map(|report| report.prompts);
+                (result, state(&a, "evt_r1"))
+            });
+            wait.recv().expect("started");
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            b.execute(
+                "INSERT INTO intention_word (principal_id, audience, word, intention_id)
+                 VALUES ('prn_other', 'claude-code', 'deploy', 'evt_none')",
+                [],
+            )
+            .expect("b writes");
+            b.execute_batch("COMMIT").expect("b commits");
+            let (result, after) = delete.join().expect("delete thread");
+            assert_eq!(result.ok(), Some(1), "{only:?}");
+            assert_eq!(after, ("dormant".to_string(), None), "{only:?}");
+            drop(b);
+            remove(&path);
+        }
+    }
+}

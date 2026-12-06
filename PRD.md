@@ -135,6 +135,7 @@ Nothing in this subsection is built or decided. On 2026-11-15 the owner asked fo
 **Owner decisions this raises (proposed):**
 
 - A minimal per-audience delete (remove one audience's database file and its write-ahead-log files), built before the adapter stores tool output. It is not FR-25 subject erasure and issues no receipt.
+- Taken for the owner's own use on 2026-12-05 (memo D-086) as F-51.8f, built 2026-12-06: the coding audience's recorded prompts and tool results, all or one, with the fires they caused taken back; the database file stays. Gate 4 for anyone else is unchanged.
 - A schema-version check on open that refuses a file written by another schema version, with a clear message, rather than reading or changing it.
 - Whether to release at all while K5 is triggered and R-1 is parked (§11).
 
