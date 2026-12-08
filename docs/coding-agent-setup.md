@@ -1,6 +1,6 @@
 # The coding-agent session-start hook: install, check, roll back (F-51.5)
 
-Status: **partly verified (2026-12-08).** The owner installed the hook on their machine, and every Terminal row (A, B1 to B4) passed live on Claude Code 2.1.339. The VS Code and Desktop Code tab columns are **pending the owner**; row C (a real due reminder arrives) is **pending F-51.9**. The F-51.5 ticket in [`docs/steps.md`](steps.md) says its row is not done until rows A and B1 to B4 pass in every client, so the ticket is not fully done.
+Status: **partly verified (2026-12-08).** The hook was installed on the owner's machine on 2026-12-08 by a Claude Code subagent running the ticket's own scripts, with the owner's explicit go; every Terminal row (A, B1 to B4) passed live on Claude Code 2.1.339. The VS Code and Desktop Code tab columns are **pending the owner**; row C (a real due reminder arrives) is **pending F-51.9**. The F-51.5 ticket in [`docs/steps.md`](steps.md) says its row is not done until rows A and B1 to B4 pass in every client, so the ticket is not fully done.
 
 In n8n terms: a new trigger node, "session starts", whose output is pasted into the model's context. The program behind it is `fieldjay-coding due` (F-51.4). If that node fails, the workflow carries on and you see a notice.
 
