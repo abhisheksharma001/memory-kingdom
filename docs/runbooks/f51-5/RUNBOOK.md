@@ -8,7 +8,7 @@ Run it all in your own terminal (not through Claude, not the `!` prompt).
 
 **Know first**
 - Hooks docs re-read live 2026-12-08. Three differences from the ticket; none changes a command. (1) Claude Code holds back hooks, even yours, until you accept the folder's **trust dialog**: accept it or you get a false FAIL. (2) The docs call the failure notice `hook failed`; the ticket said `hook error`; either passes. (3) I found no sentence in `desktop.md` saying Code-tab sessions run your `~/.claude/settings.json` hooks (the ticket said it did); Stage A settles it.
-- Claude Code 2.1.339 puts `SessionStart:<source> hook success: ` in front of hook output in the model's context, so a question that asks for lines that "start with" the canary or `Fieldjay: ` gives a false NONE (found 2026-12-08). That is why Q and Q2 ask for lines that contain the text.
+- Claude Code 2.1.339 puts `SessionStart:<source> hook success: ` in front of hook output in the model's context, so a question that asks for lines that "start with" the canary or `Fieldjay: ` gives a false NONE (found 2026-12-08). So Q asks for lines that contain the text, and Q2 asks for lines that start with `Fieldjay: ` once that prefix is ignored (a line that only mentions `Fieldjay: ` would otherwise be a false FAIL for B1 and B2).
 - In a new folder the trust dialog's default highlight is "No, exit": press Down, then Enter, to accept.
 - Every script makes a dated backup `~/.claude/settings.json.bak-f51-5-<time>` (to the second: wait a few seconds between scripts). Keep them. Today your file has no SessionStart key and mode 600.
 - The scripts are the ticket's blocks, unchanged. Once per terminal: `O="$(git -C ~/Projects/fauna-memory rev-parse --show-toplevel)/docs/runbooks/f51-5/owner"` (the scripts live in the repo; until this branch is merged, point `O` at the folder of the worktree that holds it).
@@ -50,7 +50,7 @@ jq '.hooks.SessionStart' ~/.claude/settings.json
 ```
 Expect `exit=0` with nothing printed (first run 0.1 to 0.4 s, it creates `~/.fieldjay/coding.db`; pass under 0.5 s), `0`, then `backup: ...`, `hook installed` (again: `already installed`), then one entry: matcher `startup|resume|clear|compact`, command `$HOME/.fieldjay/bin/fieldjay-coding` (your home folder written out in full), args `["due"]`, timeout 5.
 
-**Q2:** `Without using any tool, quote exactly every line in your context that contains "Fieldjay: ", other than this question. If there is none, answer NONE.` Each check, in terminal, VS Code and desktop, in a new session:
+**Q2:** `Without using any tool, quote exactly every line in your context that starts with "Fieldjay: " once any "SessionStart:<source> hook success: " prefix in front of it is ignored. If there is none, answer NONE.` Each check, in terminal, VS Code and desktop, in a new session:
 - **B1 nothing due:** starts normally, no notice, Q2 gives NONE.
 - **B2 program error:** `chmod 000 ~/.fieldjay/coding.db`. Pass: session starts and answers, a notice naming SessionStart shows `fieldjay-coding due: no reminders shown: ...`, Q2 gives NONE. Always then `chmod 600 ~/.fieldjay/coding.db`.
 - **B3 program missing:** `mv ~/.fieldjay/bin/fieldjay-coding ~/.fieldjay/bin/fieldjay-coding.off`. Pass: a non-blocking notice, session goes on. Then `mv ~/.fieldjay/bin/fieldjay-coding.off ~/.fieldjay/bin/fieldjay-coding`.

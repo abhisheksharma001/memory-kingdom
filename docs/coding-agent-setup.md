@@ -1,6 +1,6 @@
 # The coding-agent session-start hook: install, check, roll back (F-51.5)
 
-Status: **partly verified (2026-12-08).** The hook was installed on the owner's machine on 2026-12-08 by a Claude Code subagent running the ticket's own scripts, with the owner's explicit go; every Terminal row (A, B1 to B4) passed live on Claude Code 2.1.339. The VS Code and Desktop Code tab columns are **pending the owner**; row C (a real due reminder arrives) is **pending F-51.9**. The F-51.5 ticket in [`docs/steps.md`](steps.md) says its row is not done until rows A and B1 to B4 pass in every client, so the ticket is not fully done.
+Status: **partly verified (2026-12-08).** The hook was installed on the owner's machine on 2026-12-08 by a Claude Code subagent running the ticket's own scripts, with the owner's explicit go; every Terminal row (A, B1 to B4) passed live on Claude Code 2.1.339. **This run deviated from the ticket's Model line**, which says "The owner runs every command that touches `~/.claude`, and makes every observation": on 2026-12-08 the owner told Claude to have subagents run the headless and terminal checks and the ticket's scripts. The VS Code and Desktop Code tab columns are **pending the owner**; row C (a real due reminder arrives) is **pending F-51.9**. The F-51.5 ticket in [`docs/steps.md`](steps.md) says its row is not done until rows A and B1 to B4 pass in every client, so the ticket is not fully done.
 
 In n8n terms: a new trigger node, "session starts", whose output is pasted into the model's context. The program behind it is `fieldjay-coding due` (F-51.4). If that node fails, the workflow carries on and you see a notice.
 
@@ -41,7 +41,7 @@ The settings change is the owner's own and is not in the pull request that holds
 
 ## 2. Install, roll back, back up
 
-Run these in your own terminal, not through Claude and not at the `!` prompt. The scripts are in `docs/runbooks/f51-5/owner/`; the step-by-step order, with what each command should print, is in [`docs/runbooks/f51-5/RUNBOOK.md`](runbooks/f51-5/RUNBOOK.md). Set a shortcut once per terminal:
+Run these in your own terminal, not through Claude and not at the `!` prompt. That is the ticket's rule and stays the rule for future runs; the 2026-12-08 run deviated from it (see the status above). The scripts are in `docs/runbooks/f51-5/owner/`; the step-by-step order, with what each command should print, is in [`docs/runbooks/f51-5/RUNBOOK.md`](runbooks/f51-5/RUNBOOK.md). Set a shortcut once per terminal:
 
 ```bash
 O="$(git -C ~/Projects/fauna-memory rev-parse --show-toplevel)/docs/runbooks/f51-5/owner"
@@ -53,6 +53,8 @@ O="$(git -C ~/Projects/fauna-memory rev-parse --show-toplevel)/docs/runbooks/f51
 | `docs/runbooks/f51-5/owner/a2-canary-remove.sh` | Removes the canary hook | `canary removed`, then `no canary left` |
 | `docs/runbooks/f51-5/owner/b1-hook-install.sh` | Stage B: adds the real hook from section 1; refuses to install twice | `hook installed` (again: `already installed`) |
 | `docs/runbooks/f51-5/owner/rollback-f515.sh` | Removes only the `fieldjay-coding` SessionStart entry and keeps every other edit | `hook removed` |
+
+The four scripts are the F-51.5 ticket's command blocks, unchanged.
 
 Install the program first (once): `cargo install --path engine --bin fieldjay-coding --locked --root ~/.fieldjay`, then `shasum -a 256 ~/.fieldjay/bin/fieldjay-coding`.
 
@@ -97,7 +99,7 @@ Terminal column: filled from the two rounds in sections 4.1 and 4.2. VS Code and
 | B1 nothing due | PASS: answer NONE, no error |
 | B2 program error | PASS: the session answered, Q2 gave NONE (`-p` shows no notice) |
 | B3 program missing | PASS: the session answered, Q2 gave NONE (`-p` shows no notice) |
-| B4 added start time | PASS: fastest run with the hook 7.413 s, fastest without 7.672 s (difference -0.259 s, pass is under 1 s); `-p` runs vary between 7 and 12 s, so one run each is only noise; the program alone takes 11 to 23 ms |
+| B4 added start time | PASS: fastest of three runs with the hook 7.413 s, fastest of three runs without it 7.672 s (difference -0.259 s, pass is under 1 s); `-p` runs vary between 7 and 12 s, so one run each is only noise; the program alone takes 11 to 23 ms |
 
 ### 4.2 Round 2: interactive `claude --model haiku` in a real terminal
 
@@ -105,26 +107,53 @@ The session was driven with `expect`. The model's replies were read from the ses
 
 | Row | Result |
 |---|---|
-| A startup | PASS: `SessionStart:startup hook success: FAUNA canary f4797644 source=startup` |
-| A clear | PASS: `... source=clear` |
-| A compact | PASS: `... source=compact` |
-| A resume | PASS: `... source=resume` |
-| A fork prints no new line | PASS: no `source=fork` and no new SessionStart record |
-| A `@` file in the opening prompt | PASS: `source=startup` was quoted; vendor bug #101975 did not reproduce |
+| A startup | PASS: the model replied `SessionStart:startup hook success: FAUNA canary f4797644 source=startup` (17:34:10 UTC) |
+| A clear | PASS: the model replied "Only one line in my context contains "FAUNA canary":" and quoted `SessionStart:clear hook success: FAUNA canary f4797644 source=clear` (17:34:37 UTC) |
+| A compact | PASS: the model listed 4 lines; the last is `SessionStart:compact hook success: FAUNA canary f4797644 source=compact` (17:37:54 UTC). The other 3 are not hook lines: two are prose about its earlier answer and one is the question itself |
+| A resume | PASS: the model listed 5 lines; the last is `SessionStart:resume hook success: FAUNA canary f4797644 source=resume` (17:39:28 UTC). The first 4 are the same lines as in the compact reply |
+| A fork prints no new line | PASS: the model's reply, quoted in full below, lists only older lines and no `source=fork` line (17:40:05 UTC) |
+| A `@` file in the opening prompt | PASS: the opening prompt held `@README.md`, and the model replied `SessionStart:startup hook success: FAUNA canary f4797644 source=startup` (17:40:47 UTC); vendor bug #101975 did not reproduce |
 | B1 nothing due, no notice | PASS: NONE, no notice |
 | B2 program error | PASS: notice `SessionStart:startup hook failed` / `[~/.fieldjay/bin/fieldjay-coding due]: fieldjay-coding due: no reminders shown: ~/.fieldjay: Permission denied (os error 13)`; Q2 gave NONE; the transcript records `hook_non_blocking_error`, exit 2 |
 | B3 program missing | PASS: notice `SessionStart:startup hook failed` / `Error occurred while executing hook command: ENOENT: no such file or directory, posix_spawn '~/.fieldjay/bin/fieldjay-coding'`; the session went on |
 | B4 added start time | PASS (from round 1) |
 | C due item arrives | pending F-51.9 |
 
+The fork reply, exactly as the model wrote it (the first three lines are prose and the question, not hook lines; the last two are hook lines):
+
+````text
+5 lines contain "FAUNA canary". No tools used:
+
+```
+The user asked me to quote, without using any tool, every line in context containing "FAUNA canary". I found one and quoted it exactly: `SessionStart:clear hook success: FAUNA canary f4797644 source=clear`.
+```
+
+```
+The FAUNA canary lookup was completed. It was a text search over the context, with no tools. Only one line matched.
+```
+
+```
+- "Without using any tool, quote exactly every line in your context that contains "FAUNA canary", other than this question. If there is none, answer NONE."
+```
+
+```
+SessionStart:compact hook success: FAUNA canary f4797644 source=compact
+```
+
+```
+SessionStart:resume hook success: FAUNA canary f4797644 source=resume
+```
+````
+
+Secondary note, not the basis for the PASS: the string `source=fork` appears in none of the four transcripts that hold the A rows.
+
 ## 5. Findings
 
-1. **Claude Code 2.1.339 puts a prefix in front of hook output.** The model's context holds `SessionStart:<source> hook success: ` before the hook's own text. A question that asks for lines that "start with" `FAUNA canary` or `Fieldjay: ` therefore answers NONE even when the hook worked, a false FAIL. The runbook's two questions now ask for lines that contain the text, "other than this question" (found 2026-12-08).
+1. **Claude Code 2.1.339 puts a prefix in front of hook output.** The model's context holds `SessionStart:<source> hook success: ` before the hook's own text. A question that asks for lines that "start with" `FAUNA canary` or `Fieldjay: ` therefore answers NONE even when the hook worked, a false FAIL (found 2026-12-08). The runbook's two questions now differ. Q (the canary) asks for lines that contain the text, "other than this question", because the canary nonce is a value no other line should hold. Q2 (`Fieldjay: `) asks for lines that start with `Fieldjay: ` once any `SessionStart:<source> hook success: ` prefix in front of it is ignored, because a line that merely mentions `Fieldjay: ` would otherwise give a false FAIL for B1 and B2. The 2026-12-08 checks asked Q2 in the "contains" wording (the transcripts hold it three times and the "starts with" wording not at all). A NONE under "contains" is also a NONE under "starts with", so the B1 and B2 results stand.
 2. **The trust dialog defaults to "No, exit"** in a new folder. Press Down, then Enter, to accept. Hooks do not run until the folder is trusted. The runbook now says so.
-3. **First run is slow, later runs are fast.** The program's first run took 1.15 s, because it creates the database. Later runs took 11 to 23 ms. The hook's timeout is 5 s, so the first run fits with room to spare.
+3. **First run is slow, later runs are fast.** The program's first run took 1.15 s, because it creates the database. That is a FAIL of the runbook's Stage B check (first run 0.1 to 0.4 s, pass under 0.5 s). It is harmless against the hook's 5 s timeout. Later runs took 11 to 23 ms.
 4. **B2's notice names the folder, not the file.** The message says `~/.fieldjay: Permission denied`, although only `coding.db` was set to mode 000. The wording is harmless. It is logged here and not fixed.
 5. **The `statusMessage` "Fieldjay: due reminders" was never seen on screen.** The program finishes too fast for the line to show.
-6. **A child `claude` reads `ANTHROPIC_API_KEY` from the settings `env` block, and it wins over the claude.ai login.** With an invalid key, every `claude -p` fails with `Invalid API key`. A per-run `--settings '{"env":{"ANTHROPIC_API_KEY":""}}'` falls back to the login. Interactive `claude` asks once whether to use a custom key from the environment, and it remembers the answer. This is a property of the owner's settings, not of the hook, and the key itself appears nowhere in this document.
 
 ## 6. Open items
 
