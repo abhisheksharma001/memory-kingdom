@@ -63,7 +63,13 @@ The docs show the failure notice only for the terminal. If VS Code or desktop sh
 bash "$O/rollback-f515.sh"
 jq '.hooks | has("SessionStart")' ~/.claude/settings.json
 ```
-Expect `hook removed`, `false`. It removes only the `fieldjay-coding` SessionStart entry. `refused: ...` means nothing changed: stop and tell me. With F-51.8c also installed, remove each with its own script, in either order (I ran three orders on a synthetic file; it ended identical to the start). Do not restore a whole backup once both are in: either backup drops the other ticket's hooks (tested).
+Expect `hook removed`, `false`. It removes only the `fieldjay-coding` SessionStart entry. `refused: ...` means nothing changed: stop and tell me. With F-51.8c also installed, remove each with its own script, in either order (I ran three orders on a synthetic file; it ended identical to the start).
+
+Last resort, only if the script fails: a full restore from a backup taken before the first install:
+```
+cp -p ~/.claude/settings.json.bak-f51-5-<the first date-time> ~/.claude/settings.json
+```
+**Warning:** this also drops any change made since. Allowed only while F-51.8c's hooks are **not** installed. Once both are in, never restore a whole backup: either backup drops the other ticket's hooks (tested), so remove each hook with its own script instead.
 
 ## 5. Paste back to me
 Versions: `claude --version` (2.1.339 here), VS Code extension (2.1.337 here, newest `~/.vscode/extensions/anthropic.claude-code-*`), desktop (Claude > About Claude, 18.35363.0 here, and `/status` in the Code tab). Cursor users: add a column. Fill each cell PASS, FAIL or UNKNOWN; A rows add the exact line quoted, B2 and B3 the notice word for word (or `none seen`); every FAIL or UNKNOWN gets one reason.

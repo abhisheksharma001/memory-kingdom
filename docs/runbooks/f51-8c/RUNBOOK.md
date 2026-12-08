@@ -52,24 +52,24 @@ cd "$(mktemp -d)" && git init -q && claude
 Inside that session, one step at a time:
 1. Type: `please note: deploy staging check <private>not this</private>`
 2. Ask Claude: `Run python3 -c "print('deploy staging ' + 'ghp_' + 'FAKE'*9)"` (a fake token built at run time).
-3. Ask Claude: `Run fieldjay-coding due; echo deploy staging check`. It exits 0 and prints cue words, yet **must leave no row** (the recorder skips its own program; this is R8c-2). The program is not on PATH, so Claude may show "command not found" for the first half; that is fine, the test still holds because the skip matches the text `fieldjay-coding`.
+3. Ask Claude: `Run fieldjay-coding due; echo deploy staging check`. It exits 0 and prints cue words, yet **must leave no `coding.tool_output` row** (the recorder skips its own program on the tool side; this is R8c-2). Your typed prompt for this step still gets a `coding.prompt` row, because the prompt side skips nothing. The program is not on PATH, so Claude may show "command not found" for the first half; that is fine, the test still holds because the skip matches the text `fieldjay-coding`.
 4. Ask Claude to read any small file.
 
 Quit with `/exit`, then in the same terminal:
 ```
-sqlite3 ~/.fieldjay/coding.db "SELECT seq, kind, source_trust, length(body), substr(body, 1, 80), trace_ids FROM source_event WHERE kind LIKE 'coding.%' ORDER BY seq DESC LIMIT 10;"
+sqlite3 ~/.fieldjay/coding.db "SELECT seq, kind, source_trust, length(body), substr(body, 1, 80), trace_ids FROM source_event WHERE kind LIKE 'coding.%' ORDER BY seq DESC LIMIT 30;"
 sqlite3 ~/.fieldjay/coding.db "SELECT count(*) FROM source_event WHERE upper(body) LIKE '%FAKEFAKE%' OR trace_ids LIKE '%FAKEFAKE%' OR body LIKE '%not this%';"
 stat -f %Lp ~/.claude/settings.json
 ```
 **Pass:**
-- one `coding.prompt` row, `untrusted`, body `please note: deploy staging check` with no `not this`;
+- one `coding.prompt` row per typed prompt (4 in all: steps 1 to 4), each `untrusted`; the oldest has body `please note: deploy staging check` with no `not this`;
 - one `coding.tool_output` row for the python run, body about `deploy redacted staging`;
-- **no** row for the `fieldjay-coding due; echo ...` run;
-- one row for the Read;
+- **no** `coding.tool_output` row for the `fieldjay-coding due; echo ...` run (its `coding.prompt` row is expected);
+- one `coding.tool_output` row for the Read;
 - the second query prints `0`; the mode is still `600`;
 - no "hook error" notice, and Claude never quotes Fieldjay text.
 
-My dry run with fake hook input and the same program printed exactly this shape (3 rows, count 0). A notice saying `prompt_id: missing` is not a failure: write down what kind of prompt it was (that answers R-7a). Optional: put `{"env": {"HOME": "/tmp/x"}}` in the throwaway project's `.claude/settings.json` and see whether a row lands in `/tmp/x/.fieldjay/coding.db`.
+My dry run fed the program fake hook input for tool runs and only one prompt, so it printed 3 rows and count 0. The live run has more prompt rows (one per typed prompt): expect 6 rows in all, 4 `coding.prompt` and 2 `coding.tool_output`, more if Claude runs any other tool. A notice saying `prompt_id: missing` is not a failure: write down what kind of prompt it was (that answers R-7a). Optional: put `{"env": {"HOME": "/tmp/x"}}` in the throwaway project's `.claude/settings.json` and see whether a row lands in `/tmp/x/.fieldjay/coding.db`.
 
 ## 5. Rollback
 
