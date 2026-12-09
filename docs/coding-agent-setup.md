@@ -1,6 +1,6 @@
 # The coding-agent session-start hook: install, check, roll back (F-51.5)
 
-Status: **checked in all three clients, not done (2026-12-08 and 2026-12-09).** The hook was installed on the owner's machine on 2026-12-08 by a Claude Code subagent running the ticket's own scripts, with the owner's explicit go; every Terminal row (A, B1 to B4) passed live on Claude Code 2.1.339. **This run deviated from the ticket's Model line**, which says "The owner runs every command that touches `~/.claude`, and makes every observation": on 2026-12-08 the owner told Claude to have subagents run the headless and terminal checks and the ticket's scripts. On 2026-12-09 a Claude subagent drove VS Code and the Desktop Code tab (section 4.3), again not the owner by hand. In VS Code every A row and B1 passed and B2 and B3 FAIL (no notice on screen). In the Desktop Code tab the A rows passed except clear (it runs as startup), B1 passed, and B2 and B3 FAIL (no notice on screen). The owner decides whether these vendor behaviours are accepted. Row C (a real due reminder arrives) is **pending F-51.9**. The F-51.5 ticket in [`docs/steps.md`](steps.md) says its row is not done until rows A and B1 to B4 pass in every client, so the ticket is not done.
+Status: **checked in all three clients, not done (2026-12-08 and 2026-12-09).** The hook was installed on the owner's machine on 2026-12-08 by a Claude Code subagent running the ticket's own scripts, with the owner's explicit go; every Terminal row (A, B1 to B4) passed live on Claude Code 2.1.339. **This run deviated from the ticket's Model line**, which says "The owner runs every command that touches `~/.claude`, and makes every observation": on 2026-12-08 the owner told Claude to have subagents run the headless and terminal checks and the ticket's scripts. On 2026-12-09 a Claude subagent drove VS Code and the Desktop Code tab (section 4.3), again not the owner by hand. In VS Code every A row and B1 passed and B2 and B3 FAIL (no notice on screen). In the Desktop Code tab the A rows passed except clear (it runs as startup), B1 passed, and B2 and B3 FAIL (no notice on screen). The owner decides whether these vendor behaviours are accepted. Row C (a real due reminder arrives) is **pending F-51.9**. The F-51.5 ticket in [`docs/steps.md`](steps.md) says its row is not done until rows A and B1 to B4 pass in every client where the row applies, so the ticket is not done.
 
 In n8n terms: a new trigger node, "session starts", whose output is pasted into the model's context. The program behind it is `fieldjay-coding due` (F-51.4). If that node fails, the workflow carries on and you see a notice.
 
@@ -187,7 +187,7 @@ In B2 the only notice on screen in either app was an unrelated one from another 
 Failed with non-blocking status code: Error occurred while executing hook command: ENOENT: no such file or directory, posix_spawn '<HOME>/.fieldjay/bin/fieldjay-coding'
 ```
 
-VS Code's own log holds the same two texts (`Hook SessionStart:startup (SessionStart) error: status code 2` for B2; `Hook command failed to spawn (SessionStart:startup): ENOENT: ...` for B3).
+VS Code's own log holds the same error lines (`Hook SessionStart:startup (SessionStart) error: status code 2` for B2; `Hook command failed to spawn (SessionStart:startup): ENOENT: ...` for B3).
 
 Findings of this round:
 
@@ -199,7 +199,7 @@ Findings of this round:
 Deviations and surprises, one line each:
 
 - A Claude subagent drove the apps; the owner did not do it by hand.
-- The owner's concurrent typing leaked into some prompts. Each polluted attempt was discarded and redone, and no row was affected.
+- The owner's concurrent typing leaked into some prompts. One polluted attempt (VS Code `@`) was discarded and redone; in the others the reply, read from the transcript, still answered the right question, so no row was affected.
 - One VS Code B2 attempt left `coding.db` unreadable (mode 000) for 2 min 26 s, over the runbook's 2-minute rule, and produced no session because the New session click kept failing. Two more failed attempts followed, each restored to mode 600. The B2 break that gave the result lasted 28 s in VS Code and 4 s in Desktop; the B3 breaks lasted 27 s and 4 s.
 - Desktop's resume row used the "Resume previous session" button, not a reopen from the sidebar.
 
@@ -214,7 +214,7 @@ Deviations and surprises, one line each:
 
 ## 6. Open items
 
-- **The owner decides on the five FAIL cells.** The VS Code and Desktop Code tab checks ran on 2026-12-09 (section 4.3). Five cells FAIL: VS Code B2 and B3 (no notice on screen), and Desktop A clear (runs as `startup`), B2 and B3 (no notice on screen). In the four no-notice cells the session went on and the model saw nothing; in Desktop A clear the hook fired and printed, as `startup`. The ticket's own Status says the F-51.5 row is not done until rows A and B1 to B4 pass in every client, so the ticket stays open until the owner decides whether these vendor behaviours are accepted.
+- **The owner decides on the five FAIL cells.** The VS Code and Desktop Code tab checks ran on 2026-12-09 (section 4.3). Five cells FAIL: VS Code B2 and B3 (no notice on screen), and Desktop A clear (runs as `startup`), B2 and B3 (no notice on screen). In the four no-notice cells the session went on and the model saw nothing; in Desktop A clear the hook fired and printed, as `startup`. The ticket's own Status says the F-51.5 row is not done until rows A and B1 to B4 pass in every client where the row applies, so the ticket stays open until the owner decides whether these vendor behaviours are accepted.
 - **Row C: pending F-51.9.** A due item arriving as id, cue and `agent-made, not adopted` needs a real reminder, which F-51.9 creates. It does not hold F-51.5 open.
 - **The canary is removed.** It was taken out on 2026-12-09 at 22:29 IST with `bash "$O/a2-canary-remove.sh"`, which printed `canary removed` and `no canary left`. The `fieldjay-coding` entry is the only `SessionStart` entry left in the owner's settings.
 - **The real hook stays installed.** To take it out, use `bash "$O/rollback-f515.sh"` (section 2).
