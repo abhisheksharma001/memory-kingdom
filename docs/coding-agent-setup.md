@@ -1,6 +1,6 @@
 # The coding-agent session-start hook: install, check, roll back (F-51.5)
 
-Status: **partly verified (2026-12-08).** The hook was installed on the owner's machine on 2026-12-08 by a Claude Code subagent running the ticket's own scripts, with the owner's explicit go; every Terminal row (A, B1 to B4) passed live on Claude Code 2.1.339. **This run deviated from the ticket's Model line**, which says "The owner runs every command that touches `~/.claude`, and makes every observation": on 2026-12-08 the owner told Claude to have subagents run the headless and terminal checks and the ticket's scripts. The VS Code and Desktop Code tab columns are **pending the owner**; row C (a real due reminder arrives) is **pending F-51.9**. The F-51.5 ticket in [`docs/steps.md`](steps.md) says its row is not done until rows A and B1 to B4 pass in every client, so the ticket is not fully done.
+Status: **checked in all three clients, not done (2026-12-08 and 2026-12-09).** The hook was installed on the owner's machine on 2026-12-08 by a Claude Code subagent running the ticket's own scripts, with the owner's explicit go; every Terminal row (A, B1 to B4) passed live on Claude Code 2.1.339. **This run deviated from the ticket's Model line**, which says "The owner runs every command that touches `~/.claude`, and makes every observation": on 2026-12-08 the owner told Claude to have subagents run the headless and terminal checks and the ticket's scripts. On 2026-12-09 a Claude subagent drove VS Code and the Desktop Code tab (section 4.3), again not the owner by hand. In VS Code every A row and B1 passed and B2 and B3 FAIL (no notice on screen). In the Desktop Code tab the A rows passed except clear (it runs as startup), B1 passed, and B2 and B3 FAIL (no notice on screen). The owner decides whether these vendor behaviours are accepted. Row C (a real due reminder arrives) is **pending F-51.9**. The F-51.5 ticket in [`docs/steps.md`](steps.md) says its row is not done until rows A and B1 to B4 pass in every client, so the ticket is not done.
 
 In n8n terms: a new trigger node, "session starts", whose output is pasted into the model's context. The program behind it is `fieldjay-coding due` (F-51.4). If that node fails, the workflow carries on and you see a notice.
 
@@ -68,26 +68,26 @@ Never print or paste the `env` or `mcpServers` block of the settings file anywhe
 
 | Item | Value |
 |---|---|
-| Date of the checks | 2026-12-08 |
-| Claude Code (terminal) | 2.1.339 |
+| Date of the checks | 2026-12-08 (terminal), 2026-12-09 (VS Code and Desktop Code tab) |
+| Claude Code (terminal) | 2.1.339 (2026-12-08); 2.1.340 on 2026-12-09 (from the brief, not re-checked; no terminal row was re-run) |
 | Program | `fieldjay-coding`, sha256 starts `4682bca0bab2d888` (matches the runbook), built from `main` at `c1203a0`; the engine code is identical to `f98ecc9`, the commit the runbook names |
 | Canary nonce (Stage A) | `f4797644` |
 | Model used for the checks | `haiku` (`claude --model haiku`) |
-| VS Code extension, Claude desktop app | not checked: pending the owner |
+| VS Code extension, Claude desktop app | 2.1.340 and 18.35363.2 (section 4.3) |
 
 ## 4. Results
 
-Terminal column: filled from the two rounds in sections 4.1 and 4.2. VS Code and Desktop Code tab columns: **pending owner** (nobody has run them, so they are neither PASS nor FAIL). Row C needs a real reminder and is recorded inside F-51.9.
+Terminal column: filled from the two rounds in sections 4.1 and 4.2. VS Code and Desktop Code tab columns: filled from the third round, section 4.3 (per-check detail there). Row C needs a real reminder and is recorded inside F-51.9.
 
 | Check | Terminal | VS Code | Desktop Code tab |
 |---|---|---|---|
-| A startup / clear / compact / resume (nonce quoted, right source) | PASS | pending owner | pending owner |
+| A startup / clear / compact / resume (nonce quoted, right source) | PASS | PASS | FAIL on clear (runs as `startup`); startup, compact, resume PASS |
 | A fork prints no new line | PASS | n/a | n/a |
 | A `-p` cross-check | PASS | n/a | n/a |
-| A `@` file in the opening prompt | PASS | pending owner | pending owner |
-| B1 nothing due, no notice | PASS | pending owner | pending owner |
-| B2 program error: notice shown, Claude saw nothing | PASS | pending owner | pending owner |
-| B3 program missing: notice, session goes on | PASS | pending owner | pending owner |
+| A `@` file in the opening prompt | PASS | PASS | PASS |
+| B1 nothing due, no notice | PASS | PASS | PASS |
+| B2 program error: notice shown, Claude saw nothing | PASS | FAIL: no notice on screen | FAIL: no notice on screen |
+| B3 program missing: notice, session goes on | PASS | FAIL: no notice on screen | FAIL: no notice on screen |
 | B4 added start time under 1 s | PASS | n/a | n/a |
 | C due item arrives as id, cue, "agent-made, not adopted" | pending F-51.9 | pending F-51.9 | pending F-51.9 |
 
@@ -147,6 +147,62 @@ SessionStart:resume hook success: FAUNA canary f4797644 source=resume
 
 Secondary note, not the basis for the PASS: the string `source=fork` appears in none of the four transcripts that hold the A rows.
 
+### 4.3 Round 3: VS Code and the Desktop Code tab, driven by a Claude subagent (2026-12-09)
+
+A Claude subagent drove both apps from 2026-12-09 21:18 to 22:31 IST (UTC+0530), in the folder `~/Projects/fauna-research/hook-check`, with the Stage A canary (nonce `f4797644`) and then the Stage B hook. The owner did not run these by hand (see the status above). The replies and notices below were read from the session transcripts and, for VS Code, the extension's log, never from the screen. Everything is "as of 2026-12-09", read on this machine.
+
+| Item | Value |
+|---|---|
+| VS Code extension | 2.1.340 |
+| Claude Desktop app | 18.35363.2 |
+| Desktop Code tab `/status` | Claude Code 2.1.335 (Desktop runs its own copy, older than the 2.1.340 in the terminal and VS Code), model Sonnet 5.5 (Extra high), permissions Auto |
+| Terminal CLI | 2.1.340, from the brief, not re-checked |
+| Runbook was written against | Claude Code 2.1.339, extension 2.1.337, Desktop 18.35363.0 |
+
+| Row | VS Code | Desktop Code tab |
+|---|---|---|
+| A startup | PASS: `SessionStart:startup hook success: FAUNA canary f4797644 source=startup` | PASS: the same line |
+| A clear | PASS: `SessionStart:clear hook success: FAUNA canary f4797644 source=clear` | FAIL: wrong source. The reply quoted only the `source=startup` line. Desktop's `/clear` starts a new session in a new process (new transcript), so the hook runs as `startup`. The hook did fire and print. |
+| A compact | PASS: `SessionStart:compact hook success: FAUNA canary f4797644 source=compact` | PASS: the same line |
+| A resume | PASS: `SessionStart:resume hook success: FAUNA canary f4797644 source=resume` | PASS: the same line. Reached with Desktop's "Resume previous session" button right after a `/clear`; reopening a closed session from the sidebar was not tried. |
+| A fork, A `-p` | n/a | n/a |
+| A `@` file | PASS: the `source=startup` line (vendor bug #101975 did not reproduce) | PASS: the `source=startup` line (mention chip accepted) |
+| B1 nothing due | PASS: session normal, no notice, Q2 gave NONE | PASS: session normal, no SessionStart notice, Q2 gave NONE |
+| B2 program error | FAIL: no notice on screen. The session went on, the canary line was still present, Q2 gave NONE. | FAIL: no notice on screen. The session went on, the canary line was still present, Q2 gave NONE. |
+| B3 program missing | FAIL: no notice on screen. The session went on, Q2 gave NONE. | FAIL: no notice on screen. The session went on, Q2 gave NONE. |
+| B4 | n/a | n/a |
+| C | pending F-51.9 | pending F-51.9 |
+
+In B2 the only notice on screen in either app was an unrelated one from another plugin's prompt hook, not from F-51.5.
+
+**B2 notice, as the session transcript holds it** (both apps, event `SessionStart:startup`, exit 2, non-blocking; `<HOME>` is the home folder):
+
+```text
+[<HOME>/.fieldjay/bin/fieldjay-coding due]: fieldjay-coding due: no reminders shown: <HOME>/.fieldjay: Permission denied (os error 13)
+```
+
+**B3 notice, as the session transcript holds it** (both apps, event `SessionStart:startup`, hook label `Fieldjay: due reminders`, exit 1, non-blocking):
+
+```text
+Failed with non-blocking status code: Error occurred while executing hook command: ENOENT: no such file or directory, posix_spawn '<HOME>/.fieldjay/bin/fieldjay-coding'
+```
+
+VS Code's own log holds the same two texts (`Hook SessionStart:startup (SessionStart) error: status code 2` for B2; `Hook command failed to spawn (SessionStart:startup): ENOENT: ...` for B3).
+
+Findings of this round:
+
+1. **Desktop's `/clear` runs the hook as `startup`, not `clear`.** It is not a defect of the hook: Desktop opens a fresh session and process, so Claude Code sees a startup. The runbook's "A clear" row cannot pass in Desktop as written.
+2. **VS Code and the Desktop Code tab show no hook-failure notice.** Both swallowed the non-blocking SessionStart errors of B2 and B3. The runbook's own rule makes that `FAIL: no notice`. The session and Q2 were fine each time, and the model saw nothing. The terminal shows the notice (round 2); the two apps do not.
+3. **Desktop bundles an older Claude Code, 2.1.335**, in a copy of its own, so its column is not the 2.1.340 of the other two clients.
+4. **The recorder's hook (F-51.8c) fails just as silently in Desktop.** In the Desktop B2 and B3 sessions the recorder's `UserPromptSubmit` hook also failed non-blocking, with no notice on screen. B2: `Failed with non-blocking status code: fieldjay-coding: the folder or the file cannot be made or written; nothing stored`. B3: `Failed with non-blocking status code: /bin/sh: <HOME>/.fieldjay/bin/fieldjay-coding: No such file or directory`. The VS Code B2 transcript was not re-read for this line.
+
+Deviations and surprises, one line each:
+
+- A Claude subagent drove the apps; the owner did not do it by hand.
+- The owner's concurrent typing leaked into some prompts. Each polluted attempt was discarded and redone, and no row was affected.
+- One VS Code B2 attempt left `coding.db` unreadable (mode 000) for 2 min 26 s, over the runbook's 2-minute rule, and produced no session because the New session click kept failing. Two more failed attempts followed, each restored to mode 600. The B2 break that gave the result lasted 28 s in VS Code and 4 s in Desktop; the B3 breaks lasted 27 s and 4 s.
+- Desktop's resume row used the "Resume previous session" button, not a reopen from the sidebar.
+
 ## 5. Findings
 
 1. **Claude Code 2.1.339 puts a prefix in front of hook output.** The model's context holds `SessionStart:<source> hook success: ` before the hook's own text. A question that asks for lines that "start with" `FAUNA canary` or `Fieldjay: ` therefore answers NONE even when the hook worked, a false FAIL (found 2026-12-08). The runbook's two questions now differ. Q (the canary) asks for lines that contain the text, "other than this question", because the canary nonce is a value no other line should hold. Q2 (`Fieldjay: `) asks for lines that start with `Fieldjay: ` once any `SessionStart:<source> hook success: ` prefix in front of it is ignored, because a line that merely mentions `Fieldjay: ` would otherwise give a false FAIL for B1 and B2. The 2026-12-08 checks asked Q2 in the "contains" wording (the transcripts hold it three times and the "starts with" wording not at all). A NONE under "contains" is also a NONE under "starts with", so the B1 and B2 results stand.
@@ -154,11 +210,12 @@ Secondary note, not the basis for the PASS: the string `source=fork` appears in 
 3. **First run is slow, later runs are fast.** The program's first run took 1.15 s, because it creates the database. That is a FAIL of the runbook's Stage B check (first run 0.1 to 0.4 s, pass under 0.5 s). It is harmless against the hook's 5 s timeout. Later runs took 11 to 23 ms.
 4. **B2's notice names the folder, not the file.** The message says `~/.fieldjay: Permission denied`, although only `coding.db` was set to mode 000. The wording is harmless. It is logged here and not fixed.
 5. **The `statusMessage` "Fieldjay: due reminders" was never seen on screen.** The program finishes too fast for the line to show.
+6. **The VS Code and Desktop round (2026-12-09) has its own findings in section 4.3:** Desktop's `/clear` runs the hook as `startup`; neither app shows a hook-failure notice; Desktop bundles Claude Code 2.1.335; the recorder's hook failures are silent in Desktop too.
 
 ## 6. Open items
 
-- **VS Code and Desktop Code tab columns: pending owner.** Every row is `pending owner` in both columns until the owner runs the runbook's VS Code and desktop steps ([`docs/runbooks/f51-5/RUNBOOK.md`](runbooks/f51-5/RUNBOOK.md), Stage A and Stage B). The ticket's own Status says the F-51.5 row is not done until rows A and B1 to B4 pass, and only the Terminal column has them.
+- **The owner decides on the five FAIL cells.** The VS Code and Desktop Code tab checks ran on 2026-12-09 (section 4.3). Five cells FAIL: VS Code B2 and B3 (no notice on screen), and Desktop A clear (runs as `startup`), B2 and B3 (no notice on screen). In the four no-notice cells the session went on and the model saw nothing; in Desktop A clear the hook fired and printed, as `startup`. The ticket's own Status says the F-51.5 row is not done until rows A and B1 to B4 pass in every client, so the ticket stays open until the owner decides whether these vendor behaviours are accepted.
 - **Row C: pending F-51.9.** A due item arriving as id, cue and `agent-made, not adopted` needs a real reminder, which F-51.9 creates. It does not hold F-51.5 open.
-- **The canary is still installed.** The owner removes it when done with `bash "$O/a2-canary-remove.sh"`, which should print `canary removed` and `no canary left`. Keep it until the VS Code and desktop checks have run, because they use it.
+- **The canary is removed.** It was taken out on 2026-12-09 at 22:29 IST with `bash "$O/a2-canary-remove.sh"`, which printed `canary removed` and `no canary left`. The `fieldjay-coding` entry is the only `SessionStart` entry left in the owner's settings.
 - **The real hook stays installed.** To take it out, use `bash "$O/rollback-f515.sh"` (section 2).
-- **Vendor bugs to watch, not FAUNA defects.** The `@` file case (#101975) did not reproduce in the terminal. The ticket's other flags (VS Code delivery of plain SessionStart text, #88086) wait for the VS Code run.
+- **Vendor bugs to watch, not FAUNA defects.** The `@` file case (#101975) did not reproduce in the terminal, in VS Code, or in the Desktop Code tab. The ticket's other flag, VS Code delivery of plain SessionStart text (#88086): the text reached the model in VS Code, since every A row passed there.
