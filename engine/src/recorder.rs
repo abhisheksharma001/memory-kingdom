@@ -518,7 +518,7 @@ mod tests {
         assert_eq!(body_of(&prepared), "db local redacted");
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"],
-            json!({"authorization-header": 1, "github-token": 1, "secret-assignment": 2})
+            json!({"authorization-header": 1, "bearer-token": 1, "github-token": 1, "secret-assignment": 2})
         );
     }
 
@@ -564,7 +564,7 @@ mod tests {
         let header = format!("Bearer {credential}");
         assert_eq!(
             stored(json!({"Authorization": {"value": [header.as_str()]}, "n": "deploy"})),
-            ("bearer deploy redacted".to_string(), json!({"authorization-header": 1}))
+            ("bearer deploy redacted".to_string(), json!({"authorization-header": 1, "bearer-token": 1}))
         );
         for response in [
             json!({"Authorization": {"password": "two words"}, "n": "deploy"}),

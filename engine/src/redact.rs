@@ -14,8 +14,14 @@
 //! Personal data (names, email addresses) is not touched at all.
 //!
 //! Every rule was written from the format the vendor or standard publishes
-//! (the F-51.3 ticket gives each source and the date it was read); no rule
-//! text was copied from another scanner.
+//! (the F-51.3 and F-51.12 tickets give each source and the date it was
+//! read), except as follows. `secret-assignment` and `key-assignment` are
+//! this module's own rules, not formats anyone publishes. `openai-key`'s
+//! `sk-proj-` and `sk-svcacct-` are on no OpenAI page: they come from
+//! secondary sources (an OpenAI community forum post, the maskflare.com
+//! detector page and trivy issue #10794), and that trivy issue proposes the
+//! same `sk-(?:proj|svcacct|admin)-` alternation `openai-key` starts with.
+//! No other rule text was taken from another scanner.
 
 use regex::Regex;
 use std::sync::OnceLock;
@@ -33,7 +39,8 @@ const RESCAN_BYTES: usize = 1024;
 /// of its own output changes nothing, except in one class of inputs
 /// (F-51.3a, issue #230): when the first pass removes text that had stopped
 /// a value rule (a `secret-assignment` value, bare or quoted, or a
-/// `url-password` user name or password), that rule can match on the second
+/// `url-password` user name or password), or had stood before a
+/// `bearer-token`'s word with no word boundary, that rule can match on the second
 /// pass, which may then also replace the `[REDACTED]` together with kept
 /// text next to it and, for a user name, the password after it, up to that
 /// rule's own stop characters (for a bare value: whitespace, a quote, `,` or
@@ -81,6 +88,35 @@ pub enum Redacted {
 struct Rule {
     id: &'static str,
     pattern: &'static str,
+}
+
+/// The value `key-assignment` removes (F-51.12), written once for its three
+/// named groups: 16 or more characters of letters, digits, `_`, `-`, `+`,
+/// `/`, `=` and `.`, at least one a digit, not ending in `.`. The `regex`
+/// crate has no look-around, so each branch fixes where the first digit is:
+/// first, after 1 to 14 other characters, or after 15 or more; only one
+/// branch can match a given value.
+macro_rules! key_value {
+    () => {
+        concat!(
+            r"(?:[0-9][A-Za-z0-9_+/=.-]{14,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{1}[0-9][A-Za-z0-9_+/=.-]{13,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{2}[0-9][A-Za-z0-9_+/=.-]{12,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{3}[0-9][A-Za-z0-9_+/=.-]{11,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{4}[0-9][A-Za-z0-9_+/=.-]{10,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{5}[0-9][A-Za-z0-9_+/=.-]{9,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{6}[0-9][A-Za-z0-9_+/=.-]{8,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{7}[0-9][A-Za-z0-9_+/=.-]{7,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{8}[0-9][A-Za-z0-9_+/=.-]{6,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{9}[0-9][A-Za-z0-9_+/=.-]{5,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{10}[0-9][A-Za-z0-9_+/=.-]{4,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{11}[0-9][A-Za-z0-9_+/=.-]{3,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{12}[0-9][A-Za-z0-9_+/=.-]{2,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{13}[0-9][A-Za-z0-9_+/=.-]{1,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{14}[0-9][A-Za-z0-9_+/=.-]{0,}[A-Za-z0-9_+/=-]",
+            r"|[A-Za-z_+/=.-]{15,}[0-9](?:[A-Za-z0-9_+/=.-]*[A-Za-z0-9_+/=-])?)",
+        )
+    };
 }
 
 /// The rule list. The order matters: a PEM block is removed before the
@@ -137,6 +173,16 @@ const RULES: &[Rule] = &[
     Rule { id: "sendgrid-key", pattern: r"SG\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}" },
     // Anthropic: sk-ant- (API keys sk-ant-api03-..., admin sk-ant-admin...).
     Rule { id: "anthropic-key", pattern: r"sk-ant-[A-Za-z0-9_-]{20,}" },
+    // OpenAI: project (sk-proj-), service-account (sk-svcacct-) and admin
+    // (sk-admin-) keys. Only sk-admin- is on an OpenAI page, in an example
+    // value (API reference, "Create admin API key", read 2026-12-10); the
+    // other two come from secondary sources (the F-51.12 ticket names them)
+    // and are low confidence. No length is stated: 20 is this module's
+    // choice, so the example `sk-admin-1234abcd` is not caught. No left
+    // edge, as for `anthropic-key`: a key glued to a letter in front still
+    // goes. Cost (pinned): a hyphenated name holding `sk-proj-`, `sk-admin-`
+    // or `sk-svcacct-` and 20 more name characters loses that part.
+    Rule { id: "openai-key", pattern: r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}" },
     Rule { id: "supabase-secret-key", pattern: r"sb_secret_[A-Za-z0-9_-]{10,}" },
     Rule { id: "digitalocean-token", pattern: r"do[por]_v1_[A-Za-z0-9]{20,}" },
     Rule { id: "shopify-token", pattern: r"shp(?:at|pa)_[A-Za-z0-9]{20,}" },
@@ -164,6 +210,15 @@ const RULES: &[Rule] = &[
     // "value": "Bearer …"`); in backticks; and with the `ApiKey` scheme
     // (Elasticsearch) and the `DPoP` scheme (RFC 9449 section 7.1).
     Rule { id: "authorization-header", pattern: r#"(?i)(?:proxy-)?authorization(?:["'`]?[ \t]*[:=]|["'`][ \t]*,\s*(?:["']?value["']?[ \t]*:)?)[ \t]*["'`]?(?:bearer|basic|token|bot|apikey|dpop)[ \t]+(?P<s>[A-Za-z0-9._~+/=-]+)"# },
+    // A bare Bearer credential (`curl` echoes, logs): the word `Bearer` in
+    // any letter case (RFC 9110 section 11.1: the scheme is case-insensitive)
+    // after a word boundary, spaces or tabs, then an RFC 6750 section 2.1
+    // `b64token` (letters, digits, `-._~+/`, then any `=`) of 20 or more
+    // characters, this module's choice, so "bearer of bad news" stays. Only
+    // the token goes; the word stays. Cost (pinned): any such run goes, so a
+    // path, a dotted name or a hyphenated phrase of 20 or more characters
+    // after the word is removed too.
+    Rule { id: "bearer-token", pattern: r"\b(?i:bearer)[ \t]+(?P<s>[A-Za-z0-9._~+/-]{20,}=*)" },
     // RFC 3986 section 3.2.1: `scheme://user:password@host`; only the
     // password goes. A password holding an unencoded `@` or `/` (RFC 3986
     // says they must be percent-encoded) loses only its first part.
@@ -180,6 +235,27 @@ const RULES: &[Rule] = &[
     // it) or `tokeniz…` is not a secret name (F-51.3c): `max_tokens: 4096`
     // and `tokenizer = …` stay; cost: `AUTH_TOKENS=…` keeps its value.
     Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
+    // The module's own rule, not a vendor format (F-51.12): a name of
+    // letters, digits, `_`, `.` and `-` that ends in `_key` or `-key`, in any
+    // letter case, in the assignment forms of `secret-assignment`, then a
+    // value of the shape `key_value!` states. A quoted value is the whole
+    // value between its quotes, with any full stops before the closing
+    // quote; a quoted value with any other character in it stays. A bare
+    // value is the run of the value's characters, less full stops at its
+    // end, and has no end condition: when it runs on past another character
+    // (`:`, `@`, `%`, `(`), only the part before that character goes, and
+    // when that part is too short or has no digit, the value stays whole.
+    // Cost: a value of 16 or more characters with a digit goes even when it
+    // is not a secret (a UUID, a dated path, `host_key=db01.example.com`).
+    Rule {
+        id: "key-assignment",
+        pattern: concat!(
+            r#"(?i:[A-Za-z0-9_.-]*[_-]key)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
+            r#"(?:"(?P<s>"#, key_value!(), r#"\.*)""#,
+            r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
+            r#"|(?P<u>"#, key_value!(), r#"))"#,
+        ),
+    },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
@@ -365,15 +441,15 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 35] = [
+    const EXPECTED: [&str; 38] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
         "google-api-key", "slack-token", "slack-webhook", "discord-webhook", "stripe-key",
-        "sendgrid-key", "anthropic-key", "supabase-secret-key", "digitalocean-token",
+        "sendgrid-key", "anthropic-key", "openai-key", "supabase-secret-key", "digitalocean-token",
         "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
-        "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "url-password",
-        "secret-assignment",
+        "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "bearer-token",
+        "url-password", "secret-assignment", "key-assignment",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -503,6 +579,31 @@ mod tests {
                 };
                 (line, secret)
             }
+            "openai-key" => token(g, pick(g, &["sk-proj-", "sk-svcacct-", "sk-admin-"]), URLSAFE, 20),
+            "bearer-token" => {
+                // A quote before the word: `contexts` glues an `x` in front,
+                // and `xBearer` has no word boundary.
+                let secret = format!("{}{}", g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/", 20), "=".repeat(g.below(3)));
+                (format!("'{} {secret}'", pick(g, &["Bearer", "bearer", "BEARER"])), secret)
+            }
+            "key-assignment" => {
+                let name = pick(g, &["SIGNING_KEY", "webhook_key", "stripe-key", "ENCRYPTION_KEY", "license-key"]);
+                // 15 to 55 characters of the value alphabet, a digit put in
+                // at any place, and one more letter when it would end in `.`.
+                let mut secret = g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-+/=.", 15);
+                secret.insert(g.below(secret.len() + 1), char::from(b'0' + g.below(10) as u8));
+                if secret.ends_with('.') {
+                    secret.push('q');
+                }
+                let line = match g.below(5) {
+                    0 => format!("{name}={secret}"),
+                    1 => format!("{name}: \"{secret}\""),
+                    2 => format!("\"{name}\": \"{secret}\""),
+                    3 => format!("{name} {} {secret}", pick(g, &[":=", "?=", "+="])),
+                    _ => format!("{name} = '{secret}'"),
+                };
+                (line, secret)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -556,7 +657,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 35 rules, 8 contexts, 40 generated secrets each.
+        // 38 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -677,7 +778,8 @@ mod tests {
     #[test]
     fn redact_is_idempotent_and_returns_unmatched_text_unchanged() {
         // Property tests: redact(redact(x)) == redact(x); text with no
-        // `:`, `=`, `_`, `-`, digit, or capital letter comes back unchanged.
+        // `:`, `=`, `_`, `-`, digit, or capital letter, and no word `bearer`
+        // before a run of 20 or more letters, comes back unchanged.
         for seed in 0..300u64 {
             let g = Gen::new(seed + 900_000);
             let mut input = String::new();
@@ -751,7 +853,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (11_200, 11_200));
+        assert_eq!((caught, planted_n), (12_160, 12_160));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
@@ -774,10 +876,9 @@ mod tests {
             ("base64 of a token", b64.clone(), b64.clone()),
             ("hex of a token", hex.clone(), hex.clone()),
             ("token split over two lines", format!("{}\n{}", &gh[..20], &gh[20..]), gh[4..20].to_string()),
-            ("unlisted prefix sk-proj-", format!("sk-proj-{}", g.text(URLSAFE, 60)), "sk-proj-".into()),
             ("unlisted prefix GOCSPX-", format!("GOCSPX-{}", g.text(URLSAFE, 28)), "GOCSPX-".into()),
             ("short env name", "MY_APP_PW=s3cr3tvalue".into(), "s3cr3tvalue".into()),
-            ("unlisted prefix behind a secret name", format!("OPENAI_API_KEY=sk-proj-{}", g.text(URLSAFE, 60)), "sk-proj-".into()),
+            ("unlisted prefix behind a secret name", format!("CLIENT_SECRET=GOCSPX-{}", g.text(URLSAFE, 60)), "GOCSPX-".into()),
             ("password in a URL query", format!("https://x.test/login?user=a&pw={}", g.text(ALNUM, 16)), "&pw=".into()),
         ];
         let caught_out: Vec<&str> = out_of_list
@@ -955,7 +1056,7 @@ mod tests {
         // every rule with a named group, a match that starts before the
         // secret finds the same secret or none. This test runs the loop
         // without that term and asks for the same text and counts, on glued
-        // and nested layouts of the five rules with a named group.
+        // and nested layouts of the seven rules with a named group.
         fn without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
             let (mut counts, mut spans) = (Vec::new(), Vec::new());
             for (id, regex) in rules {
@@ -1002,7 +1103,7 @@ mod tests {
         let rules = compile(RULES).expect("the rules compile");
         let piece = |g: &Gen| {
             let (v, w) = (g.text(ALNUM, 12), g.text(ALNUM, 8));
-            match g.below(17) {
+            match g.below(22) {
                 0 => format!("hooks.slack.com/services/{v}/{w}"),
                 1 => format!("hooks.slack.com/services/hooks.slack.com/services/{v}"),
                 2 => format!("discord.com/api/webhooks/{}/{v}", g.text("0123456789", 6)),
@@ -1020,6 +1121,11 @@ mod tests {
                 13 => format!("Authorization: Bearer Authorization: Bearer {v}"),
                 14 => format!("token=\"password: \"{v}\""),
                 15 => format!("api_key='secret='{v}'"),
+                16 => format!("Bearer {v}{w}"),
+                17 => format!("bearer Bearer {v}{w}"),
+                18 => format!("a_key={v}{w}7"),
+                19 => format!("a_key=b_key={v}{w}7"),
+                20 => format!("a_key={v}.{w}7."),
                 _ => format!("{w}token  =  {v}"),
             }
         };
@@ -1036,7 +1142,7 @@ mod tests {
             seen.extend(counts.iter().map(|(id, _)| *id));
             assert_eq!((text, counts), without_the_term(&input, &rules), "seed {seed}: {input:?}");
         }
-        for id in ["slack-webhook", "discord-webhook", "authorization-header", "url-password", "secret-assignment"] {
+        for id in ["slack-webhook", "discord-webhook", "authorization-header", "bearer-token", "url-password", "secret-assignment", "key-assignment"] {
             assert!(seen.contains(id), "{id} never matched");
         }
     }
@@ -1191,6 +1297,173 @@ mod tests {
         // takes after it.
         for input in [format!("ya29_{}", "Ab1-_".repeat(5)), format!("ya29.{}", &"Ab1-_".repeat(4)[..19])] {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f51_12_a_bare_bearer_token_goes_and_the_word_stays() {
+        // A made-up 40-character `b64token`, every character class in it.
+        let token = format!("{}Gh56Ij78", "AbCd1234._~+/-Ef".repeat(2));
+        for (input, output) in [
+            (format!("curl -s -H @h.txt Bearer {token} https://api.example.test"), "curl -s -H @h.txt Bearer [REDACTED] https://api.example.test".to_string()),
+            (format!("log: bearer {token}== sent"), "log: bearer [REDACTED] sent".to_string()),
+            (format!("BEARER\t{token}"), "BEARER\t[REDACTED]".to_string()),
+            (format!("(Bearer  {token})"), "(Bearer  [REDACTED])".to_string()),
+            // The shortest token the rule takes: 20 characters.
+            (format!("Bearer {}", &token[..20]), "Bearer [REDACTED]".to_string()),
+            // A known false hit, pinned so a change shows: 20 letters.
+            ("bearer internationalization".to_string(), "bearer [REDACTED]".to_string()),
+            // So are a path and a phrase with `/` in it.
+            ("the bearer /usr/local/share/applications/thing".to_string(), "the bearer [REDACTED]".to_string()),
+            ("Bearer authentication/authorization flow".to_string(), "Bearer [REDACTED] flow".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (output.clone(), vec![("bearer-token", 1)]), "{input:?}");
+            assert_eq!(text_of(&output).0, output, "a second pass: {input:?}");
+        }
+        // After an `Authorization` name both header rules catch the one span,
+        // and `counts` names both.
+        assert_eq!(
+            text_of(&format!("Authorization: Bearer {token}")),
+            ("Authorization: Bearer [REDACTED]".to_string(), vec![("authorization-header", 1), ("bearer-token", 1)])
+        );
+        // Kept: prose, a token one character short, a letter glued before the
+        // word, and a scheme word with no credential after it.
+        for input in [
+            "the bearer of bad news".to_string(),
+            format!("Bearer {}", &token[..19]),
+            format!("xBearer {token}"),
+            "Bearer token for the API".to_string(),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret() {
+        // Made-up values. Removed: a value of 16 or more characters of the
+        // value alphabet with a digit, the name kept.
+        for (input, output) in [
+            ("SIGNING_KEY=AbCdEfGh12345678Zq9x", "SIGNING_KEY=[REDACTED]"),
+            ("\"webhook_key\": \"q8Zt3mVx9LpR2sYw7NbK\"", "\"webhook_key\": \"[REDACTED]\""),
+            ("stripe-key: 'AbCdEfGh12345678+/=='", "stripe-key: '[REDACTED]'"),
+            ("ENCRYPTION_KEY := AbCdEfGh12345678Zq9x", "ENCRYPTION_KEY := [REDACTED]"),
+            ("export LICENSE-KEY=abcdefghijklmnopq9 next", "export LICENSE-KEY=[REDACTED] next"),
+            ("abcdefghijklmnopq9_key=abcdefghijklmnopq9", "abcdefghijklmnopq9_key=[REDACTED]"),
+            // The `:` forms copied from `secret-assignment`.
+            ("x_key:AbCdEfGh12345678Zq9x", "x_key:[REDACTED]"),
+            ("x_key: AbCdEfGh12345678Zq9x", "x_key: [REDACTED]"),
+            // A dotted value goes whole (owner, 2026-12-04), and a full stop
+            // after a bare value stays; a quoted value takes its full stops.
+            ("SIGNING_KEY=AbCdEfGh12345678.Zq9xWv8uTs7rQp6o", "SIGNING_KEY=[REDACTED]"),
+            ("SIGNING_KEY=AbCdEfGh12345678.", "SIGNING_KEY=[REDACTED]."),
+            ("\"webhook_key\": \"q8Zt3mVx9LpR2sYw7NbK.\"", "\"webhook_key\": \"[REDACTED]\""),
+            // Known false hits, pinned so a change shows.
+            ("idempotency_key=2026-12-04-order-1234", "idempotency_key=[REDACTED]"),
+            ("cache_key=550e8400-e29b-41d4-a716-446655440000", "cache_key=[REDACTED]"),
+            ("partition_key=\"customer_region_2024\"", "partition_key=\"[REDACTED]\""),
+            ("path_key=src/components/v2/Button.tsx", "path_key=[REDACTED]"),
+            ("object_key=uploads/2026/a.png", "object_key=[REDACTED]"),
+            ("host_key=db01.internal.example.com", "host_key=[REDACTED]"),
+            ("config.cache_key=v1.2.3-build.20261204", "config.cache_key=[REDACTED]"),
+            ("if cache_key==abcdefghijklmn12 {", "if cache_key=[REDACTED] {"),
+            // A type with a digit after a name ending in `_KEY` (6 lines of
+            // the cargo registry, 2026-12-10).
+            ("pub const SIGNATURE_KEY: X509HardwareKeyUsageFlags = 1i32;", "pub const SIGNATURE_KEY: [REDACTED] = 1i32;"),
+            // Partly removed, known leftovers: a bare value stops at the first
+            // character outside its alphabet, and the rest is stored.
+            ("x_key=AbCdEfGh12345678Zq9xWv8u:rest", "x_key=[REDACTED]:rest"),
+            ("x_key=AbCdEfGh12345678Zq9xWv8u(rest)", "x_key=[REDACTED](rest)"),
+            ("SIGNING_KEY=AbCdEfGh12345678@host", "SIGNING_KEY=[REDACTED]@host"),
+            ("SIGNING_KEY=AbCdEfGh12345678%2Fmore", "SIGNING_KEY=[REDACTED]%2Fmore"),
+            ("SIGNING_KEY=AbCdEfGh12345678.Zq9x:Wv8uTs7rQp6o", "SIGNING_KEY=[REDACTED]:Wv8uTs7rQp6o"),
+        ] {
+            assert_eq!(text_of(input), (output.to_string(), vec![("key-assignment", 1)]), "{input:?}");
+            assert_eq!(text_of(output).0, output, "a second pass: {input:?}");
+        }
+        // Kept: no digit, under 16 characters (full stops at the end not
+        // counted), a quoted value with another character in it, a call, no
+        // `_` or `-` before `key`, and a run before another character that is
+        // too short or has no digit, however long the rest.
+        for input in [
+            "sort_key=\"created_at\"",
+            "foreign_key: \"users.id\"",
+            "foreign_key: \"public.users.id\"",
+            "partition_key=\"customer_id\"",
+            "primary_key=True",
+            "cacheKey=AbCdEfGh12345678Zq9xWv8u",
+            "monkey=AbCdEfGh12345678Zq9xWv8u",
+            "cache_key = make_key(u)",
+            "let sort_key: String",
+            "-key=server.key",
+            "version_key=1.2.3",
+            "public_key=id_ed25519.pub",
+            "sort_key=\"users:id_2024_region_x\"",
+            "sort_key=\"createdAtDescendingOrderX\"",
+            "x_key=abcdefghijklmn5",
+            "x_key=abcdefghijklmn5.",
+            "x_key=AbCdEfGh1234567!8Zq9xWv8uTs7rQp6oLongTail",
+            "x_key=Ab!CdEfGh12345678Zq9xWv8uTs7rQp6oLongTail",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        // A key id of capitals only and its tail: no digit, so this rule
+        // keeps the value; the AWS rule still takes the key id.
+        let value = format!("{}{}-tail-of-the-value", "AKIA", "Q".repeat(16));
+        assert_eq!(
+            text_of(&format!("x_key={value}")),
+            ("x_key=[REDACTED]-tail-of-the-value".to_string(), vec![("aws-access-key-id", 1)])
+        );
+    }
+
+    #[test]
+    fn f51_12_openai_keys_go_and_the_example_value_stays() {
+        let g = Gen::new(5112);
+        for prefix in ["sk-proj-", "sk-svcacct-", "sk-admin-"] {
+            for body in [g.text(URLSAFE, 20), g.text(URLSAFE, 120)] {
+                let input = format!("key {prefix}{body} end");
+                assert_eq!(text_of(&input), ("key [REDACTED] end".to_string(), vec![("openai-key", 1)]), "{input:?}");
+            }
+            // One character short of the 20 the rule takes.
+            let short = format!("{prefix}{}", g.text(URLSAFE, 19));
+            assert_eq!(text_of(&short), (short.clone(), vec![]), "{short:?}");
+        }
+        // OpenAI's own example value (8 characters after the prefix), and a
+        // prefix not on the list, are kept.
+        for input in ["sk-admin-1234abcd".to_string(), format!("sk-None-{}", g.text(URLSAFE, 40))] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+        // Known false hits, pinned so a change shows: the rule has no left
+        // edge, so a hyphenated name holding a prefix and 20 more name
+        // characters loses that part.
+        for (input, output) in [("helpdesk-admin-notifications-service", "helpde[REDACTED]"), ("task-proj-management-dashboard-v2", "ta[REDACTED]")] {
+            assert_eq!(text_of(input), (output.to_string(), vec![("openai-key", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f51_12_a_second_pass_may_remove_more_after_a_new_rule() {
+        // The class named at `REDACTED`. A capital age key glued before
+        // `bearer` leaves no word boundary there, so the first pass keeps
+        // the token; the second sees `]bearer` and removes it.
+        let g = Gen::new(5113);
+        let token = g.text(ALNUM, 24);
+        let (once, _) = text_of(&format!("AGE-SECRET-KEY-1{}bearer {token}", g.text(BECH32, 58)));
+        assert_eq!(once, format!("[REDACTED]bearer {token}"));
+        let (twice, _) = text_of(&once);
+        assert_eq!(twice, "[REDACTED]bearer [REDACTED]");
+        assert_eq!(text_of(&twice).0, twice);
+        // A `key-assignment` value with a `/` in it had stopped a URL's
+        // password; its removal takes the `/` away, so the second pass
+        // removes the password. The third pass changes nothing.
+        for (input, first) in [
+            ("postgres://user:pw_key=AB/CDEFGH12345678.@host", "postgres://user:pw_key=[REDACTED].@host"),
+            ("postgres://user:pw_key=AB/CD.EFGH12345678@host", "postgres://user:pw_key=[REDACTED]@host"),
+        ] {
+            let (once, _) = text_of(input);
+            assert_eq!(once, first);
+            let (twice, _) = text_of(&once);
+            assert_eq!(twice, "postgres://user:[REDACTED]@host");
+            assert_eq!(text_of(&twice).0, twice);
         }
     }
 }
