@@ -12,6 +12,7 @@ Run it all in your own terminal (not through Claude, not the `!` prompt).
 - In a new folder the trust dialog's default highlight is "No, exit": press Down, then Enter, to accept.
 - Every script makes a dated backup `~/.claude/settings.json.bak-f51-5-<time>` (to the second: wait a few seconds between scripts). Keep them. Today your file has no SessionStart key and mode 600.
 - The scripts are the ticket's blocks, unchanged. Once per terminal: `O="$(git -C ~/Projects/fauna-memory rev-parse --show-toplevel)/docs/runbooks/f51-5/owner"` (the scripts live in the repo; until this branch is merged, point `O` at the folder of the worktree that holds it).
+- In the Desktop Code tab `/clear` starts a new session, so the hook runs with `source=startup`, not `source=clear`. VS Code and the Desktop Code tab show no hook-failure notice on screen, so B2 and B3 there are `FAIL: no notice` (seen 2026-12-09, VS Code extension 2.1.340, Desktop 18.35363.2).
 
 ## 1. Stage A: the canary (no program needed)
 ```
