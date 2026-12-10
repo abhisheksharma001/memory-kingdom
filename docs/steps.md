@@ -21991,32 +21991,543 @@ index d6b02ad..493edd2 100644
 
 ### F-51.13 — `fieldjay-coding growth`: a read-only growth report for the coding file
 
-**Status:** registered 2026-12-04; ticket not filled (no copy-exact code, counts or breaks yet).
+**Status:** ticket filled 2026-12-10 from `main` at `cd5ce63`, not built. On 2026-12-10, in a scratch copy of `cd5ce63` (rusqlite 0.41.1 with its bundled SQLite 3.54.1, from the lock file), the planner built the code commit below exactly as written, then ran the whole suite with and without `--features mcp`, clippy both ways, the locked-test checks, the thirteen breaks, cargo-mutants on the diff, and a hand run; then applied the block below with `git apply` to a fresh copy of `cd5ce63` and ran the suite again (same counts). The **Research** lookup was done live the same day, and it changed the registered text in one place: a read-only open of a WAL file that no program has open makes an empty `coding.db-wal` and a `coding.db-shm` and leaves them (the vendor page says only that the two files can be created when the folder can be written; that they stay behind after the connection closes is the planner's own measurement, with the bundled SQLite 3.54.1 through rusqlite 0.41.1, on 2026-12-10), so the registered **Acceptance** "no file SHALL be created" cannot hold with `SQLITE_OPEN_READ_ONLY`. This ticket keeps the read-only open the owner asked for and pins the two files as a disclosed cost (owner question 1, decided (a) on 2026-12-11, below). Two more departures, both run: the usage line does not change, because a locked test pins it whole (`../engine/tests/fieldjay_coding_event.rs` line 176; F-51.8f's `delete` left it unchanged too); and the hand run in **Verify** uses a file the program's own `event` command makes, not a copy of the owner's real file. Changed 2026-12-11: owner question 1 decided (a), and the confidence raised from 0.8 to 0.85; no code, count or break changed. (Before: registered 2026-12-04; ticket not filled (no copy-exact code, counts or breaks yet).)
 **PR:** one, two commits: the code and tests; the docs.
-**Depends on:** F-51.8b (done: the recorder stores events); F-51.8d merged (it rewrites `event` and adds `coding_file()` in the same program, and may change the recorder's reasons); F-51.9 merged (it moves `../engine/src/bin/fieldjay-coding.rs` to engine/src/bin/fieldjay-coding/main.rs and lands last of the earlier tickets on that file). Q2 answered (owner, 2026-12-04). If the planned `doctor` command of [`launch/service-design.md`](launch/service-design.md) is built first, this report becomes part of it.
+**Depends on:** F-51.8b, F-51.8d, F-51.8f and F-51.9, all merged on `cd5ce63` (the program is `../engine/src/bin/fieldjay-coding/main.rs`, with `mcp.rs` beside it). Q2 answered (owner, 2026-12-04). Owner question 1 decided (a) (2026-12-11, below): the code here is option (a). The planned `doctor` command of [`launch/service-design.md`](launch/service-design.md) is not built (no `doctor` in `../engine/src/` on `cd5ce63`), so this report stands alone; a later `doctor` may call it.
 **Blocks:** the owner's delete rule (Q2, deferred until 30 days of these numbers exist; not a step yet).
-**Research:** lookup, on the day: how a read-only SQLite connection opens a WAL file whose `-shm` file it may not write (sqlite.org `wal.html`, section on read-only databases), so the report creates no file and changes no byte.
+**Research:** lookup, done live by the planner on 2026-12-10 (Keenable `fetch_page_content` with `max_age_hours` 0); the builder re-reads section 5 of the first page on the day and stops if its three conditions changed.
+- SQLite, "Write-Ahead Logging", section 5 "Read-Only Databases", `https://www.sqlite.org/wal.html` (live, 2026-12-10; the page says it was last updated 2026-08-25): since 3.22.0 a WAL database that cannot be written "can still be read as long as one or more of the following conditions are met: 1. The -shm and -wal files already exist and are readable. 2. There is write permission on the directory containing the database so that the -shm and -wal files can be created. 3. The database connection is opened using the immutable query parameter." And: "When the last connection to a database closes, that connection does one last checkpoint and then deletes the WAL and its associated shared-memory file".
+- SQLite, "Uniform Resource Identifiers", `https://www.sqlite.org/uri.html` (live, 2026-12-10), on `immutable=1`: SQLite "skips all file locking and change detection on immutable database files. If this query parameter … asserts that a database file is immutable and that file changes anyhow, then SQLite might return incorrect query results and/or SQLITE_CORRUPT errors."
+- SQLite, "Opening A New Database Connection", `https://www.sqlite.org/c3ref/open.html` (live, 2026-12-10): `mode=ro` opens the database "for read-only access, just as if the SQLITE_OPEN_READONLY flag had been set".
+- Measured by the planner on 2026-12-10 with the bundled SQLite 3.54.1 (`rusqlite::version()`), in a temporary folder, never in `~/.fieldjay`: (1) a file made by `open_shared` and closed holds only `coding.db`; a `SQLITE_OPEN_READ_ONLY` open and one read make `coding.db-wal` (0 bytes) and `coding.db-shm` (32,768 bytes), with `coding.db`'s mode (0600 or 0644, as the file had), and leave both after the connection closes; (2) a file copied while a writer had it open (rows still in `coding.db-wal`, as after a crash): the read-only open reads every row, and the bytes of `coding.db` and `coding.db-wal` do not change, while `coding.db-shm`'s do (a reader writes into the index); a read-write open of the same copy moves the rows into `coding.db` and removes `-wal` and `-shm` when it closes; (3) `immutable=1` on a file whose writer still holds rows in `-wal` read 1 row of 3, because it does not read the log; (4) a read-only open of a missing file fails with `SQLITE_CANTOPEN` and makes nothing; (5) in a folder that cannot be written, with no `-wal`, the first read fails with `SQLITE_READONLY` (condition 2 of the page). This answers the registered lookup; nothing else needs one.
 **Model:** Sonnet 5.5 — a read-only command with no secret, trust, scope or deletion rule.
-**Senior review:** required, light — P10 books a senior review for every PR ([`prd/index.md`](prd/index.md), roster row P10); nothing here changes access, stored data, a secret rule or a deletion, and a test pins the read-only open. Opus 5.5, in a session that did not build it.
-**Confidence:** 0.85 — every number comes from columns and files read in the code (`source_event`, the recorder's trace); not run. Not higher: the read-only open of a WAL file without a writable `-shm` is a lookup on the day.
-**Serves:** PRD FR-6 and NFR-9 (a store's growth is known before a retention rule is chosen); owner answer Q2; [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 18 and the silent-failure lesson (the time of the last tool event shows when the recorder stopped storing).
-**Files:** `../engine/src/bin/fieldjay-coding.rs` (as moved by F-51.9: one arm `["growth"]`, one function, the usage line); a new test file in `../engine/tests/` (proposed name `fieldjay_coding_growth.rs`); `steps.md` (this ticket's **Status**); `intentions-v1.md` §11 (one sentence: the owner's growth report); `../.claude/CLAUDE.md` (one bullet).
-**Locked tests:** `../engine/tests/fieldjay_coding_due.rs`, `../engine/tests/fieldjay_coding_close.rs`, `../engine/tests/fieldjay_coding_terminal.rs`, `../engine/tests/fieldjay_coding_event.rs`, and the program's own `mod tests` block as it stands on the base.
-**Today:** no command reports the file's size or growth. Every tool call appends one `coding.tool_output` row of up to 8,192 bytes (`EVENT_BODY_MAX_BYTES`, `../engine/src/lib.rs` line 389); every typed prompt a `coding.prompt` row. A body the recorder could not redact is empty and its trace holds a `withheld` member (`../engine/src/recorder.rs` lines 107 to 109 on `main` at `381c698`). There is no total cap, no deletion and no size printout. Every program command opens the file read-write and creates it if missing (`coding_file`, `../engine/src/bin/fieldjay-coding.rs` lines 249 to 266 on `main` at `381c698`).
-**Change:**
-1. `fieldjay-coding growth` opens `$HOME/.fieldjay/coding.db` read-only (`OpenFlags::SQLITE_OPEN_READ_ONLY`), never through `open_coding_file` or `coding_file`; it does not create the folder or the file, and does not set a mode. A missing file prints one line saying so and exits 0.
-2. For the coding principal and audience only, it prints one line each: per `kind`, the event count and the total body bytes; the size in bytes of `coding.db` and of `coding.db-wal` (0 when absent); the oldest and newest `recorded_at`; the count of events whose trace holds `withheld`, counted in SQL (proposed: `json_extract(trace_ids, '$.withheld') IS NOT NULL`), so only the number, never trace text, reaches the program (senior review of PR #424, n4); the `recorded_at` of the newest `coding.tool_output` event (or "none").
-3. It prints no body, no cue word, no reminder text, no trace content, no `cwd`, no `session_id` and no event id. Exit 0 when printed; exit 1 with one stderr line on an error. It is the owner's terminal command, not a hook.
-4. Tests in the new file: the counts and bytes per kind on a scripted file; the file's bytes and the folder's file list unchanged by a run; a planted body word absent from the output; a missing file left missing; another audience's events not counted.
+**Senior review:** required, light — P10 books a senior review for every PR ([`prd/index.md`](prd/index.md), roster row P10); nothing here changes access, stored data, a secret rule or a deletion, and tests pin the read-only open (breaks 1 and 2). Opus 5.5, in a session that did not build it.
+**Confidence:** 0.85 — run here: on a scratch copy of `cd5ce63` the code commit below, applied as written, passes every test (302 without `--features mcp`, 318 with it), clippy prints nothing both ways, no locked file changes, and each of the thirteen breaks fails exactly the tests the **Breaks** table names. Not higher: a run on the owner's real file, with real sessions writing to it, has not been made. (Before: 0.8, held down by owner question 1, decided (a) on 2026-12-11.)
+**Serves:** PRD FR-6 and NFR-9 (a store's growth is known before a retention rule is chosen); owner answer Q2; [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 18 and the silent-failure lesson (the store time of the newest tool result shows when the recorder stopped storing).
+**Files:** `../engine/src/bin/fieldjay-coding/main.rs` (a paragraph of the module comment, the `OpenFlags` import, one arm `["growth"]`, and four items before `mod tests`: `growth`, `file_bytes`, `KindGrowth`, `growth_text`; the usage line and the test block do not change); `../engine/tests/fieldjay_coding_growth.rs` (new, four tests and their helpers); `intentions-v1.md` §11 (one sentence on the body-limit bullet); `../.claude/CLAUDE.md` (one bullet after F-51.8f's); `steps.md` (this ticket's **Status**).
+**Locked tests:** every file in `../engine/tests/` on `cd5ce63` (`fieldjay_coding_close.rs`, `fieldjay_coding_delete.rs`, `fieldjay_coding_due.rs`, `fieldjay_coding_event.rs`, `fieldjay_coding_terminal.rs`, `mcp_stdio.rs`), which do not change; `../engine/src/bin/fieldjay-coding/main.rs` from `mod tests {` (line 613 on `cd5ce63`) to the end, which does not change; every other file under `../engine/src/` (the library with `recorder.rs`, and `mcp.rs`), which do not change at all.
+**Today** (on `main` at `cd5ce63`):
+1. No command reports the file's size or growth. Every tool call appends one `coding.tool_output` row whose body is at most 8,192 bytes (`EVENT_BODY_MAX_BYTES`, `../engine/src/lib.rs` line 401); every typed prompt a `coding.prompt` row (the two kinds: `../engine/src/recorder.rs` lines 67 and 68). A body the recorder could not redact is empty and its trace, a JSON object, holds a `withheld` member (`../engine/src/recorder.rs` lines 107 to 109). `recorded_at` is the store time SQLite writes (`../engine/src/lib.rs` line 210). There is no total cap, no deletion rule and no size printout.
+2. Every program command opens the file through `coding_file` (`../engine/src/bin/fieldjay-coding/main.rs` lines 266 to 287), which makes the folder and the file when missing, sets 0700 and 0600, and opens with `open_shared` (read-write, WAL).
+3. The usage line (`main.rs` line 110) names `due`, the close commands and `event`, not `delete`; `../engine/tests/fieldjay_coding_event.rs` line 176 pins it whole.
+4. Counts on `cd5ce63`, `--test-threads=1`: `cargo test --manifest-path engine/Cargo.toml` runs 298 tests (the library's 264; the program's 7; 27 in `../engine/tests/`: close 2, delete 5, due 5, event 9, terminal 6; `mcp_stdio.rs` runs 0 without the feature), all passing; with `--features mcp`, 314 (264, 20, 27 and 3).
+**Change:** two commits, in this order. The first is given as the exact diff the planner built and ran on `cd5ce63`; save the block to a file and apply it with `git apply` (it must apply with no offset), then check the result with the commands in **Verify**.
+
+1. **Code and tests** `F-51.13: fieldjay-coding growth, a read-only growth report`. What it does:
+   - `fieldjay-coding growth` (no other argument; `growth` with any argument falls to the usage error, exit 2, as today) reads `HOME` (missing or empty: exit 1, `fieldjay-coding growth: HOME is not set`), then the size of `$HOME/.fieldjay/coding.db` with `std::fs::metadata`. No such file (or no folder): it prints `No coding file at ~/.fieldjay/coding.db: nothing is recorded yet.` and exits 0, having opened nothing. It reads the size of `coding.db-wal` (0 when there is none) before opening.
+   - It opens the file with `Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)`: not `coding_file`, `open_coding_file`, `open_shared` or `open`; no `SQLITE_OPEN_CREATE`; no mode set; no `PRAGMA`. rusqlite's own 5,000 ms busy timeout stays.
+   - One `SELECT … GROUP BY kind ORDER BY kind` over `source_event` for `PRINCIPAL` and `AUDIENCE`, so every number comes from one snapshot: per kind, `count(*)`, `sum(octet_length(body))` (bytes, not characters), `min` and `max` of `recorded_at`, and the number of events whose trace is valid JSON with a `withheld` member (`CASE WHEN json_valid(trace_ids) THEN json_extract(trace_ids, '$.withheld') IS NOT NULL ELSE 0 END`, so a trace that is not JSON counts 0 instead of failing the query). Only that count leaves SQL; no trace, body, id, session or `cwd` is read into the program.
+   - It prints, on stdout, in this order: `coding.db: <n> bytes`; `coding.db-wal: <n> bytes`; `events of this coding agent: <n>, <n> body bytes`; one line per kind, `- <kind>: <n> event(s), <n> body bytes`; `oldest event stored: <time|none>`; `newest event stored: <time|none>`; `newest tool result stored: <time|none>` (the `coding.tool_output` kind's newest); `bodies the recorder withheld: <n>`. A kind and a store time are printed with `escape_debug`, so a hand-written control character cannot reach the terminal. Exit 0. Any SQLite or file error: nothing on stdout, `fieldjay-coding growth: <error>` on stderr, exit 1 (it is the owner's terminal command, like the close commands, which print rusqlite's text too; that text holds no row value).
+   - The new test file (four tests, each with its own temporary `HOME`; `PLANTED` is `zebrafinch`, put in every text field of the scripted file). No test writes the program's principal id as a literal: `record_prompt` records one prompt with the program's own `event prompt` and reads the principal from that row.
+     - `growth_counts_the_coding_audience_s_events_and_body_bytes_per_kind_and_prints_no_text`: a scripted file, still open in the test (its rows in `coding.db-wal`), holding for the program's principal and the coding audience a prompt the program recorded, a reminder, a second prompt (with `é`), three tool results (one withheld, one whose trace is a JSON array), and a hand-written event whose kind holds an escape sequence and whose trace is not JSON; and events of another audience and another principal, older, newer and withheld. The output equals the expected eleven lines exactly (7 events, 97 body bytes), and holds no planted word, no id prefix, no session, no `cwd`.
+     - `growth_changes_no_byte_of_the_file_or_its_log_and_makes_or_removes_no_file`: the scripted file copied while open, so no program has the copy open and its rows are in its `-wal`; folder 0755, files 0644. After the run the folder holds the same three names and modes, `coding.db` and `coding.db-wal` have the same bytes, and the folder keeps 0755.
+     - `growth_with_no_file_says_so_and_makes_nothing_and_exits_1_when_it_cannot_look`: no folder, then an empty folder (0755): the one line, exit 0, nothing made, the mode kept; a folder made 0000 for the run (the size cannot be read): exit 1, nothing on stdout, one stderr line ending `coding.db: Permission denied (os error 13)`; no `HOME`: exit 1 and the one stderr line.
+     - `growth_on_a_file_no_program_has_open_leaves_an_empty_log_and_its_index_until_the_next_write`: the disclosed cost owner question 1 accepted (decided (a)), pinned: on a closed file, `coding.db` keeps its bytes and mode, and the folder gains an empty `coding.db-wal` and a non-empty `coding.db-shm`, both 0600 like the file; the recorder's next run (`event prompt`), which writes and closes the file last, leaves `coding.db` alone again.
+
+````diff
+diff --git a/engine/src/bin/fieldjay-coding/main.rs b/engine/src/bin/fieldjay-coding/main.rs
+index b69c49e..dab5d33 100644
+--- a/engine/src/bin/fieldjay-coding/main.rs
++++ b/engine/src/bin/fieldjay-coding/main.rs
+@@ -53,6 +53,20 @@
+ //! compacts, so running the same command again finishes an earlier run that
+ //! could not. Exit 0 when deleted text is in none of the three files, 1
+ //! otherwise. No hook and no MCP tool calls it.
++//!
++//! `fieldjay-coding growth` is the owner's read-only growth report (F-51.13):
++//! for the coding principal and audience, the events and their body bytes in
++//! all and per kind, the bytes of `coding.db` and `coding.db-wal`, the oldest
++//! and newest store times, the store time of the newest tool result, and how
++//! many bodies the recorder withheld, counted in SQL. It opens the file with
++//! `SQLITE_OPEN_READ_ONLY`, never through `coding_file`: it makes no folder
++//! and sets no mode, and it prints no body, cue word, reminder text, trace,
++//! `cwd`, session or id. When no other program has the file open, SQLite
++//! itself makes an empty `coding.db-wal` and a `coding.db-shm` for the read
++//! (sqlite.org `wal.html` section 5) and, as measured with SQLite 3.54.1,
++//! leaves them; a program that writes the file removes them when it closes and
++//! no other program has it open. No file prints one line and exits 0; an error
++//! prints one line on stderr and exits 1. No hook and no MCP tool calls it.
+
+ use fieldjay_engine::delete::{
+     delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
+@@ -64,7 +78,7 @@ use fieldjay_engine::{
+     DuePage, DueReason, NewSourceEvent, OpenSharedError, RequestReport, SourceTrust,
+     DUE_DEFAULT_MAX_ITEMS, DUE_DEFAULT_PREVIEW_BYTES,
+ };
+-use rusqlite::{Connection, ErrorCode};
++use rusqlite::{Connection, ErrorCode, OpenFlags};
+ use fieldjay_engine::recorder::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
+ use std::io::{BufRead, IsTerminal, Read, Write};
+ use std::os::unix::fs::PermissionsExt;
+@@ -106,6 +120,7 @@ fn main() -> ExitCode {
+         ["adopt", id] => close(Close::Adopt, id),
+         ["unadopt", id] => close(Close::Unadopt, id),
+         ["delete", what] => delete(what),
++        ["growth"] => growth(),
+         _ => {
+             eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
+             ExitCode::from(2)
+@@ -609,6 +624,106 @@ fn delete_on(conn: &Connection, what: &str, input: &mut dyn BufRead, out: &mut d
+     Ok(scrub.clean())
+ }
+
++/// `fieldjay-coding growth`: the report on stdout and exit 0, or one line on
++/// stderr and exit 1.
++fn growth() -> ExitCode {
++    match growth_text() {
++        Ok(text) => {
++            let _ = std::io::stdout().write_all(text.as_bytes());
++            ExitCode::SUCCESS
++        }
++        Err(error) => {
++            eprintln!("fieldjay-coding growth: {error}");
++            ExitCode::from(1)
++        }
++    }
++}
++
++/// The bytes of the file at `path`, or `None` when there is no such file.
++fn file_bytes(path: &std::path::Path) -> Result<Option<u64>, String> {
++    match std::fs::metadata(path) {
++        Ok(meta) => Ok(Some(meta.len())),
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
++        Err(error) => Err(format!("{}: {error}", path.display())),
++    }
++}
++
++/// One kind's numbers in the growth report.
++struct KindGrowth {
++    kind: String,
++    events: i64,
++    body_bytes: i64,
++    oldest: String,
++    newest: String,
++    withheld: i64,
++}
++
++/// The growth report as plain text. Opens `$HOME/.fieldjay/coding.db`
++/// read-only, never through `coding_file`; makes no folder and sets no mode.
++fn growth_text() -> Result<String, String> {
++    let home = std::env::var_os("HOME")
++        .filter(|home| !home.is_empty())
++        .ok_or("HOME is not set")?;
++    let dir = std::path::Path::new(&home).join(".fieldjay");
++    let path = dir.join("coding.db");
++    let Some(db_bytes) = file_bytes(&path)? else {
++        return Ok(String::from("No coding file at ~/.fieldjay/coding.db: nothing is recorded yet.\n"));
++    };
++    let wal_bytes = file_bytes(&dir.join("coding.db-wal"))?.unwrap_or(0);
++    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
++        .map_err(|error| error.to_string())?;
++    // One statement, so every number comes from one snapshot. Of a trace, only
++    // whether it holds `withheld` is read, and only as a count.
++    let mut statement = conn
++        .prepare(
++            "SELECT kind, count(*), sum(octet_length(body)), min(recorded_at), max(recorded_at),
++                    sum(CASE WHEN json_valid(trace_ids) THEN json_extract(trace_ids, '$.withheld') IS NOT NULL ELSE 0 END)
++             FROM source_event WHERE principal_id = ?1 AND audience = ?2
++             GROUP BY kind ORDER BY kind",
++        )
++        .map_err(|error| error.to_string())?;
++    let kinds: Vec<KindGrowth> = statement
++        .query_map([PRINCIPAL, AUDIENCE], |row| {
++            Ok(KindGrowth {
++                kind: row.get(0)?,
++                events: row.get(1)?,
++                body_bytes: row.get(2)?,
++                oldest: row.get(3)?,
++                newest: row.get(4)?,
++                withheld: row.get(5)?,
++            })
++        })
++        .and_then(|rows| rows.collect())
++        .map_err(|error| error.to_string())?;
++    let events: i64 = kinds.iter().map(|kind| kind.events).sum();
++    let body_bytes: i64 = kinds.iter().map(|kind| kind.body_bytes).sum();
++    let mut text = format!(
++        "coding.db: {db_bytes} bytes\ncoding.db-wal: {wal_bytes} bytes\nevents of this coding agent: {events}, {body_bytes} body bytes\n"
++    );
++    for kind in &kinds {
++        text.push_str(&format!(
++            "- {}: {} event(s), {} body bytes\n",
++            kind.kind.escape_debug(),
++            kind.events,
++            kind.body_bytes
++        ));
++    }
++    let oldest = kinds.iter().map(|kind| kind.oldest.as_str()).min().unwrap_or("none");
++    let newest = kinds.iter().map(|kind| kind.newest.as_str()).max().unwrap_or("none");
++    let newest_tool = kinds
++        .iter()
++        .find(|kind| kind.kind == "coding.tool_output")
++        .map_or("none", |kind| kind.newest.as_str());
++    let withheld: i64 = kinds.iter().map(|kind| kind.withheld).sum();
++    text.push_str(&format!(
++        "oldest event stored: {}\nnewest event stored: {}\nnewest tool result stored: {}\nbodies the recorder withheld: {withheld}\n",
++        oldest.escape_debug(),
++        newest.escape_debug(),
++        newest_tool.escape_debug()
++    ));
++    Ok(text)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::{close_on, Close, AUDIENCE, PRINCIPAL};
+diff --git a/engine/tests/fieldjay_coding_growth.rs b/engine/tests/fieldjay_coding_growth.rs
+new file mode 100644
+index 0000000..a5a2325
+--- /dev/null
++++ b/engine/tests/fieldjay_coding_growth.rs
+@@ -0,0 +1,280 @@
++//! Runs `fieldjay-coding growth`, the owner's read-only growth report
++//! (F-51.13). Each test has its own `HOME`.
++
++use fieldjay_engine::{
++    append_source_event, intend, open_shared, AppendReport, IntendReport, IntentionCue,
++    NewSourceEvent, SourceTrust,
++};
++use std::io::Write;
++use std::os::unix::fs::PermissionsExt;
++use std::path::{Path, PathBuf};
++use std::process::{Command, Output, Stdio};
++
++/// A word put in every text field of the scripted file; it never reaches the
++/// output.
++const PLANTED: &str = "zebrafinch";
++
++/// A new, empty `HOME` for one test.
++fn home(name: &str) -> PathBuf {
++    let home = std::env::temp_dir().join(format!("fieldjay-coding-growth-{name}-{}", std::process::id()));
++    let _ = std::fs::remove_dir_all(&home);
++    std::fs::create_dir(&home).expect("home");
++    home
++}
++
++/// Runs `fieldjay-coding` with `args`, this `HOME` (or none), and `input` on
++/// stdin.
++fn run(home: Option<&Path>, args: &[&str], input: &str) -> Output {
++    let mut command = Command::new(env!("CARGO_BIN_EXE_fieldjay-coding"));
++    command.args(args).env_remove("HOME").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
++    if let Some(home) = home {
++        command.env("HOME", home);
++    }
++    let mut child = command.spawn().expect("run fieldjay-coding");
++    child.stdin.take().expect("stdin").write_all(input.as_bytes()).expect("write stdin");
++    child.wait_with_output().expect("wait")
++}
++
++/// Runs `fieldjay-coding growth` with this `HOME`, or with none.
++fn growth(home: Option<&Path>) -> Output {
++    run(home, &["growth"], "")
++}
++
++/// Records the typed prompt `text` with the program's own recorder, as the
++/// prompt hook does, sets its store time to `at` by hand, and returns the
++/// principal the program stored it under. No program has the file open
++/// after it.
++fn record_prompt(home: &Path, id: &str, text: &str, at: &str) -> String {
++    let input = serde_json::json!({
++        "session_id": "ses_zebrafinch", "prompt_id": id, "cwd": "/work/zebrafinch",
++        "hook_event_name": "UserPromptSubmit", "prompt": text,
++    });
++    let output = run(Some(home), &["event", "prompt"], &input.to_string());
++    assert_eq!(output.status.code(), Some(0), "{output:?}");
++    let conn = open_shared(&home.join(".fieldjay/coding.db"), 2000).expect("open_shared");
++    let event_id = format!("cc-prompt-{id}");
++    conn.execute("UPDATE source_event SET recorded_at = ?1 WHERE event_id = ?2", [at, event_id.as_str()])
++        .expect("store time");
++    conn.query_row("SELECT principal_id FROM source_event WHERE event_id = ?1", [event_id], |row| row.get(0))
++        .expect("principal")
++}
++
++/// Every file in `dir`, sorted: its name, its bytes, and its mode.
++fn files(dir: &Path) -> Vec<(String, Vec<u8>, u32)> {
++    let mut files: Vec<(String, Vec<u8>, u32)> = std::fs::read_dir(dir)
++        .expect("read_dir")
++        .map(|entry| {
++            let entry = entry.expect("entry");
++            let mode = entry.metadata().expect("metadata").permissions().mode() & 0o777;
++            (entry.file_name().to_string_lossy().into_owned(), std::fs::read(entry.path()).expect("read"), mode)
++        })
++        .collect();
++    files.sort();
++    files
++}
++
++fn bytes(path: &Path) -> u64 {
++    std::fs::metadata(path).expect("metadata").len()
++}
++
++/// Appends one event and sets its store time by hand.
++#[allow(clippy::too_many_arguments)]
++fn add(conn: &rusqlite::Connection, event_id: &str, body: &str, kind: &str, trace: &str, principal: &str, audience: &str, at: &str) {
++    let event = NewSourceEvent {
++        event_id,
++        body,
++        occurred_at: "2026-12-01T00:00:00Z",
++        session_id: "ses_zebrafinch",
++        task_id: "/work/zebrafinch",
++        trace_ids: trace,
++        contract_version: "fieldjay-coding-0.1",
++        kind,
++        principal_id: principal,
++        audience,
++        source_trust: SourceTrust::Untrusted,
++    };
++    assert_eq!(append_source_event(conn, &event).expect("append"), AppendReport::Stored);
++    conn.execute("UPDATE source_event SET recorded_at = ?1 WHERE event_id = ?2", [at, event_id])
++        .expect("store time");
++}
++
++/// The coding file under `home`, left open, its new rows still in
++/// `coding.db-wal`. For the program's principal and the coding audience: a
++/// prompt the program recorded, a reminder, a second prompt (with a two-byte
++/// letter), three tool results (one withheld, one with a trace that is a JSON
++/// array), and a hand-written event whose kind holds an escape sequence and
++/// whose trace is not JSON. Then events of another audience and of another
++/// principal, older and newer, withheld. Every text field holds `PLANTED`.
++fn scripted(home: &Path) -> rusqlite::Connection {
++    let me = record_prompt(home, "zebrafinch-2", "run the tests", "2026-12-03T09:00:00Z");
++    let me = me.as_str();
++    let conn = open_shared(&home.join(".fieldjay/coding.db"), 2000).expect("open_shared");
++    let create = NewSourceEvent {
++        event_id: "evt_gr_zebrafinch",
++        body: "feed the zebrafinch",
++        occurred_at: "2026-11-30T00:00:00Z",
++        session_id: "ses_zebrafinch",
++        task_id: "/work/zebrafinch",
++        trace_ids: "[\"zebrafinch\"]",
++        contract_version: "fieldjay-coding-0.1",
++        kind: "intention.create",
++        principal_id: me,
++        audience: "claude-code",
++        source_trust: SourceTrust::Untrusted,
++    };
++    let cue = IntentionCue::Words { words: &["zebrafinch"], task_scope: None, expires_at: None };
++    assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
++    conn.execute("UPDATE source_event SET recorded_at = '2026-11-30T07:00:00Z' WHERE event_id = 'evt_gr_zebrafinch'", [])
++        .expect("store time");
++    let coding = "claude-code";
++    add(&conn, "cc-prompt-zebrafinch-1", "fix the café zebrafinch", "coding.prompt", r#"{"hook":"UserPromptSubmit","note":"zebrafinch"}"#, me, coding, "2026-12-01T09:00:00Z");
++    add(&conn, "cc-tool-zebrafinch-1", "build ok zebrafinch", "coding.tool_output", r#"{"hook":"PostToolUse","tool":"Bash"}"#, me, coding, "2026-12-02T10:00:00Z");
++    add(&conn, "cc-tool-zebrafinch-2", "", "coding.tool_output", r#"{"hook":"PostToolUse","withheld":"zebrafinch"}"#, me, coding, "2026-12-04T11:00:00Z");
++    add(&conn, "cc-tool-zebrafinch-3", "tests passed", "coding.tool_output", r#"["withheld","zebrafinch"]"#, me, coding, "2026-12-03T12:00:00Z");
++    add(&conn, "evt_gr_note_zebrafinch", "zebrafinch", "test.note\x1b[2J", "not json zebrafinch", me, coding, "2026-12-05T08:00:00Z");
++    add(&conn, "cc-tool-other-audience", "other audience zebrafinch", "coding.tool_output", r#"{"withheld":"zebrafinch"}"#, me, "light-harness", "2026-12-09T00:00:00Z");
++    add(&conn, "cc-prompt-other-audience", "older zebrafinch", "coding.prompt", "{}", me, "light-harness", "2026-11-01T00:00:00Z");
++    add(&conn, "cc-tool-other-principal", "other principal zebrafinch", "coding.tool_output", r#"{"withheld":"zebrafinch"}"#, "prn_other", coding, "2026-12-31T00:00:00Z");
++    conn
++}
++
++/// What the report prints for the scripted file, with these file sizes.
++fn scripted_report(db: u64, wal: u64) -> String {
++    // The program prints the escape character escaped, as `escape_debug` does.
++    let escape = '\x1b'.escape_debug();
++    format!(
++        "coding.db: {db} bytes\n\
++         coding.db-wal: {wal} bytes\n\
++         events of this coding agent: 7, 97 body bytes\n\
++         - coding.prompt: 2 event(s), 37 body bytes\n\
++         - coding.tool_output: 3 event(s), 31 body bytes\n\
++         - intention.create: 1 event(s), 19 body bytes\n\
++         - test.note{escape}[2J: 1 event(s), 10 body bytes\n\
++         oldest event stored: 2026-11-30T07:00:00Z\n\
++         newest event stored: 2026-12-05T08:00:00Z\n\
++         newest tool result stored: 2026-12-04T11:00:00Z\n\
++         bodies the recorder withheld: 1\n"
++    )
++}
++
++#[test]
++fn growth_counts_the_coding_audience_s_events_and_body_bytes_per_kind_and_prints_no_text() {
++    let home = home("counts");
++    // A session has the file open: the rows are in `coding.db-wal`.
++    let conn = scripted(&home);
++    let dir = home.join(".fieldjay");
++    let (db, wal) = (bytes(&dir.join("coding.db")), bytes(&dir.join("coding.db-wal")));
++    assert!(wal > 0);
++    let output = growth(Some(&home));
++    let stdout = String::from_utf8(output.stdout).expect("utf-8");
++    assert_eq!((output.status.code(), stdout.as_str()), (Some(0), scripted_report(db, wal).as_str()));
++    assert!(output.stderr.is_empty(), "{:?}", output.stderr);
++    // No body, cue word, reminder text, trace, `cwd`, session or id.
++    assert!(!stdout.contains(PLANTED), "{stdout}");
++    for id in ["cc-", "evt_", "ses_", "/work", "hook", "Bash"] {
++        assert!(!stdout.contains(id), "{id}: {stdout}");
++    }
++    drop(conn);
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn growth_changes_no_byte_of_the_file_or_its_log_and_makes_or_removes_no_file() {
++    // The scripted file is copied while it is open, so the copy is a file no
++    // program has open whose rows are still in its write-ahead log, as after
++    // a crash. A read-write open would move them into `coding.db` and remove
++    // the log when it closed.
++    let source = home("source");
++    let conn = scripted(&source);
++    let home = home("unchanged");
++    let dir = home.join(".fieldjay");
++    std::fs::create_dir(&dir).expect("folder");
++    for name in ["coding.db", "coding.db-wal", "coding.db-shm"] {
++        std::fs::copy(source.join(".fieldjay").join(name), dir.join(name)).expect("copy");
++        std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o644)).expect("chmod");
++    }
++    drop(conn);
++    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("chmod");
++    let before = files(&dir);
++    let output = growth(Some(&home));
++    assert_eq!(output.status.code(), Some(0), "{output:?}");
++    let stdout = String::from_utf8(output.stdout).expect("utf-8");
++    assert_eq!(stdout, scripted_report(bytes(&dir.join("coding.db")), bytes(&dir.join("coding.db-wal"))));
++    let after = files(&dir);
++    // The same three files with the same modes, and the same bytes in
++    // `coding.db` and `coding.db-wal`. `coding.db-shm` is SQLite's index of
++    // the log; a reader writes into it.
++    let names = |files: &[(String, Vec<u8>, u32)]| files.iter().map(|(name, _, mode)| (name.clone(), *mode)).collect::<Vec<_>>();
++    assert_eq!(names(&after), [("coding.db".to_string(), 0o644), ("coding.db-shm".to_string(), 0o644), ("coding.db-wal".to_string(), 0o644)]);
++    assert_eq!(names(&before), names(&after));
++    assert_eq!((&after[0].1, &after[2].1), (&before[0].1, &before[2].1));
++    assert_eq!(std::fs::metadata(&dir).expect("metadata").permissions().mode() & 0o777, 0o755);
++    let _ = std::fs::remove_dir_all(&source);
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn growth_with_no_file_says_so_and_makes_nothing_and_exits_1_when_it_cannot_look() {
++    let home = home("missing");
++    let line = "No coding file at ~/.fieldjay/coding.db: nothing is recorded yet.\n";
++    // No folder.
++    let output = growth(Some(&home));
++    assert_eq!((output.status.code(), String::from_utf8_lossy(&output.stdout).as_ref()), (Some(0), line));
++    assert!(output.stderr.is_empty(), "{output:?}");
++    assert!(!home.join(".fieldjay").exists());
++    // An empty folder keeps its mode and stays empty.
++    std::fs::create_dir(home.join(".fieldjay")).expect("folder");
++    std::fs::set_permissions(home.join(".fieldjay"), std::fs::Permissions::from_mode(0o755)).expect("chmod");
++    let output = growth(Some(&home));
++    assert_eq!((output.status.code(), String::from_utf8_lossy(&output.stdout).as_ref()), (Some(0), line));
++    assert!(files(&home.join(".fieldjay")).is_empty());
++    assert_eq!(std::fs::metadata(home.join(".fieldjay")).expect("metadata").permissions().mode() & 0o777, 0o755);
++    // A folder that cannot be searched: the size cannot be read, so one line
++    // on stderr and exit 1, not "no coding file".
++    std::fs::set_permissions(home.join(".fieldjay"), std::fs::Permissions::from_mode(0o000)).expect("chmod");
++    let output = growth(Some(&home));
++    std::fs::set_permissions(home.join(".fieldjay"), std::fs::Permissions::from_mode(0o755)).expect("chmod");
++    assert_eq!(output.status.code(), Some(1), "{output:?}");
++    assert!(output.stdout.is_empty());
++    let stderr = String::from_utf8_lossy(&output.stderr);
++    assert!(stderr.starts_with("fieldjay-coding growth: ") && stderr.ends_with("coding.db: Permission denied (os error 13)\n"), "{stderr}");
++    // No `HOME`: one line on stderr, exit 1.
++    let output = growth(None);
++    assert_eq!(output.status.code(), Some(1));
++    assert!(output.stdout.is_empty());
++    assert_eq!(String::from_utf8_lossy(&output.stderr), "fieldjay-coding growth: HOME is not set\n");
++    let _ = std::fs::remove_dir_all(&home);
++}
++
++#[test]
++fn growth_on_a_file_no_program_has_open_leaves_an_empty_log_and_its_index_until_the_next_write() {
++    // A disclosed cost (sqlite.org wal.html section 5, measured): a read-only
++    // open of a WAL file with no `-wal` and `-shm` makes both when the folder
++    // can be written, and leaves them; a program that writes the file removes
++    // them when it closes and no other program has it open.
++    let home = home("closed");
++    let dir = home.join(".fieldjay");
++    record_prompt(&home, "1", "hello", "2026-12-01T09:00:00Z");
++    let before = files(&dir);
++    assert_eq!(before.len(), 1);
++    let output = growth(Some(&home));
++    assert_eq!(output.status.code(), Some(0), "{output:?}");
++    assert_eq!(
++        String::from_utf8_lossy(&output.stdout),
++        format!(
++            "coding.db: {} bytes\ncoding.db-wal: 0 bytes\nevents of this coding agent: 1, 5 body bytes\n- coding.prompt: 1 event(s), 5 body bytes\noldest event stored: 2026-12-01T09:00:00Z\nnewest event stored: 2026-12-01T09:00:00Z\nnewest tool result stored: none\nbodies the recorder withheld: 0\n",
++            before[0].1.len()
++        )
++    );
++    let after = files(&dir);
++    assert_eq!(after[0], before[0]);
++    assert_eq!(
++        after.iter().map(|(name, bytes, mode)| (name.as_str(), !bytes.is_empty(), *mode)).collect::<Vec<_>>(),
++        [("coding.db", true, 0o600), ("coding.db-shm", true, 0o600), ("coding.db-wal", false, 0o600)]
++    );
++    // The recorder's next run writes the file and closes it last.
++    let input = r#"{"session_id":"s","prompt_id":"2","cwd":"/w","hook_event_name":"UserPromptSubmit","prompt":"again"}"#;
++    assert_eq!(run(Some(&home), &["event", "prompt"], input).status.code(), Some(0));
++    assert_eq!(files(&dir).len(), 1);
++    let _ = std::fs::remove_dir_all(&home);
++}
+````
+
+2. **Docs** `docs(F-51.13): the growth report`. Byte-level edits; each old text occurs once on `cd5ce63`; none is a line PR #455 (F-51.12's build) edits.
+   - `intentions-v1.md` line 236 (§11, the body-limit bullet): after `The engine refuses a longer one.` add one space and this sentence:
+
+     ```text
+     Recorded events are kept (owner, Q2, 2026-12-04): the owner's read-only report, `fieldjay-coding growth` (F-51.13), prints their count and body bytes in all and per kind, the bytes of `coding.db` and `coding.db-wal`, the oldest and newest store times, the newest tool result's store time and the number of withheld bodies, so a delete rule can be chosen from 30 days of numbers.
+     ```
+
+   - `../.claude/CLAUDE.md` line 83 (the F-51.8f bullet): after `No receipt is stored.` add a line break and this bullet:
+
+     ```text
+     - F-51.13: `fieldjay-coding growth` is the owner's read-only growth report: for the coding principal and audience, the events and body bytes in all and per kind, the bytes of `coding.db` and `coding.db-wal`, the oldest and newest store times, the newest tool result's store time, and the number of withheld bodies (counted in SQL; no trace leaves SQL). It opens the file with `SQLITE_OPEN_READ_ONLY`, never through `coding_file`, makes no folder and sets no mode, and prints no body, cue word, reminder text, trace, `cwd`, session or id. When no program has the file open, SQLite makes an empty `-wal` and a `-shm` for the read and leaves them until the next writer closes (measured). No file prints one line and exits 0; an error exits 1.
+     ```
+
+   - `steps.md`: this ticket's **Status** becomes `done, PR #<n>` with the build's results, and keeps the old status text.
 **Acceptance:**
-- WHEN the report runs THEN no byte of `coding.db` or `coding.db-wal` SHALL change AND no file SHALL be created or removed in `~/.fieldjay`.
-- WHEN the file holds N events of a kind for the coding audience THEN the report SHALL print N and their total body bytes for that kind.
-- WHEN a body, a cue word or a trace holds a word THEN that word SHALL NOT appear in the output.
-- WHEN `~/.fieldjay/coding.db` does not exist THEN the report SHALL say so, create nothing, and exit 0.
-- WHEN events of another audience are in the file THEN they SHALL NOT be counted.
-- WHEN the read-only flag is replaced by a read-write open THEN a test SHALL fail.
-**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → all pass, the count rising by the new tests only; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` prints nothing; the block check prints `locked-ok`; a hand run on a scratch `HOME` holding a copy of a real file prints the lines above and `shasum` of the copy is the same before and after.
-**Must not:** open the file read-write or through `open_coding_file` or `coding_file`; write, delete, vacuum or checkpoint; read into the program, or print, bodies, cue words, reminder text, trace content, `cwd` or ids (the `withheld` count of **Change** 2 is taken in SQL, and only the number is read); add a flag that chooses the file, the principal or the audience; add a hook; add a dependency; propose or apply a delete rule (Q2 is deferred).
+- WHEN `fieldjay-coding growth` runs on a file that no program has open and whose rows are still in `coding.db-wal` THEN no byte of `coding.db` or `coding.db-wal` SHALL change AND the folder SHALL hold the same files with the same modes AND the folder's mode SHALL NOT change.
+- WHEN it runs on a file that no program has open and that has no `coding.db-wal` or `coding.db-shm` THEN no byte of `coding.db` SHALL change AND SQLite SHALL leave an empty `coding.db-wal` and a `coding.db-shm` with `coding.db`'s mode, as the new test pins (a disclosed cost, accepted by owner question 1, decided (a)) AND the next program that writes the file and closes it with no other program open SHALL remove both.
+- WHEN the file holds N events of a kind for the program's `PRINCIPAL` and `AUDIENCE` THEN the report SHALL print N and their body bytes (UTF-8 bytes, not characters) on that kind's line, AND their sums on the `events of this coding agent` line.
+- WHEN events of another audience or another principal are in the file THEN no line SHALL count them: not the counts, the bytes, the store times or the withheld count.
+- WHEN an event's trace is a JSON object with a `withheld` member THEN it SHALL count once in `bodies the recorder withheld`; WHEN a trace is a JSON array or is not JSON THEN it SHALL count zero AND the report SHALL still exit 0.
+- WHEN a body, a cue word, a reminder's text, a trace, a `cwd`, a session or an event id holds a word THEN that word SHALL NOT appear in the output.
+- WHEN a kind or a store time holds a control character THEN the report SHALL print it escaped.
+- WHEN `~/.fieldjay/coding.db` does not exist, with or without the folder, THEN the report SHALL print `No coding file at ~/.fieldjay/coding.db: nothing is recorded yet.`, exit 0, and create nothing, AND an existing folder SHALL keep its mode.
+- WHEN `HOME` is not set THEN the report SHALL print nothing on stdout, `fieldjay-coding growth: HOME is not set` on stderr, and exit 1.
+- WHEN the read-only open is replaced by a read-write open, or by the program's `coding_file`, THEN a test SHALL fail (breaks 1 and 2).
+- WHEN any other test of the suite runs THEN it SHALL pass unchanged (no locked file changes).
+
+**Verify** (the planner's run on 2026-12-10, a scratch copy of `cd5ce63`, `--test-threads=1`; give each worktree its own `CARGO_TARGET_DIR`, as F-51.12's ticket says):
+- `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → 302 tests pass, 0 fail (the library's 264; the program's 7; 31 in `../engine/tests/`, the 27 of today and the new file's 4; `mcp_stdio.rs` 0).
+- `cargo test --manifest-path engine/Cargo.toml --features mcp -- --test-threads=1` → 318 pass (264, 20, 31, and 3 in `mcp_stdio.rs`).
+- `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_growth -- --test-threads=1` → `4 passed; 0 failed`.
+- `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` and the same with `--features mcp` print nothing.
+- `git diff --name-only origin/main -- engine ':(exclude)engine/src/bin/fieldjay-coding/main.rs' ':(exclude)engine/tests/fieldjay_coding_growth.rs'` prints nothing; the section 19 block check over `engine/src/bin/fieldjay-coding/main.rs` with `origin/main` as its base prints `locked-ok`.
+- `git diff origin/main --stat -- engine` after commit 1 → `engine/src/bin/fieldjay-coding/main.rs | 117` (116 added, 1 removed) and `engine/tests/fieldjay_coding_growth.rs | 280` (new).
+- `cargo mutants --in-diff <commit 1's diff, paths without engine/> -j1 -- --test fieldjay_coding_growth`, run in `engine/` (cargo-mutants 27.1.0, run 2026-12-10) → `13 mutants tested`, `13 caught`. A first draft of the tests missed one (every metadata error read as no file); the unsearchable-folder case was added for it (break 13).
+- Hand run, never on `~/.fieldjay`: with `H` a new empty folder and `B` the built `fieldjay-coding`, pipe `{"session_id":"s1","prompt_id":"p1","cwd":"/w/proj","hook_event_name":"UserPromptSubmit","prompt":"Deploy the site"}` into `HOME=$H $B event prompt` and `{"session_id":"s1","tool_use_id":"t1","cwd":"/w/proj","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"tool_response":{"stdout":"Deploy done"}}` into `HOME=$H $B event tool` (both exit 0); `shasum $H/.fieldjay/coding.db`; `HOME=$H $B growth`; `shasum` again. The planner's run printed `coding.db: 69632 bytes`, `coding.db-wal: 0 bytes`, `events of this coding agent: 2, 26 body bytes`, `- coding.prompt: 1 event(s), 15 body bytes`, `- coding.tool_output: 1 event(s), 11 body bytes`, three store times (the run's own) and `bodies the recorder withheld: 0`, exit 0; the two sums were the same; the folder went from `coding.db` alone to `coding.db`, `coding.db-shm` (32,768 bytes) and `coding.db-wal` (0 bytes), all 0600. The owner may run `fieldjay-coding growth` on the real file after the merge; the builder does not read it.
+- After commit 2: `python3 scripts/check_prd.py` prints `ok`; `git diff --check` prints nothing.
+
+**Breaks** (apply one alone to commit 1's `main.rs`, run `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_growth -- --test-threads=1`, restore with `git checkout -- engine/src/bin/fieldjay-coding/main.rs`; the planner ran each on 2026-12-10 and restoring left no diff; no other test runs `growth`, so no other target can fail):
+
+| # | Break | Result (the new file's 4 tests) |
+|---|---|---|
+| 1 | `OpenFlags::SQLITE_OPEN_READ_ONLY)` becomes `OpenFlags::SQLITE_OPEN_READ_WRITE)` | `2 passed; 2 failed`: `growth_changes_no_byte_of_the_file_or_its_log_and_makes_or_removes_no_file`, `growth_on_a_file_no_program_has_open_leaves_an_empty_log_and_its_index_until_the_next_write` (the read-write connection, last to close, checkpoints the log into `coding.db` and removes `-wal` and `-shm`) |
+| 2 | the two lines `let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)` and `.map_err(…)?;` become `let conn = open_coding_file()?;` | `2 passed; 2 failed`: the same two tests (modes set to 0700 and 0600; the log checkpointed and removed) |
+| 3 | in `file_bytes`, `NotFound => Ok(None)` becomes `NotFound => Ok(Some(0))` (no early line for a missing file) | `3 passed; 1 failed`: `growth_with_no_file_says_so_and_makes_nothing_and_exits_1_when_it_cannot_look` |
+| 4 | `sum(octet_length(body))` becomes `sum(length(body))` (characters, not bytes) | `2 passed; 2 failed`: `growth_changes_no_byte_of_the_file_or_its_log_and_makes_or_removes_no_file`, `growth_counts_the_coding_audience_s_events_and_body_bytes_per_kind_and_prints_no_text` |
+| 5 | `AND audience = ?2` becomes `AND ?2 = ?2` (every audience counted) | `2 passed; 2 failed`: the same two tests as row 4 |
+| 6 | `WHERE principal_id = ?1` becomes `WHERE ?1 = ?1` (every principal counted) | `2 passed; 2 failed`: the same two tests as row 4 |
+| 7 | the `CASE WHEN json_valid(trace_ids) THEN … ELSE 0 END` becomes `json_extract(trace_ids, '$.withheld') IS NOT NULL` (no guard for a trace that is not JSON) | `2 passed; 2 failed`: the same two tests as row 4 (the query fails on the hand-written trace; exit 1) |
+| 8 | `'$.withheld'` becomes `'$.withheldq'` (nothing counted as withheld) | `2 passed; 2 failed`: the same two tests as row 4 |
+| 9 | `kind.kind == "coding.tool_output"` becomes `kind.kind == "coding.prompt"` | `1 passed; 3 failed`: the same two tests as row 4, and `growth_on_a_file_no_program_has_open_leaves_an_empty_log_and_its_index_until_the_next_write` |
+| 10 | `kind.kind.escape_debug(),` becomes `kind.kind,` (a kind printed raw) | `2 passed; 2 failed`: the same two tests as row 4 |
+| 11 | the oldest store time's `.min()` becomes `.max()` | `2 passed; 2 failed`: the same two tests as row 4 |
+| 12 | the log's size is read from `coding.db-shm` instead of `coding.db-wal` | `2 passed; 2 failed`: the same two tests as row 4 |
+| 13 | in `file_bytes`, `Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),` becomes `Err(_) if true => Ok(None),` (every error read as no file) | `3 passed; 1 failed`: `growth_with_no_file_says_so_and_makes_nothing_and_exits_1_when_it_cannot_look` |
+
+**Left out, found while filling (logged, not fixed here):**
+- The usage line names neither `delete` (since F-51.8f) nor `growth`; a locked test pins it whole (`../engine/tests/fieldjay_coding_event.rs` line 176). Changing it is a `test-change` step of its own.
+- The two sizes are read before the open, and the counts in one snapshot after it; an event stored in between shows in the counts and not the sizes. Not pinned; the report is a measurement for a 30-day trend, not a ledger.
+- `coding.db-shm`'s size is not printed: it is SQLite's index of the log (32,768 bytes in every run here), not stored data.
+- The report counts every kind of the coding pair, the close commands' requests and the reminders' creates among them, as the per-kind lines show; it does not split recorded events from requests beyond the kind.
+
+**Owner questions:**
+1. **The two files a read-only open leaves (changes code; decided (a)).** Decided 2026-12-11 00:10 IST by the main session under the owner's delegation ("do whatever u feel to be right", 2026-12-10 19:30 IST); reversible. On a file no program has open, `SQLITE_OPEN_READ_ONLY` makes an empty `coding.db-wal` and a 32,768-byte `coding.db-shm` beside it and leaves them until a program that writes the file closes it last (measured; the vendor page's condition 2). The registered **Acceptance** said no file would be created. Chosen: (a) keep the read-only open and disclose the two files (built and pinned here; no wrong number is possible, and the files hold no event). Rejected: (b) when no `coding.db-wal` exists, open with `immutable=1` instead, which makes no file; the vendor page warns that an immutable file that changes anyway "might return incorrect query results and/or SQLITE_CORRUPT errors", and a recorder run during the read does change it, so (b) also needs a check of the file's size and time before and after and a "run it again" exit, and its tests cannot make that race happen on demand (not built). Rejected because it trades two empty files for a chance of a wrong number and more code. Reversing it later is its own ticket change.
+
+**Must not:** open the file read-write, with `SQLITE_OPEN_CREATE`, or through `coding_file`, `open_coding_file`, `open_shared` or `open`; use `immutable=1` (owner question 1, rejected option (b)); set a mode or make a folder; write, delete, vacuum or checkpoint; remove a `-wal` or `-shm` file the open made (another program may have opened it since); read into the program, or print, bodies, cue words, reminder text, trace content, `cwd`, session ids or event ids (the withheld count is taken in SQL, and only the number is read); add a flag or an argument that chooses the file, the principal or the audience; change the usage line or any locked test; add a hook or an MCP tool; add a dependency; propose or apply a delete rule (Q2 is deferred); run the report on, copy or read the owner's real `~/.fieldjay/coding.db` in a test or a check.
 **Patch or fix:** Fix — measures growth before any retention rule, as the owner chose.
 
 ### F-51.14 — The due page reads the hook's `cwd`: a reminder scoped to another project shows only its id, its reason and "scoped to a project; text hidden here"
