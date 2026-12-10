@@ -365,15 +365,15 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 35] = [
+    const EXPECTED: [&str; 38] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
         "google-api-key", "slack-token", "slack-webhook", "discord-webhook", "stripe-key",
-        "sendgrid-key", "anthropic-key", "supabase-secret-key", "digitalocean-token",
+        "sendgrid-key", "anthropic-key", "openai-key", "supabase-secret-key", "digitalocean-token",
         "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
-        "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "url-password",
-        "secret-assignment",
+        "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "bearer-token",
+        "url-password", "secret-assignment", "key-assignment",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -503,6 +503,31 @@ mod tests {
                 };
                 (line, secret)
             }
+            "openai-key" => token(g, pick(g, &["sk-proj-", "sk-svcacct-", "sk-admin-"]), URLSAFE, 20),
+            "bearer-token" => {
+                // A quote before the word: `contexts` glues an `x` in front,
+                // and `xBearer` has no word boundary.
+                let secret = format!("{}{}", g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/", 20), "=".repeat(g.below(3)));
+                (format!("'{} {secret}'", pick(g, &["Bearer", "bearer", "BEARER"])), secret)
+            }
+            "key-assignment" => {
+                let name = pick(g, &["SIGNING_KEY", "webhook_key", "stripe-key", "ENCRYPTION_KEY", "license-key"]);
+                // 15 to 55 characters of the value alphabet, a digit put in
+                // at any place, and one more letter when it would end in `.`.
+                let mut secret = g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-+/=.", 15);
+                secret.insert(g.below(secret.len() + 1), char::from(b'0' + g.below(10) as u8));
+                if secret.ends_with('.') {
+                    secret.push('q');
+                }
+                let line = match g.below(5) {
+                    0 => format!("{name}={secret}"),
+                    1 => format!("{name}: \"{secret}\""),
+                    2 => format!("\"{name}\": \"{secret}\""),
+                    3 => format!("{name} {} {secret}", pick(g, &[":=", "?=", "+="])),
+                    _ => format!("{name} = '{secret}'"),
+                };
+                (line, secret)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -556,7 +581,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 35 rules, 8 contexts, 40 generated secrets each.
+        // 38 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -677,7 +702,8 @@ mod tests {
     #[test]
     fn redact_is_idempotent_and_returns_unmatched_text_unchanged() {
         // Property tests: redact(redact(x)) == redact(x); text with no
-        // `:`, `=`, `_`, `-`, digit, or capital letter comes back unchanged.
+        // `:`, `=`, `_`, `-`, digit, or capital letter, and no word `bearer`
+        // before a run of 20 or more letters, comes back unchanged.
         for seed in 0..300u64 {
             let g = Gen::new(seed + 900_000);
             let mut input = String::new();
@@ -751,7 +777,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (11_200, 11_200));
+        assert_eq!((caught, planted_n), (12_160, 12_160));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
@@ -774,10 +800,9 @@ mod tests {
             ("base64 of a token", b64.clone(), b64.clone()),
             ("hex of a token", hex.clone(), hex.clone()),
             ("token split over two lines", format!("{}\n{}", &gh[..20], &gh[20..]), gh[4..20].to_string()),
-            ("unlisted prefix sk-proj-", format!("sk-proj-{}", g.text(URLSAFE, 60)), "sk-proj-".into()),
             ("unlisted prefix GOCSPX-", format!("GOCSPX-{}", g.text(URLSAFE, 28)), "GOCSPX-".into()),
             ("short env name", "MY_APP_PW=s3cr3tvalue".into(), "s3cr3tvalue".into()),
-            ("unlisted prefix behind a secret name", format!("OPENAI_API_KEY=sk-proj-{}", g.text(URLSAFE, 60)), "sk-proj-".into()),
+            ("unlisted prefix behind a secret name", format!("CLIENT_SECRET=GOCSPX-{}", g.text(URLSAFE, 60)), "GOCSPX-".into()),
             ("password in a URL query", format!("https://x.test/login?user=a&pw={}", g.text(ALNUM, 16)), "&pw=".into()),
         ];
         let caught_out: Vec<&str> = out_of_list
@@ -955,7 +980,7 @@ mod tests {
         // every rule with a named group, a match that starts before the
         // secret finds the same secret or none. This test runs the loop
         // without that term and asks for the same text and counts, on glued
-        // and nested layouts of the five rules with a named group.
+        // and nested layouts of the seven rules with a named group.
         fn without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
             let (mut counts, mut spans) = (Vec::new(), Vec::new());
             for (id, regex) in rules {
@@ -1002,7 +1027,7 @@ mod tests {
         let rules = compile(RULES).expect("the rules compile");
         let piece = |g: &Gen| {
             let (v, w) = (g.text(ALNUM, 12), g.text(ALNUM, 8));
-            match g.below(17) {
+            match g.below(22) {
                 0 => format!("hooks.slack.com/services/{v}/{w}"),
                 1 => format!("hooks.slack.com/services/hooks.slack.com/services/{v}"),
                 2 => format!("discord.com/api/webhooks/{}/{v}", g.text("0123456789", 6)),
@@ -1020,6 +1045,11 @@ mod tests {
                 13 => format!("Authorization: Bearer Authorization: Bearer {v}"),
                 14 => format!("token=\"password: \"{v}\""),
                 15 => format!("api_key='secret='{v}'"),
+                16 => format!("Bearer {v}{w}"),
+                17 => format!("bearer Bearer {v}{w}"),
+                18 => format!("a_key={v}{w}7"),
+                19 => format!("a_key=b_key={v}{w}7"),
+                20 => format!("a_key={v}.{w}7."),
                 _ => format!("{w}token  =  {v}"),
             }
         };
@@ -1036,7 +1066,7 @@ mod tests {
             seen.extend(counts.iter().map(|(id, _)| *id));
             assert_eq!((text, counts), without_the_term(&input, &rules), "seed {seed}: {input:?}");
         }
-        for id in ["slack-webhook", "discord-webhook", "authorization-header", "url-password", "secret-assignment"] {
+        for id in ["slack-webhook", "discord-webhook", "authorization-header", "bearer-token", "url-password", "secret-assignment", "key-assignment"] {
             assert!(seen.contains(id), "{id} never matched");
         }
     }
