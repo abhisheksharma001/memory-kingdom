@@ -21991,7 +21991,7 @@ index d6b02ad..493edd2 100644
 
 ### F-51.13 — `fieldjay-coding growth`: a read-only growth report for the coding file
 
-**Status:** ticket filled 2026-12-10 from `main` at `cd5ce63`, not built. On 2026-12-10, in a scratch copy of `cd5ce63` (rusqlite 0.41.1 with its bundled SQLite 3.54.1, from the lock file), the planner built the code commit below exactly as written, then ran the whole suite with and without `--features mcp`, clippy both ways, the locked-test checks, the thirteen breaks, cargo-mutants on the diff, and a hand run; then applied the block below with `git apply` to a fresh copy of `cd5ce63` and ran the suite again (same counts). The **Research** lookup was done live the same day, and it changed the registered text in one place: a read-only open of a WAL file that no program has open makes an empty `coding.db-wal` and a `coding.db-shm` and leaves them (the vendor page says so, and the planner measured it), so the registered **Acceptance** "no file SHALL be created" cannot hold with `SQLITE_OPEN_READ_ONLY`. This ticket keeps the read-only open the owner asked for and pins the two files as a disclosed cost (owner question 1, decided (a) on 2026-12-11, below). Two more departures, both run: the usage line does not change, because a locked test pins it whole (`../engine/tests/fieldjay_coding_event.rs` line 176; F-51.8f's `delete` left it unchanged too); and the hand run in **Verify** uses a file the program's own `event` command makes, not a copy of the owner's real file. Changed 2026-12-11: owner question 1 decided (a), and the confidence raised from 0.8 to 0.85; no code, count or break changed. (Before: registered 2026-12-04; ticket not filled (no copy-exact code, counts or breaks yet).)
+**Status:** ticket filled 2026-12-10 from `main` at `cd5ce63`, not built. On 2026-12-10, in a scratch copy of `cd5ce63` (rusqlite 0.41.1 with its bundled SQLite 3.54.1, from the lock file), the planner built the code commit below exactly as written, then ran the whole suite with and without `--features mcp`, clippy both ways, the locked-test checks, the thirteen breaks, cargo-mutants on the diff, and a hand run; then applied the block below with `git apply` to a fresh copy of `cd5ce63` and ran the suite again (same counts). The **Research** lookup was done live the same day, and it changed the registered text in one place: a read-only open of a WAL file that no program has open makes an empty `coding.db-wal` and a `coding.db-shm` and leaves them (the vendor page says only that the two files can be created when the folder can be written; that they stay behind after the connection closes is the planner's own measurement, with the bundled SQLite 3.54.1 through rusqlite 0.41.1, on 2026-12-10), so the registered **Acceptance** "no file SHALL be created" cannot hold with `SQLITE_OPEN_READ_ONLY`. This ticket keeps the read-only open the owner asked for and pins the two files as a disclosed cost (owner question 1, decided (a) on 2026-12-11, below). Two more departures, both run: the usage line does not change, because a locked test pins it whole (`../engine/tests/fieldjay_coding_event.rs` line 176; F-51.8f's `delete` left it unchanged too); and the hand run in **Verify** uses a file the program's own `event` command makes, not a copy of the owner's real file. Changed 2026-12-11: owner question 1 decided (a), and the confidence raised from 0.8 to 0.85; no code, count or break changed. (Before: registered 2026-12-04; ticket not filled (no copy-exact code, counts or breaks yet).)
 **PR:** one, two commits: the code and tests; the docs.
 **Depends on:** F-51.8b, F-51.8d, F-51.8f and F-51.9, all merged on `cd5ce63` (the program is `../engine/src/bin/fieldjay-coding/main.rs`, with `mcp.rs` beside it). Q2 answered (owner, 2026-12-04). Owner question 1 decided (a) (2026-12-11, below): the code here is option (a). The planned `doctor` command of [`launch/service-design.md`](launch/service-design.md) is not built (no `doctor` in `../engine/src/` on `cd5ce63`), so this report stands alone; a later `doctor` may call it.
 **Blocks:** the owner's delete rule (Q2, deferred until 30 days of these numbers exist; not a step yet).
@@ -22026,7 +22026,7 @@ index d6b02ad..493edd2 100644
 
 ````diff
 diff --git a/engine/src/bin/fieldjay-coding/main.rs b/engine/src/bin/fieldjay-coding/main.rs
-index b69c49e..b35fa60 100644
+index b69c49e..dab5d33 100644
 --- a/engine/src/bin/fieldjay-coding/main.rs
 +++ b/engine/src/bin/fieldjay-coding/main.rs
 @@ -53,6 +53,20 @@
@@ -22043,10 +22043,10 @@ index b69c49e..b35fa60 100644
 +//! and sets no mode, and it prints no body, cue word, reminder text, trace,
 +//! `cwd`, session or id. When no other program has the file open, SQLite
 +//! itself makes an empty `coding.db-wal` and a `coding.db-shm` for the read
-+//! and leaves them (sqlite.org `wal.html` section 5); a program that writes
-+//! the file removes them when it closes and no other program has it open. No
-+//! file prints one line and exits 0; an error prints one line on stderr and
-+//! exits 1. No hook and no MCP tool calls it.
++//! (sqlite.org `wal.html` section 5) and, as measured with SQLite 3.54.1,
++//! leaves them; a program that writes the file removes them when it closes and
++//! no other program has it open. No file prints one line and exits 0; an error
++//! prints one line on stderr and exits 1. No hook and no MCP tool calls it.
 
  use fieldjay_engine::delete::{
      delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
