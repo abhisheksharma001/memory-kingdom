@@ -22626,57 +22626,58 @@ index 0000000..a5a2325
 
 ### F-51.16 — `fieldjay-coding waiting`: the owner's terminal list of open reminders, with their ids
 
-**Status:** registered and filled 2026-12-11 from `main` at `a837f00`, not built. It comes from plan row P-10 (PR #457, its file plan-2026-12.md on branch docs/plan-2026-12, a proposal not merged on 2026-12-11) and the health check of 2026-12-11, which found that the owner cannot list the reminders still waiting: `due` and F-51.9's `list` show only due ones, so adopting one needs its id copied from the chat. Id check, 2026-12-11: no local or remote ref (51) and neither open pull request (#457, #458) holds `F-51.16`. On 2026-12-11, in a scratch copy of `a837f00`, the planner built the code commit below exactly as written, then ran the whole suite with and without `--features mcp`, clippy both ways, the locked-test checks and the fifteen breaks; then applied the block below with `git apply` to a fresh copy of `a837f00` and ran the suite again (same counts).
+**Status:** registered and filled 2026-12-11, not built; rebased the same day onto F-51.13's build (PR #458, head `16c1ed8`) after the senior review of PR #459 (one major, two minors, five nits; **Review fixes** below). It comes from plan row P-10 (PR #457, its file plan-2026-12.md on branch docs/plan-2026-12, a proposal not merged on 2026-12-11) and the health check of 2026-12-11, which found that the owner cannot list the reminders still waiting: `due` and F-51.9's `list` show only due ones, so adopting one needs its id copied from the chat. Id check, 2026-12-11: no local or remote ref (51) and neither open pull request (#457, #458) holds `F-51.16`. On 2026-12-11, in a scratch copy of #458's head `16c1ed8`, the planner built the code commit below exactly as written, then ran the whole suite with and without `--features mcp`, clippy both ways, the locked-test checks and the twenty-one breaks; then applied the block below, taken out of this ticket, with `git apply` to a fresh copy of `16c1ed8` and ran the suite again (same counts). (Before: filled from `main` at `a837f00`, 305 and 321 tests, fifteen breaks; the block applied to `a837f00` only.)
 **PR:** one, two commits: the code and tests; the docs.
-**Depends on:** nothing unmerged: F-51.6b (the close commands and their terminal check) and F-51.9 (the program at `../engine/src/bin/fieldjay-coding/main.rs`) are merged on `a837f00`. **Merge order with F-51.13's build (PR #458, open on 2026-12-11):** both add text at the same three places of `main.rs` (the end of the module comment, after the `["delete", what]` arm, and before `#[cfg(test)]`), and both add a bullet after F-51.8f's in `../.claude/CLAUDE.md`. If #458 merges first, `git apply` of the block below fails (checked 2026-12-11 against #458's head `aa4a5a2`: the plain apply fails, and `git apply --3way` leaves conflicts in `main.rs` only); the builder then runs `git apply --3way`, keeps both sides at each conflict (#458's text first, this step's after it), re-measures the counts (#458 adds its 4 tests) and records that in the PR.
+**Depends on:** F-51.13 (PR #458) merged, with its `main.rs` and its `../.claude/CLAUDE.md` bullet as they stand at #458's head `16c1ed84a2b83ec87a36e00ff122ad5a2b7a6761` (checked 2026-12-11; the main session's decision of the same day, after the senior review of PR #459: this step builds on top of F-51.13). F-51.6b (the close commands and their terminal check) and F-51.9 (the program at `../engine/src/bin/fieldjay-coding/main.rs`) are merged already. The block below is made against that head and must apply with no offset; if it does not, **Must not** applies.
 **Blocks:** nothing. It removes the copy-from-chat step from adopting a reminder (health check, 2026-12-11).
-**Research:** none needed beyond the repo; one fact re-read live for **Choices** 2: the vendor's sandboxing page (`https://code.claude.com/docs/en/sandboxing`, read live 2026-12-11 through Keenable with `max_age_hours` 0; the page is dated 2026-12-10): "While the sandbox is on, the shell commands Claude runs start inside its boundary, and so do the processes they start", and the read rule is `filesystem.denyRead`. As of 2026-12-11.
+**Research:** lookup, done live by the planner on 2026-12-11 and re-read by the senior review of PR #459 the same day, for **Choices** 2: the vendor's sandboxing page (`https://code.claude.com/docs/en/sandboxing`, read live 2026-12-11 through Keenable with `max_age_hours` 0; the page is dated 2026-12-10): "While the sandbox is on, the shell commands Claude runs start inside its boundary, and so do the processes they start", and the read rule is `filesystem.denyRead`. As of 2026-12-11.
 **Model:** Opus 5.5 to build — the step decides which reminder text a channel shows (who may read what), and the standard has the strongest model build a step that is an access rule; the ticket was written by Opus 5.5.
 **Senior review:** required — it decides who sees which reminder text: a new read surface over every open reminder, which the model can reach under `script` until F-51.7's sandbox is on. Opus 5.5, in a session that did not build it.
-**Confidence:** 0.85 — run here: on a scratch copy of `a837f00` the code commit below, applied as written, passes every test (305 without `--features mcp`, 321 with it), clippy prints nothing both ways, no locked file changes, and each of the fifteen breaks fails exactly the tests the **Breaks** table names. Not higher: three owner questions below have safe defaults built in but are not answered, and the terminal check stays a speed bump until F-51.7.
+**Confidence:** 0.85 — run here: on a scratch copy of #458's head `16c1ed8` the code commit below, applied as written, passes every test (310 without `--features mcp`, 326 with it), clippy prints nothing both ways, no locked file changes, and each of the twenty-one breaks fails exactly the tests the **Breaks** table names. Not higher: three owner questions below have safe defaults built in but are not answered, and the terminal check stays a speed bump until F-51.7.
 **Serves:** PRD FR-24 (an agent-made reminder's text stays withheld until adoption) and the FR-24 paragraph of [`intentions-v1.md`](intentions-v1.md) §11 (line 228); §12 item 2 of the same file (line 280: the waiting list never goes into the prompt); the adopt flow of F-51.6b; the health check of 2026-12-11.
-**Files:** `../engine/src/bin/fieldjay-coding/main.rs` (a paragraph at the end of the module comment, one arm `["waiting"]`, and two functions before `#[cfg(test)]`: `waiting` and `waiting_text`; the usage line, the imports and the test block do not change); `../engine/tests/fieldjay_coding_waiting.rs` (new, three tests and their helpers); `intentions-v1.md` §11 (one sentence at the end of the FR-24 paragraph); `../.claude/CLAUDE.md` (one bullet after F-51.8f's); `steps.md` (this ticket's **Status**).
-**Locked tests:** every file in `../engine/tests/` on `a837f00` (`fieldjay_coding_close.rs`, `fieldjay_coding_delete.rs`, `fieldjay_coding_due.rs`, `fieldjay_coding_event.rs`, `fieldjay_coding_terminal.rs`, `mcp_stdio.rs`), which do not change; `../engine/src/bin/fieldjay-coding/main.rs` from `mod tests {` (line 613 on `a837f00`) to the end, which does not change; every other file under `../engine/src/` (the library and its modules, and `mcp.rs`), which do not change at all.
-**Today** (on `main` at `a837f00`):
-1. `due` prints only due reminders (fired, due by time, or expired without their cue), at most `DUE_DEFAULT_MAX_ITEMS` (5, `../engine/src/lib.rs` line 1566), and counts the rest as "more not shown" (`main.rs` lines 208 to 230 and 292 to 307). F-51.9's `list` is the same page (`mcp.rs` lines 285 to 301); its `get` needs an id (`mcp.rs` lines 201 to 230). No command shows a `dormant` reminder's id. The model's `create` replies `created <id>` (`mcp.rs` line 190), with ids like `evt_mcp_<nanos>_<pid>_<n>` (`mcp.rs` line 252), so the owner copies the id from the chat to run `adopt <id>`.
-2. The close commands and `delete` run only when standard input and standard output are both a terminal (`main.rs` lines 388 and 503), checked under the system `script` command by `../engine/tests/fieldjay_coding_terminal.rs` (F-51.6c). `adopt <id>` shows the reminder's whole text, escaped, before it asks for the id again (`main.rs` lines 440 to 448).
-3. `due` shows an agent-made (`untrusted`-created) reminder that is not adopted as its id, reason, cue words and `agent-made, not adopted`, and reads no text for it beyond the engine's preview (`main.rs` lines 311 to 338); its cue words are shown to the model at every session start and by `get`.
+**Files:** `../engine/src/bin/fieldjay-coding/main.rs` (a paragraph at the end of the module comment, one arm `["waiting"]`, and two functions before `#[cfg(test)]`: `waiting` and `waiting_text`; the usage line, the imports and the test block do not change); `../engine/tests/fieldjay_coding_waiting.rs` (new, four tests and their helpers); `intentions-v1.md` §11 (one sentence at the end of the FR-24 paragraph); `../.claude/CLAUDE.md` (one bullet after F-51.13's); `steps.md` (this ticket's **Status**).
+**Locked tests:** every file in `../engine/tests/` on `16c1ed8` (`fieldjay_coding_close.rs`, `fieldjay_coding_delete.rs`, `fieldjay_coding_due.rs`, `fieldjay_coding_event.rs`, `fieldjay_coding_growth.rs`, `fieldjay_coding_terminal.rs`, `mcp_stdio.rs`), which do not change; `../engine/src/bin/fieldjay-coding/main.rs` from `mod tests {` (line 728 on `16c1ed8`) to the end, which does not change; every other file under `../engine/src/` (the library and its modules, and `mcp.rs`), which do not change at all.
+**Today** (on #458's head `16c1ed8`, which is `main` at `a837f00` plus F-51.13; `lib.rs` and `mcp.rs` are the same on both):
+1. `due` prints only due reminders (fired, due by time, or expired without their cue), at most `DUE_DEFAULT_MAX_ITEMS` (5, `../engine/src/lib.rs` line 1566), and counts the rest as "more not shown" (`main.rs` lines 223 to 245 and 307 to 322). F-51.9's `list` is the same page (`mcp.rs` lines 285 to 301); its `get` needs an id (`mcp.rs` lines 201 to 230). No command shows a `dormant` reminder's id. The model's `create` replies `created <id>` (`mcp.rs` line 190), with ids like `evt_mcp_<nanos>_<pid>_<n>` (`mcp.rs` line 252), so the owner copies the id from the chat to run `adopt <id>`.
+2. The close commands and `delete` run only when standard input and standard output are both a terminal (`main.rs` lines 403 and 518), checked under the system `script` command by `../engine/tests/fieldjay_coding_terminal.rs` (F-51.6c). `adopt <id>` shows the reminder's whole text, escaped, before it asks for the id again (`main.rs` lines 455 to 463).
+3. `due` shows an agent-made (`untrusted`-created) reminder that is not adopted as its id, reason, cue words and `agent-made, not adopted`, and reads no text for it beyond the engine's preview (`main.rs` lines 326 to 353). Its cue words reach the model only once it is due (at session start, at most 5 reminders), through `get` for a caller holding its id (`mcp.rs` lines 201 to 230), in the creating session's own `create` call, or through a `sqlite3` read of the file; a `dormant` reminder's cue words are not shown at session start.
 4. No create for the coding audience sets `task_scope` (F-51.9's **Must not**; the owner's rule of 2026-12-04, M2, until F-51.14 and F-51.15 have merged; neither is built).
-5. The usage line (`main.rs` line 110) names `due`, the close commands and `event`; `../engine/tests/fieldjay_coding_event.rs` line 176 pins it whole. Plan row P-9 (PR #457) proposes the step that changes both together.
-6. Counts on `a837f00`, `--test-threads=1`: `cargo test --manifest-path engine/Cargo.toml` runs 302 tests (the library's 268; the program's 7; 27 in `../engine/tests/`: close 2, delete 5, due 5, event 9, terminal 6; `mcp_stdio.rs` runs 0 without the feature), all passing; with `--features mcp`, 318 (268, 20, 27 and 3).
+5. The usage line (`main.rs` line 125) names `due`, the close commands and `event`; `../engine/tests/fieldjay_coding_event.rs` line 176 pins it whole. Plan row P-9 (PR #457) proposes the step that changes both together.
+6. Counts on `16c1ed8`, `--test-threads=1`, measured 2026-12-11: `cargo test --manifest-path engine/Cargo.toml` runs 306 tests (the library's 268; the program's 7; 31 in `../engine/tests/`: close 2, delete 5, due 5, event 9, growth 4, terminal 6; `mcp_stdio.rs` runs 0 without the feature), all passing; with `--features mcp`, 322 (268, 20, 31 and 3).
 
 **Choices** (rule 18: the options, then the pick; a trivial one gets a line):
 1. **Name.** (a) `waiting` (P-10's proposal); (b) `open`, which reads as opening a file; (c) `list`, already the name of the model's MCP tool, so a log line or a note could confuse the two channels; (d) `reminders`. Picked (a): it says what the owner wants to see, and the header and the docs define it as "not yet closed", which covers `fired` too. Owner question 2.
 2. **Who can run it, and how that is enforced.** (a) The close commands' check as it stands: refused, before the file is opened, unless standard input and standard output are both a terminal; (b) standard output only, since the command reads no input; (c) no check. Picked (a): the model's Bash tool gives the program pipes, not a terminal (the F-51.6b measurement needed `script` for that reason), so the list does not reach the model in normal use, and (a) is the check the owner already knows, with its tests' shape. (b) refuses the same pipes and differs only for a run whose output is a terminal and whose input is not, which no owner's run needs, so it would only add a second rule; (c) puts the waiting list into a pipe the model reads, against §12 item 2. Not a boundary before F-51.7: a model can run `waiting` under `script` or through an existing pseudo-terminal (the honest limit in `intentions-v1.md` §11, measured for `adopt`) and read the list. What it then reads: ids, states, cue words, and the text of reminders created `verified` or `observed` or adopted. The model can already read each of these through F-51.9's `get` once it has an id, or all of them with one `sqlite3` SELECT on the file, so this command adds no new hole; it withholds unadopted agent text and every scoped reminder's cue and text even then. With F-51.7's sandbox on and `filesystem.denyRead` set for `~/.fieldjay`, a program the model's shell starts runs inside the boundary (vendor page, **Research**) and cannot open the file, so the model gets no list at all. No hook and no MCP tool calls `waiting_text`.
 3. **Which reminders.** (a) `dormant` and `fired`, the two states a close command still changes (`adopt` and `cancel` accept both); (b) `dormant` only, which hides a fired reminder beyond the due page's five; (c) every state, which lists closed ones nobody can act on. Picked (a). Only the program's `PRINCIPAL` and `AUDIENCE`, fixed in the program as for every other command; no argument chooses them (`waiting` with any argument is the usage error, exit 2, as today).
-4. **Fields.** One line per reminder: `- <id>: <state>; <cue>; <who made it>[; text: <text>]`, where `<cue>` is `cue words: <words>`, `due at <time>` or `no cue`, as `due` and `get` print it. The id is printed whole (escaped), not through `shown_id`, because the owner must type it again to adopt. The text is printed whole, escaped, only when the reminder was created `verified` or `observed` or is adopted now (the latest accepted adopt or unadopt, `intention_adopted`), as `due` decides; an agent-made reminder that is not adopted ends `agent-made, not adopted`, and its text is not read into the program at all (a second query reads the text only for a line that shows it). Not printed: `task_scope`, `expires_at`, `fired_by_event_id` and the trigger's trust (not needed to pick an id; `adopt <id>` shows the rest). Every field goes through `escape_debug`, as the close commands print. Whole text and not the due page's 200-byte preview: it is the owner's terminal, a text is at most 4096 bytes and the pair at most 200 open reminders (`intend`'s limits), and a cut text would need a second cut rule here.
-5. **Cue words of an agent-made reminder that is not adopted: shown.** Evidence that this is safe: (i) the model already reads them at every session start (`due`, `main.rs` line 319, under the FR-24 rule of `intentions-v1.md` line 228: "its id, its cue words, and the words 'agent-made, not adopted'") and through `get` (`mcp.rs` lines 209 to 213), so the owner's terminal adds no reader; (ii) a cue word is 1 to 64 letters or digits as given (F-52, F-60), at most 5 words (F-65), so it holds no control character, no punctuation and no line break, and is printed escaped anyway; (iii) `intend` refuses a cue word that redaction changes, as given or folded, and the MCP create checks first (F-65, F-51.9), so no listed secret format is stored as a cue. What remains: five words chosen by injected text can still form a short phrase; the owner reads them as data, as on the due page.
-6. **A reminder with a `task_scope`.** (a) The line F-51.15 gives `get`: `- <id>: <state>; scoped to a project; text hidden here`, with no cue, no text and no scope; (b) print it like any other reminder, since the reader is the owner. Picked (a): before F-51.7 the model can read this output under `script` (Choice 2), and the owner's rule of 2026-12-04 (M2) is that the model never reads a scoped reminder's text or cue words where no hook `cwd` is known; this command knows none. No create sets `task_scope` today (Today 4), so the line is for later files; a test pins it with a scoped reminder made through `intend`. Owner question 1.
-7. **Order.** (a) The order the creates were stored (`source_event.seq`, oldest first); (b) the due page's order (trust group, due time, id); (c) by id. Picked (a): it is the order the owner saw the creates in the chat, it is stable, and the rebuild keeps it (it replays in `seq` order). (c) would follow creation only for F-51.9's ids, which begin with the time.
+4. **Fields.** One line per reminder: `- <id>: <state>; <cue>; <who made it>[; text: <text>]`, where `<cue>` is `cue words: <words>`, `due at <time>` or `no cue`, as `due` and `get` print it. The id is printed whole (escaped), not through `shown_id`, because the owner must type it again to adopt. The text is printed whole, escaped, only when the reminder was created `verified` or `observed` or is adopted now (the latest accepted adopt or unadopt, `intention_adopted`), as `due` decides; an agent-made reminder that is not adopted ends `agent-made, not adopted`, and its text is not read from the file at all (the first query names no text, a source test pins that, and a second query reads the text only for a line that shows it). Not printed: `task_scope`, `expires_at`, `fired_by_event_id` and the trigger's trust (not needed to pick an id; `adopt <id>` shows the rest). Every field goes through `escape_debug`, as the close commands print. The id, a cue word and a due time can hold a control character in a file the model edited with `sqlite3` before F-51.7 (the engine refuses none in an id, and a hand-written row skips the create checks), so the test plants one in each and in a text; the state and the trust word are escaped too, but the file's `CHECK` constraints keep them to fixed words, so no test can plant one. Whole text and not the due page's 200-byte preview: it is the owner's terminal, a text is at most 4096 bytes and the pair at most 200 open reminders (`intend`'s limits), and a cut text would need a second cut rule here.
+5. **Cue words of an agent-made reminder that is not adopted: shown.** Evidence that this is safe: (i) the model can already read them: once the reminder is due, at session start (`due`, at most 5 reminders, `main.rs` line 334, under the FR-24 rule of `intentions-v1.md` line 228: "its id, its cue words, and the words 'agent-made, not adopted'"), through `get` for a caller holding the id (`mcp.rs` lines 209 to 213), in the creating session's own `create` call, and, for all of them at once, through one `sqlite3` SELECT before F-51.7, so the owner's terminal adds no reader. What a model running `waiting` under `script` gains is the list of ids at once (**Choices** 2), not a cue word it could not read; (ii) a cue word is 1 to 64 letters or digits as given (F-52, F-60), at most 5 words (F-65), so it holds no control character, no punctuation and no line break, and is printed escaped anyway; (iii) `intend` refuses a cue word that redaction changes, as given or folded, and the MCP create checks first (F-65, F-51.9), so no listed secret format is stored as a cue. What remains: five words chosen by injected text can still form a short phrase; the owner reads them as data, as on the due page.
+6. **A reminder with a `task_scope`.** (a) The line F-51.15 gives `get`: `- <id>: <state>; scoped to a project; text hidden here`, with no cue, no text and no scope, and the first query reads no cue for it (`CASE WHEN i.task_scope IS NULL THEN …`); (b) print it like any other reminder, since the reader is the owner. Picked (a): before F-51.7 the model can read this output under `script` (Choice 2), and the owner's rule of 2026-12-04 (M2) is that the model never reads a scoped reminder's text or cue words where no hook `cwd` is known; this command knows none. No create sets `task_scope` today (Today 4), so the line is for later files; a test pins it with a scoped reminder made through `intend`. Owner question 1.
+7. **Order.** (a) The order the creates were stored (`source_event.seq`, oldest first); (b) the due page's order (trust group, due time, id); (c) by id. Picked (a): it is the order the owner saw the creates in the chat, it is stable, and the rebuild keeps it (it replays in `seq` order). The test writes one `intention` row again, last, so the rows' physical order differs from `seq` and a query with no `ORDER BY` fails it (break 19). (c) would follow creation only for F-51.9's ids, which begin with the time.
 8. **Nothing open.** One line, `No reminder is waiting for this coding agent.`, exit 0. `due` prints nothing because a hook adds its stdout to the session; a person at a terminal needs to see that the command ran.
 9. **How the file is opened.** (a) `open_coding_file`, as `due` and the close commands open it: it makes the folder and the file when missing and sets 0700 and 0600; (b) `SQLITE_OPEN_READ_ONLY`, as F-51.13 does. Picked (a): `waiting` is the sibling of `due` and `adopt` and reads only through `SELECT`s, so it writes no row either way; on a missing file it makes the empty file the next session start's `due` would make anyway. (b) brings F-51.13's disclosed cost (an empty `-wal` and a `-shm` left beside a closed file, its owner question 1) and a second open path, and its purpose there (bytes that must not change during a measurement) does not apply here. Cost of (a), pinned by a test: running `waiting` before any session makes `~/.fieldjay/coding.db`.
 10. **The usage line does not change.** A locked test pins it whole (`../engine/tests/fieldjay_coding_event.rs` line 176), a build step may not edit a test, and P-9 is the step that changes it with `delete`, `mcp` and `growth`. So `waiting` is not named in the usage line until P-9; the docs commit names it in `intentions-v1.md` and `../.claude/CLAUDE.md`.
 
-**Change:** two commits, in this order. The first is given as the exact diff the planner built and ran on `a837f00`; save the block to a file and apply it with `git apply` (it must apply with no offset; see **Depends on** if PR #458 merged first), then check the result with the commands in **Verify**.
+**Change:** two commits, in this order. The first is given as the exact diff the planner built and ran on #458's head `16c1ed8`; save the block to a file and apply it with `git apply` on `main` with F-51.13 merged (it must apply with no offset; if it does not, stop: **Must not**), then check the result with the commands in **Verify**.
 
 1. **Code and tests** `F-51.16: fieldjay-coding waiting, the owner's list of open reminders`. What it does:
    - `fieldjay-coding waiting` (no other argument) first checks that standard input and standard output are both a terminal; if not, it prints `fieldjay-coding: waiting needs a terminal for its input and its output; nothing was shown` on stderr and exits 1, before opening anything.
-   - It opens the file with `open_coding_file` and runs one `SELECT` over `intention` joined to the create's `source_event` row, for `PRINCIPAL` and `AUDIENCE` and the states `dormant` and `fired`, ordered by the create's `seq`. For each row it builds the line of **Choices** 4 to 6: a scoped row stops after `scoped to a project; text hidden here`; an `untrusted`-created row that `intention_adopted` says is not adopted stops after `agent-made, not adopted`; any other row reads its text with a second `SELECT` and ends `; <created verified|created observed|agent-made, adopted>; text: <text>`. Every value is printed with `escape_debug`.
-   - Output: `Fieldjay: <n> reminder(s) waiting for this coding agent, oldest first.`, the lines, and `fieldjay-coding adopt <id> shows an agent-made reminder's text and stores nothing unless its id is typed again.` (true: `close_on` stores nothing when the id typed again differs, `main.rs` lines 453 to 456). Nothing open: the one line of **Choices** 8. Exit 0. Any error: nothing on stdout, `fieldjay-coding: <error>; nothing was shown` on stderr, exit 1 (the close commands' form; the error text is the open error or SQLite's, which holds no row value).
-   - The new test file (three tests, each with its own temporary `HOME`, every run under the system `script` command as in `fieldjay_coding_terminal.rs`; `PLANTED` is `zebrafinch`, put in the text of every reminder whose text must not show):
+   - It opens the file with `open_coding_file` and runs one `SELECT` over `intention` joined to the create's `source_event` row, for `PRINCIPAL` and `AUDIENCE` and the states `dormant` and `fired`, ordered by the create's `seq`. It names no text, and reads the words and the due time only for a row with no `task_scope`. For each row it builds the line of **Choices** 4 to 6: a scoped row stops after `scoped to a project; text hidden here`; an `untrusted`-created row that `intention_adopted` says is not adopted stops after `agent-made, not adopted`; any other row reads its text with a second `SELECT` and ends `; <created verified|created observed|agent-made, adopted>; text: <text>`. Every value is printed with `escape_debug`.
+   - Output: `Fieldjay: <n> reminder(s) waiting for this coding agent, oldest first.`, the lines, and `fieldjay-coding adopt <id> shows an agent-made reminder's text and stores nothing unless its id is typed again.` (true: `close_on` stores nothing when the id typed again differs, `main.rs` lines 468 to 471). Nothing open: the one line of **Choices** 8. Exit 0. Any error: nothing on stdout, `fieldjay-coding: <error>; nothing was shown` on stderr, exit 1 (the close commands' form; the error text is the open error or SQLite's, which holds no row value).
+   - The new test file (four tests; the first three each with its own temporary `HOME`, every run under the system `script` command as in `fieldjay_coding_terminal.rs`; `PLANTED` is `zebrafinch`, put in the text of every reminder whose text must not show):
      - `waiting_refuses_and_shows_nothing_unless_its_input_and_output_are_a_terminal`: run with pipes, as a model's shell runs it; under `script` with stdout sent to a file; under `script` with stdin from `/dev/null`. Each exits 1 with the refusal line, prints nothing on stdout, and makes no `~/.fieldjay`.
-     - `waiting_on_a_terminal_lists_open_reminders_oldest_first_and_withholds_agent_text_until_adopted`: nine reminders and a firing event. Shown, in create order: a fired agent-made word reminder, not adopted; an adopted agent-made time reminder whose text holds a line break (printed as `\n`); a `verified` time reminder; a scoped `verified` word reminder; an agent-made reminder adopted and then unadopted. Not shown: an acknowledged and a cancelled reminder, and reminders of another audience and another principal. The output equals the expected seven lines exactly, holds no planted word, no scope and no scoped cue word, nothing goes to stderr, and the file still holds the same 15 events.
+     - `waiting_on_a_terminal_lists_open_reminders_oldest_first_and_withholds_agent_text_until_adopted`: eleven reminders and a firing event. Shown, in create order: a fired agent-made word reminder, not adopted; an adopted agent-made time reminder whose text holds a line break (printed as `\n`); a `verified` time reminder whose due time is then edited by hand to hold a tab; a scoped `verified` word reminder; an agent-made reminder adopted and then unadopted; an `observed` time reminder; a `verified` word reminder whose id holds a tab and whose cue word is edited by hand to hold one. Not shown: an acknowledged and a cancelled reminder, and reminders of another audience and another principal. The first reminder's `intention` row is then written again, last, so the rows' physical order is not the `seq` order. The output equals the expected nine lines exactly (every tab printed as `\t`), holds no planted word, no scope and no scoped cue word, nothing goes to stderr, and the file still holds the same 17 events.
      - `waiting_with_nothing_open_says_so_and_a_failure_exits_1`: a `HOME` with no file prints the one line, exits 0 and leaves `coding.db` made; a file with only an acknowledged reminder prints the same line; a `.fieldjay` that is a plain file exits 1 with a line ending `; nothing was shown`; `waiting all` is the usage error, exit 2.
+     - `waiting_s_first_query_reads_no_text_and_no_scoped_cue`: reads the program's source (`include_str!`) and checks that the first query string in `waiting_text` does not contain `text`, and names `words` and `due_at` once each, inside `CASE WHEN i.task_scope IS NULL THEN … END`.
 
 ````diff
 diff --git a/engine/src/bin/fieldjay-coding/main.rs b/engine/src/bin/fieldjay-coding/main.rs
-index b69c49e..a0c7c60 100644
+index dab5d33..07922c7 100644
 --- a/engine/src/bin/fieldjay-coding/main.rs
 +++ b/engine/src/bin/fieldjay-coding/main.rs
-@@ -53,6 +53,15 @@
- //! compacts, so running the same command again finishes an earlier run that
- //! could not. Exit 0 when deleted text is in none of the three files, 1
- //! otherwise. No hook and no MCP tool calls it.
+@@ -67,6 +67,15 @@
+ //! leaves them; a program that writes the file removes them when it closes and
+ //! no other program has it open. No file prints one line and exits 0; an error
+ //! prints one line on stderr and exits 1. No hook and no MCP tool calls it.
 +//!
 +//! `fieldjay-coding waiting` is the owner's list of open reminders (F-51.16),
 +//! under the close commands' terminal check, so that its output does not go
@@ -22689,16 +22690,16 @@ index b69c49e..a0c7c60 100644
 
  use fieldjay_engine::delete::{
      delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
-@@ -106,6 +115,7 @@ fn main() -> ExitCode {
-         ["adopt", id] => close(Close::Adopt, id),
+@@ -121,6 +130,7 @@ fn main() -> ExitCode {
          ["unadopt", id] => close(Close::Unadopt, id),
          ["delete", what] => delete(what),
+         ["growth"] => growth(),
 +        ["waiting"] => waiting(),
          _ => {
              eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
              ExitCode::from(2)
-@@ -609,6 +619,81 @@ fn delete_on(conn: &Connection, what: &str, input: &mut dyn BufRead, out: &mut d
-     Ok(scrub.clean())
+@@ -724,6 +734,84 @@ fn growth_text() -> Result<String, String> {
+     Ok(text)
  }
 
 +/// `fieldjay-coding waiting`: refused, showing nothing, unless standard input
@@ -22723,11 +22724,14 @@ index b69c49e..a0c7c60 100644
 +
 +/// The open reminders of this principal and audience, in the order their
 +/// creates were stored, one line each. The text of an agent-made reminder that
-+/// was not adopted, and the cue and text of a scoped one, are never read here.
++/// was not adopted, and the cue and text of a scoped one, are never read from
++/// the file here: the first query reads no text and no scoped cue.
 +fn waiting_text(conn: &Connection) -> Result<String, String> {
 +    let mut statement = conn
 +        .prepare(
-+            "SELECT i.intention_id, i.state, i.task_scope IS NOT NULL, i.words, i.due_at, i.created_trust
++            "SELECT i.intention_id, i.state, i.task_scope IS NOT NULL,
++                    CASE WHEN i.task_scope IS NULL THEN i.words END,
++                    CASE WHEN i.task_scope IS NULL THEN i.due_at END, i.created_trust
 +             FROM intention i JOIN source_event e ON e.event_id = i.intention_id
 +             WHERE i.principal_id = ?1 AND i.audience = ?2 AND i.state IN ('dormant', 'fired')
 +             ORDER BY e.seq",
@@ -22781,14 +22785,15 @@ index b69c49e..a0c7c60 100644
      use super::{close_on, Close, AUDIENCE, PRINCIPAL};
 diff --git a/engine/tests/fieldjay_coding_waiting.rs b/engine/tests/fieldjay_coding_waiting.rs
 new file mode 100644
-index 0000000..188316f
+index 0000000..480c95a
 --- /dev/null
 +++ b/engine/tests/fieldjay_coding_waiting.rs
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,251 @@
 +//! `fieldjay-coding waiting`, the owner's list of open reminders (F-51.16),
 +//! run under the system `script` command for a real pseudo-terminal, as the
 +//! close commands' tests are (F-51.6c). `script` must be on `PATH`; without
-+//! it these tests fail, they do not skip. Each test has its own `HOME`.
++//! it these tests fail, they do not skip. Each test has its own `HOME`; the
++//! last one reads the program's source instead.
 +
 +use fieldjay_engine::{
 +    ack_intention, adopt_intention, append_source_event, cancel_intention, intend, open_shared,
@@ -22940,6 +22945,10 @@ index 0000000..188316f
 +    let scoped = IntentionCue::Words { words: &["deploy"], task_scope: Some("tsk_other"), expires_at: None };
 +    create(&conn, "evt_w_scoped", &format!("{PLANTED} deploy"), &scoped, SourceTrust::Verified);
 +    create(&conn, "evt_w_unadopted", &format!("{PLANTED} again"), &later, SourceTrust::Untrusted);
++    create(&conn, "evt_w_observed", "water the plants", &later, SourceTrust::Observed);
++    // The engine refuses no control character in an id.
++    let ship = IntentionCue::Words { words: &["ship"], task_scope: None, expires_at: None };
++    create(&conn, "evt_w_\tid", "ship it", &ship, SourceTrust::Verified);
 +    // Not shown: closed, or another audience or principal.
 +    create(&conn, "evt_w_acked", &format!("{PLANTED} acked"), &due, SourceTrust::Verified);
 +    create(&conn, "evt_w_cancelled", &format!("{PLANTED} cancelled"), &later, SourceTrust::Verified);
@@ -22955,23 +22964,38 @@ index 0000000..188316f
 +    request(&conn, unadopt_intention, "evt_w_r3", "intention.unadopt", "evt_w_unadopted");
 +    request(&conn, ack_intention, "evt_w_r4", "intention.ack", "evt_w_acked");
 +    request(&conn, cancel_intention, "evt_w_r5", "intention.cancel", "evt_w_cancelled");
++    // A hand-edited file (one sqlite3 UPDATE, the spec's honest limit) can
++    // hold a control character in a cue word or a due time, and its rows in
++    // any physical order: the first reminder's row is written again, last.
++    let edit = |sql: &str, value: &str, id: &str| assert_eq!(conn.execute(sql, (value, id)).expect(sql), 1);
++    edit("UPDATE intention SET words = ?1 WHERE intention_id = ?2", "ship\tnow", "evt_w_\tid");
++    edit("UPDATE intention SET due_at = ?1 WHERE intention_id = ?2", "2099-01-01\t00:00:00Z", "evt_w_owner");
++    conn.execute_batch(
++        "CREATE TEMP TABLE moved AS SELECT * FROM intention WHERE intention_id = 'evt_w_agent';
++         DELETE FROM intention WHERE intention_id = 'evt_w_agent';
++         INSERT INTO intention SELECT * FROM moved;
++         DROP TABLE moved;",
++    )
++    .expect("move");
 +    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" waiting 2> "$HOME/stderr""#);
 +    assert_eq!(code, Some(0), "{shown:?}");
 +    assert_eq!(
 +        shown,
-+        "Fieldjay: 5 reminder(s) waiting for this coding agent, oldest first.\n\
++        "Fieldjay: 7 reminder(s) waiting for this coding agent, oldest first.\n\
 +         - evt_w_agent: fired; cue words: renew cert; agent-made, not adopted\n\
 +         - evt_w_adopted: dormant; due at 2020-01-02T00:00:00Z; agent-made, adopted; text: pay the bill\\nthen file it\n\
-+         - evt_w_owner: dormant; due at 2099-01-01T00:00:00Z; created verified; text: check the backups\n\
++         - evt_w_owner: dormant; due at 2099-01-01\\t00:00:00Z; created verified; text: check the backups\n\
 +         - evt_w_scoped: dormant; scoped to a project; text hidden here\n\
 +         - evt_w_unadopted: dormant; due at 2099-01-01T00:00:00Z; agent-made, not adopted\n\
++         - evt_w_observed: dormant; due at 2099-01-01T00:00:00Z; created observed; text: water the plants\n\
++         - evt_w_\\tid: dormant; cue words: ship\\tnow; created verified; text: ship it\n\
 +         fieldjay-coding adopt <id> shows an agent-made reminder's text and stores nothing unless its id is typed again.\n"
 +    );
 +    assert!(!shown.contains(PLANTED) && !shown.contains("tsk_other") && !shown.contains("deploy"), "{shown:?}");
 +    assert_eq!(std::fs::read(home.join("stderr")).expect("stderr"), b"");
 +    // It stored nothing.
 +    let rows: i64 = conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("count");
-+    assert_eq!(rows, 15);
++    assert_eq!(rows, 17);
 +    let _ = std::fs::remove_dir_all(&home);
 +}
 +
@@ -23001,19 +23025,34 @@ index 0000000..188316f
 +    let _ = std::fs::remove_dir_all(&home);
 +    let _ = std::fs::remove_dir_all(&unopenable);
 +}
++
++#[test]
++fn waiting_s_first_query_reads_no_text_and_no_scoped_cue() {
++    // The query every open reminder passes through names no text, and reads a
++    // cue only for a reminder with no scope; a text is read alone, after the
++    // adoption check.
++    let source = include_str!("../src/bin/fieldjay-coding/main.rs");
++    let body = &source[source.find("fn waiting_text(").expect("waiting_text")..];
++    let first = &body[body.find("\"SELECT").expect("first query")..];
++    let first = &first[..first.find("\",").expect("end of the first query")];
++    assert!(!first.contains("text"), "{first}");
++    assert!(first.contains("CASE WHEN i.task_scope IS NULL THEN i.words END"), "{first}");
++    assert!(first.contains("CASE WHEN i.task_scope IS NULL THEN i.due_at END"), "{first}");
++    assert_eq!((first.matches("words").count(), first.matches("due_at").count()), (1, 1), "{first}");
++}
 ````
 
-2. **Docs** `docs(F-51.16): the owner's waiting list`. Byte-level edits; each old text occurs once on `a837f00`.
+2. **Docs** `docs(F-51.16): the owner's waiting list`. Byte-level edits; each old text occurs once on `16c1ed8`.
    - `intentions-v1.md` line 228 (§11, the FR-24 paragraph): after `read from the log and never written into the projection (F-51.6a).` add one space and this sentence:
 
      ```text
      The owner's `fieldjay-coding waiting` (F-51.16), refused unless its input and output are both a terminal, lists every open reminder of the coding audience with its id, state and cue words, oldest first, and withholds an agent-made reminder's text until adoption as the hook does; a scoped reminder shows neither cue nor text; no hook and no MCP tool calls it (§12 item 2).
      ```
 
-   - `../.claude/CLAUDE.md` line 83 (the F-51.8f bullet): after `No receipt is stored.` add a line break and this bullet (if PR #458 merged first, after F-51.13's bullet instead):
+   - `../.claude/CLAUDE.md` line 84 (F-51.13's bullet): after `No file prints one line and exits 0; an error exits 1.` add a line break and this bullet:
 
      ```text
-     - F-51.16: `fieldjay-coding waiting` (terminal only, the close commands' check, refused before the file is opened) lists the coding audience's open (`dormant` or `fired`) reminders, oldest create first, one line each: the id whole, the state, the cue words or due time, and the text only when the reminder was created `verified` or `observed` or is adopted; an agent-made reminder not adopted ends "agent-made, not adopted" and its text is not read; a scoped one shows only "scoped to a project; text hidden here". Every field escaped; nothing open prints one line. It opens the file as `due` does and writes nothing. No hook and no MCP tool calls it; the usage line does not name it yet (P-9).
+     - F-51.16: `fieldjay-coding waiting` (terminal only, the close commands' check, refused before the file is opened) lists the coding audience's open (`dormant` or `fired`) reminders, oldest create first, one line each: the id whole, the state, the cue words or due time, and the text only when the reminder was created `verified` or `observed` or is adopted; an agent-made reminder not adopted ends "agent-made, not adopted" and its text is not read; a scoped one shows only "scoped to a project; text hidden here". Every field escaped; nothing open prints one line. It opens the file as `due` does (which can make the folder and the file, set their modes and switch the file to WAL) and writes no row or event. No hook and no MCP tool calls it; the usage line does not name it yet (P-9).
      ```
 
    - `steps.md`: this ticket's **Status** becomes `done, PR #<n>` with the build's results, and keeps the old status text.
@@ -23023,53 +23062,71 @@ index 0000000..188316f
 - WHEN a listed reminder was created `untrusted` and its latest accepted adopt or unadopt is not an adopt THEN its line SHALL end `agent-made, not adopted` AND SHALL NOT hold its text.
 - WHEN a listed reminder was created `verified` or `observed`, or is adopted THEN its line SHALL end with its whole text, escaped.
 - WHEN a listed reminder has a `task_scope` THEN its line SHALL be `- <id>: <state>; scoped to a project; text hidden here` AND SHALL NOT hold its cue, its text or its scope, whatever its trust or adoption.
-- WHEN an id, a state, a cue word, a due time or a text holds a control character THEN it SHALL be printed escaped.
+- WHEN an id, a cue word, a due time or a text holds a control character THEN it SHALL be printed escaped (the state and the trust word are escaped too; the file's `CHECK` constraints keep them to fixed words).
+- WHEN the first query of `waiting_text` names `text`, or reads `words` or `due_at` outside `CASE WHEN i.task_scope IS NULL THEN … END` THEN a test SHALL fail.
 - WHEN no reminder is open THEN it SHALL print `No reminder is waiting for this coding agent.` and exit 0.
 - WHEN the file cannot be opened or read THEN it SHALL print nothing on stdout, one line ending `; nothing was shown` on stderr, and exit 1.
 - WHEN `waiting` is given any argument THEN the usage line SHALL be printed, unchanged, and the exit SHALL be 2.
 - WHEN the terminal check, the adoption check, the scope check, the state filter, the principal or audience filter, the order or the escaping is broken THEN a test SHALL fail (**Breaks**).
 - WHEN any other test of the suite runs THEN it SHALL pass unchanged (no locked file changes).
 
-**Verify** (the planner's run on 2026-12-11, a scratch copy of `a837f00`, `--test-threads=1`; give each worktree its own `CARGO_TARGET_DIR`, as F-51.12's ticket says):
-- `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → 305 tests pass, 0 fail (the library's 268; the program's 7; 30 in `../engine/tests/`, the 27 of today and the new file's 3; `mcp_stdio.rs` 0).
-- `cargo test --manifest-path engine/Cargo.toml --features mcp -- --test-threads=1` → 321 pass (268, 20, 30, and 3 in `mcp_stdio.rs`).
-- `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_waiting -- --test-threads=1` → `3 passed; 0 failed`. The tests need the system `script` command on `PATH`, as `fieldjay_coding_terminal.rs` does.
+**Verify** (the planner's run on 2026-12-11, a scratch copy of `16c1ed8`, `--test-threads=1`; give each worktree its own `CARGO_TARGET_DIR`, as F-51.12's ticket says):
+- `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → 310 tests pass, 0 fail (the library's 268; the program's 7; 35 in `../engine/tests/`, the 31 of today and the new file's 4; `mcp_stdio.rs` 0).
+- `cargo test --manifest-path engine/Cargo.toml --features mcp -- --test-threads=1` → 326 pass (268, 20, 35, and 3 in `mcp_stdio.rs`).
+- `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_waiting -- --test-threads=1` → `4 passed; 0 failed`. The tests need the system `script` command on `PATH`, as `fieldjay_coding_terminal.rs` does.
 - `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` and the same with `--features mcp` print nothing.
-- `git diff --name-only origin/main -- engine ':(exclude)engine/src/bin/fieldjay-coding/main.rs' ':(exclude)engine/tests/fieldjay_coding_waiting.rs'` prints nothing; the section 19 block check over `engine/src/bin/fieldjay-coding/main.rs` with `origin/main` as its base prints `locked-ok` (the diff touches no line from `mod tests {` on).
-- `git diff origin/main --stat -- engine` after commit 1 → `engine/src/bin/fieldjay-coding/main.rs | 85` (85 added, 0 removed) and `engine/tests/fieldjay_coding_waiting.rs | 216` (new).
-- Hand run, never on `~/.fieldjay`: with `H` a new empty folder and `B` the built `fieldjay-coding`, `HOME=$H $B waiting < /dev/null` prints the refusal line and exits 1, and `$H` stays empty; in a terminal, `HOME=$H $B waiting` prints `No reminder is waiting for this coding agent.` and exits 0. The planner's run (2026-12-11, the second under `script`): the refusal line and exit 1 with `$H` left empty; then the one line, exit 0, and `$H/.fieldjay` (0700) holding `coding.db` (0600). The owner may run `fieldjay-coding waiting` on the real file after the merge; the builder does not read it.
+- `git diff --name-only origin/main -- engine ':(exclude)engine/src/bin/fieldjay-coding/main.rs' ':(exclude)engine/tests/fieldjay_coding_waiting.rs'` prints nothing (with F-51.13 merged into `main`); the section 19 block check over `engine/src/bin/fieldjay-coding/main.rs` with `origin/main` as its base prints `locked-ok` (the diff touches no line from `mod tests {` on). The planner ran both against `16c1ed8`.
+- `git diff origin/main --stat -- engine` after commit 1 → `engine/src/bin/fieldjay-coding/main.rs | 88` (88 added, 0 removed) and `engine/tests/fieldjay_coding_waiting.rs | 251` (new).
+- Hand run, never on `~/.fieldjay`: with `H` a new empty folder and `B` the built `fieldjay-coding`, `HOME=$H $B waiting < /dev/null` prints the refusal line and exits 1, and `$H` stays empty; in a terminal, `HOME=$H $B waiting` prints `No reminder is waiting for this coding agent.` and exits 0. The planner's run (2026-12-11 on `16c1ed8`, the second under `script`): the refusal line and exit 1 with `$H` left empty; then the one line, exit 0, and `$H/.fieldjay` (0700) holding `coding.db` (0600). The owner may run `fieldjay-coding waiting` on the real file after the merge; the builder does not read it.
 - After commit 2: `python3 scripts/check_prd.py` prints `ok`; `git diff --check` prints nothing.
 
-**Breaks** (apply one alone to commit 1's `main.rs`, run `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_waiting -- --test-threads=1`, restore with `git checkout -- engine/src/bin/fieldjay-coding/main.rs`; the planner ran each on 2026-12-11 and restoring left no diff; no other test runs `waiting`, so no other target can fail):
+**Breaks** (apply one alone to commit 1's `main.rs`, run `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_waiting -- --test-threads=1`, restore with `git checkout -- engine/src/bin/fieldjay-coding/main.rs`; the planner ran each on 2026-12-11 and restoring left no diff; no other test runs `waiting` or reads its source, so no other target can fail; rows 1 to 15 were re-run on `16c1ed8` with the four tests):
 
-| # | Break (in `waiting` or `waiting_text`) | Result (the new file's 3 tests) |
+| # | Break (in `waiting` or `waiting_text`) | Result (the new file's 4 tests) |
 |---|---|---|
-| 1 | the terminal check's `std::io::stdin().is_terminal() && std::io::stdout().is_terminal()` becomes `… \|\| …` | `2 passed; 1 failed`: `waiting_refuses_and_shows_nothing_unless_its_input_and_output_are_a_terminal` |
-| 2 | the check becomes `!(std::io::stdin().is_terminal())` (the output half dropped) | `2 passed; 1 failed`: the same test |
-| 3 | the check becomes `!(std::io::stdout().is_terminal())` (the input half dropped) | `2 passed; 1 failed`: the same test |
-| 4 | the check becomes `if false {` (no check) | `2 passed; 1 failed`: the same test |
-| 5 | `if trust == "untrusted" && !intention_adopted(conn, PRINCIPAL, AUDIENCE, &id)? {` becomes `if false && …` (agent text shown) | `2 passed; 1 failed`: `waiting_on_a_terminal_lists_open_reminders_oldest_first_and_withholds_agent_text_until_adopted` |
-| 6 | the same line becomes `if trust == "untrusted" {` (adoption ignored) | `2 passed; 1 failed`: the same test as row 5 |
-| 7 | `if row.get::<_, bool>(2)? {` becomes `if row.get::<_, bool>(2)? && false {` (scope ignored) | `2 passed; 1 failed`: the same test as row 5 |
-| 8 | `AND i.state IN ('dormant', 'fired')` becomes `AND i.state IN ('dormant')` | `2 passed; 1 failed`: the same test as row 5 |
-| 9 | the same becomes `AND i.state <> ''` (closed reminders listed) | `1 passed; 2 failed`: the test of row 5 and `waiting_with_nothing_open_says_so_and_a_failure_exits_1` |
-| 10 | `AND i.audience = ?2 AND` becomes `AND ?2 = ?2 AND` | `2 passed; 1 failed`: the same test as row 5 |
-| 11 | `WHERE i.principal_id = ?1 AND` becomes `WHERE ?1 = ?1 AND` | `2 passed; 1 failed`: the same test as row 5 |
-| 12 | `ORDER BY e.seq` becomes `ORDER BY i.intention_id` | `2 passed; 1 failed`: the same test as row 5 |
-| 13 | `text.escape_debug()` becomes `text` (the text printed raw) | `2 passed; 1 failed`: the same test as row 5 |
-| 14 | the `(Some(words), _)` arm becomes `(Some(_), _) => line.push_str("no cue"),` (cue words not shown) | `2 passed; 1 failed`: the same test as row 5 |
-| 15 | `if lines.is_empty() {` becomes `if lines.is_empty() && false {` (no line when nothing is open) | `2 passed; 1 failed`: `waiting_with_nothing_open_says_so_and_a_failure_exits_1` |
+| 1 | the terminal check's `std::io::stdin().is_terminal() && std::io::stdout().is_terminal()` becomes `… \|\| …` | `3 passed; 1 failed`: `waiting_refuses_and_shows_nothing_unless_its_input_and_output_are_a_terminal` |
+| 2 | the check becomes `!(std::io::stdin().is_terminal())` (the output half dropped) | `3 passed; 1 failed`: the same test |
+| 3 | the check becomes `!(std::io::stdout().is_terminal())` (the input half dropped) | `3 passed; 1 failed`: the same test |
+| 4 | the check becomes `if false {` (no check) | `3 passed; 1 failed`: the same test |
+| 5 | `if trust == "untrusted" && !intention_adopted(conn, PRINCIPAL, AUDIENCE, &id)? {` becomes `if false && …` (agent text shown) | `3 passed; 1 failed`: `waiting_on_a_terminal_lists_open_reminders_oldest_first_and_withholds_agent_text_until_adopted` |
+| 6 | the same line becomes `if trust == "untrusted" {` (adoption ignored) | `3 passed; 1 failed`: the same test as row 5 |
+| 7 | `if row.get::<_, bool>(2)? {` becomes `if row.get::<_, bool>(2)? && false {` (scope ignored) | `3 passed; 1 failed`: the same test as row 5 |
+| 8 | `AND i.state IN ('dormant', 'fired')` becomes `AND i.state IN ('dormant')` | `3 passed; 1 failed`: the same test as row 5 |
+| 9 | the same becomes `AND i.state <> ''` (closed reminders listed) | `2 passed; 2 failed`: the test of row 5 and `waiting_with_nothing_open_says_so_and_a_failure_exits_1` |
+| 10 | `AND i.audience = ?2 AND` becomes `AND ?2 = ?2 AND` | `3 passed; 1 failed`: the same test as row 5 |
+| 11 | `WHERE i.principal_id = ?1 AND` becomes `WHERE ?1 = ?1 AND` | `3 passed; 1 failed`: the same test as row 5 |
+| 12 | `ORDER BY e.seq` becomes `ORDER BY i.intention_id` | `3 passed; 1 failed`: the same test as row 5 |
+| 13 | `text.escape_debug()` becomes `text` (the text printed raw) | `3 passed; 1 failed`: the same test as row 5 |
+| 14 | the `(Some(words), _)` arm becomes `(Some(_), _) => line.push_str("no cue"),` (cue words not shown) | `3 passed; 1 failed`: the same test as row 5 |
+| 15 | `if lines.is_empty() {` becomes `if lines.is_empty() && false {` (no line when nothing is open) | `3 passed; 1 failed`: `waiting_with_nothing_open_says_so_and_a_failure_exits_1` |
+| 16 | `id.escape_debug(), state.escape_debug()` becomes `id, state.escape_debug()` (the id printed raw; senior review of PR #459) | `3 passed; 1 failed`: the same test as row 5 |
+| 17 | `words.escape_debug()` becomes `words` (a cue word printed raw) | `3 passed; 1 failed`: the same test as row 5 |
+| 18 | `due_at.escape_debug()` becomes `due_at` (a due time printed raw) | `3 passed; 1 failed`: the same test as row 5 |
+| 19 | the line `ORDER BY e.seq",` is removed, leaving `",` at the end of the `WHERE` line (no order; senior review of PR #459) | `3 passed; 1 failed`: the same test as row 5 |
+| 20 | `i.created_trust` in the first query becomes `i.created_trust, i.text` (the text read for every row, not printed) | `3 passed; 1 failed`: `waiting_s_first_query_reads_no_text_and_no_scoped_cue` |
+| 21 | `CASE WHEN i.task_scope IS NULL THEN i.words END` becomes `i.words` (a scoped cue read, not printed) | `3 passed; 1 failed`: the same test as row 20 |
 
 **Left out, found while filling (logged, not fixed here):**
 - The usage line names neither `delete`, `mcp`, `growth` nor `waiting`; a locked test pins it whole (`../engine/tests/fieldjay_coding_event.rs` line 176). Plan row P-9 (PR #457) is the `test-change` step that changes it.
 - Which Unicode format characters (bidirectional controls, for example) `escape_debug` escapes was not checked here; the line prints them as the close commands print the same fields.
 - The new test file repeats the `script` helper of `fieldjay_coding_terminal.rs`, which is locked; a shared test module would be a refactor of its own.
 - Under `script`, before F-51.7, a model can read the text of a `verified`, `observed` or adopted reminder through this command, as it can through F-51.9's `get` (**Choices** 2).
+- The source test (break 20 and 21) pins the first query's text, not its behaviour; a query that reads text some other way (a view, a second column name) would need its own test.
 
 **Owner questions** (each has a safe default built into the code above; none blocks the build):
-1. **A scoped reminder in the owner's list (Choices 6; changes code).** Built: hidden, as F-51.15's `get` (`- <id>: <state>; scoped to a project; text hidden here`). Other option: show its cue and text, since the reader is the owner. Recommendation: keep it hidden until F-51.7's sandbox is on, because until then the model can read this output under `script`; no create sets `task_scope` today, so nothing the owner has is hidden by it. Showing it later removes one branch, test lines, and break 7.
+1. **A scoped reminder in the owner's list (Choices 6; changes code).** Built: hidden, as F-51.15's `get` (`- <id>: <state>; scoped to a project; text hidden here`). Other option: show its cue and text, since the reader is the owner. Recommendation: keep it hidden until F-51.7's sandbox is on, because until then the model can read this output under `script`; no create sets `task_scope` today, so nothing the owner has is hidden by it. Showing it later removes one branch, the `CASE` in the first query, test lines, and breaks 7 and 21.
 2. **The name (Choices 1; changes the arm, two printed lines and the test names).** Built: `waiting`, listing `fired` reminders too. Other options: `open`, `reminders`. Recommendation: `waiting`.
 3. **An agent-made reminder's text in the owner's list (Choices 4; changes code).** Built: withheld until adopted, as P-10 and FR-24 say; the owner reads it with `fieldjay-coding adopt <id>`, which shows it before asking for the id again and stores nothing otherwise. Other option: show it here, since the reader is the owner. Recommendation: withhold; under `script` the model could read it, which the due page and `get` never allow.
 
-**Must not:** read into the program, or print, the text of an agent-made reminder that is not adopted; print a scoped reminder's cue, text or `task_scope`, or any reminder's `task_scope`; open the file before the terminal check, or relax the check (one half, "or", or none); write any row, event or request; add an argument, flag or environment variable that chooses the principal, the audience, the file, the states or the order; add a hook, an MCP tool, or a call of `waiting_text` from `mcp.rs` or `due`; change `due`, `due_text`, `render`, `render_item`, `close_on`, the usage line or any locked test; change the engine or `mcp.rs`; open the file read-only or through anything but `open_coding_file` (**Choices** 9); add a dependency; set a `task_scope` on any create; run the command on, copy or read the owner's real `~/.fieldjay/coding.db` in a test or a check.
+**Review fixes** (senior review of PR #459, 2026-12-11; each fixed in this ticket on the same day):
+- **major**, the merge with #458: the old **Depends on** told the builder to `git apply --3way` and keep both sides, which on #458's head `16c1ed8` nests `waiting()` inside `growth()` and does not compile. Fixed: this step now depends on F-51.13 merged, the block is made against `16c1ed8` (its `main.rs` with `growth` in, and `../.claude/CLAUDE.md` with F-51.13's bullet in), the merge instructions are gone, and **Must not** says to stop when the block does not apply.
+- **minor**, cue words "at every session start": narrowed in **Today** 3 and **Choices** 5 (i): only once due (at most 5), through `get` with the id, in the creating call, or with `sqlite3`; the conclusion holds because each is already open to the model, and what `waiting` adds under `script` is the list of ids (**Choices** 2).
+- **minor**, escaping pinned for the text only: the list test now plants a tab in an id (through `intend`, which refuses none), in a cue word and in a due time (each by a hand `UPDATE`, as a model could before F-51.7); breaks 16 to 18. The acceptance line names the four fields pinned and says why the state and the trust word cannot be planted.
+- **nit**, no `ORDER BY` passed: the test writes the first reminder's row again, last; break 19.
+- **nit**, "never read" for a scoped cue: the first query now reads `words` and `due_at` only under `CASE WHEN i.task_scope IS NULL`, so the comment is true; a new source test pins that the first query names no `text` and reads no scoped cue (breaks 20 and 21).
+- **nit**, "writes nothing" in the `../.claude/CLAUDE.md` bullet: now "writes no row or event", with what the open can make.
+- **nit**, **Research** said none: now `lookup`, with the live re-read.
+- optional, `created observed`: the list test now holds an `observed` reminder.
+
+**Must not:** improvise a merge: if the block does not apply with no offset on `main` (F-51.13's `main.rs` or `../.claude/CLAUDE.md` changed after #458's head `16c1ed8`), stop and report to the planner; read into the program, or print, the text of an agent-made reminder that is not adopted; print a scoped reminder's cue, text or `task_scope`, or any reminder's `task_scope`; open the file before the terminal check, or relax the check (one half, "or", or none); write any row, event or request; add an argument, flag or environment variable that chooses the principal, the audience, the file, the states or the order; add a hook, an MCP tool, or a call of `waiting_text` from `mcp.rs` or `due`; change `due`, `due_text`, `render`, `render_item`, `close_on`, the usage line or any locked test; change the engine or `mcp.rs`; open the file read-only or through anything but `open_coding_file` (**Choices** 9); add a dependency; set a `task_scope` on any create; run the command on, copy or read the owner's real `~/.fieldjay/coding.db` in a test or a check.
 **Patch or fix:** Fix — the owner gets the ids the adopt flow needs from the owner's own terminal, under the same rules as `due`, with no new path for the model.
