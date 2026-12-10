@@ -103,8 +103,10 @@ fn add(conn: &rusqlite::Connection, event_id: &str, body: &str, kind: &str, trac
 /// prompt the program recorded, a reminder, a second prompt (with a two-byte
 /// letter), three tool results (one withheld, one with a trace that is a JSON
 /// array), and a hand-written event whose kind holds an escape sequence and
-/// whose trace is not JSON. Then events of another audience and of another
-/// principal, older and newer, withheld. Every text field holds `PLANTED`.
+/// whose trace is not JSON. The three store times the report prints (oldest,
+/// newest, newest tool result) each end in an escape sequence too. Then events
+/// of another audience and of another principal, older and newer, withheld.
+/// Every text field holds `PLANTED`.
 fn scripted(home: &Path) -> rusqlite::Connection {
     let me = record_prompt(home, "zebrafinch-2", "run the tests", "2026-12-03T09:00:00Z");
     let me = me.as_str();
@@ -124,14 +126,14 @@ fn scripted(home: &Path) -> rusqlite::Connection {
     };
     let cue = IntentionCue::Words { words: &["zebrafinch"], task_scope: None, expires_at: None };
     assert_eq!(intend(&conn, &create, &cue).expect("intend"), IntendReport::Created);
-    conn.execute("UPDATE source_event SET recorded_at = '2026-11-30T07:00:00Z' WHERE event_id = 'evt_gr_zebrafinch'", [])
+    conn.execute("UPDATE source_event SET recorded_at = '2026-11-30T07:00:00Z\x1b[2J' WHERE event_id = 'evt_gr_zebrafinch'", [])
         .expect("store time");
     let coding = "claude-code";
     add(&conn, "cc-prompt-zebrafinch-1", "fix the café zebrafinch", "coding.prompt", r#"{"hook":"UserPromptSubmit","note":"zebrafinch"}"#, me, coding, "2026-12-01T09:00:00Z");
     add(&conn, "cc-tool-zebrafinch-1", "build ok zebrafinch", "coding.tool_output", r#"{"hook":"PostToolUse","tool":"Bash"}"#, me, coding, "2026-12-02T10:00:00Z");
-    add(&conn, "cc-tool-zebrafinch-2", "", "coding.tool_output", r#"{"hook":"PostToolUse","withheld":"zebrafinch"}"#, me, coding, "2026-12-04T11:00:00Z");
+    add(&conn, "cc-tool-zebrafinch-2", "", "coding.tool_output", r#"{"hook":"PostToolUse","withheld":"zebrafinch"}"#, me, coding, "2026-12-04T11:00:00Z\x1b[2J");
     add(&conn, "cc-tool-zebrafinch-3", "tests passed", "coding.tool_output", r#"["withheld","zebrafinch"]"#, me, coding, "2026-12-03T12:00:00Z");
-    add(&conn, "evt_gr_note_zebrafinch", "zebrafinch", "test.note\x1b[2J", "not json zebrafinch", me, coding, "2026-12-05T08:00:00Z");
+    add(&conn, "evt_gr_note_zebrafinch", "zebrafinch", "test.note\x1b[2J", "not json zebrafinch", me, coding, "2026-12-05T08:00:00Z\x1b[2J");
     add(&conn, "cc-tool-other-audience", "other audience zebrafinch", "coding.tool_output", r#"{"withheld":"zebrafinch"}"#, me, "light-harness", "2026-12-09T00:00:00Z");
     add(&conn, "cc-prompt-other-audience", "older zebrafinch", "coding.prompt", "{}", me, "light-harness", "2026-11-01T00:00:00Z");
     add(&conn, "cc-tool-other-principal", "other principal zebrafinch", "coding.tool_output", r#"{"withheld":"zebrafinch"}"#, "prn_other", coding, "2026-12-31T00:00:00Z");
@@ -140,7 +142,8 @@ fn scripted(home: &Path) -> rusqlite::Connection {
 
 /// What the report prints for the scripted file, with these file sizes.
 fn scripted_report(db: u64, wal: u64) -> String {
-    // The program prints the escape character escaped, as `escape_debug` does.
+    // The program prints the escape character escaped, as `escape_debug` does, in
+    // a kind and in the three store times.
     let escape = '\x1b'.escape_debug();
     format!(
         "coding.db: {db} bytes\n\
@@ -150,9 +153,9 @@ fn scripted_report(db: u64, wal: u64) -> String {
          - coding.tool_output: 3 event(s), 31 body bytes\n\
          - intention.create: 1 event(s), 19 body bytes\n\
          - test.note{escape}[2J: 1 event(s), 10 body bytes\n\
-         oldest event stored: 2026-11-30T07:00:00Z\n\
-         newest event stored: 2026-12-05T08:00:00Z\n\
-         newest tool result stored: 2026-12-04T11:00:00Z\n\
+         oldest event stored: 2026-11-30T07:00:00Z{escape}[2J\n\
+         newest event stored: 2026-12-05T08:00:00Z{escape}[2J\n\
+         newest tool result stored: 2026-12-04T11:00:00Z{escape}[2J\n\
          bodies the recorder withheld: 1\n"
     )
 }
