@@ -21407,88 +21407,586 @@ Order: F-51.11 is absorbed into F-51.9 (registered 2026-12-06). F-51.12 waits fo
 
 ### F-51.12 — `redact`: a bare `Bearer` token, secret names ending in `_key` or `-key`, and three OpenAI key prefixes
 
-**Status:** registered 2026-12-04; ticket not filled (no copy-exact code, counts or breaks yet). Changed the same day after the senior review of PR #424 (M1, m1, m2, n3): the value-shape filter is tighter and sits in the pattern, every locked test line that changes is named, with its line on `main` at `0652c08`, and the structured-response path is stated as a limit. Changed again the same day after the second senior review (M1, m1, n3 to n5): a bare `key-assignment` value has no end condition, so the locked run-together test passes unchanged; the partial removal it leaves is pinned and disclosed; and the three rules, the fakes and **Change** 6's edits were built in a scratch copy and every locked test was run. Changed a third time the same day by an owner decision (below): `.` joins `key-assignment`'s value alphabet, so a dotted secret is removed whole, and the build and every locked test were run again. Changed after the third senior review (m1, m2, n1 to n3): the whole value is kept when the run before the first character outside the alphabet is short or has no digit, said in §11's sentence and pinned; option (b) is recorded as the authoring session's choice, not the owner's; the `:` form is copied as is from `secret-assignment` and pinned; the quoted value's `\.*` is placed in its group; one **Acceptance** line gains "and no other rule matches". The new cases were run in a fresh scratch copy (the pattern built from this ticket is 2,981 characters).
+**Status:** ticket filled 2026-12-10 from `main` at `f590b74`, not built. On 2026-12-10, in a scratch copy of `f590b74` (`regex` 1.13.1 from the lock file), the planner built the two code commits below exactly as written, then ran every locked test, the whole suite with and without `--features mcp`, clippy both ways, the section 19 block check, sixteen breaks, and a count of the new rules' hits on two corpora; the **Research** was re-read live the same day. Two departures from the text as registered, both run: the letter-case flag covers only the word it is for (`(?i:bearer)` and `(?i:[A-Za-z0-9_.-]*[_-]key)`), because `(?i)` over a whole pattern makes `[A-Za-z]` also take `ſ` (U+017F) and the Kelvin sign (U+212A) (run against `regex` 1.13.1), so a token or a value would no longer be the ASCII alphabet the rule states; and `key-assignment`'s 16-branch value is written once, in a `key_value!` macro that `concat!` puts into each of the three named groups, instead of three copies of one long literal (the compiled pattern is the same text either way). Changed the same day after the senior review of PR #454 (m1 to m4), and the two code commits rebuilt from the blocks below in a fresh scratch copy of `f590b74` and every check above run again (the breaks: rows 1 to 7 again and a new row 16; rows 8 to 15 break only `key-assignment`, whose tests did not change): the yardstick row `unlisted prefix behind a secret name` now plants an unlisted prefix under `CLIENT_SECRET=` (m1); `openai-key` keeps no left edge, because a `\b` before `sk-` fails three locked tests (break 16), and its cost on hyphenated names is pinned and disclosed (m2); `bearer-token`'s cost on paths and phrases is pinned and disclosed, with no tightening (m3); and the module comment's provenance sentence names its exceptions (m4). (Before: registered 2026-12-04; ticket not filled. Changed the same day after the senior review of PR #424 (M1, m1, m2, n3): the value-shape filter is tighter and sits in the pattern, every locked test line that changes is named, with its line on `main` at `0652c08`, and the structured-response path is stated as a limit. Changed again the same day after the second senior review (M1, m1, n3 to n5): a bare `key-assignment` value has no end condition, so the locked run-together test passes unchanged; the partial removal it leaves is pinned and disclosed; and the three rules, the fakes and **Change** 6's edits were built in a scratch copy and every locked test was run. Changed a third time the same day by an owner decision (below): `.` joins `key-assignment`'s value alphabet, so a dotted secret is removed whole, and the build and every locked test were run again. Changed after the third senior review (m1, m2, n1 to n3): the whole value is kept when the run before the first character outside the alphabet is short or has no digit, said in §11's sentence and pinned; option (b) is recorded as the authoring session's choice, not the owner's; the `:` form is copied as is from `secret-assignment` and pinned; the quoted value's `\.*` is placed in its group; one **Acceptance** line gains "and no other rule matches". The new cases were run in a fresh scratch copy.)
 **Owner decision (2026-12-04, dotted values):** a `key-assignment` value may hold `.`, so a dotted secret is removed whole and no tail after a dot is ever stored (`SIGNING_KEY=AbCdEfGh12345678.Zq9xWv8uTs7rQp6o` → `SIGNING_KEY=[REDACTED]`). Accepted cost: an ordinary `_key` value with a dot that meets the filter is removed whole too (`path_key=src/components/v2/Button.tsx` → `path_key=[REDACTED]`, run). The owner's reason, in the words of an earlier answer: a missed key stores a live credential; a false hit costs one word.
-**PR:** one, three commits: the `test-change` commit that edits only the locked lines **Change** 6 names; the rules and their new tests; the docs.
-**Depends on:** F-51.3 (done) and its follow-ups F-51.3a to F-51.3d (done). Q4 answered (owner, 2026-12-04). Nothing else in code. Bug F-B2's fix (PR #429, `f3d6741`) changed `../engine/src/recorder.rs` (its code and tests); this step edits two lines of that file's tests (**Change** 6) and is built on that fix. F-B2's 84-input test plants 24-character tokens, over `bearer-token`'s 20, but it checks only that no part of the token is stored and the header's words are kept, and pins no rule counts: with `bearer-token` alone added to `redact` on `main` at `381c698`, only the two maps of **Change** 6 failed, and with them changed all 19 `recorder.rs` tests passed (probe in a scratch copy, 2026-12-05).
+**PR:** one, three commits: the `test-change` commit (**Change** 1, locked lines only); the rules and their new tests (**Change** 2); the docs (**Change** 3).
+**Depends on:** F-51.3 (done) and its follow-ups F-51.3a to F-51.3d (done). Q4 answered (owner, 2026-12-04). Nothing else in code. Since the ticket was registered, `main` gained bug F-B2's fix (PR #429, `f3d6741`) and F-51.8e (`85d4819`), which changed `../engine/src/recorder.rs` tests (23 there now), and F-65 (`1dd081a`) and F-51.9 (`76e1b01`), which call `redact` on cue words and a reminder's text; with this ticket's code, all their tests pass unchanged except the two recorder maps of **Change** 1 (run 2026-12-10).
 **Blocks:** nothing.
-**Research:** lookup, on the day, by the planner, cited in the rule comments:
-- RFC 6750 section 2.1 for the `b64token` alphabet, and RFC 9110 section 11.1 for the auth scheme being case-insensitive.
-- OpenAI's API reference, "Create admin API key" (`https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/admin_api_keys/methods/create`): read live 2026-12-04, its response example shows `"value": "sk-admin-1234abcd"` and `"redacted_value": "sk-admin...xyz"`. An example value, not a format statement. Re-read on the day.
-- `sk-proj-` and `sk-svcacct-`: no OpenAI page read live on 2026-12-04 shows them (the project key examples show `sk-abc...def`, the service-account example `sk-abcdefghijklmnop123`). Secondary sources only, read 2026-12-04 from Keenable's cached index: `https://maskflare.com/detectors/openai_api_key` (2026-11-04), `https://github.com/aquasecurity/trivy/issues/10794` (2026-06-04), `https://vibekit.bot/openai-api-key-format` (2026-05-16). Try once more for an OpenAI page; if none, keep these and the low-confidence mark.
+**Research:** lookup, done live by the planner on 2026-12-10 (Keenable `fetch_page_content` with `max_age_hours` 0, and `gh api`); the builder re-reads the OpenAI page in the first row on the day and stops if its example value changed.
+- OpenAI API reference, "Create admin API key", `https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/admin_api_keys/methods/create` (live, 2026-12-10): the response example still shows `"value": "sk-admin-1234abcd"` and `"redacted_value": "sk-admin...xyz"`; no format or length is stated. The service-account key examples on the same reference (`.../projects/subresources/service_accounts/subresources/api_keys/methods/create`, live, 2026-12-10) show `"value": "sk-abcdefghijklmnop123"`, with no `svcacct`.
+- `sk-proj-` and `sk-svcacct-`: no OpenAI documentation page found that shows them (Keenable search of `openai.com` and `help.openai.com`, 2026-12-10). Secondary sources: `https://community.openai.com/t/incorrect-api-is-generated-in-the-openai-account/879912` (live, 2026-12-10; a forum post of 2024-07-25, author not shown as staff: "There are actually 3 prefixes for new keys now, 1. `sk-proj-` 2. `sk-None-` 3. `sk-svcacct-`"); `https://maskflare.com/detectors/openai_api_key` (live, 2026-12-10: "sk-, then proj, svcacct or admin, a hyphen, a run of 58 or 74 characters …, the literal marker T3BlbkFJ, and another run of 58 or 74 characters"); aquasecurity/trivy issue #10794 (`gh api`, 2026-12-10, closed; lists all three prefixes with the `T3BlbkFJ` marker); trufflehog `pkg/detectors/openaiadmin/openaiadmin.go` at commit `e684054` (`gh api`, 2026-12-10: "Admin keys follow the format: sk-admin-{58 chars}T3BlbkFJ{58 chars}"). Low confidence that the two prefixes are a promise; nothing suggests a real key under 20 characters after its prefix. No regex text was taken from these pages: the pattern is this ticket's own (registered 2026-12-04), with no marker and no upper bound; the trivy issue's proposed regex starts with the same three-prefix alternation, and the module comment says so (**Change** 2).
+- RFC 6750 section 2.1, `https://www.rfc-editor.org/rfc/rfc6750.txt` (live, 2026-12-10): `b64token = 1*( ALPHA / DIGIT / "-" / "." / "_" / "~" / "+" / "/" ) *"="` and `credentials = "Bearer" 1*SP b64token`.
+- RFC 9110 section 11.1, `https://www.rfc-editor.org/rfc/rfc9110.html` (live, 2026-12-10): "It uses a case-insensitive token to identify the authentication scheme", `auth-scheme = token`.
 **Model:** Opus 5.5 — a secret rule (P10).
-**Senior review:** required — secret handling, and it changes locked tests in two files (a yardstick). Opus 5.5, in a session that did not build it.
-**Confidence:** 0.80 — the three misses are read in the patterns (`../engine/src/redact.rs` lines 166 and 182, and the pinned row at line 777). **The locked tests were run in a scratch crate** (second senior review, M1): on 2026-12-04 the engine at `0652c08` was copied outside the repository, the three rules and three fakes were built exactly as **Change** 1 to 3 and **Change** 6 describe them (`regex` 1.13.1 from the lock file), and **Change** 6's locked edits were applied. Results: `redact.rs` tests 21 of 21 pass and `recorder.rs` tests 15 of 15 pass (the same counts as on `0652c08` itself), and the whole engine suite, 244 tests, passes. With the first draft's whole-value end condition on a bare value put back, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` fails, as the review found. **Run again after the owner's dotted-value decision** (a fresh copy of `0652c08`, the value alphabet with `.` and no value ending in `.`, the fake and the f51_3b shapes of **Change** 6 as now written): `redact.rs` 21 of 21, `recorder.rs` 15 of 15, and the whole suite, 244 tests, pass. Every near-miss of **Change** 7, and the positives this ticket names, were run through `redact` in that copy, with a second and third pass, and behaves as listed there. Not higher: the false hits on real output are not measured, and `sk-proj-` and `sk-svcacct-` rest on secondary sources.
+**Senior review:** required — secret handling (three new rules decide what is removed before storage), and it changes locked tests in two files, among them the fixture-set yardstick `recall_on_the_fixture_set`. Opus 5.5, in a session that did not build it.
+**Confidence:** 0.86 — run here: on a scratch copy of `f590b74` the two code commits below, applied as written, pass every test (302 without `--features mcp`, 318 with it), clippy prints nothing both ways, the block check prints `locked-ok` for both files, and each of the sixteen breaks fails the tests the **Breaks** table names; every positive, near miss and partial case of the new tests gives the exact output pinned, and a second pass changes none except the three pinned second-pass cases. Not higher: `sk-proj-` and `sk-svcacct-` rest on secondary sources; the false hits were counted on two corpora only (this repository and the local cargo registry), not on recorded tool output; and two owner questions are open (below), neither of which changes this ticket's code.
 **Serves:** PRD FR-23 (more listed formats; the disclosed leftovers shrink); [`prior-art/cavemem-caveman.md`](prior-art/cavemem-caveman.md) row 3; owner answer Q4 and the owner's dotted-value decision (2026-12-04).
-**Files:** `../engine/src/redact.rs` (three rules with their comments; the `REDACTED` comment; the new tests; the locked lines of **Change** 6); `../engine/src/recorder.rs` (tests only: the two `redactions` maps of **Change** 6); `intentions-v1.md` (§10 F-51.3 row's count of listed formats; §11's limit bullet: the sentences of **Change** 8); `../.claude/CLAUDE.md` (the F-51.3 bullet's rule count); `steps.md` (this ticket's **Status**).
-**Locked tests:** `../engine/src/redact.rs` from `mod tests {` (line 328) and `../engine/src/recorder.rs` from `mod tests {` (line 368 on `main` at `381c698`), except the lines **Change** 6 names, which change in the `test-change` commit only.
-**Today:**
-1. 35 rule ids (`../engine/src/redact.rs` lines 92 to 182). `authorization-header` (line 166) takes a `Bearer` token only after an `Authorization` or `Proxy-Authorization` name; a bare `Bearer eyJ…` in a log line or a `curl` echo keeps its token.
-2. `secret-assignment` (line 182) needs one of its secret words in the name (`secret`, `password`, `passphrase`, `api_key`, `access_key`, `private_key`, `credentials`, `token…`). `SIGNING_KEY=…`, `stripe-key: …` and `"webhook_key": "…"` keep their values (read from the pattern, not run).
-3. The out-of-list test `recall_on_the_fixture_set` (line 739) pins `sk-proj-` plus 60 characters as not caught (line 777) and asserts that only `unlisted prefix behind a secret name` is caught of its ten rows.
-4. `redact` counts each rule on its own (the loop at lines 229 to 276): a span two rules both catch is listed under both ids. This happens today too (`API_KEY=AKIA…` counts `aws-access-key-id` and `secret-assignment`).
-5. **The structured tool-response path** (senior review m2). `recorder::under` (`../engine/src/recorder.rs` lines 180 to 194 on `main` at `381c698`) marks a JSON key as a secret's name only when `secret-assignment` matches `<name>="x"`. So in an MCP tool's JSON response, a value under `"signing_key"` or `"webhook_key"` is stored: the keyed pass sees no secret name, and the joined pass sees the value without its name.
-**Change:**
-1. **`bearer-token`** (new rule id, position 35 of 38, right after `authorization-header`): a word boundary, then the word `Bearer` in any letter case, then one or more spaces or tabs, then a `b64token` (RFC 6750: letters, digits and `-._~+/`) of at least 20 characters, then any `=`, which belong to the token. The boundary means `xBearer …` does not count. Only the token goes (named group `s`); the word stays. 20 is the module's choice (no vendor states a length); it keeps prose such as "bearer of bad news" and short words. Proposed pattern: `(?i)\bbearer[ \t]+(?P<s>[A-Za-z0-9._~+/-]{20,}=*)`.
-2. **`key-assignment`** (new rule id, position 38, last, after `secret-assignment`): a name of letters, digits, `_`, `.` and `-` that ends in `_key` or `-key` (any letter case), in the assignment forms `secret-assignment` accepts, its assignment part copied as is from that rule's pattern (line 182: `["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)`, that is a quoted name, then `=`, `:=`, `?=` or `+=`, or `:` and spaces, or `:` alone). `secret-assignment` takes `:` alone straight before a bare value too, not only before a quoted one, and so does this rule: `x_key:AbCdEfGh12345678Zq9x` → `x_key:[REDACTED]` (third senior review, n1; run in the scratch copy). The name stays; the value goes (named groups `s`, `t`, `u`, as in `secret-assignment`). **The value-shape filter is written in the pattern, not as a check on each match**, so `redact_with`'s loop and the f51_3b test's copy of it (`without_the_term`, line 959) stay the same. A value goes only when all of these hold (senior review m1: tighter than the first draft's "8 characters, not letters only"):
-   - it is at least 16 characters long;
-   - each character is a letter, a digit, `_`, `-`, `+`, `/`, `=` or `.` (`.` added by the owner's decision of 2026-12-04, above);
-   - it holds at least one digit;
-   - it does not end in `.`: a full stop after a value stays in the text, so `KEY=<value>.` at the end of a sentence keeps its full stop (`SIGNING_KEY=AbCdEfGh12345678.` → `SIGNING_KEY=[REDACTED].`), and the 16 characters are counted without it;
-   - a quoted value is the whole value between its quotes, and full stops just before the closing quote go with it; a bare value is the run of those characters from the start of the value, less any full stops at its end, and **has no end condition**: it ends at the first character outside the alphabet, whatever that character is (second senior review, M1, option (b); the authoring session's choice on 2026-12-04, taking the review's recommended option because it keeps the locked run-together test passing, not an owner decision).
+**Files:** `../engine/src/redact.rs` (the module comment's provenance sentence, the `REDACTED` comment, the `key_value!` macro, three rules with their comments, the locked lines of **Change** 1, four new tests); `../engine/src/recorder.rs` (tests only: the two `redactions` maps of **Change** 1); `intentions-v1.md` (§10's F-51.3 row, §11's redaction bullet); `../.claude/CLAUDE.md` (one sentence on the F-51.3 bullet); `steps.md` (this ticket's **Status**).
+**Locked tests:** `../engine/src/redact.rs` from `mod tests {` (line 328 on `f590b74`) and `../engine/src/recorder.rs` from `mod tests {` (line 368 on `f590b74`), except the lines **Change** 1 names, which change in the `test-change` commit only.
+**Today** (on `main` at `f590b74`):
+1. 35 rule ids (`../engine/src/redact.rs` lines 92 to 183). `authorization-header` (line 166) takes a `Bearer` token only after an `Authorization` or `Proxy-Authorization` name; a bare `Bearer eyJ…` in a log line or a `curl` echo keeps its token.
+2. `secret-assignment` (line 182) needs one of its secret words in the name (`secret`, `password`, `passphrase`, `api_key`, `access_key`, `private_key`, `credentials`, `token…`). `SIGNING_KEY=…`, `stripe-key: …` and `"webhook_key": "…"` keep their values (read from the pattern; break 8 below makes `key-assignment` match nothing, and the new test then fails).
+3. The out-of-list part of `recall_on_the_fixture_set` (line 739) pins `sk-proj-` plus 60 characters as not caught (line 777), plants `OPENAI_API_KEY=sk-proj-` plus 60 characters in its row `unlisted prefix behind a secret name` (line 780), and asserts that only `unlisted prefix behind a secret name` is caught of its ten rows.
+4. `redact` counts each rule on its own (the loop at lines 229 to 277): a span two rules both catch is listed under both ids, as today (`API_KEY=AKIA…` counts `aws-access-key-id` and `secret-assignment`).
+5. **The structured tool-response path** (senior review m2). `recorder::under` (`../engine/src/recorder.rs` lines 180 to 194) marks a JSON key as a secret's name only when `secret-assignment` matches `<name>="x"`. So in an MCP tool's JSON response, a value under `"signing_key"` or `"webhook_key"` is stored: the keyed pass sees no secret name, and the joined pass sees the value without its name. This ticket does not change that (**Change** 3, §11).
+6. Counts on `f590b74`, `--test-threads=1`: `cargo test --manifest-path engine/Cargo.toml` runs 298 tests (the library's 264, of which 21 in `redact.rs` and 23 in `recorder.rs`; the binary's 7; 27 in `../engine/tests/`; `mcp_stdio.rs` runs 0 without the feature), all passing; with `--features mcp`, 314 (264, 20, 27 and 3).
+**Change:** three commits, in this order. The first two are given as the exact diffs the planner built and ran on `f590b74`; save each block to a file and apply it with `git apply` (it must apply with no offset), then check the result with the commands in **Verify**.
 
-   A quoted value with any character outside the alphabet in it (`"users:id_2024_region_x"`) is kept whole; `"users.id"` is now inside the alphabet and is kept by the filter (8 characters, no digit). A bare value stops at the first other character, and the part before it goes when it is 16 or more characters with a digit; when that part is under 16 characters or holds no digit, the whole value is kept, however long the rest (`x_key=AbCdEfGh1234567!8Zq9xWv8uTs7rQp6oLongTail`, 15 characters before the `!`, and `x_key=Ab!CdEfGh12345678Zq9xWv8uTs7rQp6oLongTail` each come back unchanged; third senior review, m1, run in the scratch copy). So a call stays (`cache_key = make_key(u)`: the value `make_key` is 8 characters). **Why no end condition on a bare value:** with one (the first draft's "followed by whitespace, a quote, … or the end of the text"), a bare value glued straight to the next text (`…=<value>https://…`, `<value>Authorization:`) is kept whole, and the locked test `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` (lines 827 to 858) fails: the second senior review counted 17 survivors in its 4,000 mixtures, and the scratch build reproduced the failure. Without it, that test passes with no change. **The cost, a disclosed leftover (second senior review, M1 and m1):** a bare value that runs on past a character outside the alphabet loses only its head, and the rest is stored. A value followed by `:`, `@`, `%` or `(` loses the part before it (`x_key=<24 characters with a digit>:rest` becomes `x_key=[REDACTED]:rest`; `SIGNING_KEY=AbCdEfGh12345678.Zq9x:Wv8uTs7rQp6o` becomes `SIGNING_KEY=[REDACTED]:Wv8uTs7rQp6o`). Run in the scratch copy; **Change** 7 pins each as partly removed, and **Change** 8 names it in §11. Nothing is worse than today, when the whole value is stored. **A dot no longer leaves a tail (owner, 2026-12-04):** with `.` in the alphabet, `SIGNING_KEY=AbCdEfGh12345678.Zq9xWv8uTs7rQp6o` becomes `SIGNING_KEY=[REDACTED]` (it was `SIGNING_KEY=[REDACTED].Zq9xWv8uTs7rQp6o`, 16 characters of the secret kept), and `path_key=src/components/v2/Button.tsx` becomes `path_key=[REDACTED]` (it was `path_key=[REDACTED].tsx`). The accepted cost is more false hits: a dotted value of 16 or more characters with a digit goes whole, such as `object_key=uploads/2026/a.png`, `host_key=db01.internal.example.com` and `config.cache_key=v1.2.3-build.20261204` (each run: removed); a dotted value without a digit or under 16 characters stays (`foreign_key: "public.users.id"`, `version_key=1.2.3`, `public_key=id_ed25519.pub`). The `regex` crate has no look-around, so "16 or more, with a digit, not ending in `.`" is written as an alternation on where the first digit falls. With X the value alphabet, N the same without digits, and Y the same without `.`, the branches are `[0-9]X{14,}Y`, then `N{k}[0-9]X{14-k,}Y` for k from 1 to 14, then `N{15,}[0-9](?:X*Y)?`: 16 branches, and only one can match a given value, because each fixes where the first digit is. A quoted value is the same alternation followed by `\.*`, both inside the named group (`s` or `t`), before the closing quote, so full stops before the quote go with the value (`"webhook_key": "q8Zt3mVx9LpR2sYw7NbK."` → `"webhook_key": "[REDACTED]"`; third senior review, n2). Built and measured in the scratch copy with the dotted alphabet: the whole `key-assignment` pattern is 2,981 characters (2,102 before the dot), compiles under a 1 MiB size limit (a tenth of `regex` 1.13.1's default of 10 MiB), and takes about 12 ms to compile in a debug build and 1.5 to 1.9 ms in a release build; all 38 rules compile in 25 ms (debug) and 4 to 5 ms (release); in the release build a full `redact` takes 12 ms on 600 KB of text with CJK characters and 6 ms on 1 MB of code-like text, as before, and at most 41 ms on four 1 MB inputs built to stress the dot (one dotted value 1 MB long, a digit and a million dots, 37,000 dotted assignments glued together, 60,000 dotted names chained by `=`). Why a digit and 16: a random secret of 16 or more letters and digits almost always holds a digit, and a code identifier rarely does. The cost: about 6 in 100 random 16-character letter-and-digit secrets hold no digit and keep their value, and a non-secret value of 16 or more characters with a digit (`partition_key="customer_region_2024"`, an idempotency key, a UUID) loses its value, and so its words, in the stored tool-output word set. The filter is cavemem's idea, written fresh from this ticket.
-3. **`openai-key`** (new rule id, position 23, right after `anthropic-key`): `sk-proj-`, `sk-svcacct-` or `sk-admin-`, then at least 20 characters of `A-Za-z0-9_-` (the module's choice); the whole match goes. Proposed pattern: `sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}`. Its comment says: `sk-admin-` is seen in an example on OpenAI's API reference (read live 2026-12-04); `sk-proj-` and `sk-svcacct-` come from secondary sources (named, with dates) and are low confidence. It sits with the vendor rules, so `counts` names it before a generic rule. **OpenAI's own example is not caught (second senior review, n5):** `sk-admin-1234abcd` has 8 characters after the prefix, under the 20 (run: kept). It is a placeholder, not a real key's shape: the page states no length, and a real admin key is far longer by trufflehog's detector (`pkg/detectors/openaiadmin/openaiadmin.go` at commit `85e3059`, read 2026-12-04 through `gh api`: `sk-admin-`, 58 characters, `T3BlbkFJ`, 58 characters, so 124 after the prefix), and by [maskflare.com](https://maskflare.com/detectors/openai_api_key) (58 or 74 characters each side of `T3BlbkFJ`; Keenable's cached copy of 2026-11-10). Both are secondary sources, so the length is low confidence, but nothing suggests a real key under 20 characters, and lowering the minimum for `sk-admin-` would catch only the placeholder. The 20 stays; **Change** 7 pins the example as kept, so nobody reads the rule as covering it.
-
-   **Rule order** (senior review n3; `EXPECTED` pins it): 1 to 22 as today (`pem-private-key` to `anthropic-key`); 23 `openai-key`; 24 to 32 as today's 23 to 31 (`supabase-secret-key` to `age-secret-key`); 33 `jwt`; 34 `authorization-header`; 35 `bearer-token`; 36 `url-password`; 37 `secret-assignment`; 38 `key-assignment`.
-4. **Counting:** a span two rules both catch is counted under both, as today (**Today** 4; `Redacted::Text`'s comment: "each rule id that matched and how many times"). `redact_with` does not change. Counting such a span once would change a locked function for a count that only the trace shows.
-5. **The `REDACTED` comment** (lines 32 to 41) names the rules whose match can change on a second pass. `bearer-token` joins them: its word boundary reads the character before `Bearer`, and a first-pass removal can put `]` there. Example: an `AGE-SECRET-KEY-1…` key in capitals glued to `bearer` and a 20-character token. The first pass removes the age key, and has no boundary before `bearer`; the second pass sees `[REDACTED]bearer …` and removes the token. `key-assignment` does **not** join them, unlike the review's guess: `[` is outside its value alphabet, so a bare value stops before a `[REDACTED]` and never runs through one; `.` in the alphabet does not change this (run in the scratch copy with the dotted alphabet: `x_key=[REDACTED]` is unchanged; `x_key=AbCdEfGh12345678[REDACTED]` loses its value on the first pass, `x_key=AbCdEfGh12345678.[REDACTED]` becomes `x_key=[REDACTED].[REDACTED]`, and a second pass changes neither). **But a `key-assignment` removal can open `url-password`'s class, which the comment already names** (second senior review, n3): a `/` in the value had stopped the URL's password, and the removal takes the `/` away. Run in the scratch copy with the dotted alphabet: `postgres://user:pw_key=AB/CDEFGH12345678.@host` becomes `postgres://user:pw_key=[REDACTED].@host` (the `.` before `@` is not part of the value), then `postgres://user:[REDACTED]@host` on the second pass, and the third pass changes nothing; the same holds without the `.` (`…12345678@host`). The dot widens the class by a few inputs: `postgres://user:pw_key=AB/CD.EFGH12345678@host`, which the first pass left whole before the dot joined the alphabet (the value `AB/CD` was 5 characters), now becomes `postgres://user:pw_key=[REDACTED]@host`, then `postgres://user:[REDACTED]@host`, and the third pass changes nothing. These are the only second-pass changes found in the run. The comment's existing words cover it ("when the first pass removes text that had stopped a value rule (… a `url-password` user name or password)"), so only `bearer-token` is added to it. A new F-51.3a-style test pins the `bearer` example, this `url-password` example, and that the third pass changes nothing in each.
-6. **`test-change` commit first.** These locked lines change, and nothing else (lines on `0652c08`); the commit message names each:
-   - `redact.rs` line 368: `EXPECTED: [&str; 35]` becomes `[&str; 38]`, with the three ids at positions 23, 35 and 38. `every_rule_compiles_has_a_unique_id_and_a_fake` (line 546) compares it with `RULES`.
-   - Line 506: `fake()` gains three arms before `other => panic!`. `bearer-token` plants `'<scheme> <token>'`, with the scheme `Bearer`, `bearer` or `BEARER` and a token of 20 or more `b64token` characters, sometimes with `=` padding. The quote before the word is needed: `contexts` glues an `x` in front of the planted text, and `xBearer` has no word boundary. `key-assignment` plants a name that holds no `secret-assignment` word (`SIGNING_KEY`, `webhook_key`, `stripe-key`, `ENCRYPTION_KEY`, `license-key`), in the five forms of the `secret-assignment` fake, with a value of 16 to 57 characters of its alphabet that always holds a digit; the alphabet includes `.`, and a value that would end in `.` gets one more letter, so the planted value is always removed whole. `openai-key` plants one of the three prefixes and `body(URLSAFE, 20)`.
+1. **`test-change` commit** `F-51.12 test-change: the locked lines the three new rules change`. These locked lines change, and nothing else (lines on `f590b74`); the commit message names each:
+   - `redact.rs` line 368: `EXPECTED: [&str; 35]` becomes `[&str; 38]`, with `openai-key` at position 23 (after `anthropic-key`), `bearer-token` at 35 (after `authorization-header`) and `key-assignment` at 38 (last). `every_rule_compiles_has_a_unique_id_and_a_fake` (line 544) compares it with `RULES`.
+   - Line 506: `fake()` gains three arms before `other => panic!`. `openai-key` plants one of the three prefixes and `body(URLSAFE, 20)`. `bearer-token` plants `'<scheme> <token>'`, the scheme `Bearer`, `bearer` or `BEARER`, the token 20 to 60 `b64token` characters and 0 to 2 `=`; the quote before the word is needed, because `contexts` glues an `x` in front and `xBearer` has no word boundary. `key-assignment` plants a name that holds no `secret-assignment` word (`SIGNING_KEY`, `webhook_key`, `stripe-key`, `ENCRYPTION_KEY`, `license-key`) in the five forms of the `secret-assignment` fake, with a value of 15 to 55 characters of its alphabet (`.` included), a digit put in at any place, and one more letter when it would end in `.`, so the planted value (16 to 57 characters) is always removed whole.
    - Line 559: the comment "35 rules" becomes "38 rules".
+   - Line 680, the comment of `redact_is_idempotent_and_returns_unmatched_text_unchanged`: "text with no `:`, `=`, `_`, `-`, digit, or capital letter comes back unchanged" is no longer true of every such text, because `bearer` followed by a space and 20 lower-case letters is now caught; the comment gains "and no word `bearer` before a run of 20 or more letters". The code does not change; with 38 ids, `g.below(EXPECTED.len())` draws other fakes on the same seeds, and the property still holds (run).
    - Line 754: `(11_200, 11_200)` becomes `(12_160, 12_160)` (38 rules × 8 contexts × 40 secrets).
-   - Line 777: the row `unlisted prefix sk-proj-` leaves the out-of-list set, since the form is now on the list and `openai-key`'s fake covers it in the in-list part. The expected caught list stays `["unlisted prefix behind a secret name"]`: that row's `OPENAI_API_KEY=` name still catches it. Nine rows remain. No other row is caught by the new rules: none has a `_key` or `-key` name with a 16-character value holding a digit, a `bearer` word, or one of the three prefixes (read). Removing the row shifts the shared `Gen::new(77)` draws for every later row (`GOCSPX-`, the short env name, the URL query), so their generated values change (second senior review, n4); run in the scratch copy, the test passes and the caught list is unchanged.
-   - Line 680, the comment of `redact_is_idempotent_and_returns_unmatched_text_unchanged`: "text with no `:`, `=`, `_`, `-`, digit, or capital letter comes back unchanged" is no longer true of every such text, because `bearer` followed by a space and 20 lower-case letters is now caught. The comment gains "and no word `bearer` before a run of 20 or more letters". The code does not change: its generated text never spells that on the fixed seeds. With 38 ids, `g.below(EXPECTED.len())` draws other fakes on the same seeds; the property must still hold. Run in the scratch copy: it passes.
-   - Lines 827 to 858, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`, **do not change** (second senior review, M1). It also draws `EXPECTED[g.below(EXPECTED.len())]`, so 38 ids give it new inputs, including the new fakes glued with no space to the next fake. It passes only because a bare `key-assignment` value has no end condition (**Change** 2); with the first draft's end condition it fails. Run in the scratch copy: it passes with no change, 0 survivors.
-   - Lines 952 to 1041, the f51_3b test. The code comment at lines 254 to 256 says a new rule with a named group adds its shapes there. `piece` gains shapes for `bearer-token` and `key-assignment`, for example `Bearer {v}{w}`, `bearer Bearer {v}{w}`, `a_key={v}{w}7`, `a_key=b_key={v}{w}7` and, for the dotted alphabet, `a_key={v}.{w}7.`, and `match g.below(17)` grows to match (`g.below(22)`). The doc comment's "five rules with a named group" becomes "seven". The `seen` loop (line 1040) gains both ids. `without_the_term` does not change, because the filter is in the pattern. Run in the scratch copy with exactly these five shapes and the dotted alphabet: it passes, and both new ids are seen.
-   - `recorder.rs` line 521 on `main` at `381c698` (467 at `0652c08`): the map gains `"bearer-token": 1`. The `Bearer` header value is caught by both header rules in the keyed pass and by `bearer-token` in the joined pass; each rule's count is the larger of the two passes'.
-   - `recorder.rs` line 567 on `main` at `381c698` (513 at `0652c08`): the map becomes `{"authorization-header": 1, "bearer-token": 1}`, for the same reason.
-   - `recorder.rs` line 481 on `main` at `381c698` (427 at `0652c08`) does **not** change: `API_KEY=abc123xyz` has a 9-character value, under the 16 the filter needs. The review counted three maps for the first draft's 8-character filter. No stored body changes; the word `bearer` stays in both. Run in the scratch copy with the two map edits: all 15 `recorder.rs` tests pass (on `0652c08`; 19 of 19 on `381c698`, see **Depends on**).
+   - Line 777: the row `unlisted prefix sk-proj-` leaves the out-of-list set, since the form is now on the list and `openai-key`'s fake covers it in the in-list part. Removing the row shifts the shared `Gen::new(77)` draws for the later rows; run: the test passes and the caught list is unchanged.
+   - Line 780: the row `unlisted prefix behind a secret name` plants `CLIENT_SECRET=GOCSPX-` and the same `g.text(URLSAFE, 60)` (a made-up value, longer than a real client secret), with `GOCSPX-` as its mark, instead of `OPENAI_API_KEY=sk-proj-` and `sk-proj-` (senior review of PR #454, m1). With the new rules the old row was caught three times (`secret-assignment`; `openai-key`, `sk-proj-` being listed now; and `key-assignment` when the 60 characters hold a digit, `…API_KEY` ending in `_KEY`), so it no longer showed that a secret name rescues an unlisted prefix: breaking `secret-assignment` would have left it caught. `GOCSPX-` is on no list and `CLIENT_SECRET` does not end in `_key` or `-key`, so only `secret-assignment` catches the new row. The label and the caught list stay (`["unlisted prefix behind a secret name"]`, of nine rows); the call draws as many characters as before, so the later rows' draws do not move.
+   - `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds` (lines 952 to 1042). The code comment at lines 255 to 257 says a new rule with a named group adds its shapes there. The doc comment's "five rules with a named group" (line 958) becomes "seven"; `match g.below(17)` (line 1005) becomes `g.below(22)`; after arm 15 (line 1022) five arms are added: `Bearer {v}{w}`, `bearer Bearer {v}{w}`, `a_key={v}{w}7`, `a_key=b_key={v}{w}7` and, for the dotted alphabet, `a_key={v}.{w}7.`; the `seen` loop (line 1039) gains `bearer-token` and `key-assignment`. `without_the_term` does not change, because the filter is in the pattern.
+   - `recorder.rs` line 521: the map gains `"bearer-token": 1`: the `Bearer` value under the `Authorization` key now also counts under `bearer-token`; each rule's count is the larger of the recorder's two passes'.
+   - `recorder.rs` line 567: the map becomes `{"authorization-header": 1, "bearer-token": 1}`, for the same reason. No stored body changes; the word `bearer` stays in both.
 
-   `fr23_a_listed_secret_inside_another_is_removed_whole` (line 578) needs no change: its `outer` list may stay, and the new fakes' secrets are planted inside a JWT and a `Bearer` token as the others are, so its count only rises. Run in the scratch copy: it passes.
+   Not changed, and why (run): `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` (lines 827 to 858) draws `EXPECTED[g.below(EXPECTED.len())]`, so 38 ids give it new inputs, the new fakes glued with no space to the next one; it passes with no change only because a bare `key-assignment` value has no end condition (**Change** 2; break 13 puts one back and it fails). `fr23_a_listed_secret_inside_another_is_removed_whole` (line 577): its `outer` list may stay; the new fakes' secrets are planted inside a JWT and a `Bearer` token as the others are, and it passes. `recorder.rs` line 481 (`API_KEY=abc123xyz`, a 9-character value, under the 16 the filter needs). F-51.8e's `a_word_any_listed_rule_took_out_of_a_string_is_kept_from_no_other` (`recorder.rs` lines 1068 to 1129) passes unchanged; what it no longer covers is under **Left out**.
 
-   **Run result (second senior review, M1):** with only the lines above changed, all 21 locked `redact.rs` tests and all 15 `recorder.rs` tests pass in the scratch copy. The planner re-runs them on the base it builds from.
-7. **New tests** (outside the locked lines): one test per rule with its positives, and these near-misses, each pinned as kept or removed (senior review m1):
-   - **Kept:** `sort_key="created_at"`; `foreign_key: "users.id"` and `foreign_key: "public.users.id"` (dots are in the alphabet now, but neither has a digit); `partition_key="customer_id"`; `primary_key=True`; `cacheKey=` with a 24-character value (no `_` or `-` before `key`); `monkey=` with the same value; `cache_key = make_key(u)`; `let sort_key: String`; `-key=server.key`; `version_key=1.2.3` (5 characters); `public_key=id_ed25519.pub` (14 characters); `sort_key="users:id_2024_region_x"` (a quoted value with `:` in it); `sort_key="createdAtDescendingOrderX"` (25 letters, no digit); `x_key=abcdefghijklmn5` (15 characters) and `x_key=abcdefghijklmn5.` (the full stop is not counted); `x_key=AbCdEfGh1234567!8Zq9xWv8uTs7rQp6oLongTail` and `x_key=Ab!CdEfGh12345678Zq9xWv8uTs7rQp6oLongTail` (the run before the `!` is 15 and 2 characters, so the whole value, the long rest included, is kept; third senior review, m1); `x_key=AKIA…-tail-of-the-value` with a key id of capitals only (no digit, so this rule keeps it; the AWS rule still takes the key id); `the bearer of bad news`; `Bearer` and a 19-character token; `xBearer` and a 30-character token; `sk-admin-1234abcd`, OpenAI's example value (8 characters after the prefix; **Change** 3, second senior review n5).
-   - **Removed whole**, a dotted secret (owner, 2026-12-04; partly removed before): `SIGNING_KEY=AbCdEfGh12345678.Zq9xWv8uTs7rQp6o` → `SIGNING_KEY=[REDACTED]`; with a full stop after it → `SIGNING_KEY=[REDACTED].`; `"webhook_key": "q8Zt3mVx9LpR2sYw7NbK."` → `"webhook_key": "[REDACTED]"` (a quoted value takes its full stop).
-   - **Removed**, the `:` forms copied from `secret-assignment` (third senior review, n1): `x_key:AbCdEfGh12345678Zq9x` → `x_key:[REDACTED]`; `x_key: AbCdEfGh12345678Zq9x` → `x_key: [REDACTED]`.
-   - **Removed**, known false hits pinned so a change shows: `idempotency_key=2026-12-04-order-1234`; `cache_key=` and a UUID; `partition_key="customer_region_2024"`; `bearer internationalization` (20 letters); and, from the dotted alphabet (owner, 2026-12-04): `path_key=src/components/v2/Button.tsx` → `path_key=[REDACTED]` (partly removed before); `object_key=uploads/2026/a.png` → `object_key=[REDACTED]` (kept before: the value stopped at `.` after 14 characters); `host_key=db01.internal.example.com` → `host_key=[REDACTED]`; `config.cache_key=v1.2.3-build.20261204` → `config.cache_key=[REDACTED]`.
-   - **Partly removed**, pinned as known leftovers (second senior review, M1 option (b) and m1; **Change** 2): `x_key=` and a 24-character value with a digit, followed by `:` or `(` (first draft: kept) → `x_key=[REDACTED]:` and `x_key=[REDACTED](`; `SIGNING_KEY=` and 16 or more characters with a digit, then `@host` → `SIGNING_KEY=[REDACTED]@host`; `SIGNING_KEY=AbCdEfGh12345678%2Fmore` → `SIGNING_KEY=[REDACTED]%2Fmore`; `SIGNING_KEY=AbCdEfGh12345678.Zq9x:Wv8uTs7rQp6o` → `SIGNING_KEY=[REDACTED]:Wv8uTs7rQp6o` (a tail of the secret after the `:` stays). Each test asserts the exact output, so a later change to the alphabet or the end shows.
-   - Every case above was run in the scratch copy with the dotted alphabet and gives the result listed; a second pass changes none of them, and the `url-password` cases of **Change** 5 are the only second-pass changes found.
-   - Each new rule's test fails when that rule alone is removed.
-8. **Docs commit:** the rule count in `intentions-v1.md` §10 and `../.claude/CLAUDE.md` becomes 38. §11's limit bullet gains four sentences:
-   - the OpenAI prefixes and their confidence;
-   - `key-assignment`'s shape filter and its costs: a letters-only or short value is kept, and a value of 16 or more characters with a digit under a `_key` name is removed even when it is not a secret, a dotted path or host name included (`path_key=src/components/v2/Button.tsx`; owner, 2026-12-04: a dot is part of the value, so no tail after a dot is stored, and a full stop at the end of a value stays in the text); a bare value that runs on past a character outside its alphabet (`:`, `@`, `%`, `(`, …) loses only the part before that character, and the rest, which may be part of the secret, is stored (second senior review, m1); when that part is under 16 characters or holds no digit, the whole value is kept, however long the rest (`x_key=AbCdEfGh1234567!8Zq9x…`, `x_key=Ab!Cd…`; third senior review, m1);
-   - OpenAI's example admin key value (`sk-admin-1234abcd`) is shorter than the rule's 20 characters and is not caught; real keys are longer by secondary sources;
-   - the structured-response limit of **Today** 5: a value under a JSON key ending in `_key` or `-key` in a structured tool response is still stored, because only `secret-assignment` names mark a key.
+   With this commit alone (rules not yet added), `cargo test --manifest-path engine/Cargo.toml --lib -- --test-threads=1 redact:: recorder::` gives `37 passed; 7 failed`: `every_rule_compiles_has_a_unique_id_and_a_fake`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`, `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`, `recorder::tests::a_secret_under_a_key_of_a_structured_response_is_redacted` and `recorder::tests::every_string_under_a_secret_named_key_is_removed_whole` (run).
 
-   **Limit, not extend (senior review m2).** Extending `under` the existing way (`Under::Secret`) would remove every string under such a key whatever its shape, so `"sort_key": "created_at"` and `"primary_key": "id"` would leave every database tool's output, and the shape filter would never run. Doing it right means redacting `name="value"` through the filter: a recorder change, in a file F-B2's fix (#429) changed, with its own tests. It is left for a later step, if real output shows such keys.
+````diff
+diff --git a/engine/src/recorder.rs b/engine/src/recorder.rs
+index 2ad8524..f11f60f 100644
+--- a/engine/src/recorder.rs
++++ b/engine/src/recorder.rs
+@@ -518,7 +518,7 @@ mod tests {
+         assert_eq!(body_of(&prepared), "db local redacted");
+         assert_eq!(
+             serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"],
+-            json!({"authorization-header": 1, "github-token": 1, "secret-assignment": 2})
++            json!({"authorization-header": 1, "bearer-token": 1, "github-token": 1, "secret-assignment": 2})
+         );
+     }
+
+@@ -564,7 +564,7 @@ mod tests {
+         let header = format!("Bearer {credential}");
+         assert_eq!(
+             stored(json!({"Authorization": {"value": [header.as_str()]}, "n": "deploy"})),
+-            ("bearer deploy redacted".to_string(), json!({"authorization-header": 1}))
++            ("bearer deploy redacted".to_string(), json!({"authorization-header": 1, "bearer-token": 1}))
+         );
+         for response in [
+             json!({"Authorization": {"password": "two words"}, "n": "deploy"}),
+diff --git a/engine/src/redact.rs b/engine/src/redact.rs
+index 6300154..d6b02ad 100644
+--- a/engine/src/redact.rs
++++ b/engine/src/redact.rs
+@@ -365,15 +365,15 @@ mod tests {
+
+     /// The rule ids, written out apart from `RULES`, so a rule removed from
+     /// the list fails the property test instead of dropping out of it.
+-    const EXPECTED: [&str; 35] = [
++    const EXPECTED: [&str; 38] = [
+         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
+         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
+         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
+         "google-api-key", "slack-token", "slack-webhook", "discord-webhook", "stripe-key",
+-        "sendgrid-key", "anthropic-key", "supabase-secret-key", "digitalocean-token",
++        "sendgrid-key", "anthropic-key", "openai-key", "supabase-secret-key", "digitalocean-token",
+         "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
+-        "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "url-password",
+-        "secret-assignment",
++        "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "bearer-token",
++        "url-password", "secret-assignment", "key-assignment",
+     ];
+
+     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+@@ -503,6 +503,31 @@ mod tests {
+                 };
+                 (line, secret)
+             }
++            "openai-key" => token(g, pick(g, &["sk-proj-", "sk-svcacct-", "sk-admin-"]), URLSAFE, 20),
++            "bearer-token" => {
++                // A quote before the word: `contexts` glues an `x` in front,
++                // and `xBearer` has no word boundary.
++                let secret = format!("{}{}", g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~+/", 20), "=".repeat(g.below(3)));
++                (format!("'{} {secret}'", pick(g, &["Bearer", "bearer", "BEARER"])), secret)
++            }
++            "key-assignment" => {
++                let name = pick(g, &["SIGNING_KEY", "webhook_key", "stripe-key", "ENCRYPTION_KEY", "license-key"]);
++                // 15 to 55 characters of the value alphabet, a digit put in
++                // at any place, and one more letter when it would end in `.`.
++                let mut secret = g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-+/=.", 15);
++                secret.insert(g.below(secret.len() + 1), char::from(b'0' + g.below(10) as u8));
++                if secret.ends_with('.') {
++                    secret.push('q');
++                }
++                let line = match g.below(5) {
++                    0 => format!("{name}={secret}"),
++                    1 => format!("{name}: \"{secret}\""),
++                    2 => format!("\"{name}\": \"{secret}\""),
++                    3 => format!("{name} {} {secret}", pick(g, &[":=", "?=", "+="])),
++                    _ => format!("{name} = '{secret}'"),
++                };
++                (line, secret)
++            }
+             other => panic!("no fake for rule {other}: add one before adding the rule"),
+         }
+     }
+@@ -556,7 +581,7 @@ mod tests {
+     #[test]
+     fn fr23_no_listed_format_survives_in_any_context() {
+         // Property test for "a format on the rule list SHALL NOT be persisted":
+-        // 35 rules, 8 contexts, 40 generated secrets each.
++        // 38 rules, 8 contexts, 40 generated secrets each.
+         for rule in EXPECTED {
+             for seed in 0..40u64 {
+                 let g = Gen::new(seed * 1000 + 7);
+@@ -677,7 +702,8 @@ mod tests {
+     #[test]
+     fn redact_is_idempotent_and_returns_unmatched_text_unchanged() {
+         // Property tests: redact(redact(x)) == redact(x); text with no
+-        // `:`, `=`, `_`, `-`, digit, or capital letter comes back unchanged.
++        // `:`, `=`, `_`, `-`, digit, or capital letter, and no word `bearer`
++        // before a run of 20 or more letters, comes back unchanged.
+         for seed in 0..300u64 {
+             let g = Gen::new(seed + 900_000);
+             let mut input = String::new();
+@@ -751,7 +777,7 @@ mod tests {
+                 }
+             }
+         }
+-        assert_eq!((caught, planted_n), (11_200, 11_200));
++        assert_eq!((caught, planted_n), (12_160, 12_160));
+         // Out of list: secrets in forms the list does not name. Published,
+         // pinned so a change shows, and not a goal.
+         let g = Gen::new(77);
+@@ -774,10 +800,9 @@ mod tests {
+             ("base64 of a token", b64.clone(), b64.clone()),
+             ("hex of a token", hex.clone(), hex.clone()),
+             ("token split over two lines", format!("{}\n{}", &gh[..20], &gh[20..]), gh[4..20].to_string()),
+-            ("unlisted prefix sk-proj-", format!("sk-proj-{}", g.text(URLSAFE, 60)), "sk-proj-".into()),
+             ("unlisted prefix GOCSPX-", format!("GOCSPX-{}", g.text(URLSAFE, 28)), "GOCSPX-".into()),
+             ("short env name", "MY_APP_PW=s3cr3tvalue".into(), "s3cr3tvalue".into()),
+-            ("unlisted prefix behind a secret name", format!("OPENAI_API_KEY=sk-proj-{}", g.text(URLSAFE, 60)), "sk-proj-".into()),
++            ("unlisted prefix behind a secret name", format!("CLIENT_SECRET=GOCSPX-{}", g.text(URLSAFE, 60)), "GOCSPX-".into()),
+             ("password in a URL query", format!("https://x.test/login?user=a&pw={}", g.text(ALNUM, 16)), "&pw=".into()),
+         ];
+         let caught_out: Vec<&str> = out_of_list
+@@ -955,7 +980,7 @@ mod tests {
+         // every rule with a named group, a match that starts before the
+         // secret finds the same secret or none. This test runs the loop
+         // without that term and asks for the same text and counts, on glued
+-        // and nested layouts of the five rules with a named group.
++        // and nested layouts of the seven rules with a named group.
+         fn without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
+             let (mut counts, mut spans) = (Vec::new(), Vec::new());
+             for (id, regex) in rules {
+@@ -1002,7 +1027,7 @@ mod tests {
+         let rules = compile(RULES).expect("the rules compile");
+         let piece = |g: &Gen| {
+             let (v, w) = (g.text(ALNUM, 12), g.text(ALNUM, 8));
+-            match g.below(17) {
++            match g.below(22) {
+                 0 => format!("hooks.slack.com/services/{v}/{w}"),
+                 1 => format!("hooks.slack.com/services/hooks.slack.com/services/{v}"),
+                 2 => format!("discord.com/api/webhooks/{}/{v}", g.text("0123456789", 6)),
+@@ -1020,6 +1045,11 @@ mod tests {
+                 13 => format!("Authorization: Bearer Authorization: Bearer {v}"),
+                 14 => format!("token=\"password: \"{v}\""),
+                 15 => format!("api_key='secret='{v}'"),
++                16 => format!("Bearer {v}{w}"),
++                17 => format!("bearer Bearer {v}{w}"),
++                18 => format!("a_key={v}{w}7"),
++                19 => format!("a_key=b_key={v}{w}7"),
++                20 => format!("a_key={v}.{w}7."),
+                 _ => format!("{w}token  =  {v}"),
+             }
+         };
+@@ -1036,7 +1066,7 @@ mod tests {
+             seen.extend(counts.iter().map(|(id, _)| *id));
+             assert_eq!((text, counts), without_the_term(&input, &rules), "seed {seed}: {input:?}");
+         }
+-        for id in ["slack-webhook", "discord-webhook", "authorization-header", "url-password", "secret-assignment"] {
++        for id in ["slack-webhook", "discord-webhook", "authorization-header", "bearer-token", "url-password", "secret-assignment", "key-assignment"] {
+             assert!(seen.contains(id), "{id} never matched");
+         }
+     }
+````
+
+2. **Rules and tests** `F-51.12: a bare Bearer token, values under names ending in _key or -key, and three OpenAI key prefixes`. In `../engine/src/redact.rs`, before `mod tests` only: the module comment's provenance sentence (lines 16 to 18 on `f590b74`), one sentence in the `REDACTED` comment, the `key_value!` macro before `RULES`, and three rules; at the end of the test block, four tests. What the rules do:
+   - **`bearer-token`** (position 35, after `authorization-header`): a word boundary, the word `Bearer` in any letter case, one or more spaces or tabs, then a `b64token` of at least 20 characters and any `=`, which belong to the token. Only the token goes (named group `s`); the word stays. The boundary means `xBearer …` does not count. 20 is the module's choice (no vendor states a length); it keeps prose such as "bearer of bad news". The cost (senior review of PR #454, m3; pinned): any run of 20 or more `b64token` characters after the word goes, token or not, so a path (`the bearer /usr/local/share/applications/thing` → `the bearer [REDACTED]`), a phrase with `/` (`Bearer authentication/authorization flow` → `Bearer [REDACTED] flow`), a dotted name (`headers: Bearer process.env.GITHUB_ACCESS_TOKEN` → `headers: Bearer [REDACTED]`) and a hyphenated phrase lose those characters. Not tightened: each of these is a valid RFC 6750 `b64token`, so any test that would keep them (a digit, a capital letter, no `/` or `.` in it) also drops a token the RFC allows; and by the owner's reasoning for dotted values, a false hit costs a word while a miss stores a credential. Pattern: `\b(?i:bearer)[ \t]+(?P<s>[A-Za-z0-9._~+/-]{20,}=*)`.
+   - **`openai-key`** (position 23, after `anthropic-key`, with the vendor rules, so `counts` names it before a generic rule): `sk-proj-`, `sk-svcacct-` or `sk-admin-`, then at least 20 characters of `A-Za-z0-9_-` (the module's choice); the whole match goes. Pattern: `sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}`. No broad `sk-` rule. No left edge, as for `anthropic-key`: the locked `contexts` glue an `x` in front of every fake, and a key glued to a letter must still go. A `\b` before `sk-` was run (senior review of PR #454, m2) and fails three locked tests: `fr23_no_listed_format_survives_in_any_context` (`xsk-proj-…` is kept), `recall_on_the_fixture_set` (12,120 of 12,160) and `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`, besides the new test's pinned cases (break 16). The cost (pinned): a hyphenated name that holds a prefix and 20 more name characters loses that part (`helpdesk-admin-notifications-service` → `helpde[REDACTED]`, `task-proj-management-dashboard-v2` → `ta[REDACTED]`); the rule comment says so. OpenAI's own example `sk-admin-1234abcd` has 8 characters after the prefix and is kept (pinned): it is a placeholder, and every source read puts a real key far longer (**Research**).
+   - **`key-assignment`** (position 38, last, after `secret-assignment`): a name of letters, digits, `_`, `.` and `-` that ends in `_key` or `-key` (any letter case), then the assignment part of `secret-assignment` copied as is (`["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)`: `=`, `:=`, `?=` or `+=`, or `:` and spaces, or `:` alone, so `x_key:AbCd…` counts), then a value in one of three named groups (`s` double-quoted, `t` single-quoted, `u` bare). The name stays; the value goes. **The value-shape filter is in the pattern, not a check after the match**, so `redact_with` and the f51_3b test's copy of it stay the same (break 15 writes it as a check after the match and fails three tests). A value goes only when it is at least 16 characters, each a letter, a digit, `_`, `-`, `+`, `/`, `=` or `.` (`.` by the owner's decision), at least one a digit, and it does not end in `.`. A quoted value is the whole value between its quotes, full stops before the closing quote included (`"webhook_key": "q8Zt3mVx9LpR2sYw7NbK."` → `"webhook_key": "[REDACTED]"`); a quoted value with another character in it is kept whole. A bare value is the run of those characters from the start of the value, less full stops at its end (so `SIGNING_KEY=AbCdEfGh12345678.` keeps its full stop), and **has no end condition**: it ends at the first character outside the alphabet, whatever that character is (second senior review, M1, option (b); the authoring session's choice on 2026-12-04, not an owner decision). With an end condition, a bare value glued straight to the next text is kept whole, and the locked run-together test fails (break 13). The cost, a disclosed leftover: a bare value that runs on past `:`, `@`, `%`, `(` or another character outside the alphabet loses only its head, and the rest is stored (`SIGNING_KEY=AbCdEfGh12345678.Zq9x:Wv8uTs7rQp6o` → `SIGNING_KEY=[REDACTED]:Wv8uTs7rQp6o`); when the head is under 16 characters or has no digit, the whole value is kept, however long the rest (`x_key=AbCdEfGh1234567!8Zq9x…`). Nothing is worse than today, when the whole value is stored. The `regex` crate has no look-around, so "16 or more, with a digit, not ending in `.`" is an alternation on where the first digit falls: with X the value alphabet, N the same without digits and Y the same without `.`, the branches are `[0-9]X{14,}Y`, then `N{k}[0-9]X{14-k,}Y` for k from 1 to 14, then `N{15,}[0-9](?:X*Y)?`; only one can match a given value. Why a digit and 16: a random secret of 16 or more letters and digits almost always holds a digit, and a code identifier rarely does. The cost: about 6 in 100 random 16-character letter-and-digit secrets hold no digit and keep their value, and a non-secret value of 16 or more characters with a digit (a UUID, an idempotency key, a dated path, a host name, a type name such as `X509HardwareKeyUsageFlags` after `NAME_KEY:`) loses its value, and so its words, in the stored tool-output word set. The filter is cavemem's idea, written fresh from this ticket.
+   - **Rule order** (`EXPECTED` pins it): 1 to 22 as today (`pem-private-key` to `anthropic-key`); 23 `openai-key`; 24 to 32 as today's 23 to 31 (`supabase-secret-key` to `age-secret-key`); 33 `jwt`; 34 `authorization-header`; 35 `bearer-token`; 36 `url-password`; 37 `secret-assignment`; 38 `key-assignment`.
+   - **Counting:** a span two rules both catch is counted under both, as today (`Authorization: Bearer …` counts `authorization-header` and `bearer-token`; pinned). `redact_with` does not change.
+   - **The module comment** (senior review of PR #454, m4) said every rule follows a published format and no rule text was copied from another scanner. It now names the exceptions: `secret-assignment` (already the case on `f590b74`; its own comment says "The module's own rule") and `key-assignment` are the module's own rules; `openai-key`'s `sk-proj-` and `sk-svcacct-` are on no OpenAI page and come from the forum post, the maskflare.com detector page and trivy issue #10794 (**Research**), and that issue proposes the same `sk-(?:proj|svcacct|admin)-` alternation the rule starts with.
+   - **The `REDACTED` comment** names the rules whose match can change on a second pass. `bearer-token` joins them: its word boundary reads the character before `Bearer`, and a first-pass removal can put `]` there (a capital `AGE-SECRET-KEY-1…` glued to `bearer` and a 24-character token: the first pass removes the age key only, the second the token; pinned). `key-assignment` is not added: `[` is outside its value alphabet, so a bare value stops before a `[REDACTED]`. But a `key-assignment` removal can open `url-password`'s class, which the comment already names: a `/` in the value had stopped the URL's password, and the removal takes the `/` away (`postgres://user:pw_key=AB/CDEFGH12345678.@host` → `postgres://user:pw_key=[REDACTED].@host` → `postgres://user:[REDACTED]@host`, and the third pass changes nothing; pinned with a second dotted case).
+   - **New tests** (each case was run and gives the output written in it): `f51_12_a_bare_bearer_token_goes_and_the_word_stays` (with three pinned false hits: 20 letters, a path, a phrase with `/`), `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret` (removed, removed whole when dotted, the `:` forms, nine known false hits, five partly removed leftovers, eighteen kept near misses, and the AWS key id kept by this rule), `f51_12_openai_keys_go_and_the_example_value_stays` (with the two hyphenated names pinned as cut), and `f51_12_a_second_pass_may_remove_more_after_a_new_rule`. Every removed case also asserts that a second pass changes nothing; the second-pass test pins the three cases that do change, and that a third pass changes nothing.
+
+````diff
+diff --git a/engine/src/redact.rs b/engine/src/redact.rs
+index d6b02ad..493edd2 100644
+--- a/engine/src/redact.rs
++++ b/engine/src/redact.rs
+@@ -14,8 +14,14 @@
+ //! Personal data (names, email addresses) is not touched at all.
+ //!
+ //! Every rule was written from the format the vendor or standard publishes
+-//! (the F-51.3 ticket gives each source and the date it was read); no rule
+-//! text was copied from another scanner.
++//! (the F-51.3 and F-51.12 tickets give each source and the date it was
++//! read), except as follows. `secret-assignment` and `key-assignment` are
++//! this module's own rules, not formats anyone publishes. `openai-key`'s
++//! `sk-proj-` and `sk-svcacct-` are on no OpenAI page: they come from
++//! secondary sources (an OpenAI community forum post, the maskflare.com
++//! detector page and trivy issue #10794), and that trivy issue proposes the
++//! same `sk-(?:proj|svcacct|admin)-` alternation `openai-key` starts with.
++//! No other rule text was taken from another scanner.
+
+ use regex::Regex;
+ use std::sync::OnceLock;
+@@ -33,7 +39,8 @@ const RESCAN_BYTES: usize = 1024;
+ /// of its own output changes nothing, except in one class of inputs
+ /// (F-51.3a, issue #230): when the first pass removes text that had stopped
+ /// a value rule (a `secret-assignment` value, bare or quoted, or a
+-/// `url-password` user name or password), that rule can match on the second
++/// `url-password` user name or password), or had stood before a
++/// `bearer-token`'s word with no word boundary, that rule can match on the second
+ /// pass, which may then also replace the `[REDACTED]` together with kept
+ /// text next to it and, for a user name, the password after it, up to that
+ /// rule's own stop characters (for a bare value: whitespace, a quote, `,` or
+@@ -83,6 +90,35 @@ struct Rule {
+     pattern: &'static str,
+ }
+
++/// The value `key-assignment` removes (F-51.12), written once for its three
++/// named groups: 16 or more characters of letters, digits, `_`, `-`, `+`,
++/// `/`, `=` and `.`, at least one a digit, not ending in `.`. The `regex`
++/// crate has no look-around, so each branch fixes where the first digit is:
++/// first, after 1 to 14 other characters, or after 15 or more; only one
++/// branch can match a given value.
++macro_rules! key_value {
++    () => {
++        concat!(
++            r"(?:[0-9][A-Za-z0-9_+/=.-]{14,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{1}[0-9][A-Za-z0-9_+/=.-]{13,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{2}[0-9][A-Za-z0-9_+/=.-]{12,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{3}[0-9][A-Za-z0-9_+/=.-]{11,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{4}[0-9][A-Za-z0-9_+/=.-]{10,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{5}[0-9][A-Za-z0-9_+/=.-]{9,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{6}[0-9][A-Za-z0-9_+/=.-]{8,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{7}[0-9][A-Za-z0-9_+/=.-]{7,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{8}[0-9][A-Za-z0-9_+/=.-]{6,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{9}[0-9][A-Za-z0-9_+/=.-]{5,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{10}[0-9][A-Za-z0-9_+/=.-]{4,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{11}[0-9][A-Za-z0-9_+/=.-]{3,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{12}[0-9][A-Za-z0-9_+/=.-]{2,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{13}[0-9][A-Za-z0-9_+/=.-]{1,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{14}[0-9][A-Za-z0-9_+/=.-]{0,}[A-Za-z0-9_+/=-]",
++            r"|[A-Za-z_+/=.-]{15,}[0-9](?:[A-Za-z0-9_+/=.-]*[A-Za-z0-9_+/=-])?)",
++        )
++    };
++}
++
+ /// The rule list. The order matters: a PEM block is removed before the
+ /// rules that could match pieces of it, and the vendor formats before the
+ /// generic rules, so `counts` names the most specific rule. Each vendor rule
+@@ -137,6 +173,16 @@ const RULES: &[Rule] = &[
+     Rule { id: "sendgrid-key", pattern: r"SG\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}" },
+     // Anthropic: sk-ant- (API keys sk-ant-api03-..., admin sk-ant-admin...).
+     Rule { id: "anthropic-key", pattern: r"sk-ant-[A-Za-z0-9_-]{20,}" },
++    // OpenAI: project (sk-proj-), service-account (sk-svcacct-) and admin
++    // (sk-admin-) keys. Only sk-admin- is on an OpenAI page, in an example
++    // value (API reference, "Create admin API key", read 2026-12-10); the
++    // other two come from secondary sources (the F-51.12 ticket names them)
++    // and are low confidence. No length is stated: 20 is this module's
++    // choice, so the example `sk-admin-1234abcd` is not caught. No left
++    // edge, as for `anthropic-key`: a key glued to a letter in front still
++    // goes. Cost (pinned): a hyphenated name holding `sk-proj-`, `sk-admin-`
++    // or `sk-svcacct-` and 20 more name characters loses that part.
++    Rule { id: "openai-key", pattern: r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}" },
+     Rule { id: "supabase-secret-key", pattern: r"sb_secret_[A-Za-z0-9_-]{10,}" },
+     Rule { id: "digitalocean-token", pattern: r"do[por]_v1_[A-Za-z0-9]{20,}" },
+     Rule { id: "shopify-token", pattern: r"shp(?:at|pa)_[A-Za-z0-9]{20,}" },
+@@ -164,6 +210,15 @@ const RULES: &[Rule] = &[
+     // "value": "Bearer …"`); in backticks; and with the `ApiKey` scheme
+     // (Elasticsearch) and the `DPoP` scheme (RFC 9449 section 7.1).
+     Rule { id: "authorization-header", pattern: r#"(?i)(?:proxy-)?authorization(?:["'`]?[ \t]*[:=]|["'`][ \t]*,\s*(?:["']?value["']?[ \t]*:)?)[ \t]*["'`]?(?:bearer|basic|token|bot|apikey|dpop)[ \t]+(?P<s>[A-Za-z0-9._~+/=-]+)"# },
++    // A bare Bearer credential (`curl` echoes, logs): the word `Bearer` in
++    // any letter case (RFC 9110 section 11.1: the scheme is case-insensitive)
++    // after a word boundary, spaces or tabs, then an RFC 6750 section 2.1
++    // `b64token` (letters, digits, `-._~+/`, then any `=`) of 20 or more
++    // characters, this module's choice, so "bearer of bad news" stays. Only
++    // the token goes; the word stays. Cost (pinned): any such run goes, so a
++    // path, a dotted name or a hyphenated phrase of 20 or more characters
++    // after the word is removed too.
++    Rule { id: "bearer-token", pattern: r"\b(?i:bearer)[ \t]+(?P<s>[A-Za-z0-9._~+/-]{20,}=*)" },
+     // RFC 3986 section 3.2.1: `scheme://user:password@host`; only the
+     // password goes. A password holding an unencoded `@` or `/` (RFC 3986
+     // says they must be percent-encoded) loses only its first part.
+@@ -180,6 +235,27 @@ const RULES: &[Rule] = &[
+     // it) or `tokeniz…` is not a secret name (F-51.3c): `max_tokens: 4096`
+     // and `tokenizer = …` stay; cost: `AUTH_TOKENS=…` keeps its value.
+     Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
++    // The module's own rule, not a vendor format (F-51.12): a name of
++    // letters, digits, `_`, `.` and `-` that ends in `_key` or `-key`, in any
++    // letter case, in the assignment forms of `secret-assignment`, then a
++    // value of the shape `key_value!` states. A quoted value is the whole
++    // value between its quotes, with any full stops before the closing
++    // quote; a quoted value with any other character in it stays. A bare
++    // value is the run of the value's characters, less full stops at its
++    // end, and has no end condition: when it runs on past another character
++    // (`:`, `@`, `%`, `(`), only the part before that character goes, and
++    // when that part is too short or has no digit, the value stays whole.
++    // Cost: a value of 16 or more characters with a digit goes even when it
++    // is not a secret (a UUID, a dated path, `host_key=db01.example.com`).
++    Rule {
++        id: "key-assignment",
++        pattern: concat!(
++            r#"(?i:[A-Za-z0-9_.-]*[_-]key)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
++            r#"(?:"(?P<s>"#, key_value!(), r#"\.*)""#,
++            r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
++            r#"|(?P<u>"#, key_value!(), r#"))"#,
++        ),
++    },
+ ];
+
+ /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
+@@ -1223,4 +1299,171 @@ mod tests {
+             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+         }
+     }
++
++    #[test]
++    fn f51_12_a_bare_bearer_token_goes_and_the_word_stays() {
++        // A made-up 40-character `b64token`, every character class in it.
++        let token = format!("{}Gh56Ij78", "AbCd1234._~+/-Ef".repeat(2));
++        for (input, output) in [
++            (format!("curl -s -H @h.txt Bearer {token} https://api.example.test"), "curl -s -H @h.txt Bearer [REDACTED] https://api.example.test".to_string()),
++            (format!("log: bearer {token}== sent"), "log: bearer [REDACTED] sent".to_string()),
++            (format!("BEARER\t{token}"), "BEARER\t[REDACTED]".to_string()),
++            (format!("(Bearer  {token})"), "(Bearer  [REDACTED])".to_string()),
++            // The shortest token the rule takes: 20 characters.
++            (format!("Bearer {}", &token[..20]), "Bearer [REDACTED]".to_string()),
++            // A known false hit, pinned so a change shows: 20 letters.
++            ("bearer internationalization".to_string(), "bearer [REDACTED]".to_string()),
++            // So are a path and a phrase with `/` in it.
++            ("the bearer /usr/local/share/applications/thing".to_string(), "the bearer [REDACTED]".to_string()),
++            ("Bearer authentication/authorization flow".to_string(), "Bearer [REDACTED] flow".to_string()),
++        ] {
++            assert_eq!(text_of(&input), (output.clone(), vec![("bearer-token", 1)]), "{input:?}");
++            assert_eq!(text_of(&output).0, output, "a second pass: {input:?}");
++        }
++        // After an `Authorization` name both header rules catch the one span,
++        // and `counts` names both.
++        assert_eq!(
++            text_of(&format!("Authorization: Bearer {token}")),
++            ("Authorization: Bearer [REDACTED]".to_string(), vec![("authorization-header", 1), ("bearer-token", 1)])
++        );
++        // Kept: prose, a token one character short, a letter glued before the
++        // word, and a scheme word with no credential after it.
++        for input in [
++            "the bearer of bad news".to_string(),
++            format!("Bearer {}", &token[..19]),
++            format!("xBearer {token}"),
++            "Bearer token for the API".to_string(),
++        ] {
++            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
++        }
++    }
++
++    #[test]
++    fn f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret() {
++        // Made-up values. Removed: a value of 16 or more characters of the
++        // value alphabet with a digit, the name kept.
++        for (input, output) in [
++            ("SIGNING_KEY=AbCdEfGh12345678Zq9x", "SIGNING_KEY=[REDACTED]"),
++            ("\"webhook_key\": \"q8Zt3mVx9LpR2sYw7NbK\"", "\"webhook_key\": \"[REDACTED]\""),
++            ("stripe-key: 'AbCdEfGh12345678+/=='", "stripe-key: '[REDACTED]'"),
++            ("ENCRYPTION_KEY := AbCdEfGh12345678Zq9x", "ENCRYPTION_KEY := [REDACTED]"),
++            ("export LICENSE-KEY=abcdefghijklmnopq9 next", "export LICENSE-KEY=[REDACTED] next"),
++            ("abcdefghijklmnopq9_key=abcdefghijklmnopq9", "abcdefghijklmnopq9_key=[REDACTED]"),
++            // The `:` forms copied from `secret-assignment`.
++            ("x_key:AbCdEfGh12345678Zq9x", "x_key:[REDACTED]"),
++            ("x_key: AbCdEfGh12345678Zq9x", "x_key: [REDACTED]"),
++            // A dotted value goes whole (owner, 2026-12-04), and a full stop
++            // after a bare value stays; a quoted value takes its full stops.
++            ("SIGNING_KEY=AbCdEfGh12345678.Zq9xWv8uTs7rQp6o", "SIGNING_KEY=[REDACTED]"),
++            ("SIGNING_KEY=AbCdEfGh12345678.", "SIGNING_KEY=[REDACTED]."),
++            ("\"webhook_key\": \"q8Zt3mVx9LpR2sYw7NbK.\"", "\"webhook_key\": \"[REDACTED]\""),
++            // Known false hits, pinned so a change shows.
++            ("idempotency_key=2026-12-04-order-1234", "idempotency_key=[REDACTED]"),
++            ("cache_key=550e8400-e29b-41d4-a716-446655440000", "cache_key=[REDACTED]"),
++            ("partition_key=\"customer_region_2024\"", "partition_key=\"[REDACTED]\""),
++            ("path_key=src/components/v2/Button.tsx", "path_key=[REDACTED]"),
++            ("object_key=uploads/2026/a.png", "object_key=[REDACTED]"),
++            ("host_key=db01.internal.example.com", "host_key=[REDACTED]"),
++            ("config.cache_key=v1.2.3-build.20261204", "config.cache_key=[REDACTED]"),
++            ("if cache_key==abcdefghijklmn12 {", "if cache_key=[REDACTED] {"),
++            // A type with a digit after a name ending in `_KEY` (6 lines of
++            // the cargo registry, 2026-12-10).
++            ("pub const SIGNATURE_KEY: X509HardwareKeyUsageFlags = 1i32;", "pub const SIGNATURE_KEY: [REDACTED] = 1i32;"),
++            // Partly removed, known leftovers: a bare value stops at the first
++            // character outside its alphabet, and the rest is stored.
++            ("x_key=AbCdEfGh12345678Zq9xWv8u:rest", "x_key=[REDACTED]:rest"),
++            ("x_key=AbCdEfGh12345678Zq9xWv8u(rest)", "x_key=[REDACTED](rest)"),
++            ("SIGNING_KEY=AbCdEfGh12345678@host", "SIGNING_KEY=[REDACTED]@host"),
++            ("SIGNING_KEY=AbCdEfGh12345678%2Fmore", "SIGNING_KEY=[REDACTED]%2Fmore"),
++            ("SIGNING_KEY=AbCdEfGh12345678.Zq9x:Wv8uTs7rQp6o", "SIGNING_KEY=[REDACTED]:Wv8uTs7rQp6o"),
++        ] {
++            assert_eq!(text_of(input), (output.to_string(), vec![("key-assignment", 1)]), "{input:?}");
++            assert_eq!(text_of(output).0, output, "a second pass: {input:?}");
++        }
++        // Kept: no digit, under 16 characters (full stops at the end not
++        // counted), a quoted value with another character in it, a call, no
++        // `_` or `-` before `key`, and a run before another character that is
++        // too short or has no digit, however long the rest.
++        for input in [
++            "sort_key=\"created_at\"",
++            "foreign_key: \"users.id\"",
++            "foreign_key: \"public.users.id\"",
++            "partition_key=\"customer_id\"",
++            "primary_key=True",
++            "cacheKey=AbCdEfGh12345678Zq9xWv8u",
++            "monkey=AbCdEfGh12345678Zq9xWv8u",
++            "cache_key = make_key(u)",
++            "let sort_key: String",
++            "-key=server.key",
++            "version_key=1.2.3",
++            "public_key=id_ed25519.pub",
++            "sort_key=\"users:id_2024_region_x\"",
++            "sort_key=\"createdAtDescendingOrderX\"",
++            "x_key=abcdefghijklmn5",
++            "x_key=abcdefghijklmn5.",
++            "x_key=AbCdEfGh1234567!8Zq9xWv8uTs7rQp6oLongTail",
++            "x_key=Ab!CdEfGh12345678Zq9xWv8uTs7rQp6oLongTail",
++        ] {
++            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
++        }
++        // A key id of capitals only and its tail: no digit, so this rule
++        // keeps the value; the AWS rule still takes the key id.
++        let value = format!("{}{}-tail-of-the-value", "AKIA", "Q".repeat(16));
++        assert_eq!(
++            text_of(&format!("x_key={value}")),
++            ("x_key=[REDACTED]-tail-of-the-value".to_string(), vec![("aws-access-key-id", 1)])
++        );
++    }
++
++    #[test]
++    fn f51_12_openai_keys_go_and_the_example_value_stays() {
++        let g = Gen::new(5112);
++        for prefix in ["sk-proj-", "sk-svcacct-", "sk-admin-"] {
++            for body in [g.text(URLSAFE, 20), g.text(URLSAFE, 120)] {
++                let input = format!("key {prefix}{body} end");
++                assert_eq!(text_of(&input), ("key [REDACTED] end".to_string(), vec![("openai-key", 1)]), "{input:?}");
++            }
++            // One character short of the 20 the rule takes.
++            let short = format!("{prefix}{}", g.text(URLSAFE, 19));
++            assert_eq!(text_of(&short), (short.clone(), vec![]), "{short:?}");
++        }
++        // OpenAI's own example value (8 characters after the prefix), and a
++        // prefix not on the list, are kept.
++        for input in ["sk-admin-1234abcd".to_string(), format!("sk-None-{}", g.text(URLSAFE, 40))] {
++            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
++        }
++        // Known false hits, pinned so a change shows: the rule has no left
++        // edge, so a hyphenated name holding a prefix and 20 more name
++        // characters loses that part.
++        for (input, output) in [("helpdesk-admin-notifications-service", "helpde[REDACTED]"), ("task-proj-management-dashboard-v2", "ta[REDACTED]")] {
++            assert_eq!(text_of(input), (output.to_string(), vec![("openai-key", 1)]), "{input:?}");
++        }
++    }
++
++    #[test]
++    fn f51_12_a_second_pass_may_remove_more_after_a_new_rule() {
++        // The class named at `REDACTED`. A capital age key glued before
++        // `bearer` leaves no word boundary there, so the first pass keeps
++        // the token; the second sees `]bearer` and removes it.
++        let g = Gen::new(5113);
++        let token = g.text(ALNUM, 24);
++        let (once, _) = text_of(&format!("AGE-SECRET-KEY-1{}bearer {token}", g.text(BECH32, 58)));
++        assert_eq!(once, format!("[REDACTED]bearer {token}"));
++        let (twice, _) = text_of(&once);
++        assert_eq!(twice, "[REDACTED]bearer [REDACTED]");
++        assert_eq!(text_of(&twice).0, twice);
++        // A `key-assignment` value with a `/` in it had stopped a URL's
++        // password; its removal takes the `/` away, so the second pass
++        // removes the password. The third pass changes nothing.
++        for (input, first) in [
++            ("postgres://user:pw_key=AB/CDEFGH12345678.@host", "postgres://user:pw_key=[REDACTED].@host"),
++            ("postgres://user:pw_key=AB/CD.EFGH12345678@host", "postgres://user:pw_key=[REDACTED]@host"),
++        ] {
++            let (once, _) = text_of(input);
++            assert_eq!(once, first);
++            let (twice, _) = text_of(&once);
++            assert_eq!(twice, "postgres://user:[REDACTED]@host");
++            assert_eq!(text_of(&twice).0, twice);
++        }
++    }
+ }
+````
+
+3. **Docs** `docs(F-51.12): 38 rules; the new limits in §11`. Byte-level edits; each old text occurs once.
+   - `intentions-v1.md` line 178 (§10, the F-51.3 row): `none of the 35 listed formats (PEM private keys, 30 vendor formats looked up live, JWTs, Authorization headers, URL passwords, secret-named assignments)` becomes `none of the 38 listed formats (PEM private keys, 31 vendor formats looked up live, JWTs, Authorization headers, bare Bearer tokens, URL passwords, secret-named assignments, and values in the shape of a secret under a name ending in _key or -key; F-51.12)`.
+   - `intentions-v1.md` line 234 (§11, the redaction bullet): after `FAUNA does not promise otherwise.` add ` Since F-51.12: OpenAI's sk-proj- and sk-svcacct- key prefixes rest on secondary sources only, and OpenAI's own example admin key value (sk-admin-1234abcd) is shorter than the rule's 20 characters and is not caught; a user key's sk-None- prefix is not on the list; and that rule has no left edge, so a hyphenated name holding sk-proj-, sk-admin- or sk-svcacct- and 20 more name characters loses that part (helpdesk-admin-notifications-service is stored as helpde and the marker). A run of 20 or more token characters after the word bearer is removed even when it is not a token: a path, a dotted name or a hyphenated phrase. A value under a name ending in _key or -key is removed only when it is 16 or more letters, digits, _, -, +, /, = or . with at least one digit; a shorter or digit-free value is kept, and a value of that shape is removed even when it is not a secret (a UUID, a dated path, a host name, a type name with a digit). A bare value that runs on past another character (:, @, %, ( and the like) loses only the part before it, and the rest, which may be part of the secret, is stored; when that part is under 16 characters or has no digit, the whole value is kept. In a structured tool response, a string under a JSON key ending in _key or -key is still stored, because only secret-assignment names mark a key.`
+   - `../.claude/CLAUDE.md`, the F-51.3 bullet: after `to three existing rules; still 35 rule ids.` add ` F-51.12 adds three rule ids, 38 in all: a bare Bearer token (bearer-token), OpenAI sk-proj-, sk-svcacct- and sk-admin- keys of 20 or more characters after the prefix (openai-key; two prefixes on secondary sources only), and a value of 16 or more characters with a digit under a name ending in _key or -key (key-assignment); the three rules' costs and leftovers are in §11 of docs/intentions-v1.md.`
+   - `steps.md`: this ticket's **Status** becomes `done, PR #<n>` with the build's results.
+
+   **Limit, not extend (senior review m2).** Extending `under` the existing way (`Under::Secret`) would remove every string under such a key whatever its shape, so `"sort_key": "created_at"` and `"primary_key": "id"` would leave every database tool's output, and the shape filter would never run. Doing it right means redacting `name="value"` through the filter: a recorder change, with its own tests. It is left for a later step, if real output shows such keys.
 **Acceptance:**
-- WHEN text holds `Bearer`, after a word boundary, and a 40-character token with no `Authorization` name before it THEN `redact` SHALL remove the token AND keep the word `Bearer` AND `counts` SHALL name `bearer-token`.
-- WHEN a bare `Bearer` token is 19 characters, or a letter is glued before `Bearer`, and no other rule matches THEN `redact` SHALL return the text unchanged.
-- WHEN text holds `SIGNING_KEY=` or `"webhook_key": "` and a value (a whole quoted value, or a bare run) of at least 16 characters of the value alphabet that holds a digit THEN the value SHALL be removed AND the name SHALL stay.
-- WHEN such a value holds `.` (`SIGNING_KEY=AbCdEfGh12345678.Zq9xWv8uTs7rQp6o`) THEN the whole value SHALL be removed AND no character of the value after the `.` SHALL stay; WHEN a bare value is followed by `.` and then a character outside the alphabet or the end of the text THEN that `.` SHALL stay (owner, 2026-12-04).
+- WHEN text holds `Bearer`, after a word boundary, in any letter case, and a token of 20 or more `b64token` characters with no `Authorization` name before it THEN `redact` SHALL remove the token AND keep the word AND `counts` SHALL be `[("bearer-token", 1)]`.
+- WHEN 20 or more `b64token` characters that are not a token follow the word `Bearer` (a path, a phrase with `/`) THEN they SHALL be removed too, as the new test pins (a disclosed cost).
+- WHEN a bare `Bearer` token is 19 characters, or a letter is glued before `Bearer`, and no other rule matches THEN `redact` SHALL return the text unchanged with no count.
+- WHEN text holds a name ending in `_key` or `-key` in any letter case, in an assignment form of `secret-assignment`, and a value (a whole quoted value, or a bare run) of at least 16 characters of the value alphabet that holds a digit and does not end in `.` THEN the value SHALL be removed AND the name SHALL stay.
+- WHEN such a value holds `.` (`SIGNING_KEY=AbCdEfGh12345678.Zq9xWv8uTs7rQp6o`) THEN the whole value SHALL be removed AND no character of it after the `.` SHALL stay; WHEN a bare value is followed by `.` and then a character outside the alphabet or the end of the text THEN that `.` SHALL stay (owner, 2026-12-04).
 - WHEN the value has no digit, is under 16 characters (full stops at its end not counted), is quoted and holds a character outside the alphabet, or is a call, or the name has no `_` or `-` before `key`, and no other rule matches, THEN the text SHALL come back unchanged.
-- WHEN a bare value of at least 16 characters with a digit is followed straight away by a character outside the value alphabet THEN the part before that character SHALL be removed AND the rest SHALL stay, as each partly removed case of **Change** 7 pins; WHEN the part before that character is under 16 characters or holds no digit, and no other rule matches, THEN the text SHALL come back unchanged, however long the rest.
+- WHEN a bare value of at least 16 characters with a digit is followed straight away by a character outside the value alphabet THEN the part before that character SHALL be removed AND the rest SHALL stay, as each partly removed case of the new test pins; WHEN the part before that character is under 16 characters or holds no digit, and no other rule matches, THEN the text SHALL come back unchanged, however long the rest.
 - WHEN fakes of all 38 rules are glued together with no space between them THEN `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` SHALL pass with no change to its lines.
-- WHEN text holds `sk-proj-`, `sk-svcacct-` or `sk-admin-` and 20 or more characters of `A-Za-z0-9_-` THEN the key SHALL be removed AND `counts` SHALL name `openai-key`.
+- WHEN text holds `sk-proj-`, `sk-svcacct-` or `sk-admin-` and 20 or more characters of `A-Za-z0-9_-` THEN the key SHALL be removed AND `counts` SHALL name `openai-key`; WHEN 19 or fewer follow (OpenAI's example `sk-admin-1234abcd` among them) THEN the text SHALL come back unchanged; WHEN a letter is glued before the prefix THEN the key SHALL still be removed, so a hyphenated name holding a prefix and 20 more name characters loses that part, as the new test pins (a disclosed cost).
 - WHEN two rules both catch one span THEN `counts` SHALL name both.
-- WHEN `redact` runs again on its own output for any positive or near-miss of the new tests THEN the output SHALL NOT change, except in the cases the `REDACTED` comment names (among them the `bearer-token` case and the `url-password` case a `key-assignment` removal can open, **Change** 5), AND a third pass SHALL change nothing.
-- WHEN any one new rule is removed THEN its own test SHALL fail AND no other test SHALL fail.
+- WHEN `redact` runs again on its own output for any positive of the new tests THEN the output SHALL NOT change, except in the three second-pass cases the new test pins (the `bearer-token` case and two `url-password` cases a `key-assignment` removal opens), AND a third pass SHALL change nothing.
+- WHEN any one new rule is made to match nothing, or one part of a new pattern is broken as the **Breaks** table lists, THEN at least one new F-51.12 test SHALL fail, AND the tests that fail SHALL be exactly those the table names.
 - WHEN a text holds none of the new forms THEN `redact` SHALL return what it returns today (every earlier test passes, except the lines changed in the `test-change` commit).
-**Verify:** `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → every test passes, the count rising by the new tests only; `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` prints nothing; the section 19 block check over both `redact.rs` and `recorder.rs`, run with the `test-change` commit as its base as F-60's ticket ran it, prints `locked-ok`; one break per rule fails exactly its own test; a break that moves the value filter out of `key-assignment`'s pattern into a check after the match fails the f51_3b test or the near-miss test; `cargo mutants --in-diff` on the diff, any survivor reported.
-**Must not:** copy cavemem's or caveman's regex text, word lists or fixtures (write from the vendor pages and this ticket; the behaviour note's rule); add a broad `sk-` rule; drop, weaken or reorder an existing rule; write the value-shape filter as a check after the match; put an end condition back on a bare `key-assignment` value (it fails a locked test, **Change** 2); take `.` out of the value alphabet, or let a bare value end in `.` (owner, 2026-12-04); change `redact_with`, `under` or any other recorder code; change a locked test line that **Change** 6 does not name; change the `<private>` rule or its letter case; change `REDACT_SCAN_MAX_BYTES` or the rescan rule (F-51.3b); call `redact` from a new place; claim the `sk-proj-` or `sk-svcacct-` form as confirmed anywhere; add a dependency.
+
+**Verify** (the planner's run on 2026-12-10, a scratch copy of `f590b74`, `--test-threads=1`; give each worktree its own `CARGO_TARGET_DIR`: two worktrees of this crate sharing one target directory ran a stale test binary in the planner's run, because cargo keeps the first worktree's source paths in its fingerprints):
+- After commit 1 alone: `cargo test --manifest-path engine/Cargo.toml --lib -- --test-threads=1 redact:: recorder::` → `37 passed; 7 failed`, the seven **Change** 1 names.
+- After commit 2: `cargo test --manifest-path engine/Cargo.toml -- --test-threads=1` → 302 tests pass, 0 fail (the library's 268 = 264 + the four new tests; the binary's 7; 27 in `../engine/tests/`); with `--features mcp`, 318 pass (268, 20, 27, and 3 in `mcp_stdio.rs`).
+- `cargo test --manifest-path engine/Cargo.toml --lib -- --test-threads=1 --nocapture recall_on_the_fixture_set` prints `in-list recall 12160/12160; out-of-list caught ["unlisted prefix behind a secret name"] of 9`.
+- `cargo clippy --manifest-path engine/Cargo.toml --quiet --all-targets` and the same with `--features mcp` print nothing.
+- The section 19 block check over `../engine/src/redact.rs` and `../engine/src/recorder.rs`, with the `test-change` commit as its base, prints `locked-ok` for each.
+- `git diff origin/main --stat -- engine` after commit 2 → `engine/src/recorder.rs | 4` (2 added, 2 removed) and `engine/src/redact.rs | 303` (288 added, 15 removed).
+- `cargo mutants --in-diff` on commit 2's diff: `No mutants to filter` (run 2026-12-10, cargo-mutants 27.1.0): every mutant `redact.rs` has is inside `redact_with` or `strip_private`, which this change does not touch; the breaks stand in.
+- After commit 3: `python3 scripts/check_prd.py` prints `ok`; `git diff --check` prints nothing.
+
+**Breaks** (apply one alone to commit 2's `redact.rs`, run `cargo test --manifest-path engine/Cargo.toml --lib -- --test-threads=1`, restore with `git checkout -- engine/src/redact.rs`; the planner ran each on 2026-12-10 and restoring left no diff; after the senior review of PR #454, rows 1 to 7, whose tests gained pinned cases, were run again on the rebuilt commit 2 and failed exactly the same tests, row 16 is new, and rows 8 to 15, which break only `key-assignment`, whose tests did not change, were not run again; the tests outside the library hold none of the new forms, and the whole suite passed after the change):
+
+| # | Break | Result (the library's 268 tests) |
+|---|---|---|
+| 1 | `bearer-token`'s `{20,}` becomes `{21,}` | `264 passed; 4 failed`: `f51_12_a_bare_bearer_token_goes_and_the_word_stays`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 2 | `r"\b(?i:bearer)` becomes `r"(?i:bearer)` (no word boundary) | `266 passed; 2 failed`: `f51_12_a_bare_bearer_token_goes_and_the_word_stays`, `f51_12_a_second_pass_may_remove_more_after_a_new_rule` |
+| 3 | `(?i:bearer)` becomes `(?:Bearer)` (one letter case) | `263 passed; 5 failed`: `f51_12_a_bare_bearer_token_goes_and_the_word_stays`, `f51_12_a_second_pass_may_remove_more_after_a_new_rule`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 4 | `(?i:bearer)` becomes `(?i:bearerq)` (the rule matches nothing) | `260 passed; 8 failed`: `f51_12_a_bare_bearer_token_goes_and_the_word_stays`, `f51_12_a_second_pass_may_remove_more_after_a_new_rule`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`, `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`, `recorder::tests::a_secret_under_a_key_of_a_structured_response_is_redacted`, `recorder::tests::every_string_under_a_secret_named_key_is_removed_whole` |
+| 5 | `openai-key`'s `{20,}` becomes `{21,}` | `264 passed; 4 failed`: `f51_12_openai_keys_go_and_the_example_value_stays`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 6 | `sk-(?:proj\|svcacct\|admin)-` becomes `sk-(?:proj\|svcacct)-` | `264 passed; 4 failed`: `f51_12_openai_keys_go_and_the_example_value_stays`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 7 | `r"sk-(?:proj` becomes `r"skq-(?:proj` (the rule matches nothing) | `264 passed; 4 failed`: `f51_12_openai_keys_go_and_the_example_value_stays`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 8 | `(?i:[A-Za-z0-9_.-]*[_-]key)` becomes `(?i:[A-Za-z0-9_.-]*[_-]keyq)` (the rule matches nothing) | `262 passed; 6 failed`: `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret`, `f51_12_a_second_pass_may_remove_more_after_a_new_rule`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`, `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds` |
+| 9 | `(?i:[A-Za-z0-9_.-]*[_-]key)` becomes `(?:[A-Za-z0-9_.-]*[_-]key)` (the name in one letter case) | `264 passed; 4 failed`: `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 10 | the `key_value!` body becomes `r"[A-Za-z0-9_+/=.-]+"` (no shape filter) | `262 passed; 6 failed`: `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret`, `f51_12_a_second_pass_may_remove_more_after_a_new_rule`, `redact_is_idempotent_and_returns_unmatched_text_unchanged`, `recorder::tests::tool_output_is_stored_as_the_word_set_of_its_redacted_text`, `recorder::tests::every_string_under_a_secret_named_key_is_removed_whole`, `recorder::tests::a_word_any_rule_took_out_of_a_plain_string_is_not_kept_from_another` |
+| 11 | the `key_value!` body becomes `r"(?:[A-Za-z0-9_+/=.-]{15,}[A-Za-z0-9_+/=-])"` (no digit needed) | `267 passed; 1 failed`: `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret` |
+| 12 | `.` leaves every value class (`[A-Za-z0-9_+/=.-]` to `[A-Za-z0-9_+/=-]`, `[A-Za-z_+/=.-]` to `[A-Za-z_+/=-]`) | `263 passed; 5 failed`: `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret`, `f51_12_a_second_pass_may_remove_more_after_a_new_rule`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 13 | an end condition on a bare value: after the `u` group, a non-capturing group that needs whitespace, a quote, a backtick, `,`, `;`, `)`, `]`, `}` or the end of the text (the first draft's rule) | `265 passed; 3 failed`: `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret`, `f51_12_a_second_pass_may_remove_more_after_a_new_rule`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` |
+| 14 | both `\.*` after `key_value!()` removed (a quoted value takes no full stops) | `267 passed; 1 failed`: `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret` |
+| 15 | the filter as a check after the match: the `key_value!` body becomes `r"[A-Za-z0-9_+/=.-]+"`, and `redact_with` skips a `key-assignment` match whose value, less full stops at its end, is under 16 bytes or has no digit | `265 passed; 3 failed`: `f51_12_a_value_under_a_key_name_goes_only_in_the_shape_of_a_secret`, `f51_12_a_second_pass_may_remove_more_after_a_new_rule`, `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds` |
+| 16 | `r"sk-(?:proj` becomes `r"\bsk-(?:proj` (a left word boundary, senior review of PR #454, m2) | `264 passed; 4 failed`: `f51_12_openai_keys_go_and_the_example_value_stays`, `fr23_no_listed_format_survives_in_any_context`, `recall_on_the_fixture_set`, `f51_3b_tokens_run_together_leave_nothing_of_any_of_them` (the locked `contexts` glue an `x` before the key; recall 12,120 of 12,160) |
+
+**False hits** (run 2026-12-10, a release build of commit 2, every line redacted alone; a line counts when a new rule is in its `counts`): this repository at `f590b74` (108 tracked text files, 4,654,148 bytes, 52,048 lines): `bearer-token` 1 line, `key-assignment` 14, `openai-key` 0, every one of them in F-51.12's own planning text (this ticket, `prd/log.md`, `prior-art/cavemem-caveman.md`), quoting its examples. The local cargo registry (9,326 `.rs`, `.md` and `.toml` files, 128,286,739 bytes, 3,405,039 lines): `bearer-token` 0, `openai-key` 0, `key-assignment` 6, all false hits of one shape, a Rust constant whose name ends in `_KEY` and whose type has a digit (`pub const DOT11_AUTH_ALGO_80211_SHARED_KEY: DOT11_AUTH_ALGORITHM = 2i32;` and five `X509HardwareKeyUsageFlags` lines in `windows-sys` 0.61.2); one is pinned in the new test. Recorded tool output was not measured.
+
+**Left out, found while filling (logged, not fixed here):**
+- F-51.8e's `a_word_any_listed_rule_took_out_of_a_string_is_kept_from_no_other` (`recorder.rs` lines 1068 to 1129, locked) lists 36 cases, so after this step it no longer covers "every rule on `redact`'s list": the three new ids have no row. And its `authorization-header` row's string `b` (`authorization  bearer <40 letters and digits>`) is now caught by `bearer-token` itself (run), so that row no longer shows that a word the header rule took out of string `a` is kept from `b`. The test still passes. A later `test-change` step can add rows for `openai-key` and `key-assignment` and move the header row to the `Basic` scheme; a `bearer-token` row would always be caught in `b` by the rule itself. Owner question 2 below.
+- A user key's `sk-None-` prefix (the forum post and the trivy issue above) is not on the list. Owner question 1 below.
+- The trivy issue's text holds an open-question regex with the same `sk-(?:proj|svcacct|admin)-` alternation; this ticket's pattern was registered on 2026-12-04 from the prefixes alone, has no marker and no upper bound, and was not taken from it. The module comment's provenance sentence now says so (senior review of PR #454, m4).
+- That sentence was already loose on `f590b74`: it said every rule follows a published format, while `secret-assignment` is the module's own rule (its comment says so). The rewritten sentence names it too.
+
+**Owner questions (open; neither changes this ticket's code):**
+1. Add `sk-None-` (user keys, secondary sources only) to `openai-key`? Recommended: yes, in a later step, after an OpenAI page or a second recent source shows it; this step keeps the three prefixes Q4 named.
+2. A `test-change` follow-up for F-51.8e's every-rule test (rows for the new ids, the header row on `Basic`)? Recommended: yes, as its own step.
+
+**Must not:** copy cavemem's or caveman's regex text, word lists or fixtures (write from the vendor pages and this ticket; the behaviour note's rule); take regex text from the secondary sources; add a broad `sk-` rule; add a left edge (`\b` or a character class) before `sk-` (fails three locked tests, break 16); drop, weaken or reorder an existing rule; write the value-shape filter as a check after the match; put an end condition back on a bare `key-assignment` value (it fails a locked test, break 13); take `.` out of the value alphabet, or let a bare value end in `.` (owner, 2026-12-04); widen `(?i:…)` to a whole pattern; change `redact_with`, `under` or any other recorder code; change a locked test line that **Change** 1 does not name; change the `<private>` rule or its letter case; change `REDACT_SCAN_MAX_BYTES` or the rescan rule (F-51.3b); call `redact` from a new place; claim the `sk-proj-` or `sk-svcacct-` form as confirmed anywhere; write a whole `openai-key` token as a literal in a test (its fakes and test keys are built at test time); add a dependency.
 **Patch or fix:** Fix — adds listed formats; the leftovers FR-23 discloses get smaller, and the disclosure stays.
 
 ### F-51.13 — `fieldjay-coding growth`: a read-only growth report for the coding file
