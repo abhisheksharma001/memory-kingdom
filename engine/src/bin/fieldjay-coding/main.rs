@@ -53,6 +53,20 @@
 //! compacts, so running the same command again finishes an earlier run that
 //! could not. Exit 0 when deleted text is in none of the three files, 1
 //! otherwise. No hook and no MCP tool calls it.
+//!
+//! `fieldjay-coding growth` is the owner's read-only growth report (F-51.13):
+//! for the coding principal and audience, the events and their body bytes in
+//! all and per kind, the bytes of `coding.db` and `coding.db-wal`, the oldest
+//! and newest store times, the store time of the newest tool result, and how
+//! many bodies the recorder withheld, counted in SQL. It opens the file with
+//! `SQLITE_OPEN_READ_ONLY`, never through `coding_file`: it makes no folder
+//! and sets no mode, and it prints no body, cue word, reminder text, trace,
+//! `cwd`, session or id. When no other program has the file open, SQLite
+//! itself makes an empty `coding.db-wal` and a `coding.db-shm` for the read
+//! (sqlite.org `wal.html` section 5) and, as measured with SQLite 3.54.1,
+//! leaves them; a program that writes the file removes them when it closes and
+//! no other program has it open. No file prints one line and exits 0; an error
+//! prints one line on stderr and exits 1. No hook and no MCP tool calls it.
 
 use fieldjay_engine::delete::{
     delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
@@ -64,7 +78,7 @@ use fieldjay_engine::{
     DuePage, DueReason, NewSourceEvent, OpenSharedError, RequestReport, SourceTrust,
     DUE_DEFAULT_MAX_ITEMS, DUE_DEFAULT_PREVIEW_BYTES,
 };
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 use fieldjay_engine::recorder::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -106,6 +120,7 @@ fn main() -> ExitCode {
         ["adopt", id] => close(Close::Adopt, id),
         ["unadopt", id] => close(Close::Unadopt, id),
         ["delete", what] => delete(what),
+        ["growth"] => growth(),
         _ => {
             eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
             ExitCode::from(2)
@@ -607,6 +622,106 @@ fn delete_on(conn: &Connection, what: &str, input: &mut dyn BufRead, out: &mut d
     writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
     write!(out, "{NOT_REACHED}").map_err(shown)?;
     Ok(scrub.clean())
+}
+
+/// `fieldjay-coding growth`: the report on stdout and exit 0, or one line on
+/// stderr and exit 1.
+fn growth() -> ExitCode {
+    match growth_text() {
+        Ok(text) => {
+            let _ = std::io::stdout().write_all(text.as_bytes());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("fieldjay-coding growth: {error}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// The bytes of the file at `path`, or `None` when there is no such file.
+fn file_bytes(path: &std::path::Path) -> Result<Option<u64>, String> {
+    match std::fs::metadata(path) {
+        Ok(meta) => Ok(Some(meta.len())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+/// One kind's numbers in the growth report.
+struct KindGrowth {
+    kind: String,
+    events: i64,
+    body_bytes: i64,
+    oldest: String,
+    newest: String,
+    withheld: i64,
+}
+
+/// The growth report as plain text. Opens `$HOME/.fieldjay/coding.db`
+/// read-only, never through `coding_file`; makes no folder and sets no mode.
+fn growth_text() -> Result<String, String> {
+    let home = std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .ok_or("HOME is not set")?;
+    let dir = std::path::Path::new(&home).join(".fieldjay");
+    let path = dir.join("coding.db");
+    let Some(db_bytes) = file_bytes(&path)? else {
+        return Ok(String::from("No coding file at ~/.fieldjay/coding.db: nothing is recorded yet.\n"));
+    };
+    let wal_bytes = file_bytes(&dir.join("coding.db-wal"))?.unwrap_or(0);
+    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|error| error.to_string())?;
+    // One statement, so every number comes from one snapshot. Of a trace, only
+    // whether it holds `withheld` is read, and only as a count.
+    let mut statement = conn
+        .prepare(
+            "SELECT kind, count(*), sum(octet_length(body)), min(recorded_at), max(recorded_at),
+                    sum(CASE WHEN json_valid(trace_ids) THEN json_extract(trace_ids, '$.withheld') IS NOT NULL ELSE 0 END)
+             FROM source_event WHERE principal_id = ?1 AND audience = ?2
+             GROUP BY kind ORDER BY kind",
+        )
+        .map_err(|error| error.to_string())?;
+    let kinds: Vec<KindGrowth> = statement
+        .query_map([PRINCIPAL, AUDIENCE], |row| {
+            Ok(KindGrowth {
+                kind: row.get(0)?,
+                events: row.get(1)?,
+                body_bytes: row.get(2)?,
+                oldest: row.get(3)?,
+                newest: row.get(4)?,
+                withheld: row.get(5)?,
+            })
+        })
+        .and_then(|rows| rows.collect())
+        .map_err(|error| error.to_string())?;
+    let events: i64 = kinds.iter().map(|kind| kind.events).sum();
+    let body_bytes: i64 = kinds.iter().map(|kind| kind.body_bytes).sum();
+    let mut text = format!(
+        "coding.db: {db_bytes} bytes\ncoding.db-wal: {wal_bytes} bytes\nevents of this coding agent: {events}, {body_bytes} body bytes\n"
+    );
+    for kind in &kinds {
+        text.push_str(&format!(
+            "- {}: {} event(s), {} body bytes\n",
+            kind.kind.escape_debug(),
+            kind.events,
+            kind.body_bytes
+        ));
+    }
+    let oldest = kinds.iter().map(|kind| kind.oldest.as_str()).min().unwrap_or("none");
+    let newest = kinds.iter().map(|kind| kind.newest.as_str()).max().unwrap_or("none");
+    let newest_tool = kinds
+        .iter()
+        .find(|kind| kind.kind == "coding.tool_output")
+        .map_or("none", |kind| kind.newest.as_str());
+    let withheld: i64 = kinds.iter().map(|kind| kind.withheld).sum();
+    text.push_str(&format!(
+        "oldest event stored: {}\nnewest event stored: {}\nnewest tool result stored: {}\nbodies the recorder withheld: {withheld}\n",
+        oldest.escape_debug(),
+        newest.escape_debug(),
+        newest_tool.escape_debug()
+    ));
+    Ok(text)
 }
 
 #[cfg(test)]
