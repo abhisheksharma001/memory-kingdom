@@ -71,6 +71,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "mcp")]
+mod mcp;
+
 /// The owner's principal and the coding audience (spec section 3).
 const PRINCIPAL: &str = "prn_abhishek";
 const AUDIENCE: &str = "claude-code";
@@ -87,6 +90,8 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["due"] => due(),
+        #[cfg(feature = "mcp")]
+        ["mcp"] => mcp::run(),
         ["event", "prompt"] => event(Channel::Prompt),
         ["event", "tool"] => event(Channel::Tool),
         ["event", ..] => {
