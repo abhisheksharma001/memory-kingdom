@@ -351,13 +351,42 @@ mod tests {
     use fieldjay_engine::redact::REDACT_SCAN_MAX_BYTES;
     use fieldjay_engine::{adopt_intention, open_shared, read_event_meta, RequestReport};
 
-    fn db(name: &str) -> Connection {
+    /// A test database in `$TMPDIR`. It dereferences to its `Connection`. When it
+    /// is dropped, at the end of the test or on a panic, it closes the connection
+    /// and then removes the file with its `-wal` and `-shm` files (F-B4).
+    struct TestDb {
+        conn: Option<Connection>,
+        path: std::path::PathBuf,
+    }
+
+    impl std::ops::Deref for TestDb {
+        type Target = Connection;
+
+        fn deref(&self) -> &Connection {
+            self.conn.as_ref().expect("the connection lives until drop")
+        }
+    }
+
+    impl Drop for TestDb {
+        fn drop(&mut self) {
+            drop(self.conn.take());
+            for suffix in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(format!("{}{suffix}", self.path.display()));
+            }
+        }
+    }
+
+    fn db(name: &str) -> TestDb {
         let path =
             std::env::temp_dir().join(format!("fauna-mcp-{name}-{}.sqlite", std::process::id()));
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }
-        open_shared(&path, 2000).expect("open_shared")
+        let conn = open_shared(&path, 2000).expect("open_shared");
+        TestDb {
+            conn: Some(conn),
+            path,
+        }
     }
 
     /// F-B4: a test's database files are gone once its connection is dropped.
