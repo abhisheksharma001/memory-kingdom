@@ -183,11 +183,19 @@ fn a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error() {
 fn a_file_that_cannot_be_used_exits_1_with_its_reason() {
     let input = prompt("p1");
     // Only a busy file is opened again: every other reason comes at once.
+    // A call over the bound is made again, at most 3 times in all, and the
+    // fastest must be under it: a host stall slows one call (bug F-B3), while
+    // a reason wrongly opened again waits 1 s every time.
     let event = |home: Option<&Path>| {
-        let started = Instant::now();
-        let result = run(home, &["event", "prompt"], input.as_bytes());
-        assert!(started.elapsed() < Duration::from_millis(900), "{result:?} {:?}", started.elapsed());
-        result
+        let (mut results, mut times) = (Vec::new(), Vec::new());
+        while times.len() < 3 && times.iter().all(|time| *time >= Duration::from_millis(900)) {
+            let started = Instant::now();
+            results.push(run(home, &["event", "prompt"], input.as_bytes()));
+            times.push(started.elapsed());
+        }
+        assert!(results.iter().all(|result| *result == results[0]), "{results:?} {times:?}");
+        assert!(times.iter().min() < Some(&Duration::from_millis(900)), "{results:?} {times:?}");
+        results.remove(0)
     };
     assert_eq!(event(None), refused("HOME is not set"));
     assert_eq!(event(Some(Path::new(""))), refused("HOME is not set"));
