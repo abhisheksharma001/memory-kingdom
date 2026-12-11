@@ -360,6 +360,29 @@ mod tests {
         open_shared(&path, 2000).expect("open_shared")
     }
 
+    /// F-B4: a test's database files are gone once its connection is dropped.
+    #[test]
+    fn db_removes_its_files_when_dropped() {
+        let conn = db("drop-check");
+        let reply = create_reminder(
+            &conn,
+            &args("check it", Some(&["deploy"]), None),
+            "evt_mcp_d_1",
+            "2026-11-13T10:00:00Z",
+        );
+        assert_eq!(reply.as_deref(), Ok("created evt_mcp_d_1"));
+        let path = conn.path().expect("a file path").to_string();
+        let files = [path.clone(), format!("{path}-wal"), format!("{path}-shm")];
+        assert!(
+            std::path::Path::new(&files[0]).exists(),
+            "the file exists while the test holds it"
+        );
+        drop(conn);
+        for file in &files {
+            assert!(!std::path::Path::new(file).exists(), "left behind: {file}");
+        }
+    }
+
     /// `create`'s arguments as the model sends them, through serde.
     fn args(text: &str, words: Option<&[&str]>, due_at: Option<&str>) -> CreateArgs {
         let value = rmcp::serde_json::json!({"text": text, "words": words, "due_at": due_at});
