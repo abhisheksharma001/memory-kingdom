@@ -8,11 +8,28 @@ use fieldjay_engine::{
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-fn home(name: &str) -> PathBuf {
+/// A test's `HOME` folder. Dropping it removes the folder, so a failed
+/// assertion or a panic cannot skip the removal.
+struct Home(PathBuf);
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn home(name: &str) -> Home {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-close-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir(&home).expect("home");
-    home
+    Home(home)
 }
 
 /// Runs `fieldjay-coding` with `args` and this `HOME`; standard input is empty
@@ -67,7 +84,6 @@ fn close_commands_refuse_without_a_terminal_and_store_nothing() {
         assert!(String::from_utf8_lossy(&output.stderr).starts_with("usage: fieldjay-coding "));
     }
     assert!(!home.join(".fieldjay").exists());
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -112,7 +128,6 @@ fn due_shows_the_text_of_an_adopted_reminder_only() {
     );
     assert!(!text.contains("MARKER"), "{text:?}");
     assert!(!text.contains(['\u{2028}', '\u{2029}']), "{text:?}");
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 /// A panic must not leave the home folder behind: its removal is not at the
