@@ -22,17 +22,34 @@ const DEADLINE: Duration = Duration::from_secs(20);
 /// The end of the terminal check's refusal line.
 const REFUSAL: &str = "needs a terminal for its input and its output; nothing was stored\n";
 
-fn home(name: &str) -> PathBuf {
+/// A test's `HOME` folder. Dropping it removes the folder, so a failed
+/// assertion or a panic cannot skip the removal.
+struct Home(PathBuf);
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn home(name: &str) -> Home {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-terminal-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir(&home).expect("home");
-    home
+    Home(home)
 }
 
 /// Not a test. A new `HOME` whose coding file holds one `untrusted` time
 /// reminder, `evt_ct_1`, due in 2020, whose text is `rotate the keys`; the
 /// file is returned open.
-fn home_with_reminder(name: &str) -> (PathBuf, rusqlite::Connection) {
+fn home_with_reminder(name: &str) -> (Home, rusqlite::Connection) {
     let home = home(name);
     std::fs::create_dir_all(home.join(".fieldjay")).expect("folder");
     let conn = open_shared(&home.join(".fieldjay/coding.db"), 2000).expect("open_shared");
@@ -128,7 +145,6 @@ fn a_close_command_refuses_when_its_output_is_not_a_terminal() {
     assert_eq!(std::fs::read(home.join("stdout")).expect("stdout"), b"");
     // Refused before the file is opened: no folder, no file.
     assert!(!home.join(".fieldjay").exists());
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -138,7 +154,6 @@ fn a_close_command_refuses_when_its_input_is_not_a_terminal() {
     assert_eq!(code, Some(1), "{shown:?}");
     assert!(shown.contains(&format!("fieldjay-coding: adopt {REFUSAL}")), "{shown:?}");
     assert!(!home.join(".fieldjay").exists());
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -169,7 +184,6 @@ fn ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again() {
     assert_eq!(record.state, "acked");
     // Everything went to the terminal's output: nothing to standard error.
     assert_eq!(std::fs::read(home.join("stderr")).expect("stderr"), b"");
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -181,7 +195,6 @@ fn ack_on_a_terminal_stores_nothing_when_another_id_is_typed() {
     // Only the create is in the log.
     let rows: i64 = conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("count");
     assert_eq!(rows, 1);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 /// Not a test. This file's clock, written as the program writes `occurred_at`.
@@ -246,7 +259,6 @@ fn unadopt_rearm_and_cancel_on_a_terminal_each_store_their_own_request() {
     for (kind, _, occurred_at) in &requests {
         assert!(before <= *occurred_at && *occurred_at <= after, "{kind:?}: {occurred_at:?}");
     }
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -268,8 +280,6 @@ fn a_close_command_that_fails_after_the_terminal_check_exits_1() {
     assert!(shown.contains("no write") && !shown.contains("Done: "), "{shown:?}");
     let rows: i64 = conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("count");
     assert_eq!(rows, 1);
-    let _ = std::fs::remove_dir_all(&unopenable);
-    let _ = std::fs::remove_dir_all(&unwritable);
 }
 
 /// A panic must not leave the home folder behind: its removal is not at the
