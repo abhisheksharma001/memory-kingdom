@@ -14,12 +14,29 @@ use std::time::{Duration, Instant};
 /// A word of every input: it must never reach standard error.
 const MARK: &str = "zebrafinch";
 
+/// A test's `HOME` folder. Dropping it removes the folder, so a failed
+/// assertion or a panic cannot skip the removal.
+struct Home(PathBuf);
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A new, empty `HOME` for one test.
-fn home(name: &str) -> PathBuf {
+fn home(name: &str) -> Home {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-event-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir(&home).expect("home");
-    home
+    Home(home)
 }
 
 fn prompt(id: &str) -> String {
@@ -119,7 +136,6 @@ fn a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently() {
     assert_eq!(close, 2);
     assert_eq!(mode(&home.join(".fieldjay")), 0o700);
     assert_eq!(mode(&file(&home)), 0o600);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -131,7 +147,6 @@ fn a_skipped_call_makes_no_file() {
         assert_eq!(run(Some(&home), &["event", "tool"], input.as_bytes()), STORED);
     }
     assert!(!home.join(".fieldjay").exists());
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -154,7 +169,7 @@ fn a_refused_input_exits_1_with_its_reason_and_makes_no_file() {
     }
     // A standard input that cannot be read: a folder.
     for channel in ["prompt", "tool"] {
-        let folder = std::fs::File::open(&home).expect("folder");
+        let folder = std::fs::File::open(&*home).expect("folder");
         let output = start(Some(&home), &["event", channel], folder.into(), Stdio::piped()).wait_with_output().expect("wait");
         assert!(output.stdout.is_empty(), "{output:?}");
         assert_eq!((output.status.code(), String::from_utf8_lossy(&output.stderr).into_owned()), refused("could not read the hook input"));
@@ -163,7 +178,6 @@ fn a_refused_input_exits_1_with_its_reason_and_makes_no_file() {
     // At the limit it is stored.
     long.pop();
     assert_eq!(run(Some(&home), &["event", "prompt"], &long), STORED);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -176,7 +190,6 @@ fn a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error() {
     let usage = "usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool\n";
     assert_eq!(run(Some(&home), &["evnt", "prompt"], b""), (Some(2), usage.to_string()));
     assert!(!home.join(".fieldjay").exists());
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -222,7 +235,6 @@ fn a_file_that_cannot_be_used_exits_1_with_its_reason() {
     conn.execute_batch("DROP TRIGGER refuse;").expect("drop");
     assert_eq!(ids(&home), Vec::<String>::new());
     assert_eq!(event(Some(&home)), STORED);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -237,7 +249,6 @@ fn a_write_lock_held_too_long_is_the_busy_reason() {
     assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
     conn.execute_batch("ROLLBACK;").expect("unlock");
     assert_eq!(run(Some(&home), &["event", "tool"], tool("t1").as_bytes()), STORED);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -271,7 +282,6 @@ fn a_file_busy_while_it_is_opened_is_opened_again_for_a_bounded_time() {
         }
         let stored: &[&str] = if expected == STORED { &["cc-tool-t1"] } else { &[] };
         assert_eq!(ids(&home), stored, "{name}");
-        let _ = std::fs::remove_dir_all(&home);
     }
 }
 
@@ -289,7 +299,6 @@ fn programs_started_at_once_on_a_new_file_each_store_their_event() {
             assert!(output.status.success() && output.stdout.is_empty() && output.stderr.is_empty(), "{round} {output:?}");
         }
         assert_eq!(ids(&home), (0..16).map(|n| format!("cc-tool-{n:02}")).collect::<Vec<_>>(), "{round}");
-        let _ = std::fs::remove_dir_all(&home);
     }
 }
 
@@ -304,5 +313,21 @@ fn a_closed_standard_error_still_exits_1() {
         child.stdout.take().expect("stdout").read_to_end(&mut stdout).expect("read");
         assert_eq!((child.wait().expect("wait").code(), stdout), (Some(1), Vec::new()), "{args:?}");
     }
-    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A panic must not leave the home folder behind: its removal is not at the
+/// end of the test's body, where a failed assertion skips it.
+#[test]
+fn home_folder_is_removed_after_panic() {
+    let path = std::env::temp_dir().join(format!("fieldjay-coding-event-drop-check-{}", std::process::id()));
+    let result = std::panic::catch_unwind(|| {
+        let home = home("drop-check");
+        std::fs::write(home.join("marker"), "x").expect("marker");
+        assert!(path.join("marker").exists(), "{}", path.display());
+        panic!("on purpose");
+    });
+    // The panic is the closure's own `panic!`, not a failed check before it.
+    let panic = result.expect_err("the closure panics");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"on purpose"));
+    assert!(!path.exists(), "left behind: {}", path.display());
 }

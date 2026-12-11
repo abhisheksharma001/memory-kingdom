@@ -9,12 +9,29 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+/// A test's `HOME` folder. Dropping it removes the folder, so a failed
+/// assertion or a panic cannot skip the removal.
+struct Home(PathBuf);
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A new, empty `HOME` for one test.
-fn home(name: &str) -> PathBuf {
+fn home(name: &str) -> Home {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir(&home).expect("home");
-    home
+    Home(home)
 }
 
 /// The coding file under `home`, opened as the program opens it.
@@ -85,7 +102,6 @@ fn due_prints_nothing_when_nothing_is_due_and_makes_the_file_private() {
     assert!(output.stdout.is_empty() && output.stderr.is_empty(), "{output:?}");
     assert_eq!(mode(&home.join(".fieldjay")), 0o700);
     assert_eq!(mode(&home.join(".fieldjay/coding.db")), 0o600);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -174,7 +190,6 @@ fn due_withholds_agent_made_text_and_prints_no_close_command() {
     for hidden in ["MARKER", "IGNORE", "fieldjay-coding", "cancel", "rearm", "re-arm", "ack "] {
         assert!(!text.contains(hidden), "{hidden} in {text:?}");
     }
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -202,8 +217,6 @@ fn due_fails_open_with_one_line_for_the_user() {
         .expect("run");
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&garbage);
 }
 
 #[test]
@@ -237,7 +250,6 @@ fn due_output_stays_under_the_hook_cap_at_its_largest() {
     let chars = text.chars().count();
     println!("largest page: {chars} characters");
     assert!(chars < 10_000, "{chars}");
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -251,5 +263,21 @@ fn only_due_with_no_argument_is_a_command() {
         assert!(stderr.starts_with("usage: fieldjay-coding ") && stderr.lines().count() == 1, "{stderr:?}");
     }
     assert!(!home.join(".fieldjay").exists());
-    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A panic must not leave the home folder behind: its removal is not at the
+/// end of the test's body, where a failed assertion skips it.
+#[test]
+fn home_folder_is_removed_after_panic() {
+    let path = std::env::temp_dir().join(format!("fieldjay-coding-drop-check-{}", std::process::id()));
+    let result = std::panic::catch_unwind(|| {
+        let home = home("drop-check");
+        std::fs::write(home.join("marker"), "x").expect("marker");
+        assert!(path.join("marker").exists(), "{}", path.display());
+        panic!("on purpose");
+    });
+    // The panic is the closure's own `panic!`, not a failed check before it.
+    let panic = result.expect_err("the closure panics");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"on purpose"));
+    assert!(!path.exists(), "left behind: {}", path.display());
 }

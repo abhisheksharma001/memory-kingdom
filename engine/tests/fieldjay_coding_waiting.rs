@@ -21,11 +21,28 @@ const DEADLINE: Duration = Duration::from_secs(20);
 /// A word put in the text of every reminder whose text must not be shown.
 const PLANTED: &str = "zebrafinch";
 
-fn home(name: &str) -> PathBuf {
+/// A test's `HOME` folder. Dropping it removes the folder, so a failed
+/// assertion or a panic cannot skip the removal.
+struct Home(PathBuf);
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn home(name: &str) -> Home {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-waiting-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir(&home).expect("home");
-    home
+    Home(home)
 }
 
 /// `script` running `/bin/sh -c line` on a new pseudo-terminal, its record
@@ -120,7 +137,7 @@ fn waiting_refuses_and_shows_nothing_unless_its_input_and_output_are_a_terminal(
     let home = home("pipes");
     let output = Command::new(env!("CARGO_BIN_EXE_fieldjay-coding"))
         .arg("waiting")
-        .env("HOME", &home)
+        .env("HOME", &*home)
         .stdin(Stdio::null())
         .output()
         .expect("run");
@@ -136,7 +153,6 @@ fn waiting_refuses_and_shows_nothing_unless_its_input_and_output_are_a_terminal(
     assert_eq!(std::fs::read(home.join("stdout")).expect("stdout"), b"");
     // Refused before the file is opened: no folder, no file.
     assert!(!home.join(".fieldjay").exists());
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -205,7 +221,6 @@ fn waiting_on_a_terminal_lists_open_reminders_oldest_first_and_withholds_agent_t
     // It stored nothing.
     let rows: i64 = conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("count");
     assert_eq!(rows, 17);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -231,8 +246,6 @@ fn waiting_with_nothing_open_says_so_and_a_failure_exits_1() {
     let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" waiting all"#);
     assert_eq!(code, Some(2), "{shown:?}");
     assert!(shown.starts_with("usage: fieldjay-coding due | "), "{shown:?}");
-    let _ = std::fs::remove_dir_all(&home);
-    let _ = std::fs::remove_dir_all(&unopenable);
 }
 
 #[test]
@@ -261,4 +274,21 @@ fn waiting_reads_a_text_only_after_the_adoption_check() {
     let check = body.find("agent-made, not adopted").expect("the adoption check's early return in waiting_text");
     let read = body.find("SELECT text").expect("the query that reads a text in waiting_text");
     assert!(read > check, "waiting_text reads a text before the adoption check:\n{body}");
+}
+
+/// A panic must not leave the home folder behind: its removal is not at the
+/// end of the test's body, where a failed assertion skips it.
+#[test]
+fn home_folder_is_removed_after_panic() {
+    let path = std::env::temp_dir().join(format!("fieldjay-coding-waiting-drop-check-{}", std::process::id()));
+    let result = std::panic::catch_unwind(|| {
+        let home = home("drop-check");
+        std::fs::write(home.join("marker"), "x").expect("marker");
+        assert!(path.join("marker").exists(), "{}", path.display());
+        panic!("on purpose");
+    });
+    // The panic is the closure's own `panic!`, not a failed check before it.
+    let panic = result.expect_err("the closure panics");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"on purpose"));
+    assert!(!path.exists(), "left behind: {}", path.display());
 }

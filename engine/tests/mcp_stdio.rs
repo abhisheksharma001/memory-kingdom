@@ -92,12 +92,29 @@ fn refused(reply: &Value) -> bool {
     reply.get("error").is_some() || reply["result"]["isError"] == true
 }
 
+/// A test's `HOME` folder. Dropping it removes the folder, so a failed
+/// assertion or a panic cannot skip the removal.
+struct Home(PathBuf);
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A new, empty `HOME` for one test.
-fn home(name: &str) -> PathBuf {
+fn home(name: &str) -> Home {
     let home = std::env::temp_dir().join(format!("fauna-mcp-stdio-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).expect("home");
-    home
+    Home(home)
 }
 
 /// Both protocol revisions Claude Code may speak: 2025-11-25 with the
@@ -235,7 +252,6 @@ fn mcp_over_stdio_labels_every_create_untrusted_and_refuses_a_forged_label() {
     );
     assert_eq!(stored, vec![expected.clone(), expected]);
     drop(conn);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -306,7 +322,6 @@ fn mcp_list_and_get_show_agent_made_text_only_once_the_owner_adopts_it() {
         )
     );
     server.stop();
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -371,5 +386,22 @@ fn mcp_over_stdio_stores_no_listed_secret_from_a_create() {
         let lower = String::from_utf8_lossy(&bytes).to_lowercase();
         assert!(!lower.contains("fakefake"), "coding.db{suffix}");
     }
-    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A panic must not leave the home folder behind: its removal is not at the
+/// end of the test's body, where a failed assertion skips it.
+#[test]
+fn home_folder_is_removed_after_panic() {
+    let path =
+        std::env::temp_dir().join(format!("fauna-mcp-stdio-drop-check-{}", std::process::id()));
+    let result = std::panic::catch_unwind(|| {
+        let home = home("drop-check");
+        std::fs::write(home.join("marker"), "x").expect("marker");
+        assert!(path.join("marker").exists(), "{}", path.display());
+        panic!("on purpose");
+    });
+    // The panic is the closure's own `panic!`, not a failed check before it.
+    let panic = result.expect_err("the closure panics");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"on purpose"));
+    assert!(!path.exists(), "left behind: {}", path.display());
 }

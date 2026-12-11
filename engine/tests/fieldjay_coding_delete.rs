@@ -20,11 +20,28 @@ const LEFT: &str = "Another program has the file open (a running Claude Code ses
 /// The receipt's line when it is not.
 const CLEAN: &str = "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.\n";
 
-fn home(name: &str) -> PathBuf {
+/// A test's `HOME` folder. Dropping it removes the folder, so a failed
+/// assertion or a panic cannot skip the removal.
+struct Home(PathBuf);
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn home(name: &str) -> Home {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-delete-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir(&home).expect("home");
-    home
+    Home(home)
 }
 
 /// Runs `fieldjay-coding event <channel>` with this `HOME` and `input` on
@@ -46,7 +63,7 @@ fn record(home: &Path, channel: &str, input: &serde_json::Value) {
 /// the recorded tool result `cc-tool-t1`, which fires it. Both recorded
 /// events hold a made-up value (`IN_PROMPT`, `IN_TOOL`) and are stored by the program itself; the reminder
 /// takes the principal the program stored them under. Returned open.
-fn home_with_records(name: &str) -> (PathBuf, rusqlite::Connection) {
+fn home_with_records(name: &str) -> (Home, rusqlite::Connection) {
     let home = home(name);
     let hook = |name: &str| serde_json::json!({"hook_event_name": name, "session_id": "ses_fake", "cwd": "/work/fake"});
     let mut prompt = hook("UserPromptSubmit");
@@ -186,14 +203,12 @@ fn delete_refuses_when_its_output_or_its_input_is_not_a_terminal() {
         assert!(shown.contains(REFUSAL), "{shown:?}");
         // Refused before the file is opened: no folder, no file.
         assert!(!home.join(".fieldjay").exists(), "{name}");
-        let _ = std::fs::remove_dir_all(&home);
     }
     // On a file that holds records, nothing is deleted.
     let (home, conn) = home_with_records("refused-with-records");
     let (code, _) = on_terminal(&home, r#"exec "$PROGRAM" delete recorded < /dev/null"#, None);
     assert_eq!(code, Some(1));
     assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -222,7 +237,6 @@ fn delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_wo
     assert_eq!(hits(&home, IN_PROMPT), [0, 0, 0]);
     assert_eq!(hits(&home, IN_TOOL), [0, 0, 0]);
     drop(conn);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -235,7 +249,6 @@ fn delete_deletes_nothing_when_another_word_is_typed() {
     }
     assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
     assert_eq!(state(&conn), ("fired".to_string(), Some("cc-tool-t1".to_string())));
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -258,7 +271,6 @@ fn delete_of_one_event_id_deletes_only_that_recorded_event() {
     assert_eq!(hits(&home, IN_PROMPT), [0, 0, 0]);
     assert!(total(hits(&home, IN_TOOL)) > 0);
     drop(conn);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -298,6 +310,22 @@ fn delete_says_so_when_another_program_reads_the_file_and_the_same_command_again
             assert!(total(hits(&home, value)) > 0, "{name} {value}");
         }
         drop(conn);
-        let _ = std::fs::remove_dir_all(&home);
     }
+}
+
+/// A panic must not leave the home folder behind: its removal is not at the
+/// end of the test's body, where a failed assertion skips it.
+#[test]
+fn home_folder_is_removed_after_panic() {
+    let path = std::env::temp_dir().join(format!("fieldjay-coding-delete-drop-check-{}", std::process::id()));
+    let result = std::panic::catch_unwind(|| {
+        let home = home("drop-check");
+        std::fs::write(home.join("marker"), "x").expect("marker");
+        assert!(path.join("marker").exists(), "{}", path.display());
+        panic!("on purpose");
+    });
+    // The panic is the closure's own `panic!`, not a failed check before it.
+    let panic = result.expect_err("the closure panics");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"on purpose"));
+    assert!(!path.exists(), "left behind: {}", path.display());
 }
