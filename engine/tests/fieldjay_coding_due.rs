@@ -253,3 +253,20 @@ fn only_due_with_no_argument_is_a_command() {
     assert!(!home.join(".fieldjay").exists());
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// A panic must not leave the home folder behind: its removal is not at the
+/// end of the test's body, where a failed assertion skips it.
+#[test]
+fn home_folder_is_removed_after_panic() {
+    let path = std::env::temp_dir().join(format!("fieldjay-coding-drop-check-{}", std::process::id()));
+    let result = std::panic::catch_unwind(|| {
+        let home = home("drop-check");
+        std::fs::write(home.join("marker"), "x").expect("marker");
+        assert!(path.join("marker").exists(), "{}", path.display());
+        panic!("on purpose");
+    });
+    // The panic is the closure's own `panic!`, not a failed check before it.
+    let panic = result.expect_err("the closure panics");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"on purpose"));
+    assert!(!path.exists(), "left behind: {}", path.display());
+}
