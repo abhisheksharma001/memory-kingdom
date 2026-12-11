@@ -249,3 +249,16 @@ fn waiting_s_first_query_reads_no_text_and_no_scoped_cue() {
     assert!(first.contains("CASE WHEN i.task_scope IS NULL THEN i.due_at END"), "{first}");
     assert_eq!((first.matches("words").count(), first.matches("due_at").count()), (1, 1), "{first}");
 }
+
+#[test]
+fn waiting_reads_a_text_only_after_the_adoption_check() {
+    // An agent-made reminder that is not adopted returns before its text is
+    // read: the query that reads a text comes after that return in
+    // `waiting_text` (break 22, senior review of PR #459).
+    let source = include_str!("../src/bin/fieldjay-coding/main.rs");
+    let body = &source[source.find("fn waiting_text(").expect("waiting_text")..];
+    let body = &body[..body.find("\n}\n").expect("end of waiting_text")];
+    let check = body.find("agent-made, not adopted").expect("the adoption check's early return in waiting_text");
+    let read = body.find("SELECT text").expect("the query that reads a text in waiting_text");
+    assert!(read > check, "waiting_text reads a text before the adoption check:\n{body}");
+}
