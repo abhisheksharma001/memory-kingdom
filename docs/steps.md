@@ -23232,3 +23232,70 @@ index 0000000..480c95a
 - `git status` clean; `git log --oneline main..HEAD` → two commits.
 **Must not:** change any `.rs` file or any test; change any other bullet of §11, any other section of `intentions-v1.md`, or any decision of D-060; write about any stored value other than `session_id` and `cwd` (other stored values are out of this step; the PR's description lists them); redact or stop storing `session_id` or `cwd` (a code change, not this step); write a real account name, mail address, folder path from a real machine, or the owner's principal id in the documents; add a table row or an index line to `steps.md` (F-51.13 to F-51.15 have one in the table of the F-51.11 to F-51.15 group; F-51.16 and this ticket have none); edit `steps.md` by any means but byte-level Python on the file's bytes.
 **Patch or fix:** Fix — closes a documentation gap: the recorder stores two values that §11 does not name and that redaction never reaches, and FR-23 says FAUNA states what redaction does not cover.
+
+### F-51.18 — `PRD.md` says what the coding-agent adapter has built, and `.claude/CLAUDE.md` cites the program's folder
+
+**Status:** registered 2026-12-11, not started; built in this PR, in two commits: this ticket; the two edits and this **Status**. It comes from plan row P-12 of [`plan-2026-12.md`](plan-2026-12.md), a proposal whose steps get an id only when a ticket like this one registers them. Id check, 2026-12-11: `F-51.18` appears nowhere on `main` at `6cc95c6` (`git grep` over the whole tree prints nothing); no ref name among the 192 that `git ls-remote origin` lists holds `51.18`; none of the last 80 pull requests, open or closed, names it.
+**PR:** one, two commits: this ticket; the two edits and this **Status**.
+**Depends on:** nothing. Docs only, on `main` at `6cc95c6` (P-11, F-51.17, is merged as PR #464). The third part of plan row P-12 (`coding-agent-setup.md` lines 38 and 59 give the install command without `--features mcp`) is **not** in this step: it waits on P-3 or folds into F-51.9a, because F-51.9's **Must not** (line 21123 of this file on `6cc95c6`) reserves that file for F-51.9a.
+**Blocks:** nothing. Plan row P-12 stays open for its `coding-agent-setup.md` part.
+**Research:** none — the repository at `6cc95c6` is the source. Read 2026-12-11: the **Status** of every F-51 ticket in this file (F-51.1 to F-51.17, the lettered ones included), `git log` of `main` (the PR number in each subject), `ls ../engine/src/bin/fieldjay-coding/`, `git show --stat -M 76e1b01` (F-51.9's move of the program), `../PRD.md` lines 50 to 60, 91, 114, 122 and 392, `../.claude/CLAUDE.md` line 77, and `coding-agent-setup.md`.
+**Model:** Sonnet 5.5 — two edited lines of plain text and this ticket; no code and no test changes.
+**Senior review:** not required — text only, no behaviour. The main session reads the diff before the PR opens.
+**Confidence:** 0.9 — every fact below is a **Status** line, a `git log` subject or a directory listing at `6cc95c6`, and the two lists were checked against each other (a **Status** can lag its merge: F-51.17's still says "in this PR" although PR #464 is merged). Not higher: the PRD line is a summary of about twenty tickets, and a reader could weigh "not done" differently for a step the owner has installed (F-51.5).
+**Serves:** plan row P-12; PRD §1 "Current reality and correction" (the paragraph that lists what is not built); the v0.1 gate 3 in `../PRD.md` §4.0 (an install and uninstall path, each run once on a clean machine), which stays the open claim.
+**Files:** `../PRD.md` (line 57); `../.claude/CLAUDE.md` (line 77); `steps.md` (this ticket).
+**Locked tests:** none (docs only). Nothing under `../engine/` changes.
+**Today** (`main` at `6cc95c6`):
+1. `../PRD.md` line 57 begins `Not built: the coding-agent adapter (steps F-51.1 to F-51.10 are written tickets in [`docs/steps.md`](docs/steps.md); none is built), a binary or any install path, facts and revision, retrieval, …`. Both halves are false. A binary exists, and most of the steps are merged.
+2. **Merged on `main`** (the PR number is in the commit subject and in each ticket's **Status**): F-51.1 (#214), F-51.2 (#225), F-51.3 (#229; its follow-ups F-51.3a to F-51.3e #242, #246, #249, #250, #241), F-51.4 (#259), F-51.6a (#312), F-51.6b (#337), F-51.6c (#369), F-51.8a (#283), F-51.8b (#404), F-51.8c (#450; the recorder hooks are installed on the owner's machine and were checked in one terminal session), F-51.8d (#427), F-51.8e (#437), F-51.8f (#440), F-51.9 (#452), F-51.10 (#279), F-51.12 (#455), F-51.13 (#458), F-51.16 (#461). The program is the `fieldjay-coding` binary of the engine crate (`due`, the owner's close commands, `event`, `delete`, `growth`, `waiting`, and `mcp` behind `--features mcp`).
+3. **Not done** (their own **Status**): F-51.5, the session-start hook: installed on the owner's machine and checked in the terminal, but "not done" because B2 and B3 fail in VS Code and in the Desktop Code tab (no notice on screen); F-51.7, the sandbox: recipe merged (#290), trial Day 1 passed, days 2 to 7 and the live run pending; F-51.9: merged, the owner's install and live check pending; F-51.9a, the owner's demo check: registered, not started. **Not built:** F-51.14 and F-51.15, registered with no ticket filled. F-51.11 was absorbed into F-51.9 and is not a separate step. F-51.17 is a docs step (#464).
+4. The install path: `coding-agent-setup.md` describes the owner's own install (a `cargo install` of the program, the hook entry, backup and rollback scripts) for one machine. No run on a clean machine is recorded anywhere in `docs/`, so `../PRD.md` §4.0 gate 3 is still open.
+5. `../.claude/CLAUDE.md` line 77 (the F-51.4 bullet) says the program is "a binary in the engine crate, `engine/src/bin/fieldjay-coding.rs`". F-51.9 (#452) moved that file to `engine/src/bin/fieldjay-coding/main.rs` and added `mcp.rs` beside it; `ls ../engine/src/bin/fieldjay-coding/` lists exactly `main.rs` and `mcp.rs`, and the `due` arm is in `main.rs`. No other line of `../.claude/CLAUDE.md` names the old path.
+**Change:**
+1. `../PRD.md` line 57: replace, once, this text (it is the start of the line after `Not built: `, up to and with `any install path`):
+
+   ```text
+   the coding-agent adapter (steps F-51.1 to F-51.10 are written tickets in [`docs/steps.md`](docs/steps.md); none is built), a binary or any install path
+   ```
+
+   with this text:
+
+   ```text
+   the rest of the coding-agent adapter (as of 2026-12-11 its program, `fieldjay-coding`, exists in the engine crate, and steps F-51.1 to F-51.4, F-51.6a to F-51.6c, F-51.8a to F-51.8f, F-51.9, F-51.10, F-51.12, F-51.13, and F-51.16 are merged; not done are the session-start hook's live check (F-51.5), the sandbox trial (F-51.7), the live check of the model's create path (F-51.9), and the owner's demo check (F-51.9a), and F-51.14 and F-51.15 are written tickets with no code; each step's state is in [`docs/steps.md`](docs/steps.md)), an install and uninstall path run once on a clean machine
+   ```
+
+   Every other byte of the line stays: the start `Not built: ` and everything from `, facts and revision` to the end of the line. Line 56 stays too: the adapter is not a finished part (P10 is not done), so it does not join the two finished parts that the list above the line holds.
+2. `../.claude/CLAUDE.md` line 77: replace, once, `, `engine/src/bin/fieldjay-coding.rs`, no new dependency)` with `, in the folder `engine/src/bin/fieldjay-coding/`, no new dependency)`. The rest of the line stays byte for byte; this ticket does not quote the whole line, because the line already holds a principal id that no document should gain a second copy of.
+3. `steps.md`: this ticket's **Status** becomes `done`, with the results of the **Verify** commands (second commit, as F-51.16 and F-51.17 did).
+4. Nothing else changes: no other line of `../PRD.md` or `../.claude/CLAUDE.md`, no code, no test, not `coding-agent-setup.md`.
+**Acceptance:**
+- WHEN `../PRD.md` line 57 is read THEN it SHALL no longer say `none is built` or `a binary or any install path`; it SHALL say, dated 2026-12-11, that the `fieldjay-coding` program exists and which steps are merged; it SHALL name F-51.5, F-51.7, F-51.9 (its live check) and F-51.9a as not done and F-51.14 and F-51.15 as tickets with no code; AND it SHALL name an install and uninstall path run once on a clean machine as not built.
+- WHEN line 57 before and after the change are compared outside the replaced text THEN they SHALL be byte-identical (the start `Not built: ` and the end of the line from `, facts and revision`), AND `git diff -U0 main...HEAD -- PRD.md` SHALL show one removed and one added line.
+- WHEN `../.claude/CLAUDE.md` is searched for `fieldjay-coding.rs` THEN there SHALL be no hit, AND line 77 SHALL name `engine/src/bin/fieldjay-coding/`, AND line 77 with the new fragment changed back to the old one SHALL equal the old line 77 byte for byte, AND `git diff -U0 main...HEAD -- .claude/CLAUDE.md` SHALL show one removed and one added line.
+- WHEN the diff of this PR against `main` is listed THEN it SHALL name `PRD.md`, `.claude/CLAUDE.md` and `docs/steps.md` and no other file; AND no `.rs` file, no file under `engine/` or `adapters/`, and not `docs/coding-agent-setup.md` SHALL be in it.
+- WHEN the added lines are scanned for the owner's name, a mail address, an absolute path on this machine, a temporary-folder path, the principal id and the home-folder shorthand THEN the only hit SHALL be the added `../.claude/CLAUDE.md` line 77, once, and the removed line 77 SHALL hold the same hit once (the principal id was there before this change; no added line gains a new one).
+- WHEN `steps.md` is read as bytes THEN the count of backslash-u escapes in it SHALL be the same as on `main` (252 on 2026-12-11) AND `python3 scripts/check_prd.py` SHALL print a line that starts `ok:`.
+**Verify** (run from the repository root):
+- `git diff --stat main...HEAD` → three files: `.claude/CLAUDE.md | 2 +-`, `PRD.md | 2 +-` and `docs/steps.md`, and nothing else.
+- `git diff --name-only main...HEAD -- engine/ adapters/ '*.rs' docs/coding-agent-setup.md` → prints nothing.
+- `git diff -U0 main...HEAD -- PRD.md .claude/CLAUDE.md` → exactly one removed and one added line in each file (line 57 and line 77).
+- `sed -n 57p PRD.md | cut -c1-120` → starts `Not built: the rest of the coding-agent adapter (as of 2026-12-11 its program, `fieldjay-coding`, exists`.
+- `diff <(git show main:PRD.md | sed -n 57p | sed 's/.*, facts and revision/, facts and revision/') <(sed -n 57p PRD.md | sed 's/.*, facts and revision/, facts and revision/')` → prints nothing (the tail of the line is unchanged).
+- `diff <(git show main:.claude/CLAUDE.md | sed -n 77p) <(sed -n 77p .claude/CLAUDE.md | sed 's|in the folder `engine/src/bin/fieldjay-coding/`|`engine/src/bin/fieldjay-coding.rs`|')` → prints nothing (line 77 differs only in that fragment).
+- `grep -c 'fieldjay-coding\.rs' .claude/CLAUDE.md` → `0`.
+- `ls engine/src/bin/fieldjay-coding/` → `main.rs` and `mcp.rs`.
+- `python3 scripts/check_prd.py` → `ok: 2 PRD files checked against 13 index rows`.
+- the count of backslash-u escapes in `docs/steps.md`, counted on bytes with Python → 252, as on `main` (the command is not written here, because writing it would add escapes).
+- the privacy scan of the added lines (`git diff -U0 main...HEAD` piped through a search for the owner's name, a mail address, an absolute path from a user's home folder or from a temporary folder, the principal id and the home-folder shorthand; the patterns are not written here, because writing them would put them in the added lines) → prints only the added `.claude/CLAUDE.md` line 77, and the same scan of the removed lines prints that line's old form.
+- `git status` clean; `git log --oneline main..HEAD` → two commits.
+**Left out, found while reading (logged, not fixed here; each is a line this step's **Must not** keeps untouched):**
+- `../PRD.md` line 392, "Status of D2 (rewritten 2026-11-15)": "every step is ticketed and none is built" and "Still unbuilt: any install path". Dated, and false today.
+- `../PRD.md` line 91 says "the planned coding-agent adapter"; line 52 is dated 2026-11-15 ("about 9,400 lines, 171 tests") and the engine has grown since.
+- `index.md` of `prd/` (line 26, the P10 row) says F-51.1 to F-51.3 are done and F-51.4 to F-51.10 are ticketed.
+- F-51.17's **Status** says "done, in this PR (its number is set when the PR opens)"; the PR is #464, merged.
+- `steps.md` lines 7912 and 12051 name `engine/src/bin/fieldjay-coding.rs`; they record the ticket at its build and are history.
+- `plan-2026-12.md` line 179 cites `steps.md` lines 20987 and 21067; F-51.9's **Must not** is line 21123 now.
+- `coding-agent-setup.md` lines 38 and 59 still give `cargo install` without `--features mcp`: the part of P-12 that waits for P-3 or F-51.9a.
+**Must not:** change any `.rs` file or any test; edit `docs/coding-agent-setup.md` (P-3 or F-51.9a does; F-51.9's **Must not** reserves it); change any line of `../PRD.md` other than line 57, or any line of `../.claude/CLAUDE.md` other than line 77, or any other file; say F-51.5, F-51.7, F-51.9 or F-51.9a is done; quote the whole of `../.claude/CLAUDE.md` line 77 in this ticket or in any commit message; write the owner's name, a mail address, a folder path from a real machine, a temporary-folder path, the owner's principal id or the home-folder shorthand in any added line (the one old copy of the principal id on line 77 stays as it is); add a table row or an index line to `steps.md` (F-51.16, F-51.17 and this ticket have none); edit `steps.md` by any means but byte-level Python on the file's bytes (assert each anchor occurs exactly once).
+**Patch or fix:** Fix — two statements are false today: `../PRD.md` tells a reader that no part of the adapter and no binary exists, and `../.claude/CLAUDE.md` sends a reader to a file that no longer exists. A reader who trusts either is misled about what FAUNA has built and where its program is.
