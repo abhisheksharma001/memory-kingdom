@@ -14,12 +14,29 @@ use std::process::{Command, Output, Stdio};
 /// output.
 const PLANTED: &str = "zebrafinch";
 
+/// A test's `HOME` folder. Dropping it removes the folder, so a failed
+/// assertion or a panic cannot skip the removal.
+struct Home(PathBuf);
+
+impl std::ops::Deref for Home {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A new, empty `HOME` for one test.
-fn home(name: &str) -> PathBuf {
+fn home(name: &str) -> Home {
     let home = std::env::temp_dir().join(format!("fieldjay-coding-growth-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir(&home).expect("home");
-    home
+    Home(home)
 }
 
 /// Runs `fieldjay-coding` with `args`, this `HOME` (or none), and `input` on
@@ -178,7 +195,6 @@ fn growth_counts_the_coding_audience_s_events_and_body_bytes_per_kind_and_prints
         assert!(!stdout.contains(id), "{id}: {stdout}");
     }
     drop(conn);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -212,8 +228,6 @@ fn growth_changes_no_byte_of_the_file_or_its_log_and_makes_or_removes_no_file() 
     assert_eq!(names(&before), names(&after));
     assert_eq!((&after[0].1, &after[2].1), (&before[0].1, &before[2].1));
     assert_eq!(std::fs::metadata(&dir).expect("metadata").permissions().mode() & 0o777, 0o755);
-    let _ = std::fs::remove_dir_all(&source);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -246,7 +260,6 @@ fn growth_with_no_file_says_so_and_makes_nothing_and_exits_1_when_it_cannot_look
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     assert_eq!(String::from_utf8_lossy(&output.stderr), "fieldjay-coding growth: HOME is not set\n");
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -279,7 +292,6 @@ fn growth_on_a_file_no_program_has_open_leaves_an_empty_log_and_its_index_until_
     let input = r#"{"session_id":"s","prompt_id":"2","cwd":"/w","hook_event_name":"UserPromptSubmit","prompt":"again"}"#;
     assert_eq!(run(Some(&home), &["event", "prompt"], input).status.code(), Some(0));
     assert_eq!(files(&dir).len(), 1);
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 /// A panic must not leave the home folder behind: its removal is not at the
