@@ -67,6 +67,15 @@
 //! leaves them; a program that writes the file removes them when it closes and
 //! no other program has it open. No file prints one line and exits 0; an error
 //! prints one line on stderr and exits 1. No hook and no MCP tool calls it.
+//!
+//! `fieldjay-coding waiting` is the owner's list of open reminders (F-51.16),
+//! under the close commands' terminal check, so that its output does not go
+//! into a pipe the model reads (with the same honest limit). It prints every
+//! `dormant` or `fired` reminder of the coding audience, oldest first, with
+//! its id, state and cue, every field escaped. Like `due`, it shows an
+//! agent-made reminder's text only after `adopt`; a reminder with a
+//! `task_scope` shows neither its cue nor its text. No hook and no MCP tool
+//! calls it.
 
 use fieldjay_engine::delete::{
     delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
@@ -121,6 +130,7 @@ fn main() -> ExitCode {
         ["unadopt", id] => close(Close::Unadopt, id),
         ["delete", what] => delete(what),
         ["growth"] => growth(),
+        ["waiting"] => waiting(),
         _ => {
             eprintln!("usage: fieldjay-coding due | fieldjay-coding ack|cancel|rearm|adopt|unadopt <id> | fieldjay-coding event prompt|tool");
             ExitCode::from(2)
@@ -721,6 +731,84 @@ fn growth_text() -> Result<String, String> {
         newest.escape_debug(),
         newest_tool.escape_debug()
     ));
+    Ok(text)
+}
+
+/// `fieldjay-coding waiting`: refused, showing nothing, unless standard input
+/// and standard output are both a terminal. Exit 0 when the list was shown, 1
+/// otherwise.
+fn waiting() -> ExitCode {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
+        eprintln!("fieldjay-coding: waiting needs a terminal for its input and its output; nothing was shown");
+        return ExitCode::from(1);
+    }
+    match open_coding_file().and_then(|conn| waiting_text(&conn)) {
+        Ok(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("fieldjay-coding: {error}; nothing was shown");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// The open reminders of this principal and audience, in the order their
+/// creates were stored, one line each. The text of an agent-made reminder that
+/// was not adopted, and the cue and text of a scoped one, are never read from
+/// the file here: the first query reads no text and no scoped cue.
+fn waiting_text(conn: &Connection) -> Result<String, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT i.intention_id, i.state, i.task_scope IS NOT NULL,
+                    CASE WHEN i.task_scope IS NULL THEN i.words END,
+                    CASE WHEN i.task_scope IS NULL THEN i.due_at END, i.created_trust
+             FROM intention i JOIN source_event e ON e.event_id = i.intention_id
+             WHERE i.principal_id = ?1 AND i.audience = ?2 AND i.state IN ('dormant', 'fired')
+             ORDER BY e.seq",
+        )
+        .map_err(|error| error.to_string())?;
+    let lines = statement
+        .query_map((PRINCIPAL, AUDIENCE), |row| {
+            let id: String = row.get(0)?;
+            let state: String = row.get(1)?;
+            let mut line = format!("- {}: {}; ", id.escape_debug(), state.escape_debug());
+            if row.get::<_, bool>(2)? {
+                line.push_str("scoped to a project; text hidden here");
+                return Ok(line);
+            }
+            match (row.get::<_, Option<String>>(3)?, row.get::<_, Option<String>>(4)?) {
+                (Some(words), _) => line.push_str(&format!("cue words: {}", words.escape_debug())),
+                (None, Some(due_at)) => line.push_str(&format!("due at {}", due_at.escape_debug())),
+                (None, None) => line.push_str("no cue"),
+            }
+            let trust: String = row.get(5)?;
+            if trust == "untrusted" && !intention_adopted(conn, PRINCIPAL, AUDIENCE, &id)? {
+                line.push_str("; agent-made, not adopted");
+                return Ok(line);
+            }
+            let made = if trust == "untrusted" {
+                String::from("agent-made, adopted")
+            } else {
+                format!("created {}", trust.escape_debug())
+            };
+            let text: String =
+                conn.query_row("SELECT text FROM intention WHERE intention_id = ?1", [&id], |row| row.get(0))?;
+            line.push_str(&format!("; {made}; text: {}", text.escape_debug()));
+            Ok(line)
+        })
+        .and_then(|rows| rows.collect::<Result<Vec<String>, _>>())
+        .map_err(|error| error.to_string())?;
+    if lines.is_empty() {
+        return Ok(String::from("No reminder is waiting for this coding agent.\n"));
+    }
+    let mut text = format!("Fieldjay: {} reminder(s) waiting for this coding agent, oldest first.\n", lines.len());
+    for line in &lines {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text.push_str("fieldjay-coding adopt <id> shows an agent-made reminder's text and stores nothing unless its id is typed again.\n");
     Ok(text)
 }
 
