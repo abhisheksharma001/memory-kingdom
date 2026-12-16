@@ -1,0 +1,63 @@
+# Fieldjay
+
+Memory for AI agents, kept on your own machine. Today it does two things for Claude Code: it keeps reminders across sessions, and it deletes the prompts and tool results it recorded, then compacts the database file so the text is gone. One Rust program and one SQLite file. (Older documents in this repository call it FAUNA, its internal name.)
+
+## Status
+
+Early and pre-release. The version is 0.0.0, there are no releases, no installer and no published package. You build it yourself.
+
+What works today:
+
+- **Reminders.** An agent creates one through a local MCP server (text, plus 1 to 5 cue words or a due time). It fires when a later prompt or tool result contains all the cue words, or when the time comes. Matching is word matching in Rust, with no model call.
+- **Session-start list.** `fieldjay-coding due` prints what is due, for a Claude Code session-start hook.
+- **Owner-only closing.** Only you close a reminder, from a terminal. A reminder the model made shows only its id and cue until you `adopt` it. Without Claude Code's sandbox this is a speed bump, not a boundary: a model with shell access can type the commands itself.
+- **Recorder.** Hook commands store each prompt (secrets removed, long ones cut) and each tool result (as a list of its words) so cue words can match them.
+- **Delete.** See below.
+
+Not built: revising facts with history, searching what was recorded, and any agent other than Claude Code. Secret removal covers a fixed list of formats and nothing else. Hook setup was checked in the terminal; in the VS Code extension and the Claude desktop app, hook error notices did not show on screen. Details: [`docs/coding-agent-setup.md`](docs/coding-agent-setup.md).
+
+It uses Unix file permissions, so it does not support Windows. It has been run on macOS and Linux.
+
+## Build
+
+You need a Rust toolchain (built here with Rust 1.98). From the repository root:
+
+```bash
+cd engine
+cargo build --release --locked --bin fieldjay-coding
+```
+
+The program is `engine/target/release/fieldjay-coding`. Add `--features mcp` to include the MCP server (`fieldjay-coding mcp`). Both builds were checked. The data file is `$HOME/.fieldjay/coding.db`; no flag changes it.
+
+## Commands
+
+`fieldjay-coding --help` prints a one-line usage and exits 2, and that line leaves some commands out. The list below is read from the source.
+
+- `due`: print the reminders that are due. Prints nothing when none are.
+- `waiting`: list open reminders (terminal only).
+- `ack`, `cancel`, `rearm`, `adopt`, `unadopt <id>`: change a reminder. Each needs a terminal and asks you to type the id again.
+- `event prompt|tool`: the recorder. Reads one Claude Code hook input on standard input and stores at most one event.
+- `growth`: read-only report of how many events are stored and how big the files are.
+- `mcp`: the MCP server with three tools, `create`, `list` and `get`. It cannot close a reminder. Only in a `--features mcp` build.
+- `delete recorded|<event-id>`: see the next section.
+
+## Deleting data
+
+`delete recorded` removes every recorded prompt and tool result. `delete <event-id>` removes one. It needs a terminal and asks you to type the argument again. In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`, and prints whether the text is gone from `coding.db`, `coding.db-wal` and `coding.db-shm`. It exits 0 only if it is.
+
+Limits, stated plainly:
+
+- If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. The text then stays in the file, the command says so and exits 1. Close the sessions and run the same command again.
+- The text of reminders is not deleted.
+- It reaches nothing outside its own database: Claude Code's own session transcripts, the copy already sent to the model provider, backups and snapshots, and old disk blocks the filesystem keeps.
+- It does not store a signed or tamper-evident receipt.
+
+Tested in https://github.com/abhisheksharma001/deletion-canary, a Docker test that scans the files after a delete. It was written by the same author and covers the prompt channel only.
+
+## More
+
+[`PRD.md`](PRD.md) is the product requirements document, and [`docs/steps.md`](docs/steps.md) records each built step and its proof. Parts of these documents describe planned work.
+
+## Licence
+
+MIT. See [`LICENSE`](LICENSE).
