@@ -23331,3 +23331,26 @@ index 0000000..480c95a
 **Must not:** call a model; add an embedding or a vector; match a fact by cue words; warn when a cue is too common; add a third level above the subject; put a transcript in the file; add a command to `fieldjay-coding`; change a locked test; migrate rows in an older file; print the internal product name.
 **Patch or fix:** Fix. A year of calls needs the old value to stay labelled old. This is the row that makes that possible. It is not yet the cue read, and it is not a proof on 300 meetings.
 **Status:** built, PR #468, not merged. Learned: the full engine suite passed 326 tests in 11 suites (about 854 seconds) with the new tables created on every open; removing the link failed only `a_second_fact_keeps_the_old_value_and_the_current_read_skips_it` (`replaced_by` stayed empty). An existing file keeps stamp 0 and gains empty `fact` tables. A program from before this step does not read the stamp. Senior review required before merge.
+
+### F-67 — A caller can file one fact without touching the coding-agent database
+
+**PR:** one, stacked on F-66.
+**Depends on:** F-66. `record_fact` is the write. This step only gives a caller a command that uses it.
+**Blocks:** Ella copying saved decisions into a company file. Ella stays switched off until the memory ledger is allowed.
+**Research:** none. The file command must not be `fieldjay-coding`, because that program's file, principal, and audience are fixed to the coding agent.
+**Model:** the session that has the engine open. A new writer into the fact file, so a senior review is required before merge.
+**Senior review:** required — this command writes stored facts, and it must refuse the coding-agent database.
+**Confidence:** 0.84. The command calls `record_fact` and refuses the coding-agent path before `open`. Not higher, because F-66 is still unmerged, so this command is not on the main branch yet.
+**Files:** `../engine/src/bin/fieldjay-file/main.rs` (new), `../engine/tests/fieldjay_file_record.rs` (new), `../.claude/CLAUDE.md` (one bullet), `steps.md` (this ticket).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`, and the tests in `../engine/src/fact.rs`. This step adds tests; it does not edit those.
+**Today:** a fact can be recorded only by a Rust caller of `record_fact`. `fieldjay-coding` has no fact command, and its file is the coding-agent database.
+**Change:** `fieldjay-file record` takes the file path, principal, audience, subject, value, as-of time, event id, and session id from the caller. It writes one fact through `record_fact`. The session id is the caller's pointer (for Ella, the meeting id). A path whose last two parts are `.fieldjay` and `coding.db` is refused and not opened. A repeat of the same event id prints `already-stored` and writes nothing.
+**Acceptance:**
+- WHEN the path ends in `.fieldjay/coding.db` THEN the command exits non-zero, does not create that file, and does not print the value.
+- WHEN a fact is recorded THEN `read_current_fact` returns that value and as-of time for that principal, audience, and subject.
+- WHEN the same event id is recorded again THEN the command prints `already-stored` and the stored value stays.
+- WHEN a second fact is recorded for the same subject THEN the first value stays, its `replaced_by` is the new id, and the current read returns the new value.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml --test fieldjay_file_record --bin fieldjay-file -- --test-threads=1`. Pass means both new tests pass.
+**Must not:** call a model; add a fact command to `fieldjay-coding`; open the coding-agent database; put a transcript in the value; choose a principal, audience, or file the caller did not pass; edit a locked test.
+**Patch or fix:** Fix. Ella needs a way to file one saved decision into a company file. Without this command the only write is inside the Rust library, which Ella cannot call.
+**Status:** built, not merged. The pull request number is set when the PR opens.
