@@ -23353,4 +23353,4 @@ index 0000000..480c95a
 **Verify:** `cargo test --manifest-path engine/Cargo.toml --test fieldjay_file_record --bin fieldjay-file -- --test-threads=1`. Pass means both new tests pass.
 **Must not:** call a model; add a fact command to `fieldjay-coding`; open the coding-agent database; put a transcript in the value; choose a principal, audience, or file the caller did not pass; edit a locked test.
 **Patch or fix:** Fix. Ella needs a way to file one saved decision into a company file. Without this command the only write is inside the Rust library, which Ella cannot call.
-**Status:** built, not merged. The pull request number is set when the PR opens.
+**Status:** built, PR #469, not merged. Stacked on PR #468. Learned: refusing the coding-agent path is what stops the file being created; without that check the command exited 0. `fieldjay-file record` then `read_current_fact` returned the new value and kept the old one linked. Senior review required before merge. Ella calls this from ellavox-ai/ella-meet-agent PR #90, and that switch stays off.
