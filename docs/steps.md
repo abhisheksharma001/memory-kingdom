@@ -23379,4 +23379,4 @@ index 0000000..480c95a
 **Verify:** `cargo test --manifest-path engine/Cargo.toml --lib fact:: --bin fieldjay-file --test fieldjay_file_record -- --test-threads=1`. The name filter hides the command tests, so also run without `fact::`. Pass means the new ask tests pass and the older fact tests still pass.
 **Must not:** call a model; put a transcript in the file; open the coding-agent database; add a command to `fieldjay-coding`; return every line when several match; edit a locked test.
 **Patch or fix:** Fix. The shelf could store a fact and could not answer a word spoken while a meeting was still going.
-**Status:** built, not merged. The pull request number is set when the PR opens.
+**Status:** built, PR #470, not merged. Stacked on PR #469. Learned: returning the first line when several facts share a word failed only `several_facts_return_the_count_and_opening_the_word_returns_the_lines`. A pile of 8 keeps the word; the 9th fact is found by its own word. Senior review required before merge.
