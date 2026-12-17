@@ -23299,3 +23299,35 @@ index 0000000..480c95a
 - `coding-agent-setup.md` lines 38 and 59 still give `cargo install` without `--features mcp`: the part of P-12 that waits for P-3 or F-51.9a.
 **Must not:** change any `.rs` file or any test; edit `docs/coding-agent-setup.md` (P-3 or F-51.9a does; F-51.9's **Must not** reserves it); change any line of `../PRD.md` other than line 57, or any line of `../.claude/CLAUDE.md` other than line 77, or any other file; say F-51.5, F-51.7, F-51.9 or F-51.9a is done; quote the whole of `../.claude/CLAUDE.md` line 77 in this ticket or in any commit message; write the owner's name, a mail address, a folder path from a real machine, a temporary-folder path, the owner's principal id or the home-folder shorthand in any added line (the one old copy of the principal id on line 77 stays as it is); add a table row or an index line to `steps.md` (F-51.16, F-51.17 and this ticket have none); edit `steps.md` by any means but byte-level Python on the file's bytes (assert each anchor occurs exactly once).
 **Patch or fix:** Fix — two statements are false today: `../PRD.md` tells a reader that no part of the adapter and no binary exists, and `../.claude/CLAUDE.md` sends a reader to a file that no longer exists. A reader who trusts either is misled about what FAUNA has built and where its program is.
+
+### F-66 — A newer fact keeps the old value, and a current read skips it
+
+**PR:** one.
+**Depends on:** nothing. The source-event log and `open` already exist.
+**Blocks:** a word-cue read, a warning when a cue would match most of the file, and a 300-meeting proof. None of those is this step.
+**Research:** none. The row shape was frozen with the owner on 2026-12-17: subject, value, the date it became true, and a replaced-by link. The log stays the source of truth.
+**Model:** the session that has the engine open. Stored-data shape, so a senior review is required before merge.
+**Senior review:** required — this step changes the shape of stored data (a new log table, a new projection, and a file stamp).
+**Confidence:** 0.86. The link and the current-only read follow the intention log-then-projection pattern already in the engine. Not higher, because a file stamped by a program from before this step still opens here, and a program from before this step does not know the stamp, so it will still open a file this step stamps.
+**Files:** `../engine/src/fact.rs` (new), `../engine/src/lib.rs` (`open`, the `fact.` kind refusal, `insert_source_event` visible inside the crate), `../.claude/CLAUDE.md` (one bullet), `steps.md` (this ticket).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`. New tests live in `../engine/src/fact.rs`.
+**Today:** a file has no `user_version` check (`PRAGMA user_version` reads 0). Nothing stores a fact. A repeated value would be a second event with no link, and no read returns only the current one.
+**Change:**
+1. `open` reads `PRAGMA user_version` before it creates tables. Below 0 or above `SCHEMA_VERSION` (1) returns an error and creates nothing. A file that already has `source_event` keeps its stamp, including 0. A file with no `source_event` table is stamped 1 after the tables are created.
+2. `fact::record_fact` writes one `fact.record` source event, one `fact_spec` row (subject, as-of time, the id it replaced or empty), and one `fact` row, in one transaction. The value is the event body. A second fact for the same principal, audience, and exact subject sets the current row's `replaced_by` and leaves the old value. `read_current_fact` returns only the unreplaced row, and only for that pair. `rebuild_facts` deletes `fact` and writes it from the log. A `fact.record` event with no `fact_spec` row stops the rebuild and leaves the projection as it was.
+3. `append_source_event` refuses a kind that starts with `fact.` and stores nothing. Recording a fact does not fire a reminder.
+**Acceptance:**
+- WHEN a new file is opened THEN its `user_version` is 1, and opening it again leaves 1.
+- WHEN a file already has a `source_event` table and `user_version` 0 THEN `open` leaves 0 and still creates an empty `fact` table.
+- WHEN `user_version` is 2 THEN `open` returns an error whose text names format 2, and `source_event` is not created.
+- WHEN `append_source_event` is given kind `fact.record` THEN no source event is stored.
+- WHEN a second fact is recorded for the same principal, audience, and subject THEN the first row keeps its value, its `replaced_by` is the second id, and `read_current_fact` returns the second value and its as-of time.
+- WHEN the same subject is read for another audience, or another subject is recorded for the same pair THEN the first pair's current fact is unchanged.
+- WHEN `fact` is emptied and `rebuild_facts` runs THEN the current read returns the second value again and the first row still points at it.
+- WHEN a `fact.record` event has no `fact_spec` row THEN `rebuild_facts` fails on that event and the current fact from before the call is still there.
+- WHEN the same event id is recorded again, or `as_of` is not a UTC time `YYYY-MM-DDTHH:MM:SSZ` THEN nothing new is stored.
+- WHEN a fact's value contains a reminder's cue word THEN that reminder stays dormant, including after `rebuild_intentions`.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml --no-fail-fast -- --test-threads=1`. Pass means the new `fact::` tests pass and no previously passing test fails. The section 19 block check against `origin/main` prints `locked-ok`.
+**Must not:** call a model; add an embedding or a vector; match a fact by cue words; warn when a cue is too common; add a third level above the subject; put a transcript in the file; add a command to `fieldjay-coding`; change a locked test; migrate rows in an older file; print the internal product name.
+**Patch or fix:** Fix. A year of calls needs the old value to stay labelled old. This is the row that makes that possible. It is not yet the cue read, and it is not a proof on 300 meetings.
+**Status:** built in this PR. Not merged. Senior review required before merge.

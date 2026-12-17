@@ -135,6 +135,7 @@ pub mod redact;
 pub mod stored_form;
 pub mod recorder;
 pub mod delete;
+pub mod fact;
 
 /// Open a SQLite file and create the source-event table if it is absent.
 /// It also creates `intention_spec` and `intention` (F-46),
@@ -200,8 +201,24 @@ pub mod delete;
 /// time in place. The two store times may share one UTC second. That
 /// store-time check does not read the caller envelope and does not store
 /// a third row.
+/// A new file, one with no source-event table yet, is stamped
+/// `PRAGMA user_version` = `SCHEMA_VERSION`. A file that already has that
+/// table keeps the stamp it had, including 0. A stamp below 0 or above
+/// `SCHEMA_VERSION` is refused before any table is created.
 pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
     let conn = Connection::open(path)?;
+    let version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if !(0..=SCHEMA_VERSION).contains(&version) {
+        return Err(newer_file(version));
+    }
+    let already_a_log: bool = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'source_event'",
+            [],
+            |_| Ok(1_i32),
+        )
+        .optional()?
+        .is_some();
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS source_event (
             seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -270,9 +287,47 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             event_id TEXT NOT NULL,
             intention_id TEXT NOT NULL,
             PRIMARY KEY (event_id, intention_id)
-        ) WITHOUT ROWID;",
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS fact_spec (
+            event_id TEXT PRIMARY KEY,
+            subject TEXT NOT NULL,
+            as_of TEXT NOT NULL,
+            replaces_fact_id TEXT
+        );
+        CREATE TABLE IF NOT EXISTS fact (
+            fact_id TEXT PRIMARY KEY,
+            principal_id TEXT NOT NULL,
+            audience TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            value TEXT NOT NULL,
+            as_of TEXT NOT NULL,
+            replaced_by TEXT
+        );
+        CREATE INDEX IF NOT EXISTS fact_current_by_subject
+            ON fact (principal_id, audience, subject, replaced_by);",
     )?;
+    if version == 0 && !already_a_log {
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    }
     Ok(conn)
+}
+
+/// The file format this program writes on a new file (`PRAGMA user_version`).
+///
+/// `0` is a file written before the stamp. This program still opens it.
+/// A later program that writes a higher stamp is refused by `open`.
+pub const SCHEMA_VERSION: i32 = 1;
+
+fn newer_file(version: i32) -> rusqlite::Error {
+    rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error {
+            code: rusqlite::ErrorCode::Unknown,
+            extended_code: 1,
+        },
+        Some(format!(
+            "this file is format {version}, and this program reads format {SCHEMA_VERSION} or older"
+        )),
+    )
 }
 
 /// Why `open_shared` failed. `Invalid` names the argument and means no file
@@ -457,8 +512,10 @@ impl From<rusqlite::Error> for AppendError {
 /// that same first insert and left in place when the id is appended again.
 ///
 /// A `kind` that starts with `intention.` is refused with `Invalid` and
-/// nothing is written, because only `intend` may create such an event. The
-/// match is case-sensitive.
+/// nothing is written, because only `intend` may create such an event. A
+/// `kind` that starts with `fact.` is refused the same way, because only
+/// `fact::record_fact` may create such an event. Each match is
+/// case-sensitive.
 ///
 /// A `body` longer than `EVENT_BODY_MAX_BYTES` (8192 bytes, not characters)
 /// is refused with `Invalid` and nothing is written, a repeat of a stored
@@ -482,6 +539,11 @@ pub fn append_source_event(
     if event.kind.starts_with("intention.") {
         return Err(AppendError::Invalid(
             "kind: the intention. prefix is reserved for intention calls",
+        ));
+    }
+    if event.kind.starts_with("fact.") {
+        return Err(AppendError::Invalid(
+            "kind: the fact. prefix is reserved for fact calls",
         ));
     }
     if event.body.len() > EVENT_BODY_MAX_BYTES {
@@ -662,8 +724,9 @@ fn fire_word_cues(
 
 /// The insert behind `append_source_event`, with no check on `kind`. `intend`
 /// and `request_intention` call it directly, because only an intention call
-/// may write an `intention.` kind.
-fn insert_source_event(
+/// may write an `intention.` kind. `fact::record_fact` calls it directly,
+/// because only a fact call may write a `fact.` kind.
+pub(crate) fn insert_source_event(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
 ) -> Result<AppendReport, rusqlite::Error> {
