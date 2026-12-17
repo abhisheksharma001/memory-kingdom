@@ -23354,3 +23354,29 @@ index 0000000..480c95a
 **Must not:** call a model; add a fact command to `fieldjay-coding`; open the coding-agent database; put a transcript in the value; choose a principal, audience, or file the caller did not pass; edit a locked test.
 **Patch or fix:** Fix. Ella needs a way to file one saved decision into a company file. Without this command the only write is inside the Rust library, which Ella cannot call.
 **Status:** built, PR #469, not merged. Stacked on PR #468. Learned: refusing the coding-agent path is what stops the file being created; without that check the command exited 0. `fieldjay-file record` then `read_current_fact` returned the new value and kept the old one linked. Senior review required before merge. Ella calls this from ellavox-ai/ella-meet-agent PR #90, and that switch stays off.
+
+### F-68 — One spoken word returns the current line, or a count
+
+**PR:** one, stacked on F-67.
+**Depends on:** F-67. The file and `record_fact` exist. This step is the read while people are still talking.
+**Blocks:** Ella and Light Harness asking that read. Both stay switched off until the memory ledger is allowed.
+**Research:** none. The read was frozen with the owner: one current match returns the line and its date; several return the word and the count; a common word returns nothing; a cue that would hit most of the file is refused when it is saved.
+**Model:** the session that has the engine open. The cue index is stored data, so a senior review is required before merge.
+**Senior review:** required — this step adds `fact_cue`, a projection of which current facts a word finds.
+**Confidence:** 0.84. The word split is the one the reminder cues already use. Not higher, because a word is refused only once 8 other current facts exist and the word is already on more than half of them.
+**Files:** `../engine/src/fact.rs`, `../engine/src/lib.rs` (`fact_cue` table, cue word lists visible inside the crate), `../engine/src/bin/fieldjay-file/main.rs` (`ask` and `open`), `../engine/tests/fieldjay_file_record.rs`, `../.claude/CLAUDE.md` (one bullet), `steps.md` (this ticket).
+**Locked tests:** `../engine/src/lib.rs` from `mod tests {`. The tests already in `../engine/src/fact.rs` before this step stay as they are. This step adds tests.
+**Today:** a fact can be read only by its exact subject. A spoken word does not find it.
+**Change:** recording a fact indexes the uncommon words of its subject on `fact_cue`. `ask_current` returns one current line and its date, or the word and the count, or nothing. `open_word` returns those lines when the caller names the word, and with the old rows only when asked. A replaced fact drops its cues. A word already on more than half of at least 8 other current facts is not indexed. `fieldjay-file ask` prints one JSON line. `fieldjay-file open` prints the lines. Neither opens the coding-agent database.
+**Acceptance:**
+- WHEN one current fact has the word THEN `ask_current` returns that value and its as-of time.
+- WHEN the word is a common word THEN `ask_current` returns nothing.
+- WHEN two current facts have the word THEN `ask_current` returns the count 2 and not the values, and `open_word` returns both lines.
+- WHEN a newer fact replaces one THEN the word returns the new value only.
+- WHEN 8 current facts already use a word THEN the next fact does not index that word, and its own other word still finds it.
+- WHEN `rebuild_facts` runs THEN the word still finds the line.
+- WHEN `ask` is pointed at `.fieldjay/coding.db` THEN the command exits non-zero and does not create that file.
+**Verify:** `cargo test --manifest-path engine/Cargo.toml --lib fact:: --bin fieldjay-file --test fieldjay_file_record -- --test-threads=1`. The name filter hides the command tests, so also run without `fact::`. Pass means the new ask tests pass and the older fact tests still pass.
+**Must not:** call a model; put a transcript in the file; open the coding-agent database; add a command to `fieldjay-coding`; return every line when several match; edit a locked test.
+**Patch or fix:** Fix. The shelf could store a fact and could not answer a word spoken while a meeting was still going.
+**Status:** built, not merged. The pull request number is set when the PR opens.

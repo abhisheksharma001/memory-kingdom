@@ -304,7 +304,14 @@ pub fn open(path: &Path) -> Result<Connection, rusqlite::Error> {
             replaced_by TEXT
         );
         CREATE INDEX IF NOT EXISTS fact_current_by_subject
-            ON fact (principal_id, audience, subject, replaced_by);",
+            ON fact (principal_id, audience, subject, replaced_by);
+        CREATE TABLE IF NOT EXISTS fact_cue (
+            principal_id TEXT NOT NULL,
+            audience TEXT NOT NULL,
+            word TEXT NOT NULL,
+            fact_id TEXT NOT NULL,
+            PRIMARY KEY (principal_id, audience, word, fact_id)
+        ) WITHOUT ROWID;",
     )?;
     if version == 0 && !already_a_log {
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -590,7 +597,7 @@ fn fold_word(piece: &str) -> String {
 /// empty pieces are dropped, each piece is folded (`fold_word`), and a
 /// repeated piece is kept once. An apostrophe, straight or curly, splits like
 /// any other symbol, so `it's` gives `it` and `s`.
-fn event_words(body: &str) -> BTreeSet<String> {
+pub(crate) fn event_words(body: &str) -> BTreeSet<String> {
     let composed = compose(body);
     composed
         .split(|c: char| !c.is_alphanumeric())
@@ -1119,7 +1126,7 @@ const INTENTION_ACTIVE_CAP: i64 = 200;
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
-const COMMON_WORDS: &[&str] = &[
+pub(crate) const COMMON_WORDS: &[&str] = &[
     "i", "me", "my", "myself", "we", "our", "ours", "ourselves", "you", "your", "yours",
     "yourself", "yourselves", "he", "him", "his", "himself", "she", "her", "hers", "herself",
     "it", "its", "itself", "they", "them", "their", "theirs", "themselves", "what", "which",
@@ -1139,7 +1146,7 @@ const COMMON_WORDS: &[&str] = &[
 // contractions, split as spec section 5 splits event text, that are not already
 // in COMMON_WORDS. "can", "won" and "let" are also ordinary words and are
 // refused on purpose.
-const CONTRACTION_PIECES: &[&str] = &[
+pub(crate) const CONTRACTION_PIECES: &[&str] = &[
     "m", "re", "s", "ve", "d", "ll", "isn", "t", "aren", "wasn", "weren", "hasn", "haven",
     "hadn", "doesn", "don", "didn", "won", "wouldn", "shan", "shouldn", "can", "couldn",
     "mustn", "let",
