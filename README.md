@@ -1,6 +1,6 @@
 # Fieldjay
 
-Memory for AI agents, kept on your own machine. Today it does two things for Claude Code: it keeps reminders across sessions, and it deletes the prompts and tool results it recorded, then compacts the database file so the text is gone. One Rust program and one SQLite file. (Older documents in this repository call it FAUNA, its internal name.)
+Memory for AI agents, kept on your own machine. Today it does two things for Claude Code: it keeps reminders across sessions, and it deletes the prompts and tool results it recorded, then compacts the database file (`VACUUM` and a checkpoint). One Rust program and one SQLite file. (Older documents in this repository call it FAUNA, its internal name.)
 
 ## Status
 
@@ -43,11 +43,14 @@ The program is `engine/target/release/fieldjay-coding`. Add `--features mcp` to 
 
 ## Deleting data
 
-`delete recorded` removes every recorded prompt and tool result. `delete <event-id>` removes one. It needs a terminal and asks you to type the argument again. In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`, and prints whether the text is gone from `coding.db`, `coding.db-wal` and `coding.db-shm`. It exits 0 only if it is.
+`delete recorded` removes every recorded prompt and tool result. `delete <event-id>` removes one. It needs a terminal and asks you to type the argument again. In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`. It prints whether both finished, and exits 0 only if they did. It does not read `coding.db`, `coding.db-wal` or `coding.db-shm` back to look for the deleted text.
+
+A check of the bytes after a delete is planned ([P13](docs/prd/P13-integrity-and-proof.md), feature 1). Today the files are scanned for the text only in tests, not by the program. The deletion-canary repo, linked below, does it in Docker.
 
 Limits, stated plainly:
 
-- If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. The text then stays in the file, the command says so and exits 1. Close the sessions and run the same command again.
+- If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. The text may then still be in the file, the command says so and exits 1. Close the sessions and run the same command again.
+- A rerun with nothing left to delete prints the same completed line when both steps finish. It cannot know what an earlier failed run left behind.
 - The text of reminders is not deleted.
 - It reaches nothing outside its own database: Claude Code's own session transcripts, the copy already sent to the model provider, backups and snapshots, and old disk blocks the filesystem keeps.
 - It does not store a signed or tamper-evident receipt.

@@ -320,7 +320,7 @@ Build order, which is not the feature order. IP-n are step labels in this PRD; t
 
 | Id | Feat. | One line (test first) | Depends on | Size | Model | Research | Senior review | Conf. |
 |---|---|---|---|---|---|---|---|---|
-| IP-1 | 7 | Reword the README sentence at `README.md:46` and the repository description to what is built. Test: none (docs); the owner approves the wording | nothing | XS | Sonnet 5.5 | none | not required: docs only, owner approves the wording | 0.9 |
+| IP-1 | 7 | Reword the README sentence at `README.md:46` and the repository description to what is built. Test: none (docs); the owner approves the wording. **Status: README part done in this PR; repo description pending owner wording.** | nothing | XS | Sonnet 5.5 | none | not required: docs only, owner approves the wording | 0.9 |
 | IP-2 | 7 | Claims table and check script. Test: a README sentence with no test row fails the script | IP-1 | S | Sonnet 5.5 | none | not required: no engine change | 0.85 |
 | IP-3 | 1 | Answer R-13 on a scratch copy: window length, stride, minimum length, overflow splits, controls; write the answer in `../research.md`. Test: the scratch run's table | nothing | S | Opus 5.5 | deep (measure) | required: it sets the yardstick | 0.6 |
 | IP-4 | 1 | Scan function and its two controls, not wired. Test: a planted window in `db`, `-wal` and `-shm` is found, across a chunk edge; a blind scanner and a match-all scanner are rejected | IP-3 | M | Sonnet 5.5 | none | required: a new yardstick | 0.75 |
