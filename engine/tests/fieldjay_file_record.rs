@@ -169,3 +169,73 @@ fn a_record_is_the_current_fact_and_a_repeat_stores_nothing() {
     assert_eq!(old.value, "The price is 40");
     assert_eq!(old.replaced_by.as_deref(), Some("ella-item-12"));
 }
+
+#[test]
+fn ask_returns_one_line_and_refuses_the_coding_agent_database() {
+    let scratch = Scratch::new("ask");
+    let db = scratch.0.join("ella.sqlite");
+    let db_arg = db.to_str().unwrap();
+    let recorded = run(&[
+        "record",
+        "--db",
+        db_arg,
+        "--principal",
+        "org_1",
+        "--audience",
+        "ella",
+        "--subject",
+        "Acme renewal",
+        "--as-of",
+        "2026-11-30T00:00:00Z",
+        "--event",
+        "ella-item-1",
+        "--session",
+        "meet_1",
+        "--value",
+        "The price is 42",
+    ]);
+    assert_eq!(
+        recorded.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&recorded.stderr)
+    );
+    let asked = run(&[
+        "ask",
+        "--db",
+        db_arg,
+        "--principal",
+        "org_1",
+        "--audience",
+        "ella",
+        "--word",
+        "Acme",
+    ]);
+    assert_eq!(
+        asked.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&asked.stderr)
+    );
+    let line = std::str::from_utf8(&asked.stdout).unwrap();
+    assert!(line.contains("\"kind\":\"one\""), "{line}");
+    assert!(line.contains("The price is 42"), "{line}");
+    assert!(line.contains("2026-11-30T00:00:00Z"), "{line}");
+
+    let folder = scratch.0.join(".fieldjay");
+    std::fs::create_dir(&folder).expect("folder");
+    let coding = folder.join("coding.db");
+    let refused = run(&[
+        "ask",
+        "--db",
+        coding.to_str().unwrap(),
+        "--principal",
+        "org_1",
+        "--audience",
+        "ella",
+        "--word",
+        "Acme",
+    ]);
+    assert_ne!(refused.status.code(), Some(0));
+    assert!(!coding.exists());
+}

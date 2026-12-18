@@ -12,13 +12,24 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{insert_source_event, read_event_meta, AppendReport, NewSourceEvent};
+use crate::{
+    event_words, insert_source_event, read_event_meta, AppendReport, NewSourceEvent, COMMON_WORDS,
+    CONTRACTION_PIECES,
+};
 
 /// The most bytes of a fact's value (`NewSourceEvent::body`).
 pub const FACT_VALUE_MAX_BYTES: usize = 4096;
 
 /// The most bytes of a fact's subject, stored as given.
 pub const FACT_SUBJECT_MAX_BYTES: usize = 256;
+
+/// A cue word already on more than half of this many current facts is not
+/// indexed on a newer fact. Below this, a shared word such as a client name
+/// still matches every current fact that has it.
+const CUE_WIDTH_FLOOR: i64 = 8;
+
+/// How many lines `open_word` returns. The count can be higher.
+pub const FACT_OPEN_LIMIT: usize = 20;
 
 /// The fact to record. `event.body` is the value. `event.kind` must be
 /// `fact.record`. `as_of` is when the value became true, as a UTC time
@@ -239,6 +250,16 @@ fn write_fact(
             as_of,
         ),
     )?;
+    if let Some(old_id) = replaces {
+        drop_cues(conn, event.principal_id, event.audience, old_id)?;
+    }
+    index_cues(
+        conn,
+        event.principal_id,
+        event.audience,
+        event.event_id,
+        subject,
+    )?;
     Ok(FactReport::Recorded)
 }
 
@@ -274,6 +295,215 @@ fn link_replaced(
     )
 }
 
+fn drop_cues(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    fact_id: &str,
+) -> Result<(), rusqlite::Error> {
+    conn.execute(
+        "DELETE FROM fact_cue
+         WHERE principal_id = ?1 AND audience = ?2 AND fact_id = ?3",
+        (principal_id, audience, fact_id),
+    )?;
+    Ok(())
+}
+
+fn cue_words(text: &str) -> Vec<String> {
+    event_words(text)
+        .into_iter()
+        .filter(|word| {
+            let chars = word.chars().count();
+            (1..=64).contains(&chars)
+                && !COMMON_WORDS.contains(&word.as_str())
+                && !CONTRACTION_PIECES.contains(&word.as_str())
+        })
+        .collect()
+}
+
+fn folded_cue(word: &str) -> Option<String> {
+    let folded = event_words(word);
+    let cue = folded.iter().next()?;
+    if folded.len() != 1 {
+        return None;
+    }
+    cue_words(cue).into_iter().next()
+}
+
+/// A word already on more than half of at least `CUE_WIDTH_FLOOR` current
+/// facts is too wide to index again.
+fn cue_too_wide(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    fact_id: &str,
+    word: &str,
+) -> Result<bool, rusqlite::Error> {
+    let others: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM fact
+         WHERE principal_id = ?1 AND audience = ?2 AND replaced_by IS NULL
+           AND fact_id != ?3",
+        (principal_id, audience, fact_id),
+        |row| row.get(0),
+    )?;
+    if others < CUE_WIDTH_FLOOR {
+        return Ok(false);
+    }
+    let hits: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM fact_cue c
+         JOIN fact f ON f.fact_id = c.fact_id
+          AND f.principal_id = c.principal_id AND f.audience = c.audience
+         WHERE c.principal_id = ?1 AND c.audience = ?2 AND c.word = ?3
+           AND f.replaced_by IS NULL",
+        (principal_id, audience, word),
+        |row| row.get(0),
+    )?;
+    Ok(hits * 2 > others)
+}
+
+fn index_cues(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    fact_id: &str,
+    subject: &str,
+) -> Result<(), rusqlite::Error> {
+    for word in cue_words(subject) {
+        if cue_too_wide(conn, principal_id, audience, fact_id, &word)? {
+            continue;
+        }
+        conn.execute(
+            "INSERT OR IGNORE INTO fact_cue (principal_id, audience, word, fact_id)
+             VALUES (?1, ?2, ?3, ?4)",
+            (principal_id, audience, word, fact_id),
+        )?;
+    }
+    Ok(())
+}
+
+/// What one spoken word finds among current facts.
+///
+/// `None` is a common word, an unknown word, or no current fact.
+/// `One` is the only current fact with that cue, with the date it became true.
+/// `Many` is the word and how many current facts have it. The lines stay put
+/// until the caller opens that word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FactAsk {
+    None,
+    One(FactLine),
+    Many { word: String, count: i64 },
+}
+
+/// One fact a caller asked to see. `old` is set when the row has been replaced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FactLine {
+    pub fact_id: String,
+    pub value: String,
+    pub as_of: String,
+    pub old: bool,
+}
+
+/// The current fact for one spoken word, or the count when several match.
+///
+/// A common word and a word that is not a cue return `None`. A replaced row
+/// is not a match. This does not store anything and it does not fire a reminder.
+pub fn ask_current(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    word: &str,
+) -> Result<FactAsk, FactError> {
+    let Some(cue) = folded_cue(word) else {
+        return Ok(FactAsk::None);
+    };
+    let mut stmt = conn.prepare(
+        "SELECT f.fact_id, f.value, f.as_of
+         FROM fact_cue c
+         JOIN fact f ON f.fact_id = c.fact_id
+          AND f.principal_id = c.principal_id AND f.audience = c.audience
+         WHERE c.principal_id = ?1 AND c.audience = ?2 AND c.word = ?3
+           AND f.replaced_by IS NULL
+         ORDER BY f.fact_id
+         LIMIT 2",
+    )?;
+    let found: Vec<(String, String, String)> = stmt
+        .query_map((principal_id, audience, cue.as_str()), |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    match found.len() {
+        0 => Ok(FactAsk::None),
+        1 => {
+            let (fact_id, value, as_of) = found.into_iter().next().expect("one");
+            Ok(FactAsk::One(FactLine {
+                fact_id,
+                value,
+                as_of,
+                old: false,
+            }))
+        }
+        _ => {
+            let count: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM fact_cue c
+                 JOIN fact f ON f.fact_id = c.fact_id
+                  AND f.principal_id = c.principal_id AND f.audience = c.audience
+                 WHERE c.principal_id = ?1 AND c.audience = ?2 AND c.word = ?3
+                   AND f.replaced_by IS NULL",
+                (principal_id, audience, cue.as_str()),
+                |row| row.get(0),
+            )?;
+            Ok(FactAsk::Many { word: cue, count })
+        }
+    }
+}
+
+/// The facts for a word the caller named, current ones first.
+///
+/// `include_old` adds replaced rows, marked `old`. At most `FACT_OPEN_LIMIT`
+/// lines come back. A common word returns an empty list.
+pub fn open_word(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    word: &str,
+    include_old: bool,
+) -> Result<Vec<FactLine>, FactError> {
+    let Some(cue) = folded_cue(word) else {
+        return Ok(Vec::new());
+    };
+    let sql = if include_old {
+        "SELECT f.fact_id, f.value, f.as_of, f.replaced_by IS NOT NULL
+         FROM fact_cue c
+         JOIN fact f ON f.fact_id = c.fact_id
+          AND f.principal_id = c.principal_id AND f.audience = c.audience
+         WHERE c.principal_id = ?1 AND c.audience = ?2 AND c.word = ?3
+         ORDER BY (f.replaced_by IS NOT NULL), f.fact_id
+         LIMIT ?4"
+    } else {
+        "SELECT f.fact_id, f.value, f.as_of, 0
+         FROM fact_cue c
+         JOIN fact f ON f.fact_id = c.fact_id
+          AND f.principal_id = c.principal_id AND f.audience = c.audience
+         WHERE c.principal_id = ?1 AND c.audience = ?2 AND c.word = ?3
+           AND f.replaced_by IS NULL
+         ORDER BY f.fact_id
+         LIMIT ?4"
+    };
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map(
+        (principal_id, audience, cue.as_str(), FACT_OPEN_LIMIT as i64),
+        |row| {
+            Ok(FactLine {
+                fact_id: row.get(0)?,
+                value: row.get(1)?,
+                as_of: row.get(2)?,
+                old: row.get::<_, i64>(3)? != 0,
+            })
+        },
+    )?;
+    rows.collect::<Result<_, _>>().map_err(FactError::Sql)
+}
+
 fn map_fact(row: &rusqlite::Row<'_>) -> rusqlite::Result<FactRow> {
     Ok(FactRow {
         fact_id: row.get(0)?,
@@ -298,6 +528,7 @@ struct LoggedFact {
 
 fn replay_facts(conn: &Connection) -> Result<(), FactRebuildError> {
     conn.execute("DELETE FROM fact", [])?;
+    conn.execute("DELETE FROM fact_cue", [])?;
     let logged = {
         let mut stmt = conn.prepare(
             "SELECT s.event_id, s.body, s.principal_id, s.audience,
@@ -348,6 +579,7 @@ fn replay_facts(conn: &Connection) -> Result<(), FactRebuildError> {
                     reason: "replaces_fact_id: not the current fact of this subject",
                 });
             }
+            drop_cues(conn, &row.principal_id, &row.audience, old_id)?;
         }
         conn.execute(
             "INSERT INTO fact (
@@ -362,6 +594,13 @@ fn replay_facts(conn: &Connection) -> Result<(), FactRebuildError> {
                 as_of.as_str(),
             ),
         )?;
+        index_cues(
+            conn,
+            &row.principal_id,
+            &row.audience,
+            &row.event_id,
+            &subject,
+        )?;
     }
     Ok(())
 }
@@ -371,7 +610,7 @@ mod tests {
     use super::*;
     use crate::{
         append_source_event, get_intention, intend, open, rebuild_intentions, AppendError,
-        IntentionCue, IntendReport, SourceTrust, SCHEMA_VERSION,
+        IntendReport, IntentionCue, SourceTrust, SCHEMA_VERSION,
     };
     use std::path::{Path, PathBuf};
 
@@ -533,9 +772,11 @@ mod tests {
         assert_eq!(current.value, "ended 30 November");
         assert_eq!(current.as_of, "2026-11-30T00:00:00Z");
         assert_eq!(current.replaced_by, None);
-        assert!(read_current_fact(&conn, "prn_fact", "aud_other", "acme/special")
-            .expect("other audience")
-            .is_none());
+        assert!(
+            read_current_fact(&conn, "prn_fact", "aud_other", "acme/special")
+                .expect("other audience")
+                .is_none()
+        );
         let price = event("evt_fact_price", "40 dollars", "aud_shop");
         record_fact(
             &conn,
@@ -595,7 +836,8 @@ mod tests {
                 },
             )
             .expect("second");
-            conn.execute("DELETE FROM fact", []).expect("drop projection");
+            conn.execute("DELETE FROM fact", [])
+                .expect("drop projection");
             rebuild_facts(&conn).expect("rebuild");
         }
         let conn = open(&path).expect("reopen");
@@ -680,9 +922,11 @@ mod tests {
             .expect("current")
             .expect("unchanged");
         assert_eq!(current.value, "ended 31 October");
-        assert!(read_current_fact(&conn, "prn_fact", "aud_shop", "acme/other")
-            .expect("other subject")
-            .is_none());
+        assert!(
+            read_current_fact(&conn, "prn_fact", "aud_shop", "acme/other")
+                .expect("other subject")
+                .is_none()
+        );
         let bad = event("evt_fact_bad", "ended 32 October", "aud_shop");
         let err = record_fact(
             &conn,
@@ -754,5 +998,157 @@ mod tests {
             .expect("read after rebuild")
             .expect("reminder");
         assert_eq!(reminder.state, "dormant");
+    }
+
+    fn store(conn: &Connection, id: &str, subject: &str, value: &str, as_of: &str) {
+        let event = event(id, value, "aud_shop");
+        record_fact(
+            conn,
+            &NewFact {
+                event: &event,
+                subject,
+                as_of,
+            },
+        )
+        .expect("record");
+    }
+
+    #[test]
+    fn one_spoken_word_returns_the_current_line_and_its_date() {
+        let scratch = Scratch::new("ask-one");
+        let conn = open(&scratch).expect("open");
+        store(
+            &conn,
+            "evt_ask_1",
+            "Acme renewal",
+            "The price is 42",
+            "2026-11-30T00:00:00Z",
+        );
+        match ask_current(&conn, "prn_fact", "aud_shop", "Acme").expect("ask") {
+            FactAsk::One(line) => {
+                assert_eq!(line.value, "The price is 42");
+                assert_eq!(line.as_of, "2026-11-30T00:00:00Z");
+                assert_eq!(line.fact_id, "evt_ask_1");
+                assert!(!line.old);
+            }
+            other => panic!("expected one line, got {other:?}"),
+        }
+        assert_eq!(
+            ask_current(&conn, "prn_fact", "aud_shop", "the").expect("common"),
+            FactAsk::None
+        );
+    }
+
+    #[test]
+    fn several_facts_return_the_count_and_opening_the_word_returns_the_lines() {
+        let scratch = Scratch::new("ask-many");
+        let conn = open(&scratch).expect("open");
+        store(
+            &conn,
+            "evt_ask_a",
+            "Acme renewal",
+            "The price is 42",
+            "2026-11-30T00:00:00Z",
+        );
+        store(
+            &conn,
+            "evt_ask_b",
+            "Acme pilot",
+            "The pilot starts Monday",
+            "2026-12-01T00:00:00Z",
+        );
+        match ask_current(&conn, "prn_fact", "aud_shop", "acme").expect("ask") {
+            FactAsk::Many { word, count } => {
+                assert_eq!(word, "acme");
+                assert_eq!(count, 2);
+            }
+            other => panic!("expected a count, got {other:?}"),
+        }
+        let lines = open_word(&conn, "prn_fact", "aud_shop", "acme", false).expect("open");
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].value, "The price is 42");
+        assert_eq!(lines[1].value, "The pilot starts Monday");
+        assert!(lines.iter().all(|line| !line.old));
+    }
+
+    #[test]
+    fn a_replaced_fact_is_not_what_a_word_returns() {
+        let scratch = Scratch::new("ask-old");
+        let conn = open(&scratch).expect("open");
+        store(
+            &conn,
+            "evt_ask_old",
+            "Acme renewal",
+            "The price is 40",
+            "2026-10-31T00:00:00Z",
+        );
+        store(
+            &conn,
+            "evt_ask_new",
+            "Acme renewal",
+            "The price is 42",
+            "2026-11-30T00:00:00Z",
+        );
+        match ask_current(&conn, "prn_fact", "aud_shop", "renewal").expect("ask") {
+            FactAsk::One(line) => {
+                assert_eq!(line.value, "The price is 42");
+                assert_eq!(line.as_of, "2026-11-30T00:00:00Z");
+            }
+            other => panic!("expected the new line, got {other:?}"),
+        }
+        let lines = open_word(&conn, "prn_fact", "aud_shop", "renewal", true).expect("open");
+        assert_eq!(
+            lines.len(),
+            1,
+            "the old row lost the cue when it was replaced"
+        );
+    }
+
+    #[test]
+    fn a_word_on_most_of_a_pile_is_not_a_cue_for_the_next_fact() {
+        let scratch = Scratch::new("ask-wide");
+        let conn = open(&scratch).expect("open");
+        for n in 1..=8 {
+            store(
+                &conn,
+                &format!("evt_wide_{n}"),
+                &format!("Acme lane {n}"),
+                &format!("note {n}"),
+                "2026-11-30T00:00:00Z",
+            );
+        }
+        store(
+            &conn,
+            "evt_wide_9",
+            "Acme ninth",
+            "the ninth note",
+            "2026-12-02T00:00:00Z",
+        );
+        match ask_current(&conn, "prn_fact", "aud_shop", "acme").expect("ask") {
+            FactAsk::Many { count, .. } => assert_eq!(count, 8),
+            other => panic!("expected the pile to stay at 8, got {other:?}"),
+        }
+        match ask_current(&conn, "prn_fact", "aud_shop", "ninth").expect("ninth") {
+            FactAsk::One(line) => assert_eq!(line.value, "the ninth note"),
+            other => panic!("expected the ninth fact by its own word, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn asking_still_finds_the_line_after_a_rebuild() {
+        let scratch = Scratch::new("ask-rebuild");
+        let conn = open(&scratch).expect("open");
+        store(
+            &conn,
+            "evt_ask_rb",
+            "Acme renewal",
+            "The price is 42",
+            "2026-11-30T00:00:00Z",
+        );
+        rebuild_facts(&conn).expect("rebuild");
+        match ask_current(&conn, "prn_fact", "aud_shop", "acme").expect("ask") {
+            FactAsk::One(line) => assert_eq!(line.value, "The price is 42"),
+            other => panic!("expected the line after rebuild, got {other:?}"),
+        }
     }
 }
