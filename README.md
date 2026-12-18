@@ -1,6 +1,6 @@
 # Fieldjay
 
-Memory for AI agents, kept on your own machine. Today it does two things for Claude Code: it keeps reminders across sessions, and it deletes the prompts and tool results it recorded, then compacts the database file so the text is gone. One Rust program and one SQLite file. (Older documents in this repository call it FAUNA, its internal name.)
+Memory for AI agents, kept on your own machine. Today it does two things for Claude Code: it keeps reminders across sessions, and it deletes the prompts and tool results it recorded, then compacts the database file (`VACUUM` and a checkpoint). One Rust program and one SQLite file. (Older documents in this repository call it FAUNA, its internal name.)
 
 ## Status
 
@@ -49,7 +49,7 @@ A check of the bytes after a delete is planned ([P13](docs/prd/P13-integrity-and
 
 Limits, stated plainly:
 
-- If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. The text then stays in the file, the command says so and exits 1. Close the sessions and run the same command again.
+- If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. The text may then still be in the file, the command says so and exits 1. Close the sessions and run the same command again.
 - A rerun with nothing left to delete prints the same completed line when both steps finish. It cannot know what an earlier failed run left behind.
 - The text of reminders is not deleted.
 - It reaches nothing outside its own database: Claude Code's own session transcripts, the copy already sent to the model provider, backups and snapshots, and old disk blocks the filesystem keeps.
