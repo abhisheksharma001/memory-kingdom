@@ -2,16 +2,33 @@
 """Check that every README sentence is backed by a test row or marked as no claim.
 
 Reads README.md and docs/claims.md (P13 feature 7, rule 1). Fails (exit 1)
-when a README sentence is in neither table of docs/claims.md; a Claims row
-names no test; a named test does not exist; a row's sentence is no longer in
-the README (a stale row); two Claims rows share an id; or a "last passed" date
-is not a real YYYY-MM-DD date. Standard library only. Run from anywhere:
-python3 scripts/check_claims.py
+when a README sentence is in none of the three tables of docs/claims.md; a
+Claims row names no test; a named test does not exist; a row's sentence is no
+longer in the README (a stale row); two Claims rows share an id; a "last
+passed" date is not a real YYYY-MM-DD date; or a code fence in the README is
+never closed. Standard library only. Run from anywhere:
+python3 scripts/check_claims.py [--strict] [--root DIR]
+
+The three tables of docs/claims.md:
+  Claims     | id | claim | where | test | last passed |
+  Not claims | sentence | reason |         no behaviour stated (a link, an
+                                           instruction, a heading, a limit)
+  Unbacked   | sentence | why no test backs it | follow-up |
+                                           states behaviour, but no test shows
+                                           it. Accepted so the sentence is
+                                           accounted for, and printed as
+                                           "WARN unbacked". With --strict an
+                                           unbacked sentence fails (exit 1).
 
 How README sentences are found (a script cannot tell by itself which sentence
-is a claim, so every prose sentence must be in one of the two tables):
-  - Skipped: fenced code blocks, headings, blank lines, table lines, lines that
-    hold only badges or images, and horizontal rules.
+is a claim, so every sentence must be in one of the tables):
+  - Skipped: fenced code blocks, blank lines, the |---| separator row of a
+    table, lines that hold only badges or images, and horizontal rules.
+  - A fence is closed only by a line of the same character, at least as long as
+    the opener, with nothing after it. A fence that is never closed fails.
+  - Heading text (only a true ATX heading, 1 to 6 # then a space) is a
+    sentence. "#1 fastest" is prose.
+  - Each cell of a table row (header cells too) is its own block.
   - A paragraph, or one list item, is one block; its lines are joined.
   - A block is cut after . ! or ? (and any closing bracket, quote or
     emphasis mark) when whitespace and then a capital letter, a bracket or a
@@ -21,20 +38,32 @@ is a claim, so every prose sentence must be in one of the two tables):
   - Both sides are compared after removing backticks and asterisks, turning
     [text](url) into text, and collapsing whitespace. In a table cell, write a
     pipe as \\|.
+  Not covered: the alt text of an image, setext headings (underlined with ===),
+  and a sentence cut wrongly after an abbreviation such as "e.g." (it makes a
+  false alarm, never a miss).
 
-A Claims row is: | id | claim | where | test | last passed |. The test cell is
-one or more of these, separated by <br>:
-  engine/<path>.rs::<fn_name>        a #[test] fn in that file (not #[ignore])
+A Claims row's test cell is one or more of these, separated by <br>:
+  engine/<path>.rs::<fn_name>        a #[test] fn in that file
   canary:<owner>/<repo>@<hex sha>    a deletion-canary run (form checked only,
                                      no network call)
 The "where" cell must be README.md (the only place checked so far). The script
 checks that a named test exists, not that it passed: the date is the author's
 word that they ran it.
+
+How a Rust test is looked for: the file is read as text. Line comments, block
+comments (not nested ones), string literals, raw strings and char literals are
+blanked first, so a fn named inside them does not count. Then the fn is found,
+and the attributes in front of it are read (they may span lines, and a blank
+line or a `pub` / `async` before the fn is fine): one of them must be `test`
+(or `<path>::test`), and none may be `ignore`. Gaps that stay: a fn under
+`#[cfg(...)]` that is compiled out, a test made by a macro, and a nested block
+comment. Only `cargo test -- --list` closes these; that is a follow-up.
 """
 
 import argparse
 import re
 import sys
+from collections import namedtuple
 from datetime import date
 from pathlib import Path
 
@@ -44,6 +73,9 @@ LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 BADGES = re.compile(r"\[?!\[[^\]]*\]\([^)]*\)(\]\([^)]*\))?")
 LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d+[.)])\s+")
 RULE = re.compile(r"\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
+HEADING = re.compile(r"\s{0,3}#{1,6}(?:\s+(?P<text>.*?))?(?:\s+#+)?\s*$")
+FENCE = re.compile(r"(`{3,}|~{3,})(.*)$")
+SEPARATOR_CELL = re.compile(r"\s*:?-+:?\s*$")
 SENTENCE_END = re.compile(r"[.!?][)\]\"'*`_]*(?=\s|$)")
 SENTENCE_START = re.compile(r"[A-Z(\[`\"*_]")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
@@ -51,6 +83,18 @@ RUST_TEST = re.compile(r"(?P<path>[\w./-]+\.rs)::(?P<name>[A-Za-z_]\w*)")
 CANARY = re.compile(r"canary:[\w.-]+/[\w.-]+@[0-9a-f]{7,40}")
 CLAIM_ID = re.compile(r"C-\d+")
 MIN_WORDS = 3
+
+# What is blanked out of Rust source before a test is looked for.
+RUST_NOISE = re.compile(r"""
+    (?P<line>//[^\n]*)
+  | (?P<block>/\*.*?\*/)
+  | (?P<raw>(?<!\w)b?r(?P<hashes>\#*)".*?"(?P=hashes))
+  | (?P<string>b?"(?:\\.|[^"\\])*")
+  | (?P<char>'(?:\\u\{[0-9a-fA-F_]+\}|\\x[0-9a-fA-F]{2}|\\.|[^\\'\n])')
+""", re.X | re.S)
+QUALIFIER = re.compile(r'(?<!\w)(?:pub(?:\s*\([^)]*\))?|async|unsafe|const|extern(?:\s*"")?)\s*$')
+
+Result = namedtuple("Result", "errors warnings claims not_claims unbacked sentences")
 
 
 def normalise(text):
@@ -65,8 +109,9 @@ def shorten(text, n=60):
 
 
 def readme_blocks(text):
-    """Return (text, line_of_char) for each prose block of the README."""
-    blocks, buf, lines, fence = [], "", [], None
+    """Return ([(text, line_of_char)] for each block, [problems])."""
+    blocks, problems = [], []
+    buf, lines, fence = "", [], None
 
     def flush():
         nonlocal buf, lines
@@ -74,29 +119,56 @@ def readme_blocks(text):
             blocks.append((buf, lines))
         buf, lines = "", []
 
+    def add(piece, number):
+        nonlocal buf, lines
+        piece = piece.strip() + " "
+        buf += piece
+        lines.extend([number] * len(piece))
+
     for number, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
         if fence:
-            if stripped.startswith(fence):
+            char, size, _ = fence
+            if re.fullmatch(rf"{re.escape(char)}{{{size},}}\s*", stripped):
                 fence = None
             continue
-        if stripped.startswith(("```", "~~~")):
+        opener = FENCE.match(stripped)
+        if opener and not (opener.group(1)[0] == "`" and "`" in opener.group(2)):
             flush()
-            fence = stripped[:3]
+            fence = (opener.group(1)[0], len(opener.group(1)), number)
             continue
-        if (not stripped or stripped.startswith(("#", "|")) or RULE.match(line)
-                or not BADGES.sub("", stripped).strip()):
+        heading = HEADING.fullmatch(line)
+        if heading:
+            flush()
+            if heading.group("text"):
+                add(heading.group("text"), number)
+                flush()
+            continue
+        if stripped.startswith("|"):
+            flush()
+            body = stripped[1:]
+            if body.endswith("|") and not body.endswith("\\|"):
+                body = body[:-1]
+            cells = CELL_SPLIT.split(body)
+            if not all(SEPARATOR_CELL.match(c) for c in cells):
+                for cell in cells:
+                    if cell.strip():
+                        add(cell, number)
+                        flush()
+            continue
+        if not stripped or RULE.match(line) or not BADGES.sub("", stripped).strip():
             flush()
             continue
         item = LIST_ITEM.match(line)
         if item:
             flush()
             line = line[item.end():]
-        piece = line.strip() + " "
-        buf += piece
-        lines.extend([number] * len(piece))
+        add(line, number)
     flush()
-    return blocks
+    if fence:
+        problems.append(f"README.md:{fence[2]}: code fence opened here is never closed, "
+                        "so the rest of the README would be hidden from the check")
+    return blocks, problems
 
 
 def split_sentences(block, lines):
@@ -120,10 +192,12 @@ def split_sentences(block, lines):
 
 
 def readme_sentences(text):
+    """Return ([(line_number, raw sentence)], [problems])."""
+    blocks, problems = readme_blocks(text)
     out = []
-    for block, lines in readme_blocks(text):
+    for block, lines in blocks:
         out.extend(split_sentences(block, lines))
-    return out
+    return out, problems
 
 
 def table_rows(text, heading):
@@ -140,6 +214,41 @@ def table_rows(text, heading):
     return rows[1:]  # first row is the header
 
 
+def blank_rust_noise(source):
+    """Blank comments, strings and char literals; keep line breaks."""
+    def blank(m):
+        breaks = "\n" * m.group(0).count("\n")
+        return " " + breaks if m.lastgroup in ("line", "block") else '""' + breaks
+    return RUST_NOISE.sub(blank, source)
+
+
+def attributes_before(source, pos):
+    """The attributes (text between #[ and ]) in front of the item at pos."""
+    head = source[:pos].rstrip()
+    while True:
+        m = QUALIFIER.search(head)
+        if not m:
+            break
+        head = head[:m.start()].rstrip()
+    attrs = []
+    while head.endswith("]"):
+        depth, i = 0, len(head) - 1
+        while i >= 0:
+            if head[i] == "]":
+                depth += 1
+            elif head[i] == "[":
+                depth -= 1
+                if depth == 0:
+                    break
+            i -= 1
+        before = head[:i].rstrip() if i >= 0 else ""
+        if not before.endswith("#"):
+            break
+        attrs.append(head[i + 1:-1].strip())
+        head = before[:-1].rstrip()
+    return attrs
+
+
 def test_problem(ref, root):
     """Return what is wrong with one test reference, or None."""
     ref = ref.strip("` ")
@@ -154,38 +263,40 @@ def test_problem(ref, root):
     file = root / path
     if not file.is_file():
         return f"{path} does not exist"
-    lines = file.read_text(encoding="utf-8").splitlines()
-    for i, line in enumerate(lines):
-        if re.search(rf"\bfn\s+{re.escape(name)}\b", line):
-            attrs, j = [], i - 1
-            while j >= 0 and lines[j].strip().startswith(("#[", "//")):
-                attrs.append(lines[j].strip())
-                j -= 1
-            if any(re.match(r"#\[(\w+::)?test\b", a) for a in attrs):
-                if any("ignore" in a for a in attrs if a.startswith("#[")):
-                    return f"{path}::{name} is #[ignore]d, so it does not run"
-                return None
-    if re.search(rf"\bfn\s+{re.escape(name)}\b", "\n".join(lines)):
+    source = blank_rust_noise(file.read_text(encoding="utf-8"))
+    found = [attributes_before(source, f.start())
+             for f in re.finditer(rf"\bfn\s+{re.escape(name)}\b", source)]
+    if not found:
+        return f"{path} has no fn {name}"
+    tests = [a for a in found if any(re.match(r"(?:\w+::)*test\b", x) for x in a)]
+    if not tests:
         return f"{path} has fn {name}, but it is not a #[test]"
-    return f"{path} has no fn {name}"
+    if all(any(re.match(r"ignore\b", x) for x in a) for a in tests):
+        return f"{path}::{name} is #[ignore]d, so it does not run"
+    return None
 
 
-def check(root):
-    """Return (errors, n_claims, n_not_claims, n_readme_sentences)."""
-    errors = []
+def check(root, strict=False):
+    """Return a Result: errors, warnings and the table sizes."""
+    errors, warnings = [], []
     readme_path, claims_path = root / "README.md", root / "docs" / "claims.md"
     for p in (readme_path, claims_path):
         if not p.is_file():
             errors.append(f"{p.relative_to(root)}: file not found")
     if errors:
-        return errors, 0, 0, 0
+        return Result(errors, warnings, 0, 0, 0, 0)
 
-    sentences = readme_sentences(readme_path.read_text(encoding="utf-8"))
+    sentences, problems = readme_sentences(readme_path.read_text(encoding="utf-8"))
+    errors.extend(problems)
     if not sentences:
-        return ["README.md: no sentences found, so the check would see nothing"], 0, 0, 0
+        errors.append("README.md: no sentences found, so the check would see nothing")
+        return Result(errors, warnings, 0, 0, 0, 0)
     in_readme = {normalise(s) for _, s in sentences}
     text = claims_path.read_text(encoding="utf-8")
-    claims, not_claims, ids = {}, {}, set()
+    claims, not_claims, unbacked, ids = {}, {}, {}, set()
+
+    def seen(key):
+        return key in claims or key in not_claims or key in unbacked
 
     for cells in table_rows(text, "Claims"):
         if len(cells) != 5:
@@ -201,7 +312,7 @@ def check(root):
         if not key:
             errors.append(f"docs/claims.md: {cid} has an empty claim")
             continue
-        if key in claims or key in not_claims:
+        if seen(key):
             errors.append(f"docs/claims.md: {cid} repeats a sentence already in a table: {shorten(key)}")
         claims[key] = cid
         if where.strip("` ") != "README.md":
@@ -227,29 +338,51 @@ def check(root):
             errors.append(f"docs/claims.md: Not claims row needs a sentence and a reason: {shorten(cells[0])}")
             continue
         key = normalise(cells[0])
-        if key in claims or key in not_claims:
+        if seen(key):
             errors.append(f"docs/claims.md: not-claim repeats a sentence already in a table: {shorten(key)}")
         not_claims[key] = cells[1]
         if key not in in_readme:
             errors.append(f"docs/claims.md: not-claim is stale, its sentence is not in README.md: {shorten(key)}")
 
+    for cells in table_rows(text, "Unbacked"):
+        if len(cells) != 3 or not cells[1] or not cells[2]:
+            errors.append("docs/claims.md: Unbacked row needs a sentence, a reason and a follow-up: "
+                          + shorten(cells[0]))
+            continue
+        key = normalise(cells[0])
+        if seen(key):
+            errors.append(f"docs/claims.md: unbacked row repeats a sentence already in a table: {shorten(key)}")
+        unbacked[key] = cells[1]
+        if key not in in_readme:
+            errors.append(f"docs/claims.md: unbacked row is stale, its sentence is not in README.md: {shorten(key)}")
+
     for number, sentence in sentences:
         key = normalise(sentence)
-        if key not in claims and key not in not_claims:
-            errors.append(f"README.md:{number}: sentence is in neither table of docs/claims.md: {shorten(key)}")
-    return errors, len(claims), len(not_claims), len(sentences)
+        if key in unbacked:
+            warnings.append(f"WARN unbacked: README.md:{number}: {shorten(key)}")
+            if strict:
+                errors.append(f"unbacked (--strict): README.md:{number}: {shorten(key)}")
+        elif key not in claims and key not in not_claims:
+            errors.append(f"README.md:{number}: sentence is in no table of docs/claims.md: {shorten(key)}")
+    return Result(errors, warnings, len(claims), len(not_claims), len(unbacked), len(sentences))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT,
                         help="folder holding README.md and docs/claims.md (default: this repository)")
-    errors, claims, not_claims, total = check(parser.parse_args(argv).root.resolve())
-    for e in errors:
+    parser.add_argument("--strict", action="store_true",
+                        help="fail (exit 1) while any README sentence is in the Unbacked table")
+    args = parser.parse_args(argv)
+    result = check(args.root.resolve(), strict=args.strict)
+    for w in result.warnings:
+        print(w)
+    for e in result.errors:
         print("FAIL", e)
-    if errors:
+    if result.errors:
         return 1
-    print(f"ok: {claims} claims, {not_claims} not-claims, {total} README sentences checked")
+    print(f"ok: {result.claims} claims, {result.not_claims} not-claims, {result.unbacked} unbacked, "
+          f"{result.sentences} README sentences checked")
     return 0
 
 
