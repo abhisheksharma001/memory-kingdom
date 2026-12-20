@@ -94,6 +94,13 @@ these rows together.
 | C-40 | A rerun with nothing left to delete prints the same completed line when both steps finish. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
 | C-41 | The text of reminders is not deleted. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`<br>`engine/src/delete.rs::deleting_the_recorded_events_keeps_every_other_row_of_the_log` | 2026-12-20 |
 | C-42 | Tested in https://github.com/abhisheksharma001/deletion-canary, a Docker test that scans the files after a delete. | README.md | `canary:abhisheksharma001/deletion-canary@fc67bd6` | 2026-12-14 |
+| C-43 | It is two programs, both written in Rust: `fieldjay-coding` for Claude Code, and `fieldjay-file`. | README.md | `engine/tests/fieldjay_coding_event.rs::a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently`<br>`engine/tests/fieldjay_file_record.rs::a_record_is_the_current_fact_and_a_repeat_stores_nothing` | 2026-12-20 |
+| C-44 | Matching is on whole words and ignores letter case. | README.md | `engine/src/lib.rs::later_event_with_every_word_fires_once`<br>`engine/src/lib.rs::event_missing_a_word_does_not_fire` | 2026-12-20 |
+| C-45 | It has been built and run on Linux, in Docker, by the deletion-canary repo linked below. | README.md | `canary:abhisheksharma001/deletion-canary@fc67bd6` | 2026-12-14 |
+| C-46 | `delete recorded` removes the prompts and tool results that `fieldjay-coding` recorded. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`<br>`engine/src/delete.rs::deleting_the_recorded_events_keeps_every_other_row_of_the_log` | 2026-12-20 |
+| C-47 | **Facts file.** `fieldjay-file record` writes one fact into a file you name. | README.md | `engine/tests/fieldjay_file_record.rs::a_record_is_the_current_fact_and_a_repeat_stores_nothing` | 2026-12-20 |
+| C-48 | A later fact for the same subject becomes the current one, and the older value stays in the file. | README.md | `engine/tests/fieldjay_file_record.rs::a_record_is_the_current_fact_and_a_repeat_stores_nothing`<br>`engine/src/fact.rs::a_second_fact_keeps_the_old_value_and_the_current_read_skips_it` | 2026-12-20 |
+| C-49 | `fieldjay-file ask` takes one word and, when one current fact has it in its subject, prints that fact's value and date. | README.md | `engine/tests/fieldjay_file_record.rs::ask_returns_one_line_and_refuses_the_coding_agent_database`<br>`engine/src/fact.rs::one_spoken_word_returns_the_current_line_and_its_date` | 2026-12-20 |
 
 ## Not claims
 
@@ -106,12 +113,16 @@ these rows together.
 | Deleting data | Heading. |
 | More | Heading. |
 | Licence | Heading. |
+| Memory for AI agents. | What the project is for; no behaviour. What it does today is in the next sentences. |
 | (Older documents in this repository call it FAUNA, its internal name.) | Says what older documents call the project; no behaviour. |
 | Early and pre-release. | Release status; no behaviour. |
 | The version is 0.0.0, there are no releases, no installer and no published package. | Release status (version, releases, installer, package); no behaviour. |
 | You build it yourself. | Instruction. |
 | What works today: | Lead-in to the list; each item has its own row. |
 | **Delete.** See below. | Pointer to the Deleting data section. |
+| Not built: searching the prompts and tool results it recorded, and any agent other than Claude Code. | A limit: says what is not built. `fieldjay-coding` has no command that searches recorded events (the README's command list is read from the source); a test cannot show an absence. |
+| Hook setup was checked in the terminal. | Says what was checked by hand (`docs/coding-agent-setup.md`, sections 4.1 and 4.2); it is a record of a check, not a program behaviour. |
+| In the VS Code extension and the Claude desktop app, hook error notices were checked in session transcripts and logs, not by looking at the screen. | Says how a check was made by hand (`docs/coding-agent-setup.md`, section 4.3); it is a record of a check, not a program behaviour. The setup document holds what the check found. |
 | Details: [`docs/coding-agent-setup.md`](docs/coding-agent-setup.md). | Link. |
 | You need a Rust toolchain (built here with Rust 1.98). | Build requirement. |
 | From the repository root: | Lead-in to a command. |
@@ -134,10 +145,3 @@ these rows together.
 
 | sentence | why no test backs it | follow-up |
 |---|---|---|
-| Memory for AI agents, kept on your own machine. | Only a file-mode test: `due_prints_nothing_when_nothing_is_due_and_makes_the_file_private` shows the data file sits under `$HOME/.fieldjay`, not that no data leaves the machine. No test shows that. | IP-2b (README wording, owner approves) |
-| One Rust program and one SQLite file. | The engine builds two programs, `fieldjay-coding` and `fieldjay-file`, so "one Rust program" is not what is built; the single `coding.db` holds for `fieldjay-coding` only. | IP-2b (README wording, owner approves) |
-| Matching is word matching in Rust, with no model call. | Word matching is tested (`later_event_with_every_word_fires_once`, `event_missing_a_word_does_not_fire`), but "no model call" is an absence that no test shows. | IP-2b (README wording, owner approves) |
-| It has been run on macOS and Linux. | The canary's green run is on Linux (x86-64) only. Nothing in the repository records a macOS run: the tests do not record which system ran them and there is no CI. (The tests passed on macOS on 2026-12-20, by hand.) | IP-2b (README wording, owner approves) |
-| `delete recorded` removes every recorded prompt and tool result. | Broader than the test: `deleting_the_recorded_events_keeps_every_other_row_of_the_log` shows `delete recorded` removes only the coding agent's own recorded prompts and tool results; another principal's and another audience's recorded prompts stay. | IP-2b (README wording, owner approves) |
-| Hook setup was checked in the terminal; in the VS Code extension and the Claude desktop app, hook error notices did not show on screen. | States what was seen on screen beyond the evidence: `docs/coding-agent-setup.md` section 4.3 says the notices were read from session transcripts and the extension log, never from the screen. | IP-2b (README wording, owner approves) |
-| Not built: revising facts with history, searching what was recorded, and any agent other than Claude Code. | Stale: built since. F-66 stores a fact and keeps its old value when a newer one replaces it, and F-67 and F-68 add `fieldjay-file` to record and look up facts. | IP-2b (README wording, owner approves) |
