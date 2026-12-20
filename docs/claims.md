@@ -1,0 +1,143 @@
+# Claims
+
+What this repository says about itself, and the test that backs each sentence
+(P13 feature 7, rule 1: no claim without a test). `python3 scripts/check_claims.py`
+fails when a README sentence is in none of the three tables below, when a named
+test does not exist, or when a row's sentence is no longer in the README. It
+checks that the test exists, not that it passed: the date is the author's word
+that the test was run and passed.
+
+The three tables:
+
+- **Claims**: a sentence that says what the program does, with the test that
+  shows it.
+- **Not claims**: a sentence that says no behaviour (a heading, a link, an
+  instruction, a plan, a limit that says what the program does not do), with its
+  reason.
+- **Unbacked**: a sentence that says a behaviour that no test shows. The script
+  accepts it so it is accounted for, and prints `WARN unbacked` for it. The
+  follow-up is to reword the README to what a test shows, or to add the test.
+  `python3 scripts/check_claims.py --strict` fails while this table has a row.
+
+How to add a sentence to the README: add its row here first. Write the sentence
+as it is in the README; a pipe inside it is written `\|`. Claim ids are not
+reused, so a gap in the numbers is a row that moved to Unbacked.
+
+A test is `engine/<path>.rs::<fn_name>` (a `#[test]` function in that file, not
+ignored), or `canary:<owner>/<repo>@<sha>` for a run of the deletion-canary at
+that commit. Several tests in one cell are separated by `<br>`. When a row names
+several tests, its date is the oldest of their last passes.
+
+Last passed, 2026-12-20: `cargo test --locked --all-features` from `engine/`
+(all tests passed), and `cargo test --locked` with default features for the
+data-file test used for "Both builds were checked".
+
+The deletion-canary rows (C-36, C-42) use the commit of the canary's last green
+GitHub Actions run, `fc67bd6`, on 2026-12-14
+(https://github.com/abhisheksharma001/deletion-canary/actions/runs/49362865667).
+What that run tested, read with `gh` on 2026-12-20: the canary's
+`fieldjay/Dockerfile` builds `fieldjay-coding` at the pinned engine commit
+`ed75828` (the same pin at `fc67bd6` and at the canary's head `c91b2e1`). Since
+`ed75828`, `engine/src/delete.rs`, `engine/src/bin/fieldjay-coding/main.rs`,
+`engine/src/redact.rs` and `engine/src/recorder.rs` are unchanged on main
+(`git log --oneline ed75828..origin/main` over those four paths prints nothing).
+`engine/src/lib.rs`, `engine/src/fact.rs`, `engine/src/bin/fieldjay-file/main.rs`
+and `engine/tests/fieldjay_file_record.rs` did change (F-66 to F-68: facts and
+`fieldjay-file`). The five canary commits after `fc67bd6` added or changed three
+issue templates, `CONTRIBUTING.md`, `POST.md`, `README.md`, `cleanup.sh` and
+`results/qdrant_v1203_vs_v1204.txt`; none of them touches `fieldjay/`, `common/`
+or `run_all.sh`.
+
+Rows that will turn false when P13 IP-5 wires the byte scan into `delete`: C-35
+("scanned ... only in tests, not by the program") and the not-claim "It does not
+read `coding.db` ... back". The IP-5 PR must reword those README sentences and
+these rows together.
+
+## Claims
+
+| id | claim | where | test | last passed |
+|---|---|---|---|---|
+| C-2 | Today it does two things for Claude Code: it keeps reminders across sessions, and it deletes the prompts and tool results it recorded, then compacts the database file (`VACUUM` and a checkpoint). | README.md | `engine/tests/fieldjay_coding_due.rs::due_withholds_agent_made_text_and_prints_no_close_command`<br>`engine/tests/fieldjay_coding_delete.rs::delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`<br>`engine/src/delete.rs::scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`<br>`engine/src/delete.rs::scrub_also_removes_text_deleted_earlier_without_secure_delete` | 2026-12-20 |
+| C-4 | **Reminders.** An agent creates one through a local MCP server (text, plus 1 to 5 cue words or a due time). | README.md | `engine/tests/mcp_stdio.rs::mcp_over_stdio_labels_every_create_untrusted_and_refuses_a_forged_label`<br>`engine/src/lib.rs::a_create_listing_more_than_five_cue_words_is_refused_and_stores_nothing`<br>`engine/src/lib.rs::intend_refuses_no_words`<br>`engine/src/lib.rs::intend_stores_a_time_intention` | 2026-12-20 |
+| C-5 | It fires when a later prompt or tool result contains all the cue words, or when the time comes. | README.md | `engine/src/lib.rs::later_event_with_every_word_fires_once`<br>`engine/src/lib.rs::event_missing_a_word_does_not_fire`<br>`engine/src/lib.rs::time_reminder_is_due_at_its_time_and_after`<br>`engine/src/stored_form.rs::a_word_set_cues_the_reminders_its_text_cues` | 2026-12-20 |
+| C-7 | **Session-start list.** `fieldjay-coding due` prints what is due, for a Claude Code session-start hook. | README.md | `engine/tests/fieldjay_coding_due.rs::due_withholds_agent_made_text_and_prints_no_close_command`<br>`engine/tests/fieldjay_coding_due.rs::due_output_stays_under_the_hook_cap_at_its_largest` | 2026-12-20 |
+| C-8 | **Owner-only closing.** Only you close a reminder, from a terminal. | README.md | `engine/tests/fieldjay_coding_terminal.rs::a_close_command_refuses_when_its_output_is_not_a_terminal`<br>`engine/tests/fieldjay_coding_terminal.rs::a_close_command_refuses_when_its_input_is_not_a_terminal`<br>`engine/src/bin/fieldjay-coding/mcp.rs::mcp_offers_create_get_and_list_and_nothing_else` | 2026-12-20 |
+| C-9 | A reminder the model made shows only its id and cue until you `adopt` it. | README.md | `engine/tests/fieldjay_coding_due.rs::due_withholds_agent_made_text_and_prints_no_close_command`<br>`engine/tests/fieldjay_coding_close.rs::due_shows_the_text_of_an_adopted_reminder_only`<br>`engine/tests/mcp_stdio.rs::mcp_list_and_get_show_agent_made_text_only_once_the_owner_adopts_it` | 2026-12-20 |
+| C-10 | Without Claude Code's sandbox this is a speed bump, not a boundary: a model with shell access can type the commands itself. | README.md | `engine/tests/fieldjay_coding_terminal.rs::ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again` | 2026-12-20 |
+| C-11 | **Recorder.** Hook commands store each prompt (secrets removed, long ones cut) and each tool result (as a list of its words) so cue words can match them. | README.md | `engine/tests/fieldjay_coding_event.rs::a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently`<br>`engine/src/recorder.rs::a_prompt_is_stored_redacted_cut_and_untrusted`<br>`engine/src/recorder.rs::tool_output_is_stored_as_the_word_set_of_its_redacted_text` | 2026-12-20 |
+| C-12 | Secret removal covers a fixed list of formats and nothing else. | README.md | `engine/src/redact.rs::fr23_no_listed_format_survives_in_any_context`<br>`engine/src/redact.rs::near_misses_come_back_byte_for_byte` | 2026-12-20 |
+| C-13 | It uses Unix file permissions, so it does not support Windows. | README.md | `engine/tests/fieldjay_coding_due.rs::due_prints_nothing_when_nothing_is_due_and_makes_the_file_private` | 2026-12-20 |
+| C-15 | Add `--features mcp` to include the MCP server (`fieldjay-coding mcp`). | README.md | `engine/tests/mcp_stdio.rs::mcp_over_stdio_labels_every_create_untrusted_and_refuses_a_forged_label`<br>`engine/src/bin/fieldjay-coding/mcp.rs::mcp_offers_create_get_and_list_and_nothing_else` | 2026-12-20 |
+| C-16 | Both builds were checked. | README.md | `engine/tests/fieldjay_coding_due.rs::due_prints_nothing_when_nothing_is_due_and_makes_the_file_private`<br>`engine/tests/mcp_stdio.rs::mcp_over_stdio_labels_every_create_untrusted_and_refuses_a_forged_label` | 2026-12-20 |
+| C-17 | The data file is `$HOME/.fieldjay/coding.db`; no flag changes it. | README.md | `engine/tests/fieldjay_coding_due.rs::due_prints_nothing_when_nothing_is_due_and_makes_the_file_private`<br>`engine/tests/fieldjay_coding_due.rs::only_due_with_no_argument_is_a_command` | 2026-12-20 |
+| C-18 | `fieldjay-coding --help` prints a one-line usage and exits 2, and that line leaves some commands out. | README.md | `engine/tests/fieldjay_coding_due.rs::only_due_with_no_argument_is_a_command`<br>`engine/tests/fieldjay_coding_event.rs::a_wrong_argument_after_event_exits_1_and_another_word_is_the_usage_error` | 2026-12-20 |
+| C-19 | `due`: print the reminders that are due. | README.md | `engine/tests/fieldjay_coding_due.rs::due_withholds_agent_made_text_and_prints_no_close_command` | 2026-12-20 |
+| C-20 | Prints nothing when none are. | README.md | `engine/tests/fieldjay_coding_due.rs::due_prints_nothing_when_nothing_is_due_and_makes_the_file_private` | 2026-12-20 |
+| C-21 | `waiting`: list open reminders (terminal only). | README.md | `engine/tests/fieldjay_coding_waiting.rs::waiting_on_a_terminal_lists_open_reminders_oldest_first_and_withholds_agent_text_until_adopted`<br>`engine/tests/fieldjay_coding_waiting.rs::waiting_refuses_and_shows_nothing_unless_its_input_and_output_are_a_terminal` | 2026-12-20 |
+| C-22 | `ack`, `cancel`, `rearm`, `adopt`, `unadopt <id>`: change a reminder. | README.md | `engine/tests/fieldjay_coding_terminal.rs::ack_on_a_terminal_stores_one_verified_request_after_the_id_is_typed_again`<br>`engine/tests/fieldjay_coding_terminal.rs::unadopt_rearm_and_cancel_on_a_terminal_each_store_their_own_request`<br>`engine/src/bin/fieldjay-coding/main.rs::close_on_stores_a_verified_request_only_after_the_id_is_typed_again`<br>`engine/src/bin/fieldjay-coding/main.rs::close_on_unadopt_takes_an_adoption_back_and_changes_nothing_when_not_adopted` | 2026-12-20 |
+| C-23 | Each needs a terminal and asks you to type the id again. | README.md | `engine/tests/fieldjay_coding_close.rs::close_commands_refuse_without_a_terminal_and_store_nothing`<br>`engine/tests/fieldjay_coding_terminal.rs::a_close_command_refuses_when_its_output_is_not_a_terminal`<br>`engine/tests/fieldjay_coding_terminal.rs::a_close_command_refuses_when_its_input_is_not_a_terminal`<br>`engine/tests/fieldjay_coding_terminal.rs::ack_on_a_terminal_stores_nothing_when_another_id_is_typed`<br>`engine/src/bin/fieldjay-coding/main.rs::close_on_stores_a_verified_request_only_after_the_id_is_typed_again`<br>`engine/src/bin/fieldjay-coding/main.rs::close_on_unadopt_takes_an_adoption_back_and_changes_nothing_when_not_adopted` | 2026-12-20 |
+| C-24 | `event prompt\|tool`: the recorder. | README.md | `engine/tests/fieldjay_coding_event.rs::a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently` | 2026-12-20 |
+| C-25 | Reads one Claude Code hook input on standard input and stores at most one event. | README.md | `engine/tests/fieldjay_coding_event.rs::a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently`<br>`engine/tests/fieldjay_coding_event.rs::a_skipped_call_makes_no_file`<br>`engine/tests/fieldjay_coding_event.rs::a_refused_input_exits_1_with_its_reason_and_makes_no_file` | 2026-12-20 |
+| C-26 | `growth`: read-only report of how many events are stored and how big the files are. | README.md | `engine/tests/fieldjay_coding_growth.rs::growth_counts_the_coding_audience_s_events_and_body_bytes_per_kind_and_prints_no_text`<br>`engine/tests/fieldjay_coding_growth.rs::growth_changes_no_byte_of_the_file_or_its_log_and_makes_or_removes_no_file` | 2026-12-20 |
+| C-27 | `mcp`: the MCP server with three tools, `create`, `list` and `get`. | README.md | `engine/src/bin/fieldjay-coding/mcp.rs::mcp_offers_create_get_and_list_and_nothing_else` | 2026-12-20 |
+| C-28 | It cannot close a reminder. | README.md | `engine/src/bin/fieldjay-coding/mcp.rs::mcp_offers_create_get_and_list_and_nothing_else` | 2026-12-20 |
+| C-30 | `delete <event-id>` removes one. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_of_one_event_id_deletes_only_that_recorded_event`<br>`engine/src/delete.rs::one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again` | 2026-12-20 |
+| C-31 | It needs a terminal and asks you to type the argument again. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_refuses_when_its_output_or_its_input_is_not_a_terminal`<br>`engine/tests/fieldjay_coding_delete.rs::delete_deletes_nothing_when_another_word_is_typed` | 2026-12-20 |
+| C-32 | In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. | README.md | `engine/src/delete.rs::the_delete_itself_writes_zeros_over_the_deleted_text`<br>`engine/src/delete.rs::a_reminder_a_deleted_event_fired_waits_for_its_cue_again`<br>`engine/src/delete.rs::a_log_that_cannot_be_replayed_deletes_nothing`<br>`engine/src/delete.rs::after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing` | 2026-12-20 |
+| C-33 | Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`. | README.md | `engine/src/delete.rs::scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`<br>`engine/src/delete.rs::scrub_also_removes_text_deleted_earlier_without_secure_delete` | 2026-12-20 |
+| C-34 | It prints whether both finished, and exits 0 only if they did. | README.md | `engine/src/delete.rs::scrub_is_clean_only_when_vacuum_ran_and_the_log_was_emptied`<br>`engine/src/bin/fieldjay-coding/main.rs::the_receipt_names_each_scrub_outcome_and_where_text_may_be_left`<br>`engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
+| C-35 | Today the files are scanned for the text only in tests, not by the program. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`<br>`engine/src/delete.rs::scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads` | 2026-12-20 |
+| C-36 | The deletion-canary repo, linked below, does it in Docker. | README.md | `canary:abhisheksharma001/deletion-canary@fc67bd6` | 2026-12-14 |
+| C-37 | If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. | README.md | `engine/src/delete.rs::scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`<br>`engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
+| C-38 | The text may then still be in the file, the command says so and exits 1. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`<br>`engine/src/bin/fieldjay-coding/main.rs::the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` | 2026-12-20 |
+| C-39 | Close the sessions and run the same command again. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
+| C-40 | A rerun with nothing left to delete prints the same completed line when both steps finish. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
+| C-41 | The text of reminders is not deleted. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`<br>`engine/src/delete.rs::deleting_the_recorded_events_keeps_every_other_row_of_the_log` | 2026-12-20 |
+| C-42 | Tested in https://github.com/abhisheksharma001/deletion-canary, a Docker test that scans the files after a delete. | README.md | `canary:abhisheksharma001/deletion-canary@fc67bd6` | 2026-12-14 |
+
+## Not claims
+
+| sentence | reason |
+|---|---|
+| Fieldjay | Heading. |
+| Status | Heading. |
+| Build | Heading. |
+| Commands | Heading. |
+| Deleting data | Heading. |
+| More | Heading. |
+| Licence | Heading. |
+| (Older documents in this repository call it FAUNA, its internal name.) | Says what older documents call the project; no behaviour. |
+| Early and pre-release. | Release status; no behaviour. |
+| The version is 0.0.0, there are no releases, no installer and no published package. | Release status (version, releases, installer, package); no behaviour. |
+| You build it yourself. | Instruction. |
+| What works today: | Lead-in to the list; each item has its own row. |
+| **Delete.** See below. | Pointer to the Deleting data section. |
+| Details: [`docs/coding-agent-setup.md`](docs/coding-agent-setup.md). | Link. |
+| You need a Rust toolchain (built here with Rust 1.98). | Build requirement. |
+| From the repository root: | Lead-in to a command. |
+| The program is `engine/target/release/fieldjay-coding`. | Names cargo's output path for the build command above; no program behaviour. |
+| The list below is read from the source. | Says how the list was made. |
+| Only in a `--features mcp` build. | A limit: says where the command is absent. |
+| `delete recorded\|<event-id>`: see the next section. | Pointer to the next section. |
+| It does not read `coding.db`, `coding.db-wal` or `coding.db-shm` back to look for the deleted text. | A limit: says what delete does not do. P13 IP-5 will make it false (see the note at the top). |
+| A check of the bytes after a delete is planned ([P13](docs/prd/P13-integrity-and-proof.md), feature 1). | A plan (P13), not a behaviour. |
+| Limits, stated plainly: | Lead-in to the list of limits. |
+| It cannot know what an earlier failed run left behind. | A limit. |
+| It reaches nothing outside its own database: Claude Code's own session transcripts, the copy already sent to the model provider, backups and snapshots, and old disk blocks the filesystem keeps. | A limit. |
+| It does not store a signed or tamper-evident receipt. | A limit. |
+| It was written by the same author and covers the prompt channel only. | Authorship and scope of the canary repo; a limit. |
+| [`PRD.md`](PRD.md) is the product requirements document, and [`docs/steps.md`](docs/steps.md) records each built step and its proof. | Pointer to other documents. |
+| Parts of these documents describe planned work. | Warning about other documents. |
+| MIT. See [`LICENSE`](LICENSE). | Licence. |
+
+## Unbacked
+
+| sentence | why no test backs it | follow-up |
+|---|---|---|
+| Memory for AI agents, kept on your own machine. | Only a file-mode test: `due_prints_nothing_when_nothing_is_due_and_makes_the_file_private` shows the data file sits under `$HOME/.fieldjay`, not that no data leaves the machine. No test shows that. | IP-2b (README wording, owner approves) |
+| One Rust program and one SQLite file. | The engine builds two programs, `fieldjay-coding` and `fieldjay-file`, so "one Rust program" is not what is built; the single `coding.db` holds for `fieldjay-coding` only. | IP-2b (README wording, owner approves) |
+| Matching is word matching in Rust, with no model call. | Word matching is tested (`later_event_with_every_word_fires_once`, `event_missing_a_word_does_not_fire`), but "no model call" is an absence that no test shows. | IP-2b (README wording, owner approves) |
+| It has been run on macOS and Linux. | The canary's green run is on Linux (x86-64) only. Nothing in the repository records a macOS run: the tests do not record which system ran them and there is no CI. (The tests passed on macOS on 2026-12-20, by hand.) | IP-2b (README wording, owner approves) |
+| `delete recorded` removes every recorded prompt and tool result. | Broader than the test: `deleting_the_recorded_events_keeps_every_other_row_of_the_log` shows `delete recorded` removes only the coding agent's own recorded prompts and tool results; another principal's and another audience's recorded prompts stay. | IP-2b (README wording, owner approves) |
+| Hook setup was checked in the terminal; in the VS Code extension and the Claude desktop app, hook error notices did not show on screen. | States what was seen on screen beyond the evidence: `docs/coding-agent-setup.md` section 4.3 says the notices were read from session transcripts and the extension log, never from the screen. | IP-2b (README wording, owner approves) |
+| Not built: revising facts with history, searching what was recorded, and any agent other than Claude Code. | Stale: built since. F-66 stores a fact and keeps its old value when a newer one replaces it, and F-67 and F-68 add `fieldjay-file` to record and look up facts. | IP-2b (README wording, owner approves) |
