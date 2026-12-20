@@ -1,6 +1,6 @@
 # Fieldjay
 
-Memory for AI agents, kept on your own machine. Today it does two things for Claude Code: it keeps reminders across sessions, and it deletes the prompts and tool results it recorded, then compacts the database file (`VACUUM` and a checkpoint). One Rust program and one SQLite file. (Older documents in this repository call it FAUNA, its internal name.)
+Memory for AI agents. Today it does two things for Claude Code: it keeps reminders across sessions, and it deletes the prompts and tool results it recorded, then compacts the database file (`VACUUM` and a checkpoint). It is two programs, both written in Rust: `fieldjay-coding` for Claude Code, and `fieldjay-file`. (Older documents in this repository call it FAUNA, its internal name.)
 
 ## Status
 
@@ -8,15 +8,16 @@ Early and pre-release. The version is 0.0.0, there are no releases, no installer
 
 What works today:
 
-- **Reminders.** An agent creates one through a local MCP server (text, plus 1 to 5 cue words or a due time). It fires when a later prompt or tool result contains all the cue words, or when the time comes. Matching is word matching in Rust, with no model call.
+- **Reminders.** An agent creates one through a local MCP server (text, plus 1 to 5 cue words or a due time). It fires when a later prompt or tool result contains all the cue words, or when the time comes. Matching is on whole words and ignores letter case.
 - **Session-start list.** `fieldjay-coding due` prints what is due, for a Claude Code session-start hook.
 - **Owner-only closing.** Only you close a reminder, from a terminal. A reminder the model made shows only its id and cue until you `adopt` it. Without Claude Code's sandbox this is a speed bump, not a boundary: a model with shell access can type the commands itself.
 - **Recorder.** Hook commands store each prompt (secrets removed, long ones cut) and each tool result (as a list of its words) so cue words can match them.
 - **Delete.** See below.
+- **Facts file.** `fieldjay-file record` writes one fact into a file you name. A later fact for the same subject becomes the current one, and the older value stays in the file. `fieldjay-file ask` takes one word and, when one current fact has it in its subject, prints that fact's value and date.
 
-Not built: revising facts with history, searching what was recorded, and any agent other than Claude Code. Secret removal covers a fixed list of formats and nothing else. Hook setup was checked in the terminal; in the VS Code extension and the Claude desktop app, hook error notices did not show on screen. Details: [`docs/coding-agent-setup.md`](docs/coding-agent-setup.md).
+Not built: searching the prompts and tool results it recorded, and any agent other than Claude Code. Secret removal covers a fixed list of formats and nothing else. Hook setup was checked in the terminal. In the VS Code extension and the Claude desktop app, hook error notices were checked in session transcripts and logs, not by looking at the screen. Details: [`docs/coding-agent-setup.md`](docs/coding-agent-setup.md).
 
-It uses Unix file permissions, so it does not support Windows. It has been run on macOS and Linux.
+It uses Unix file permissions, so it does not support Windows. It has been built and run on Linux, in Docker, by the deletion-canary repo linked below.
 
 ## Build
 
@@ -43,7 +44,7 @@ The program is `engine/target/release/fieldjay-coding`. Add `--features mcp` to 
 
 ## Deleting data
 
-`delete recorded` removes every recorded prompt and tool result. `delete <event-id>` removes one. It needs a terminal and asks you to type the argument again. In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`. It prints whether both finished, and exits 0 only if they did. It does not read `coding.db`, `coding.db-wal` or `coding.db-shm` back to look for the deleted text.
+`delete recorded` removes the prompts and tool results that `fieldjay-coding` recorded. `delete <event-id>` removes one. It needs a terminal and asks you to type the argument again. In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`. It prints whether both finished, and exits 0 only if they did. It does not read `coding.db`, `coding.db-wal` or `coding.db-shm` back to look for the deleted text.
 
 A check of the bytes after a delete is planned ([P13](docs/prd/P13-integrity-and-proof.md), feature 1). Today the files are scanned for the text only in tests, not by the program. The deletion-canary repo, linked below, does it in Docker.
 
