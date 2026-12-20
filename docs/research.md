@@ -277,3 +277,101 @@ This is the legacy single-writer research log. R-1 through R-6 were allocated to
 - **Fingerprints:** keyed HMAC-SHA256 with one key per principal and audience; erasure deletes the record's own fingerprint. Deleting a key shared by many records is not record-level erasure.
 - **Effect:** the factual questions this item named are answered; the design (cksumvfs pages, keyed scoped fingerprints, the erasure protocol) is at 0.75, and the owner decides whether a P00 slice is written.
 - **Still to run (build-time acceptance):** a benchmark of three builds (no reserved bytes, 8 reserved bytes, cksumvfs on) and a fault test that flips a byte on disk and expects `SQLITE_IOERR_DATA`.
+
+## R-13 — What window length, stride and minimum text length make the delete scan catch real leftovers, do metadata windows help, and which search method?
+
+**Where:** [`prd/P13-integrity-and-proof.md`](prd/P13-integrity-and-proof.md) feature 1, §7 and §9 (IP-3) · `../engine/src/delete.rs` (`delete_recorded_events`, `scrub_file`) · `../engine/src/recorder.rs` (`prepare`, `record`) · `../engine/tests/fieldjay_coding_delete.rs` (`hits()`) · the deletion-canary scanner (common/scan.py at `abhisheksharma001/deletion-canary` commit `c91b2e1`, read 2026-12-20 with `gh api`) · SQLite file format.
+**Find out:** For the self-scan after `delete` (P13 feature 1): the window length, the stride, the minimum number of different byte values in a window, and the shortest text worth scanning, so that a leftover is caught (text split over overflow pages included) and a clean file raises no alarm; whether windows made from `trace_ids`, `session_id` and `task_id` add finds; and which search method to use: a rolling hash in std, `regex::bytes` (already a dependency), or Aho-Corasick (only a transitive dependency).
+**Depends on:** nothing.
+**Blocks:** IP-4 (the scan function) and IP-5 (wiring it into `delete`).
+**Research:** deep (measured on scratch files with fake text).
+**Model:** Opus 5.5 (IP-3 builder); senior review required, because it sets the yardstick.
+**Confidence:** 0.6 when raised; **0.75 after the measurements below**. Why not higher: the text was made up from a small word list, one SQLite version (3.54.1, bundled by `libsqlite3-sys` 0.39.1), one page size (4096), one machine (macOS, Apple M5 Pro); and nothing in these runs produced a false alarm at any setting, so false alarms did not separate the settings. What separated them is the no-`VACUUM` case (below).
+**Review:** senior review of the method and the recommendation, in a fresh session.
+**Serves:** P13 feature 1 (self-scan after delete), Success 3, NFR-12.
+**Status:** answered 2026-12-20 (IP-3).
+**Answer:** window 16 bytes, stride 8, plus one window that ends at the text's last byte; at least 6 different byte values in a window; a text under 16 bytes is "too short to scan", counted and reported; drop every window that also occurs in any text value of any table of the file after the delete, or in the schema text; add `trace_ids`, `session_id` and `task_id` windows, reported as row leftovers on their own line; search with a rolling hash in std (no new dependency), and confirm every hash hit byte for byte against the window held in memory. Details, and what this changes in feature 1, below.
+
+**Method (to re-run).** A throwaway Rust program (about 580 lines; not committed, because it is too long to keep as a small research harness) in a scratch folder outside the repo. It path-depends on `../engine/` and uses the engine's own code, so the stored forms and the page layout are real: each event goes through `recorder::prepare` and `recorder::record` (a prompt becomes redacted, cut text; a tool result becomes its sorted word set), then `delete::delete_recorded_events` and `delete::scrub_file` (`secure_delete` on, `VACUUM`, `wal_checkpoint(TRUNCATE)`). `HOME` and `TMPDIR` pointed at scratch folders; the real `.fieldjay` folder was never opened. The three files were copied by a child `cp` process before and after the delete (the harness never opens them itself while its connection is open, for the reason in "Surprises" item 4), and the copies were scanned. For the comparison only, the scratch crate depends on `aho-corasick` 1.1.5 directly; the repo's Cargo files are unchanged.
+- Each scenario file holds 40 kept prompts (20 to 2019 bytes) and 40 kept tool results (word sets up to about 3000 bytes) in two sessions; 20 target events, a prompt and a tool result with stored bodies of 1, 4, 8, 12, 16, 24, 64, about 4096 and 8192 bytes, and one input of 20000 bytes that the recorder cuts to 8189; and one kept reminder whose text quotes 48 bytes of the deleted 4096-byte prompt. The targets of 1, 4 and 8 bytes are in a session no kept event uses. Text is made of a fixed list of 85 common words and code tokens plus made-up identifiers; no real text.
+- Scenarios. A1: delete the 20 targets one by one, clean. A2: `delete recorded` (all 100 recorded events), clean. B1: as A1 while a second connection holds a read (`BEGIN; SELECT`), after a checkpoint put everything in `coding.db`. B2: as B1 without that checkpoint, so the text was only in `coding.db-wal`. B3: as A2 with the reader. C1 and C2: as A1 and A2 with no reader, `secure_delete` on, the checkpoint run but **no `VACUUM`** (what a `VACUUM` that fails for a full disk leaves).
+- Grid: window 8, 12, 16, 24, 32 × stride 1, 4, 8, window/2 × at least 4, 6, 8 different byte values. Per file: distinct windows found; per text: found (at least one window) or not; windows made, low-variety, dropped. A "find" in A1 or A2 is a false alarm or an unexpected leftover. Controls: the 16-byte header text, the first window of a kept body, and 10000 random windows never written. Search methods timed on a 1.1 MB file (200 events) and a 52.7 MB file (10000 events) with 1 event's, 10 % and all of the windows (worst case: the file still holds every window); memory from `/usr/bin/time -l`.
+- Commands: `cargo build --release` in the scratch crate (with `CARGO_TARGET_DIR` outside the repo), then `r13 scan <dir>`, `r13 mkbig <dir> <MB>` and `r13 perf <db> rolling|slices|ac|regex <fraction> 16 8`. `cargo tree -i aho-corasick -e normal` in `../engine/`: `aho-corasick` 1.1.5 comes only through `regex` 1.13.1 and `regex-automata` 0.4.18.
+
+**Result 1: window 16, stride 8, at least 6 different bytes (the start values).**
+
+| Scenario | Texts / too short | Windows made / low-variety / dropped | Found in db, -wal, -shm | Texts found | Verdict |
+|---|---|---|---|---|---|
+| A1 clean, 20 targets | 20 / 8 | 5139 / 54 / 24 | 0, 0, 0 | 0 | clean (right) |
+| A2 clean, all 100 recorded | 100 / 8 | 17630 / 182 / 5 | 0, 0, 0 | 0 | clean (right) |
+| B1 reader, text in db | 20 / 8 | 5139 / 54 / 24 | 5043, 79, 0 | 12 of 12 | not clean (right) |
+| B2 reader, text in -wal | 20 / 8 | 5139 / 54 / 24 | 0, 5043, 0 | 12 of 12 | not clean (right) |
+| B3 reader, all recorded | 100 / 8 | 17630 / 182 / 5 | 17375, 260, 0 | 92 of 92 | not clean (right) |
+| C1 no VACUUM, 20 targets | 20 / 8 | 5139 / 54 / 24 | 30, 0, 0 | 1 of 12 | not clean (right) |
+| C2 no VACUUM, all recorded | 100 / 8 | 17630 / 182 / 5 | 260, 0, 0 | 31 of 92 | not clean (right) |
+
+`scrub_file` said clean in A1, A2, C1 and C2 (C has no `VACUUM` step in the harness; in the program a failed `VACUUM` already makes `clean()` false), and not clean in B1 to B3, where `VACUUM` succeeded and only the checkpoint failed.
+
+**Result 2: the grid (texts found / texts long enough to scan).** A1 and A2 found nothing at any of the 60 settings, with the drop rule over every kept text value: no false alarm at any setting. The reader cases found every scannable text at every setting. Only the no-`VACUUM` case separates them:
+
+| Window | Stride 1 | Stride 4 | Stride 8 | Stride w/2 | Too short (of 100) | Windows made in B3 (stride 8) |
+|---|---|---|---|---|---|---|
+| 8 | 84 / 95 | 82 / 95 | 76 / 95 | (8 = stride 4) | 4 | 17728 |
+| 12 | 46 / 94 | 45 / 94 | 40 / 94 | 43 / 94 (6) | 6 | 17671 |
+| 16 | 39 / 92 | 35 / 92 | 31 / 92 | (= stride 8) | 8 | 17630 |
+| 24 | 20 / 90 | 18 / 90 | 14 / 90 | 9 / 90 (12) | 10 | 17538 |
+| 32 | 3 / 87 | 2 / 87 | 2 / 87 | 2 / 87 (16) | 13 | 17446 |
+
+(C2, at least 6 different bytes.) The verdict, which is what decides the exit code, was "not clean" in C1 and C2 at every one of the 60 settings, because one window is enough. The per-text counts show how short the pieces left after a no-`VACUUM` delete are: measured with 16-byte windows at every offset, C2 left 66 runs of deleted text, median 19 bytes, two of 120 bytes or more (the longest 1848); C1 left one run of 250 bytes. Windows of 24 or 32 bytes miss most of those pieces; 8 and 12 catch more but drop more windows into "low variety" (at least 6 different bytes removes 21157 of 140804 eight-byte windows at stride 1, 15 %, against 182 of 17630 sixteen-byte windows at stride 8, 1 %) and make a single match weaker evidence. Requiring at least 4, 6 or 8 different bytes changed no verdict; at 16 bytes and stride 8 it removed 0, 182 or 1032 windows of 17630 in B3.
+
+**Result 3: overflow pages.** In B1 and B2 a stored body of 8192 bytes lay in three pieces of 455 to 458, 4092 and 3642 to 3644 bytes, and a body of about 4096 bytes in two pieces (457 to 459, and 3639 to 3655). 4092 is a page of 4096 less the 4-byte next-page number (SQLite file format, below). A search for the whole body found none of the six bodies of 4096 bytes or more, in a file that still held all of them; the windows found all six. Only windows that cross a piece edge are lost, about two per edge at stride 8. The smallest piece was 455 bytes, far above the 23 bytes (window + stride − 1) that guarantee one whole window inside a piece. Why a piece cannot be small: a record that spills keeps at least M = ((U−12)·32/255)−23 = 489 bytes on its own page (U = 4096), and only the record's last overflow page can hold a short end; a body short enough to fit (under about 3900 bytes here) is never split. The WAL frame (24-byte header plus one page) keeps the same pieces.
+
+**Result 4: controls (window 16).** The header text `SQLite format 3\0` is exactly 16 bytes and was found in every `coding.db`. With a 24-byte window the control would need 8 more header bytes (page size and format bytes), and a 32-byte one would take in bytes 24 to 27, the file change counter, which changes on every write; 16 bytes is the length that makes the fixed text one window. A window of a kept body was found in every run. None of 10000 random 16-byte windows was found in any of the 21 files (12- and 24-byte random windows: none either). After a clean run `coding.db-wal` is 0 bytes, so it has nothing a positive control can find; `coding.db-shm` (32768 bytes) held no deleted window in any run.
+
+**Result 5: metadata windows (16, 8, 6).**
+
+| Scenario | `session_id` made / dropped / texts found | `task_id` | `trace_ids` |
+|---|---|---|---|
+| A1, A2 clean | 80 / 56 / 0; 400 / 0 / 0 | 60 / 60 / 0; 300 / 0 / 0 | 233 / 190 / 0; 1153 / 0 / 0 |
+| B1 reader, 20 targets | 80 / 56 / 6 of 20 | 60 / 60 / 0 | 233 / 190 / 20 of 20 |
+| B3 reader, all | 400 / 0 / 100 of 100 | 300 / 0 / 100 of 100 | 1153 / 0 / 100 of 100 |
+| C2 no VACUUM, all | 400 / 0 / 54 of 100 | 300 / 0 / 100 of 100 | 1153 / 0 / 100 of 100 |
+
+No false alarm in the clean runs. In B1 `trace_ids` windows were found for all 20 targets, the 8 whose bodies were too short to scan included, which the body windows cannot see (a window shared by several deleted rows counts for each of them). When only some events are deleted, most metadata windows are dropped because kept events share the session, the folder and the shape of the trace; the gain is largest for `delete recorded` and for a session deleted whole. A metadata find shows a leftover of a deleted row, not deleted text, so it is reported on its own line. Too-short bodies searched whole: the 4- to 12-byte random bodies were found in B (where the whole row stays) and not in A or C; the 1-byte bodies "were found" everywhere, in the `-shm` too, because one byte is anywhere. Real short prompts ("yes", "go on") are common words, so whole-text search of short bodies is not recommended.
+
+**Result 6: search method** (16-byte windows, stride 8; scan time; peak memory of the whole process including the file and the bodies read into memory; "hits" equal across methods in every row).
+
+| File, windows | Rolling hash (std) | `HashSet` of slices (std) | Aho-Corasick 1.1.5 | `regex::bytes` 1.13.1 |
+|---|---|---|---|---|
+| 1.1 MB, 348 (1 event) | 0.015 s, 7 MB | 0.036 s, 7 MB | 0.012 s, 8 MB | 0.026 s, 15 MB |
+| 1.1 MB, 104077 (all) | 0.60 s, 19 MB | 0.28 s, 13 MB | 6.5 s, 66 MB | 7.3 s, 281 MB |
+| 52.7 MB, 62 (1 event) | 1.13 s, 107 MB | 1.50 s, 107 MB | 0.13 s, 107 MB | 0.38 s, 109 MB |
+| 52.7 MB, 529240 (10 %) | 1.63 s, 196 MB | 8.3 s, 142 MB | 66 s, 298 MB | 98 s, 1267 MB |
+| 52.7 MB, 4983875 (all) | 60 s, 734 MB | 31 s, 404 MB | 421 s (memory not captured) | 415 s (memory not captured) |
+| 52.7 MB of random bytes (no hit), 62 | 1.9 s, 107 MB | not run | 0.21 s, 107 MB | not run |
+| 52.7 MB of random bytes (no hit), 4983875 | 15.7 s, 831 MB; 5.7 s with a 32 MB bitmap checked before the table | not run | 305 s | not run |
+
+Hash hits not confirmed by the byte check: 0 in every rolling-hash run (modulus 2^61 − 1, base drawn at random per run). Aho-Corasick and the regex alternation are fastest with few windows and slowest by far with many; the regex also needs the most memory. The rolling hash is the only one whose cost grows slowly with the number of windows. The harness is not tuned (it keeps a `Vec` per hash and the bodies in memory); a bitmap of the hashes, checked before the table, cut the no-hit scan of 5 million windows from 15.7 s to 5.7 s but slowed the one-event scan (3.0 s against 1.9 s). Timings vary by about a factor of two between runs on this machine (the one-event no-hit row against the one-event row with hits). IP-4 should time its own scan. Recommendation: the rolling hash in std. Neither a new direct dependency nor the regex crate's compile limits are needed.
+
+**Surprises.**
+1. **`VACUUM` succeeds while another connection reads**, in WAL mode: it writes the rebuilt file into `coding.db-wal`, and only `wal_checkpoint(TRUNCATE)` fails (`Scrub { vacuum_failed: None, wal_emptied: false }` in B1 to B3). The deleted text then stays in `coding.db`'s old pages (B1, B3) or in the log's old frames (B2), as the canary measured on 2026-12-14.
+2. **`secure_delete` alone does not remove all deleted text.** With no `VACUUM`, C1 and C2 still had deleted text in `coding.db` (30 and 260 windows) after a completed checkpoint. It sat in the unused space of b-tree leaf pages, between the cell pointers and the cell content. In the bundled SQLite 3.54.1 source, `rebuildPage` (used when a page is rebalanced) copies the cells to the page's end and sets the new content start, but clears nothing below it, while `defragmentPage` does clear that gap (`memset`). So a row moved during the delete's rebalancing can leave a stale copy that the later zeroing of the row does not reach (source reading, not traced step by step: medium confidence). In B3 the delete transaction's own WAL frames held such copies (260 windows). `VACUUM` removed them in every clean run. So `VACUUM` is load-bearing, and the scan is needed even when no reader is present.
+3. **Deleting events one at a time while a reader holds the file** (B1) leaves copies in earlier log frames: each delete writes a page that still holds a later target (79 windows in `-wal`, most of them in the cells of pages written before that target's own delete).
+4. **Reading `coding.db` with a plain `open()`/`close()` in the same process as an open SQLite connection drops that process's locks** on the file ("the close() system call will cancel all POSIX advisory locks on the same file for all threads and all file descriptors in the process", SQLite, How To Corrupt, §2.2). The existing test avoids this by counting in a child process (`fieldjay_coding_delete.rs`, `hits()`). The program's scan must close its connection first, or read the files in a way that does not close a descriptor on them while a connection is open.
+5. **`coding.db-shm` never held a deleted window** in any of the 21 files, and `coding.db-wal` is 0 bytes after a clean run: the only file a clean-run positive control can use is `coding.db`.
+6. **The `VACUUM` temporary file** is a rebuilt copy of the remaining content, written in the temporary-file folder (`SQLITE_TMPDIR`, then `TMPDIR`, then /var/tmp and others) and deleted afterwards (SQLite, Temporary Files, §2.9 and §5). It is made after the delete, so it should not hold deleted text, but the scan does not see it, and its freed disk blocks are outside the three files (P13 §8 already says free blocks are not scanned). Not measured.
+
+**Still unknown.**
+- Real text: prompts with long repeated runs (indentation, separator lines, base64, minified code) and tool outputs much larger than these. The drop rate and the low-variety share may differ. A run on a copy of a real file (only by the owner, on his own machine, scan output as counts only) would settle it.
+- Whether the drop set built from every text value of every table is complete for future tables (FTS, new projections); IP-7's registry test is what keeps it complete.
+- Memory and time for `delete recorded` on a large real file: R-18 (growth rate) is open. At stride 8, the windows of a whole 50 MB file need about 5 million entries.
+- Other page sizes, SQLite versions after 3.54.1, Linux.
+- The exact SQLite code path that leaves stale copies (surprise 2).
+
+**Sources (all read 2026-12-20 or 2026-12-21).**
+- SQLite Database File Format, https://www.sqlite.org/fileformat2.html (live): overflow pages ("The first four bytes of each overflow page are a big-endian integer which is the page number of the next page in the chain"), the formulas X = U−35, M = ((U−12)·32/255)−23 and K = M+((P−M)%(U−4)), and the header text "SQLite format 3\000".
+- How To Corrupt An SQLite Database File, §2.2, https://www.sqlite.org/howtocorrupt.html (live).
+- Temporary Files Used By SQLite, §2.9 and §5, https://www.sqlite.org/tempfiles.html (live, page last updated 2025-06-12).
+- SQLite 3.54.1 amalgamation as bundled by `libsqlite3-sys` 0.39.1 (the version in `../engine/Cargo.lock`): `rebuildPage`, `defragmentPage`, the `BTS_SECURE_DELETE` flags (local copy of the crate source).
+- deletion-canary common/scan.py at `c91b2e1` (`gh api`, 2026-12-20): it searches whole marker strings in several encodings and lists free-list pages; it does not split long bodies into windows.
+- `cargo tree` in `../engine/` (2026-12-20): `regex` 1.13.1 is direct; `aho-corasick` 1.1.5 is transitive only.
