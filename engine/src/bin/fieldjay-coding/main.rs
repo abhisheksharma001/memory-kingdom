@@ -1590,4 +1590,20 @@ mod tests {
         drop(run);
         remove_scan_file(&path);
     }
+
+    #[test]
+    fn a_deleted_body_that_a_kept_row_also_holds_leaves_nothing_of_the_text_to_search_for() {
+        // The same prompt twice: every window of the deleted body is dropped
+        // because the kept one holds it, so no body window is live.
+        let (path, mut run, other) = scan_file("kept-body");
+        recorded(&other, false, "p1", "the same prompt typed twice", "ses_fake");
+        recorded(&other, false, "p2", "the same prompt typed twice", "ses_fake");
+        let (done, shown) = delete(&mut run, "cc-prompt-p1");
+        assert!(done, "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        assert!(shown.contains(NOTHING), "{shown:?}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
 }
