@@ -58,7 +58,8 @@ pub const STRIDE: usize = 8;
 pub const MIN_DISTINCT: usize = 6;
 /// Bytes kept from the end of one chunk to the start of the next (window - 1).
 pub const OVERLAP: usize = WINDOW - 1;
-/// New bytes read per chunk unless `WindowIndex::set_chunk_size` says otherwise.
+/// New bytes read per chunk. Only tests change it: the probe proves the rolling step at
+/// this size, and at chunk size 1 the roll would never run.
 pub const DEFAULT_CHUNK: usize = 1 << 20;
 /// The smallest base `IndexBuilder::new` accepts. Smaller bases make a weak hash.
 pub const MIN_BASE: u64 = 256;
@@ -303,15 +304,19 @@ impl IndexBuilder {
         Ok(())
     }
 
-    /// A 16-byte window of a body that stays: it must be found in `coding.db`. It needs at
-    /// least `MIN_DISTINCT` different bytes, or `verify_index`'s probe fails (safe side).
+    /// A 16-byte window of a body that stays: it must be found in `coding.db`. A window
+    /// that equals one of the probe's windows (16 zero bytes, or k zero bytes followed by
+    /// the first 16 - k bytes of the SQLite header) makes `verify_index`'s probe fail,
+    /// which is the safe side.
     pub fn add_kept_control(&mut self, window: [u8; WINDOW]) {
         self.stats.kept_control_supplied = true;
         self.push_control(Class::KeptBody, window);
     }
 
-    /// A 16-byte window that was never written (random): it must be found nowhere. It needs
-    /// at least `MIN_DISTINCT` different bytes, or `verify_index`'s probe fails (safe side).
+    /// A 16-byte window that was never written (random): it must be found nowhere. A window
+    /// that equals one of the probe's windows (16 zero bytes, or k zero bytes followed by
+    /// the first 16 - k bytes of the SQLite header) makes `verify_index`'s probe fail,
+    /// which is the safe side.
     pub fn add_negative_control(&mut self, window: [u8; WINDOW]) {
         self.stats.negative_control_supplied = true;
         self.push_control(Class::Negative, window);
@@ -374,7 +379,8 @@ impl WindowIndex {
 
     /// New bytes read per chunk (at least 1). Tests use small values to put chunk edges
     /// inside windows.
-    pub fn set_chunk_size(&mut self, chunk: usize) {
+    #[cfg(test)]
+    fn set_chunk_size(&mut self, chunk: usize) {
         self.chunk = chunk.max(1);
     }
 
@@ -532,23 +538,24 @@ pub struct FileReport {
     pub metadata_finds: u64,
 }
 
-/// Counts and a pass or fail. Never any bytes.
+/// Counts and a pass or fail. Never any bytes. The fields are private and only
+/// `verify_index` builds one, so a `Verdict` with no failures always comes from a scan.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Verdict {
     /// `coding.db`, `coding.db-wal`, `coding.db-shm`, in that order.
-    pub files: [FileReport; 3],
-    pub stats: Stats,
-    pub body_finds: u64,
-    pub metadata_finds: u64,
-    pub compaction_completed: bool,
-    pub header_control_held: bool,
+    files: [FileReport; 3],
+    stats: Stats,
+    body_finds: u64,
+    metadata_finds: u64,
+    compaction_completed: bool,
+    header_control_held: bool,
     /// The probe held: the header found once at a non-zero offset, nothing else found.
-    pub probe_held: bool,
+    probe_held: bool,
     /// `None` when no kept-body control was supplied.
-    pub kept_control_held: Option<bool>,
-    pub negative_control_held: bool,
+    kept_control_held: Option<bool>,
+    negative_control_held: bool,
     /// Empty only when everything held.
-    pub failures: Vec<Failure>,
+    failures: Vec<Failure>,
 }
 
 impl Verdict {
@@ -556,6 +563,52 @@ impl Verdict {
     /// and every control held.
     pub fn passed(&self) -> bool {
         self.failures.is_empty()
+    }
+
+    /// `coding.db`, `coding.db-wal`, `coding.db-shm`, in that order.
+    pub fn files(&self) -> &[FileReport; 3] {
+        &self.files
+    }
+
+    pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    /// Windows of deleted bodies found, all three files together.
+    pub fn body_finds(&self) -> u64 {
+        self.body_finds
+    }
+
+    /// Row leftovers (`trace_ids`, `session_id`, `task_id` windows) found, all files together.
+    pub fn metadata_finds(&self) -> u64 {
+        self.metadata_finds
+    }
+
+    pub fn compaction_completed(&self) -> bool {
+        self.compaction_completed
+    }
+
+    pub fn header_control_held(&self) -> bool {
+        self.header_control_held
+    }
+
+    /// The probe held: the header found once at a non-zero offset, nothing else found.
+    pub fn probe_held(&self) -> bool {
+        self.probe_held
+    }
+
+    /// `None` when no kept-body control was supplied.
+    pub fn kept_control_held(&self) -> Option<bool> {
+        self.kept_control_held
+    }
+
+    pub fn negative_control_held(&self) -> bool {
+        self.negative_control_held
+    }
+
+    /// Empty only when everything held, in the order the parts are checked.
+    pub fn failures(&self) -> &[Failure] {
+        &self.failures
     }
 }
 
@@ -571,12 +624,14 @@ pub fn verify_index(index: &WindowIndex, files: Files<'_>, compaction_completed:
 /// of the default size. It must be found once and no other class at all.
 ///
 /// Why the filler cannot match anything else: a body or metadata window is indexed only
-/// with at least `MIN_DISTINCT` different bytes, and every window of the filler has one.
+/// with at least `MIN_DISTINCT` different bytes, and every window of the all-zero filler
+/// has just one.
 /// A window that mixes zero bytes with the header's first bytes would have to equal a
 /// deleted text, which would then be a find in a real file too. A control window is not
-/// checked for variety, so a caller who supplies a control of 16 zero bytes (or a
-/// window made of zero bytes and a header prefix) makes the probe fail. That fails
-/// safe: the verdict is "not clean", never a false "clean".
+/// checked for variety, so a caller who supplies a control equal to one of the probe's
+/// windows (16 zero bytes, or k zero bytes followed by the first 16 - k bytes of the
+/// header) makes the probe fail. A control of any other bytes, even 16 equal ones, does
+/// not. The failure is on the safe side: the verdict is "not clean", never a false "clean".
 /// The probe's bytes: `PROBE_HEADER_AT` zero bytes, then `SQLITE_HEADER`.
 fn probe_stream() -> impl Read {
     io::repeat(0).take(PROBE_HEADER_AT as u64).chain(&SQLITE_HEADER[..])
@@ -1248,6 +1303,40 @@ mod tests {
         assert_eq!(bytes.len(), DEFAULT_CHUNK - 5 + WINDOW);
         assert_eq!(&bytes[DEFAULT_CHUNK - 5..], &SQLITE_HEADER[..]);
         assert!(bytes[..DEFAULT_CHUNK - 5].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn a_control_of_sixteen_equal_bytes_does_not_fail_the_probe_only_a_probe_window_does() {
+        let c = case();
+        for window in [[b'a'; WINDOW], [0xffu8; WINDOW]] {
+            let mut b = IndexBuilder::new_forced(BASE);
+            b.add_text(TextKind::Body, &c.body).unwrap();
+            b.add_kept_control(window);
+            b.add_negative_control(NEVER);
+            assert!(run_probe(&b.build()).unwrap(), "{window:?}");
+        }
+        // Zero bytes followed by the first bytes of the header are probe windows too.
+        let mut straddling = [0u8; WINDOW];
+        straddling[4..].copy_from_slice(&SQLITE_HEADER[..WINDOW - 4]);
+        let mut b = IndexBuilder::new_forced(BASE);
+        b.add_negative_control(straddling);
+        assert!(!run_probe(&b.build()).unwrap());
+    }
+
+    #[test]
+    fn the_verdict_getters_read_what_verify_index_found() {
+        let c = case();
+        let idx = case_index(&c, true, true);
+        let db = [&clean_db()[..], &c.body[..WINDOW]].concat();
+        let v = verify_index(&idx, Files { db: &mut &db[..], wal: &mut &b""[..], shm: &mut &b"x"[..] }, false).unwrap();
+        assert_eq!(v.files()[0].size, db.len() as u64);
+        assert_eq!(v.files()[2].size, 1);
+        assert_eq!(v.stats(), idx.stats());
+        assert_eq!((v.body_finds(), v.metadata_finds()), (1, 0));
+        assert!(!v.compaction_completed() && v.header_control_held() && v.probe_held() && v.negative_control_held());
+        assert_eq!(v.kept_control_held(), Some(true));
+        assert_eq!(v.failures(), &[Failure::CompactionIncomplete, Failure::BodyFound]);
+        assert!(!v.passed());
     }
 
     #[test]
