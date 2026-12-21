@@ -123,6 +123,10 @@ pub struct Stats {
     pub dropped: u64,
     /// Texts under `WINDOW` bytes (body and metadata together), not scanned.
     pub too_short_texts: u64,
+    /// Body windows the scan searches for: indexed (not low-variety) and not
+    /// dropped. Zero means no window of a deleted body is looked for, whatever
+    /// metadata windows are live (owner decision D-093).
+    pub live_body_windows: u64,
     /// A kept-body window control was supplied.
     pub kept_control_supplied: bool,
     /// A negative control was supplied.
@@ -294,6 +298,9 @@ impl IndexBuilder {
                 continue;
             }
             self.entries.push(Entry { hash: window_hash(window, self.base), text, offset: offset as u32 });
+            if kind == TextKind::Body {
+                self.stats.live_body_windows += 1;
+            }
         }
         if self.entries.len() > before {
             self.texts.push(bytes.into());
@@ -425,6 +432,9 @@ impl WindowIndex {
             if !self.is_dropped(i) {
                 self.dropped[i / 64] |= 1 << (i % 64);
                 newly += 1;
+                if self.class_of(i) == Class::Body {
+                    self.stats.live_body_windows -= 1;
+                }
             }
         }
         self.stats.dropped += newly;

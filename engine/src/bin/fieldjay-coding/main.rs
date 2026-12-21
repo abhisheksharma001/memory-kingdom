@@ -56,8 +56,9 @@
 //! prints counts and file names only. Exit 0 when compaction completed, the
 //! scan found no window of the deleted text or of its row's trace, session
 //! and task values, and its controls held; 1 otherwise. The clean line is
-//! printed only over such a scan that had windows to search for; with none
-//! (every deleted text too short, low-variety or also held by a kept row) it
+//! printed only over such a scan that searched for at least one window of a
+//! deleted body; with none (every deleted body too short, low-variety or also
+//! held by a kept row, whatever trace, session or task windows are left) it
 //! says so and exits 0 (owner decision D-093). The run with nothing left to
 //! delete does not scan yet (IP-6). No hook and no MCP tool calls it.
 //!
@@ -641,13 +642,6 @@ fn reader<'a>(file: &'a mut Option<std::fs::File>, none: &'a mut std::io::Empty)
     }
 }
 
-/// Windows of deleted text the scan searched for: made, less low-variety and
-/// dropped ones.
-fn live_windows(verdict: &Verdict) -> u64 {
-    let stats = verdict.stats();
-    stats.windows_made - stats.low_variety - stats.dropped
-}
-
 /// The scan's lines: counts and file names only (P13 rule 3).
 fn scan_lines(verdict: &Verdict) -> String {
     let mut text = String::new();
@@ -740,7 +734,9 @@ fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut
             Ok(verdict) => verdict.passed(),
             Err(_) => false,
         };
-        let searched = verdict.as_ref().is_ok_and(|verdict| live_windows(verdict) > 0);
+        // Searched: at least one window of a deleted body was looked for. Live
+        // metadata windows alone do not count (owner decision D-093).
+        let searched = verdict.as_ref().is_ok_and(|verdict| verdict.stats().live_body_windows > 0);
         // The pinned clean line only over a scan that ran, searched and passed.
         if (passed && searched) || !scrub.clean() {
             writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
@@ -754,7 +750,7 @@ fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut
                     let failures: Vec<String> = verdict.failures().iter().map(ToString::to_string).collect();
                     writeln!(out, "Not clean: {}.", failures.join("; ")).map_err(shown)?;
                 } else if !searched {
-                    writeln!(out, "The scan had nothing to search for: every deleted text was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.").map_err(shown)?;
+                    writeln!(out, "The scan had nothing of the deleted text to search for: every deleted body was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.").map_err(shown)?;
                 }
             }
             Err(_) => writeln!(out, "Not clean: the scan could not read the files, so it cannot show that the deleted text is gone.").map_err(shown)?,
@@ -1279,7 +1275,7 @@ mod tests {
     /// Compaction completed, but the scan does not let the program say more.
     const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.\n";
     /// Owner decision D-093: no live window, so no clean line.
-    const NOTHING: &str = "The scan had nothing to search for: every deleted text was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.\n";
+    const NOTHING: &str = "The scan had nothing of the deleted text to search for: every deleted body was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.\n";
     /// Made-up values no redaction rule knows, so the recorder stores them.
     const IN_PROMPT: &str = "zqxjscanprompt1";
     const IN_TOOL: &str = "zqxjscantool1";
