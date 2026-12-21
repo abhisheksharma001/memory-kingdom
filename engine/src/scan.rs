@@ -305,6 +305,14 @@ impl IndexBuilder {
     pub fn build(mut self) -> WindowIndex {
         self.entries.sort_unstable_by_key(|e| e.hash);
         let dropped = vec![0u64; self.entries.len().div_ceil(64)];
+        // About 16 to 32 filter bits per window keeps most random positions out of the search.
+        let bits = (self.entries.len() * 16).next_power_of_two().max(64);
+        let filter_shift = 64 - bits.trailing_zeros();
+        let mut filter = vec![0u64; bits / 64];
+        for e in &self.entries {
+            let slot = filter_slot(e.hash, filter_shift);
+            filter[slot / 64] |= 1 << (slot % 64);
+        }
         WindowIndex {
             base: self.base,
             weight: leaving_weight(self.base),
@@ -312,6 +320,8 @@ impl IndexBuilder {
             classes: self.classes,
             entries: self.entries,
             dropped,
+            filter,
+            filter_shift,
             stats: self.stats,
             chunk: DEFAULT_CHUNK,
         }
@@ -321,7 +331,9 @@ impl IndexBuilder {
 // ---- the index -------------------------------------------------------------------
 
 /// The lookup: sorted (hash, text, offset) entries into the held texts, a bit per entry
-/// for "dropped", and the controls. Holds deleted text: no `Debug`, no `Display`.
+/// for "dropped", a small bit table that rules most positions out before the search
+/// (it can say "maybe" wrongly, never "no" wrongly), and the controls. Holds deleted
+/// text: no `Debug`, no `Display`.
 pub struct WindowIndex {
     base: u64,
     weight: u64,
@@ -329,8 +341,15 @@ pub struct WindowIndex {
     classes: Vec<Class>,
     entries: Vec<Entry>,
     dropped: Vec<u64>,
+    filter: Vec<u64>,
+    filter_shift: u32,
     stats: Stats,
     chunk: usize,
+}
+
+/// Which bit of the filter a hash sets: the top bits of hash * a fixed odd constant.
+fn filter_slot(hash: u64, shift: u32) -> usize {
+    (hash.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> shift) as usize
 }
 
 impl WindowIndex {
@@ -360,8 +379,14 @@ impl WindowIndex {
 
     /// Indexes of live entries whose hash is `h` and whose bytes equal `window`.
     fn matches<'a>(&'a self, h: u64, window: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
-        let start = self.entries.partition_point(|e| e.hash < h);
-        (start..self.entries.len())
+        let slot = filter_slot(h, self.filter_shift);
+        let maybe = (self.filter[slot / 64] >> (slot % 64)) & 1 == 1;
+        let (start, end) = if maybe {
+            (self.entries.partition_point(|e| e.hash < h), self.entries.len())
+        } else {
+            (0, 0)
+        };
+        (start..end)
             .take_while(move |&i| self.entries[i].hash == h)
             .filter(move |&i| !self.is_dropped(i) && self.bytes_of(i) == window)
     }
@@ -753,6 +778,29 @@ mod tests {
             });
             assert_eq!(i, data.len() - WINDOW + 1);
         }
+    }
+
+    #[test]
+    fn the_hash_is_the_polynomial_modulo_two_to_the_61_minus_one() {
+        // Written out with u128 and `%`, separately from the shift-and-add used in the code.
+        let m = MODULUS as u128;
+        let mut rng = Rng(5);
+        for _ in 0..200 {
+            let base = MIN_BASE + rng.below(MODULUS - 1 - MIN_BASE);
+            let window: Vec<u8> = (0..WINDOW).map(|_| rng.below(256) as u8).collect();
+            let mut want = 0u128;
+            for &b in &window {
+                want = (want * base as u128 + b as u128) % m;
+            }
+            assert_eq!(window_hash(&window, base) as u128, want, "base {base}");
+        }
+        // Small cases by hand: the last byte alone, and the first byte weighted by base^15.
+        let mut w = [0u8; WINDOW];
+        w[WINDOW - 1] = 200;
+        assert_eq!(window_hash(&w, 1000), 200);
+        w = [0u8; WINDOW];
+        w[0] = 1;
+        assert_eq!(window_hash(&w, 2), 1 << 15);
     }
 
     #[test]
