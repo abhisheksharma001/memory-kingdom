@@ -51,8 +51,15 @@
 //! empties its write-ahead log (`scrub_file`), and prints what it did and what
 //! it cannot reach. When nothing is left to delete it asks nothing and only
 //! compacts, so running the same command again finishes an earlier run that
-//! could not. Exit 0 when deleted text is in none of the three files, 1
-//! otherwise. No hook and no MCP tool calls it.
+//! could not. After a delete it scans `coding.db`, `coding.db-wal` and
+//! `coding.db-shm` for windows of the deleted text (P13 feature 1, IP-5) and
+//! prints counts and file names only. Exit 0 when compaction completed, the
+//! scan found no window of the deleted text or of its row's trace, session
+//! and task values, and its controls held; 1 otherwise. The clean line is
+//! printed only over such a scan that had windows to search for; with none
+//! (every deleted text too short, low-variety or also held by a kept row) it
+//! says so and exits 0 (owner decision D-093). The run with nothing left to
+//! delete does not scan yet (IP-6). No hook and no MCP tool calls it.
 //!
 //! `fieldjay-coding growth` is the owner's read-only growth report (F-51.13):
 //! for the coding principal and audience, the events and their body bytes in
@@ -78,8 +85,9 @@
 //! calls it.
 
 use fieldjay_engine::delete::{
-    delete_recorded_events, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
+    delete_and_index, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
 };
+use fieldjay_engine::scan::{verify_index, Files, Verdict, WindowIndex};
 use fieldjay_engine::RebuildError;
 use fieldjay_engine::{
     ack_intention, adopt_intention, cancel_intention, get_intention, intention_adopted,
@@ -587,14 +595,96 @@ fn delete_error_line(error: &DeleteError) -> String {
             format!("nothing was deleted: {}", sql_reason(error))
         }
         DeleteError::NotFound | DeleteError::NotRecorded => String::from("nothing was deleted: the event is not a recorded event of this audience"),
+        DeleteError::Scan(_) => String::from("nothing was deleted: the deleted text is too large to scan"),
     }
 }
 
+/// Compaction completed, without a claim about the bytes.
+const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.";
+
+/// Opens `coding.db`, `coding.db-wal` and `coding.db-shm` next to `conn`'s
+/// file into `files`, while `conn` is open. A file that does not exist is
+/// `None` and is scanned as empty.
+fn open_scan_files(conn: &Connection, files: &mut [Option<std::fs::File>; 3]) -> std::io::Result<()> {
+    let db = conn.path().unwrap_or_default();
+    for (slot, suffix) in files.iter_mut().zip(["", "-wal", "-shm"]) {
+        *slot = match std::fs::File::open(format!("{db}{suffix}")) {
+            Ok(file) => Some(file),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+    }
+    Ok(())
+}
+
+/// Opens the three files into `files` and scans them with `index`. The
+/// handles stay in `files`, so they are closed only with the `DeleteRun` that
+/// holds them, after its connection.
+fn scan_three(
+    conn: &Connection,
+    files: &mut [Option<std::fs::File>; 3],
+    index: &WindowIndex,
+    compaction_completed: bool,
+) -> std::io::Result<Verdict> {
+    open_scan_files(conn, files)?;
+    let [mut no_db, mut no_wal, mut no_shm] = [std::io::empty(), std::io::empty(), std::io::empty()];
+    let [db, wal, shm] = files;
+    let files = Files { db: reader(db, &mut no_db), wal: reader(wal, &mut no_wal), shm: reader(shm, &mut no_shm) };
+    verify_index(index, files, compaction_completed)
+}
+
+/// The open file, or `none` (empty) when it does not exist.
+fn reader<'a>(file: &'a mut Option<std::fs::File>, none: &'a mut std::io::Empty) -> &'a mut dyn Read {
+    match file {
+        Some(file) => file,
+        None => none,
+    }
+}
+
+/// Windows of deleted text the scan searched for: made, less low-variety and
+/// dropped ones.
+fn live_windows(verdict: &Verdict) -> u64 {
+    let stats = verdict.stats();
+    stats.windows_made - stats.low_variety - stats.dropped
+}
+
+/// The scan's lines: counts and file names only (P13 rule 3).
+fn scan_lines(verdict: &Verdict) -> String {
+    let mut text = String::new();
+    for file in verdict.files() {
+        text += &format!("Scan of {}: {} bytes, {} window(s) of deleted text found.\n", file.name, file.size, file.body_finds);
+    }
+    let [db, wal, shm] = verdict.files();
+    text += &format!(
+        "Row leftovers (trace, session and task values of the deleted events): {} window(s) found in {}, {} in {}, {} in {}.\n",
+        db.metadata_finds, db.name, wal.metadata_finds, wal.name, shm.metadata_finds, shm.name
+    );
+    let stats = verdict.stats();
+    text += &format!(
+        "Windows: {} made from the deleted text, {} low-variety and not searched, {} dropped because a kept row holds them too; {} text(s) under 16 bytes not searched.\n",
+        stats.windows_made, stats.low_variety, stats.dropped, stats.too_short_texts
+    );
+    let found = |held: bool| if held { "was found" } else { "was not found" };
+    let kept = match verdict.kept_control_held() {
+        Some(held) => format!("a window of a kept text {} in coding.db", found(held)),
+        None => String::from("no kept text to check"),
+    };
+    text += &format!(
+        "Controls: the SQLite header {} in coding.db; {kept}; a never-written window {}; the probe {}.\n",
+        found(verdict.header_control_held()),
+        if verdict.negative_control_held() { "was found nowhere" } else { "was found" },
+        if verdict.probe_held() { "held" } else { "failed" },
+    );
+    text
+}
+
 /// Show how many recorded events `what` (`recorded`, or one event id) names,
-/// ask for `what` again on `input`, then delete, scrub, and print the
-/// receipt. When none is left, ask nothing and only scrub. `Ok(true)` when
-/// deleted text is in none of the three files. Deletes nothing when `what` is
-/// not typed again exactly, and then does not scrub either.
+/// ask for `what` again on `input`, then delete, scrub, scan, and print the
+/// receipt. `Ok(true)` when compaction completed and the scan passed. When
+/// none is left, ask nothing and only scrub; then `Ok(true)` when compaction
+/// completed (no scan: the deleted text is no longer known; IP-6). Deletes
+/// nothing when `what` is not typed again exactly, and then does not scrub
+/// either.
 fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
@@ -620,7 +710,7 @@ fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut
             writeln!(out, "Not the same. Nothing was deleted.").map_err(shown)?;
             return Ok(false);
         }
-        let report = delete_recorded_events(conn, PRINCIPAL, AUDIENCE, only).map_err(|error| delete_error_line(&error))?;
+        let (report, index) = delete_and_index(conn, PRINCIPAL, AUDIENCE, only).map_err(|error| delete_error_line(&error))?;
         writeln!(
             out,
             "Deleted {} recorded prompt(s) and {} recorded tool result(s).",
@@ -642,6 +732,35 @@ fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut
             )
             .map_err(shown)?;
         }
+        let scrub = scrub_file(conn)
+            .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
+        let verdict = scan_three(conn, &mut run.scan_files, &index, scrub.clean());
+        drop(index);
+        let passed = match &verdict {
+            Ok(verdict) => verdict.passed(),
+            Err(_) => false,
+        };
+        let searched = verdict.as_ref().is_ok_and(|verdict| live_windows(verdict) > 0);
+        // The pinned clean line only over a scan that ran, searched and passed.
+        if (passed && searched) || !scrub.clean() {
+            writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
+        } else {
+            writeln!(out, "{COMPACTED}").map_err(shown)?;
+        }
+        match &verdict {
+            Ok(verdict) => {
+                write!(out, "{}", scan_lines(verdict)).map_err(shown)?;
+                if !passed {
+                    let failures: Vec<String> = verdict.failures().iter().map(ToString::to_string).collect();
+                    writeln!(out, "Not clean: {}.", failures.join("; ")).map_err(shown)?;
+                } else if !searched {
+                    writeln!(out, "The scan had nothing to search for: every deleted text was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.").map_err(shown)?;
+                }
+            }
+            Err(_) => writeln!(out, "Not clean: the scan could not read the files, so it cannot show that the deleted text is gone.").map_err(shown)?,
+        }
+        write!(out, "{NOT_REACHED}").map_err(shown)?;
+        return Ok(passed);
     }
     let scrub = scrub_file(conn)
         .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
@@ -1356,7 +1475,8 @@ mod tests {
         assert!(shown.contains(&format!("Deleted 1 recorded prompt(s) and 0 recorded tool result(s).\n{COMPACTED}")), "{shown:?}");
         assert!(shown.contains(NOTHING), "{shown:?}");
         assert!(!shown.contains(CLEAN), "{shown:?}");
-        assert!(shown.contains("1 text(s) under 16 bytes not searched"), "{shown:?}");
+        // The body, the session id and the folder are each under 16 bytes.
+        assert!(shown.contains("3 text(s) under 16 bytes not searched"), "{shown:?}");
         drop(run);
         drop(other);
         remove_scan_file(&path);

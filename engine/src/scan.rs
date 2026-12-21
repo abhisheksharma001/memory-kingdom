@@ -1,6 +1,7 @@
 //! The self-scan behind `delete` (P13 feature 1): find windows of deleted text in the
 //! bytes of `coding.db`, `coding.db-wal` and `coding.db-shm`, and prove the search can
-//! both find and not find. Built in IP-4; nothing calls it yet (IP-5 wires it in).
+//! both find and not find. Built in IP-4; IP-5 wires it into `delete`
+//! (`delete::delete_and_index` builds the index, `fieldjay-coding` scans).
 //!
 //! n8n analogy: a check node at the end of the workflow. Earlier nodes (the text
 //! windows, the drop of windows a kept row also holds) build a lookup table in memory;

@@ -6,7 +6,9 @@
 //! reminders are worked out again from the remaining log, as FR-25 asks of a
 //! derived record, by the rebuild's own replay, in the same transaction.
 
+use crate::scan::{IndexBuilder, ScanError, TextKind, WindowIndex, MIN_BASE, WINDOW};
 use crate::{replay_log, RebuildError};
+use rusqlite::types::ValueRef;
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
 use std::collections::BTreeMap;
 
@@ -44,6 +46,9 @@ pub enum DeleteError {
     /// The remaining log cannot be replayed (`rebuild_intentions` would fail
     /// the same way); nothing was deleted.
     Rebuild(RebuildError),
+    /// The deleted text could not be indexed for the scan (a text over 4 GiB,
+    /// or more than 2^32 texts); nothing was deleted.
+    Scan(ScanError),
     Sql(rusqlite::Error),
 }
 
@@ -114,14 +119,49 @@ fn reminder_states(
 /// wait for the busy timeout instead of failing at once (ADR-016, addendum of
 /// 2026-11-13); it fails with `Sql` inside a caller's transaction. The
 /// deleted text can still be in the database file and the write-ahead log
-/// until a checkpoint copies the zeroed pages over it: `scrub_file` is the
-/// second half.
+/// after the commit: `scrub_file` is the second half, and the scan of
+/// `delete_and_index`'s index shows whether it worked.
 pub fn delete_recorded_events(
     conn: &Connection,
     principal_id: &str,
     audience: &str,
     only: Option<&str>,
 ) -> Result<DeleteReport, DeleteError> {
+    delete_and_index(conn, principal_id, audience, only).map(|(report, _)| report)
+}
+
+/// The bytes of a TEXT or BLOB value; `None` for any other type.
+fn text_or_blob(value: ValueRef<'_>) -> Option<&[u8]> {
+    match value {
+        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => Some(bytes),
+        _ => None,
+    }
+}
+
+/// `delete_recorded_events`, and the index of the deleted text that the
+/// self-scan after the scrub needs (P13 feature 1, steps 1 to 4). Everything
+/// it reads is read inside the same `BEGIN IMMEDIATE` transaction and held in
+/// memory only (P13 rule 2):
+///
+/// - before the `DELETE`: the stored `body` of each event about to go (a body
+///   text), and its `trace_ids`, `session_id` and `task_id` (metadata texts);
+///   the hash base, from SQLite's `randomblob(8)` mapped into the range
+///   `IndexBuilder::new` accepts; and the negative control, a `randomblob(16)`
+///   window that is never written;
+/// - after the `DELETE`: the first 16 bytes of the oldest kept body of at
+///   least 16 bytes, if one exists, as the kept-body control;
+/// - after the replay, just before the commit: every TEXT and BLOB value of
+///   every table, and every column of `sqlite_master`, through
+///   `WindowIndex::drop_kept`, so a window a kept row also holds cannot count
+///   as a find.
+///
+/// When nothing was deleted the index holds no window of deleted text.
+pub fn delete_and_index(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    only: Option<&str>,
+) -> Result<(DeleteReport, WindowIndex), DeleteError> {
     conn.execute_batch("PRAGMA secure_delete = ON")?;
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     if let Some(event_id) = only {
@@ -139,6 +179,22 @@ pub fn delete_recorded_events(
         }
     }
     let before = reminder_states(&tx)?;
+    let mut builder = index_builder(&tx)?;
+    {
+        let mut statement = tx.prepare(
+            "SELECT body, trace_ids, session_id, task_id FROM source_event
+             WHERE principal_id = ?1 AND audience = ?2 AND kind IN (?3, ?4)
+               AND (?5 IS NULL OR event_id = ?5)",
+        )?;
+        let mut rows = statement.query((principal_id, audience, RECORDED_KINDS[0], RECORDED_KINDS[1], only))?;
+        while let Some(row) = rows.next()? {
+            for (column, kind) in [(0, TextKind::Body), (1, TextKind::Metadata), (2, TextKind::Metadata), (3, TextKind::Metadata)] {
+                if let Some(bytes) = text_or_blob(row.get_ref(column)?) {
+                    builder.add_text(kind, bytes).map_err(DeleteError::Scan)?;
+                }
+            }
+        }
+    }
     let mut removed = [0usize; 2];
     for (n, kind) in RECORDED_KINDS.iter().enumerate() {
         tx.execute(
@@ -155,11 +211,24 @@ pub fn delete_recorded_events(
             (principal_id, audience, kind, only),
         )?;
     }
+    let kept: Option<Vec<u8>> = tx
+        .query_row(
+            "SELECT substr(CAST(body AS BLOB), 1, ?1) FROM source_event
+             WHERE length(CAST(body AS BLOB)) >= ?1 ORDER BY seq LIMIT 1",
+            [WINDOW as i64],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(window) = kept.and_then(|kept| <[u8; WINDOW]>::try_from(kept).ok()) {
+        builder.add_kept_control(window);
+    }
+    let mut index = builder.build();
     if removed == [0, 0] {
-        return Ok(DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new() });
+        return Ok((DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new() }, index));
     }
     replay_log(&tx).map_err(DeleteError::Rebuild)?;
     let after = reminder_states(&tx)?;
+    drop_kept_values(&tx, &mut index)?;
     tx.commit()?;
     let mut ids: Vec<&String> = before.keys().chain(after.keys()).collect();
     ids.sort();
@@ -173,7 +242,43 @@ pub fn delete_recorded_events(
             after: after.get(id).cloned(),
         })
         .collect();
-    Ok(DeleteReport { prompts: removed[0], tool_results: removed[1], changed })
+    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed }, index))
+}
+
+/// A builder with this run's hash base and its negative control, both drawn
+/// from SQLite's `randomblob` (no new crate).
+fn index_builder(tx: &Transaction<'_>) -> Result<IndexBuilder, DeleteError> {
+    let random: Vec<u8> = tx.query_row("SELECT randomblob(8)", [], |row| row.get(0))?;
+    let random = u64::from_le_bytes(random.try_into().unwrap_or_default());
+    // 2^61 - 1 is the hash's modulus; `IndexBuilder::new` takes 256 to 2^61 - 3.
+    let base = MIN_BASE + random % ((1u64 << 61) - 2 - MIN_BASE);
+    let mut builder = IndexBuilder::new(base).map_err(DeleteError::Scan)?;
+    let negative: Vec<u8> = tx.query_row("SELECT randomblob(?1)", [WINDOW as i64], |row| row.get(0))?;
+    builder.add_negative_control(negative.try_into().unwrap_or_default());
+    Ok(builder)
+}
+
+/// Runs every TEXT and BLOB value of every table, and every column of
+/// `sqlite_master` (the schema's text and the names), through `drop_kept`.
+fn drop_kept_values(tx: &Transaction<'_>, index: &mut WindowIndex) -> Result<(), rusqlite::Error> {
+    let mut tables: Vec<String> = vec![String::from("sqlite_master")];
+    let mut statement = tx.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
+    for name in statement.query_map([], |row| row.get(0))? {
+        tables.push(name?);
+    }
+    for table in tables {
+        let mut statement = tx.prepare(&format!("SELECT * FROM \"{}\"", table.replace('"', "\"\"")))?;
+        let width = statement.column_count();
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            for column in 0..width {
+                if let Some(bytes) = text_or_blob(row.get_ref(column)?) {
+                    index.drop_kept(bytes);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Why `VACUUM` did not rebuild the file.
@@ -201,8 +306,9 @@ pub struct Scrub {
 }
 
 impl Scrub {
-    /// Deleted content is in none of the three files: `VACUUM` rebuilt the
-    /// file and the log is empty.
+    /// `VACUUM` rebuilt the file and the log is empty. Whether deleted text
+    /// is gone from the three files is a fact about bytes, which only the
+    /// scan shows (P13 feature 1).
     pub fn clean(&self) -> bool {
         self.vacuum_failed.is_none() && self.wal_emptied
     }
