@@ -1119,6 +1119,38 @@ mod tests {
     }
 
     #[test]
+    fn finds_in_all_three_files_are_summed_and_each_file_reports_its_own() {
+        let c = case();
+        let idx = case_index(&c, true, true);
+        let (body, meta) = (&c.body[..WINDOW], &c.meta[..WINDOW]);
+        let db = [&clean_db()[..], body, b"..", meta, meta].concat();
+        let wal = [body, b"..", meta].concat();
+        let shm = [meta, b"..", body, body, body].concat();
+        let v = verdict_of(&idx, idx.stats(), &db, &wal, &shm, true);
+        let per_file = v.files.map(|f| (f.body_finds, f.metadata_finds));
+        assert_eq!(per_file, [(1, 2), (1, 1), (3, 1)]);
+        assert_eq!((v.body_finds, v.metadata_finds), (5, 4));
+        assert_eq!(v.failures, vec![Failure::BodyFound, Failure::MetadataFound]);
+    }
+
+    #[test]
+    fn every_failure_has_its_own_plain_sentence() {
+        let all = [
+            Failure::CompactionIncomplete,
+            Failure::BodyFound,
+            Failure::MetadataFound,
+            Failure::HeaderControl,
+            Failure::KeptControl,
+            Failure::NegativeControlMissing,
+            Failure::NegativeControlFound,
+        ];
+        let sentences: HashSet<String> = all.iter().map(|f| f.to_string()).collect();
+        assert_eq!(sentences.len(), all.len());
+        assert!(sentences.iter().all(|s| s.len() > 10));
+        assert_eq!(Failure::MetadataFound.to_string(), "row leftovers found");
+    }
+
+    #[test]
     fn a_missing_negative_control_fails_and_a_missing_kept_control_is_not_required() {
         let c = case();
         let idx = case_index(&c, false, false);
