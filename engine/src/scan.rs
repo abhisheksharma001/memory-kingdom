@@ -833,6 +833,35 @@ mod tests {
     }
 
     #[test]
+    fn the_lookup_table_spreads_the_hashes_so_it_can_rule_positions_out() {
+        let text = fake(72, 8 * 1000 + 8); // about 1000 windows into 16 384 bits or more
+        let idx = index(BASE, &[(TextKind::Body, &text)]);
+        let set: u32 = idx.filter.iter().map(|w| w.count_ones()).sum();
+        assert!(set > 900, "{set} bits set for {} entries", idx.entries.len());
+    }
+
+    #[test]
+    fn the_chunk_size_is_the_number_of_new_bytes_asked_for_per_read_and_never_zero() {
+        struct Spy<'a>(&'a [u8], Vec<usize>);
+        impl Read for Spy<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.1.push(buf.len());
+                let n = self.0.len().min(buf.len());
+                buf[..n].copy_from_slice(&self.0[..n]);
+                self.0 = &self.0[n..];
+                Ok(n)
+            }
+        }
+        let mut idx = index(BASE, &[]);
+        for (set, asked) in [(7usize, 7usize), (0, 1)] {
+            idx.set_chunk_size(set);
+            let mut spy = Spy(&[0u8; 20], Vec::new());
+            idx.scan(&mut spy).unwrap();
+            assert_eq!(spy.1[0], asked, "set {set}");
+        }
+    }
+
+    #[test]
     fn a_degenerate_base_is_refused_for_real_use_and_the_edges_are_exact() {
         for base in [0u64, 1, 255, MODULUS - 1, MODULUS, u64::MAX] {
             assert_eq!(IndexBuilder::new(base).err(), Some(ScanError::DegenerateBase), "base {base}");
