@@ -605,8 +605,13 @@ const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.
 
 /// Opens `coding.db`, `coding.db-wal` and `coding.db-shm` next to `conn`'s
 /// file into `files`, while `conn` is open. A file that does not exist is
-/// `None` and is scanned as empty.
+/// `None` and is scanned as empty. Refuses, changing nothing, when `files`
+/// already holds a handle: replacing it would close it while `conn` is open
+/// (sqlite.org/howtocorrupt.html, section 2.2).
 fn open_scan_files(conn: &Connection, files: &mut [Option<std::fs::File>; 3]) -> std::io::Result<()> {
+    if files.iter().any(Option::is_some) {
+        return Err(std::io::Error::other("the scan's files are already open"));
+    }
     let db = conn.path().unwrap_or_default();
     for (slot, suffix) in files.iter_mut().zip(["", "-wal", "-shm"]) {
         *slot = match std::fs::File::open(format!("{db}{suffix}")) {
@@ -1400,8 +1405,8 @@ mod tests {
         assert!(hits(&path, IN_PROMPT)[0] > 0);
         assert_no_leak(&shown, &["cc-prompt-p1", "cc-tool-t1"]);
         other.execute_batch("COMMIT").expect("end read");
-        drop(run);
         drop(other);
+        drop(run);
         remove_scan_file(&path);
     }
 
@@ -1431,8 +1436,8 @@ mod tests {
         assert!(found(&shown, "coding.db-shm") > 0, "{shown:?}");
         assert!(shown.contains("Not clean: deleted body windows found.\n"), "{shown:?}");
         assert_no_leak(&shown, &["cc-prompt-p1"]);
-        drop(run);
         drop(other);
+        drop(run);
         remove_scan_file(&path);
     }
 
@@ -1454,8 +1459,8 @@ mod tests {
         assert!(shown.ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
         assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
         assert_no_leak(&shown, &["cc-prompt-p1", "cc-tool-t1"]);
-        drop(run);
         drop(other);
+        drop(run);
         remove_scan_file(&path);
     }
 
@@ -1473,8 +1478,8 @@ mod tests {
         assert!(!shown.contains(CLEAN), "{shown:?}");
         // The body, the session id and the folder are each under 16 bytes.
         assert!(shown.contains("3 text(s) under 16 bytes not searched"), "{shown:?}");
-        drop(run);
         drop(other);
+        drop(run);
         remove_scan_file(&path);
     }
 
@@ -1496,8 +1501,8 @@ mod tests {
             .unwrap_or_else(|| panic!("{windows:?}"));
         assert!(dropped > 0, "{windows:?}");
         assert!(hits(&path, session).iter().sum::<usize>() > 0);
-        drop(run);
         drop(other);
+        drop(run);
         remove_scan_file(&path);
     }
 
@@ -1513,8 +1518,8 @@ mod tests {
         assert!(shown.contains(NOTHING), "{shown:?}");
         assert!(!shown.contains(CLEAN), "{shown:?}");
         assert!(shown.contains(" made from the deleted text, 2 low-variety and not searched, "), "{shown:?}");
-        drop(run);
         drop(other);
+        drop(run);
         remove_scan_file(&path);
     }
 
@@ -1535,8 +1540,8 @@ mod tests {
         assert!(!done, "{shown:?}");
         assert!(shown.contains("Not clean: the scan could not read the files, so it cannot show that the deleted text is gone.\n"), "{shown:?}");
         assert!(!shown.contains(CLEAN), "{shown:?}");
-        drop(run);
         drop(other);
+        drop(run);
         remove_scan_file(&path);
         // Missing `-shm` (removed by name while the connections keep theirs):
         // scanned as an empty file, not an error.
@@ -1546,8 +1551,8 @@ mod tests {
         let (done, shown) = delete(&mut run, "recorded");
         assert!(done, "{shown:?}");
         assert!(shown.contains("Scan of coding.db-shm: 0 bytes, 0 window(s) of deleted text found.\n"), "{shown:?}");
-        drop(run);
         drop(other);
+        drop(run);
         remove_scan_file(&path);
     }
 
@@ -1564,6 +1569,23 @@ mod tests {
         assert!(done, "{shown:?}");
         assert!(!shown.contains(CLEAN), "{shown:?}");
         assert!(shown.contains(NOTHING), "{shown:?}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn the_scan_files_are_opened_once_and_a_second_open_closes_nothing() {
+        let (path, mut run, other) = scan_file("open-twice");
+        super::open_scan_files(&run.conn, &mut run.scan_files).expect("first open");
+        assert!(run.scan_files.iter().all(Option::is_some));
+        let first: Vec<_> = run.scan_files.iter().flatten().map(|file| file.metadata().expect("metadata").len()).collect();
+        // A second open is refused and leaves the first handles in place,
+        // still open: none was closed while the connection is open.
+        let error = super::open_scan_files(&run.conn, &mut run.scan_files).expect_err("second open");
+        assert_eq!(error.to_string(), "the scan's files are already open");
+        let again: Vec<_> = run.scan_files.iter().flatten().map(|file| file.metadata().expect("metadata").len()).collect();
+        assert_eq!(again, first);
         drop(other);
         drop(run);
         remove_scan_file(&path);
