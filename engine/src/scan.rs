@@ -198,6 +198,11 @@ fn each_window(data: &[u8], base: u64, weight: u64, mut f: impl FnMut(u64, &[u8]
     }
 }
 
+/// A text whose length, or a text count, does not fit the `u32` fields of an entry.
+fn too_large(text_len: usize, text_count: usize) -> bool {
+    u32::try_from(text_len).is_err() || u32::try_from(text_count).is_err()
+}
+
 /// Window start offsets for a text of `len` bytes: stride 8 from 0, plus one ending at the last byte.
 fn window_offsets(len: usize) -> impl Iterator<Item = usize> {
     let last = len.checked_sub(WINDOW);
@@ -266,7 +271,7 @@ impl IndexBuilder {
             self.stats.too_short_texts += 1;
             return Ok(());
         }
-        if u32::try_from(bytes.len()).is_err() || u32::try_from(self.texts.len()).is_err() {
+        if too_large(bytes.len(), self.texts.len()) {
             return Err(ScanError::TooLarge);
         }
         let text = self.texts.len() as u32;
@@ -801,6 +806,30 @@ mod tests {
         w = [0u8; WINDOW];
         w[0] = 1;
         assert_eq!(window_hash(&w, 2), 1 << 15);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_text_or_a_text_count_beyond_u32_is_too_large() {
+        let max = u32::MAX as usize;
+        assert!(!too_large(0, 0));
+        assert!(!too_large(max, max));
+        assert!(too_large(max + 1, 0));
+        assert!(too_large(0, max + 1));
+    }
+
+    #[test]
+    fn a_text_of_only_low_variety_windows_is_not_held_and_the_lookup_table_has_room() {
+        let mut b = IndexBuilder::new_forced(BASE);
+        b.add_text(TextKind::Body, &[b'a'; 40]).unwrap();
+        let idx = b.build();
+        assert_eq!(idx.texts.len(), 1, "only the header control is held");
+        assert_eq!(idx.entries.len(), 1);
+        // 1000 windows: a power-of-two table of at least 16 bits for each entry.
+        let text = fake(71, 8 * 1000 + 8);
+        let idx = index(BASE, &[(TextKind::Body, &text)]);
+        let bits = idx.filter.len() * 64;
+        assert!(bits.is_power_of_two() && bits >= idx.entries.len() * 16 && bits < idx.entries.len() * 64);
     }
 
     #[test]
