@@ -1554,4 +1554,22 @@ mod tests {
         drop(other);
         remove_scan_file(&path);
     }
+
+    #[test]
+    fn a_short_deleted_body_with_a_searchable_trace_left_still_has_nothing_of_the_text_to_search_for() {
+        // Senior review of IP-5, finding 1: the deleted prompt's body is under
+        // 16 bytes, so no window of it is searched, but its trace ends in its
+        // own length and leaves a live metadata window. Only the metadata was
+        // looked for, so the clean line must not be printed.
+        let (path, mut run, other) = scan_file("short-body");
+        recorded(&other, false, "p1", "pin 4821", "ses_fake");
+        recorded(&other, false, "p2", "a longer prompt that is kept", "ses_fake");
+        let (done, shown) = delete(&mut run, "cc-prompt-p1");
+        assert!(done, "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        assert!(shown.contains(NOTHING), "{shown:?}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
 }
