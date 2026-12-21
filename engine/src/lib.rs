@@ -135,6 +135,7 @@ pub mod redact;
 pub mod stored_form;
 pub mod recorder;
 pub mod delete;
+pub mod scan;
 pub mod fact;
 
 /// Open a SQLite file and create the source-event table if it is absent.
