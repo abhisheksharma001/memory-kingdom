@@ -44,9 +44,9 @@ The program is `engine/target/release/fieldjay-coding`. Add `--features mcp` to 
 
 ## Deleting data
 
-`delete recorded` removes the prompts and tool results that `fieldjay-coding` recorded. `delete <event-id>` removes one. It needs a terminal and asks you to type the argument again. In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`. It prints whether both finished, and exits 0 only if they did. It does not read `coding.db`, `coding.db-wal` or `coding.db-shm` back to look for the deleted text.
+`delete recorded` removes the prompts and tool results that `fieldjay-coding` recorded. `delete <event-id>` removes one. It needs a terminal and asks you to type the argument again. In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`. Then it reads `coding.db`, `coding.db-wal` and `coding.db-shm` back and searches them for 16-byte pieces of the deleted events' stored text and of their session, folder and trace values. It prints counts per file, never the text, and exits 0 only if both steps finished, nothing was found and the search's own checks held.
 
-A check of the bytes after a delete is planned ([P13](docs/prd/P13-integrity-and-proof.md), feature 1). Today the files are scanned for the text only in tests, not by the program. The deletion-canary repo, linked below, does it in Docker.
+A deleted text under 16 bytes, or a piece that a kept row also holds, is not searched for, and the command prints how many. When it had nothing to search for, it says so instead of saying the text is gone. The deletion-canary repo, linked below, does it in Docker.
 
 Limits, stated plainly:
 

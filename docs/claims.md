@@ -48,10 +48,12 @@ issue templates, `CONTRIBUTING.md`, `POST.md`, `README.md`, `cleanup.sh` and
 `results/qdrant_v1203_vs_v1204.txt`; none of them touches `fieldjay/`, `common/`
 or `run_all.sh`.
 
-Rows that will turn false when P13 IP-5 wires the byte scan into `delete`: C-35
-("scanned ... only in tests, not by the program") and the not-claim "It does not
-read `coding.db` ... back". The IP-5 PR must reword those README sentences and
-these rows together.
+P13 IP-5 (2026-12-21) wired the byte scan into `delete`. The README sentences
+it made false went with their rows: C-34 ("prints whether both finished"), C-35
+("scanned ... only in tests, not by the program"), and the not-claims "It does
+not read `coding.db` ... back" and "A check of the bytes after a delete is
+planned". C-50 to C-53 are the sentences that replace them; their tests last
+passed on 2026-12-21 with `cargo test --locked --all-features` from `engine/`.
 
 ## Claims
 
@@ -83,10 +85,8 @@ these rows together.
 | C-28 | It cannot close a reminder. | README.md | `engine/src/bin/fieldjay-coding/mcp.rs::mcp_offers_create_get_and_list_and_nothing_else` | 2026-12-20 |
 | C-30 | `delete <event-id>` removes one. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_of_one_event_id_deletes_only_that_recorded_event`<br>`engine/src/delete.rs::one_event_is_deleted_alone_with_its_fire_and_a_later_event_does_not_fire_its_reminder_again` | 2026-12-20 |
 | C-31 | It needs a terminal and asks you to type the argument again. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_refuses_when_its_output_or_its_input_is_not_a_terminal`<br>`engine/tests/fieldjay_coding_delete.rs::delete_deletes_nothing_when_another_word_is_typed` | 2026-12-20 |
-| C-32 | In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. | README.md | `engine/src/delete.rs::the_delete_itself_writes_zeros_over_the_deleted_text`<br>`engine/src/delete.rs::a_reminder_a_deleted_event_fired_waits_for_its_cue_again`<br>`engine/src/delete.rs::a_log_that_cannot_be_replayed_deletes_nothing`<br>`engine/src/delete.rs::after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing` | 2026-12-20 |
+| C-32 | In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. | README.md | `engine/src/delete.rs::secure_delete_zeroes_the_deleted_text_when_every_row_on_its_pages_goes`<br>`engine/src/delete.rs::a_reminder_a_deleted_event_fired_waits_for_its_cue_again`<br>`engine/src/delete.rs::a_log_that_cannot_be_replayed_deletes_nothing`<br>`engine/src/delete.rs::after_any_delete_no_recorded_event_is_left_no_trigger_is_missing_and_a_rebuild_changes_nothing` | 2026-12-20 |
 | C-33 | Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`. | README.md | `engine/src/delete.rs::scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`<br>`engine/src/delete.rs::scrub_also_removes_text_deleted_earlier_without_secure_delete` | 2026-12-20 |
-| C-34 | It prints whether both finished, and exits 0 only if they did. | README.md | `engine/src/delete.rs::scrub_is_clean_only_when_vacuum_ran_and_the_log_was_emptied`<br>`engine/src/bin/fieldjay-coding/main.rs::the_receipt_names_each_scrub_outcome_and_where_text_may_be_left`<br>`engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
-| C-35 | Today the files are scanned for the text only in tests, not by the program. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`<br>`engine/src/delete.rs::scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads` | 2026-12-20 |
 | C-36 | The deletion-canary repo, linked below, does it in Docker. | README.md | `canary:abhisheksharma001/deletion-canary@fc67bd6` | 2026-12-14 |
 | C-37 | If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. | README.md | `engine/src/delete.rs::scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`<br>`engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
 | C-38 | The text may then still be in the file, the command says so and exits 1. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`<br>`engine/src/bin/fieldjay-coding/main.rs::the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` | 2026-12-20 |
@@ -101,6 +101,10 @@ these rows together.
 | C-47 | **Facts file.** `fieldjay-file record` writes one fact into a file you name. | README.md | `engine/tests/fieldjay_file_record.rs::a_record_is_the_current_fact_and_a_repeat_stores_nothing` | 2026-12-20 |
 | C-48 | A later fact for the same subject becomes the current one, and the older value stays in the file. | README.md | `engine/tests/fieldjay_file_record.rs::a_record_is_the_current_fact_and_a_repeat_stores_nothing`<br>`engine/src/fact.rs::a_second_fact_keeps_the_old_value_and_the_current_read_skips_it` | 2026-12-20 |
 | C-49 | `fieldjay-file ask` takes one word and, when one current fact has it in its subject, prints that fact's value and date. | README.md | `engine/tests/fieldjay_file_record.rs::ask_returns_one_line_and_refuses_the_coding_agent_database`<br>`engine/src/fact.rs::one_spoken_word_returns_the_current_line_and_its_date` | 2026-12-20 |
+| C-50 | Then it reads `coding.db`, `coding.db-wal` and `coding.db-shm` back and searches them for 16-byte pieces of the deleted events' stored text and of their session, folder and trace values. | README.md | `engine/src/bin/fieldjay-coding/main.rs::a_full_delete_prints_the_clean_line_then_the_scan_and_passes`<br>`engine/src/bin/fieldjay-coding/main.rs::the_reader_case_now_reports_deleted_text_found_by_the_scan_and_is_not_clean`<br>`engine/src/bin/fieldjay-coding/main.rs::the_scan_not_the_scrub_says_not_clean_when_deleted_text_is_where_compaction_does_not_reach`<br>`engine/src/scan.rs::a_planted_window_in_a_real_coding_db_is_found`<br>`engine/src/scan.rs::a_planted_window_in_a_real_wal_is_found_through_a_handle_opened_before_the_connection_dropped`<br>`engine/src/scan.rs::a_planted_window_in_a_shm_file_is_found` | 2026-12-21 |
+| C-51 | It prints counts per file, never the text, and exits 0 only if both steps finished, nothing was found and the search's own checks held. | README.md | `engine/src/bin/fieldjay-coding/main.rs::the_reader_case_now_reports_deleted_text_found_by_the_scan_and_is_not_clean`<br>`engine/src/bin/fieldjay-coding/main.rs::the_scan_not_the_scrub_says_not_clean_when_deleted_text_is_where_compaction_does_not_reach`<br>`engine/src/bin/fieldjay-coding/main.rs::a_full_delete_prints_the_clean_line_then_the_scan_and_passes`<br>`engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-21 |
+| C-52 | A deleted text under 16 bytes, or a piece that a kept row also holds, is not searched for, and the command prints how many. | README.md | `engine/src/bin/fieldjay-coding/main.rs::a_delete_of_only_short_or_kept_text_says_the_scan_had_nothing_to_search_for`<br>`engine/src/bin/fieldjay-coding/main.rs::a_kept_row_in_the_same_session_does_not_make_the_delete_fail`<br>`engine/src/bin/fieldjay-coding/main.rs::a_delete_of_only_low_variety_or_kept_text_also_has_nothing_to_search_for` | 2026-12-21 |
+| C-53 | When it had nothing to search for, it says so instead of saying the text is gone. | README.md | `engine/src/bin/fieldjay-coding/main.rs::a_delete_of_only_short_or_kept_text_says_the_scan_had_nothing_to_search_for` | 2026-12-21 |
 
 ## Not claims
 
@@ -130,8 +134,6 @@ these rows together.
 | The list below is read from the source. | Says how the list was made. |
 | Only in a `--features mcp` build. | A limit: says where the command is absent. |
 | `delete recorded\|<event-id>`: see the next section. | Pointer to the next section. |
-| It does not read `coding.db`, `coding.db-wal` or `coding.db-shm` back to look for the deleted text. | A limit: says what delete does not do. P13 IP-5 will make it false (see the note at the top). |
-| A check of the bytes after a delete is planned ([P13](docs/prd/P13-integrity-and-proof.md), feature 1). | A plan (P13), not a behaviour. |
 | Limits, stated plainly: | Lead-in to the list of limits. |
 | It cannot know what an earlier failed run left behind. | A limit. |
 | It reaches nothing outside its own database: Claude Code's own session transcripts, the copy already sent to the model provider, backups and snapshots, and old disk blocks the filesystem keeps. | A limit. |
