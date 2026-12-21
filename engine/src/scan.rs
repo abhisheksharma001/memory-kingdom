@@ -26,8 +26,14 @@
 //!    found in `coding.db`, a window of a kept body (if the caller supplies one) must
 //!    be found in `coding.db`, and a window the caller supplies and never wrote must
 //!    be found in none of the three files.
-//! 6. `verify` turns the counts into a `Verdict` and takes a `&dyn Scanner`, so a test
-//!    can plug in a scanner that finds nothing or finds everything.
+//! 6. `verify_index` turns the counts into a `Verdict`. It first runs a fixed probe
+//!    through the same scanner: about a mebibyte of zero bytes, then the SQLite header, so
+//!    the header sits at a non-zero offset that crosses the default chunk edge. The probe
+//!    must find the header once and nothing else. Without it the header control (offset 0
+//!    of `coding.db`) would never exercise the rolling step, and a broken roll could pass
+//!    a file that still holds deleted text. The inner `verify` takes any `&dyn Scanner`, so
+//!    a test can plug in a scanner that finds nothing or finds everything; it is not
+//!    public, so stats from one index cannot be paired with another's scanner.
 //!
 //! Readers, not paths: the library takes `impl Read` streams. IP-5 must open
 //! `coding.db`, `coding.db-wal` and `coding.db-shm` while its SQLite connection is
@@ -90,7 +96,8 @@ impl Class {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScanError {
-    /// The hash base is outside `MIN_BASE..2^61 - 1`.
+    /// The hash base is under `MIN_BASE` or over 2^61 - 3. The code refuses 2^61 - 2 too: it
+    /// is -1 modulo 2^61 - 1, so the hash would alternate in sign.
     DegenerateBase,
     /// A text longer than `u32::MAX` bytes, or more than `u32::MAX` texts.
     TooLarge,
@@ -232,7 +239,8 @@ pub struct IndexBuilder {
 
 impl IndexBuilder {
     /// `base` is the hash base for this run (IP-5 draws it from SQLite `randomblob`).
-    /// A base under `MIN_BASE` or at or over 2^61 - 1 is refused.
+    /// A base under `MIN_BASE` (256) or over 2^61 - 3 is refused (2^61 - 2 is -1 modulo
+    /// 2^61 - 1, and larger values are not below the modulus).
     pub fn new(base: u64) -> Result<Self, ScanError> {
         if !(MIN_BASE..MODULUS - 1).contains(&base) {
             return Err(ScanError::DegenerateBase);
@@ -295,13 +303,15 @@ impl IndexBuilder {
         Ok(())
     }
 
-    /// A 16-byte window of a body that stays: it must be found in `coding.db`.
+    /// A 16-byte window of a body that stays: it must be found in `coding.db`. It needs at
+    /// least `MIN_DISTINCT` different bytes, or `verify_index`'s probe fails (safe side).
     pub fn add_kept_control(&mut self, window: [u8; WINDOW]) {
         self.stats.kept_control_supplied = true;
         self.push_control(Class::KeptBody, window);
     }
 
-    /// A 16-byte window that was never written (random): it must be found nowhere.
+    /// A 16-byte window that was never written (random): it must be found nowhere. It needs
+    /// at least `MIN_DISTINCT` different bytes, or `verify_index`'s probe fails (safe side).
     pub fn add_negative_control(&mut self, window: [u8; WINDOW]) {
         self.stats.negative_control_supplied = true;
         self.push_control(Class::Negative, window);
@@ -489,6 +499,10 @@ pub enum Failure {
     HeaderControl,
     /// The kept-body window was not found in `coding.db`.
     KeptControl,
+    /// The probe (the SQLite header after a long run of zero bytes) was not found exactly
+    /// once, or something else was found in it: the scanner misses windows away from the
+    /// start of a file, or a control is a window of zero bytes.
+    ProbeFailed,
     /// No negative control was supplied.
     NegativeControlMissing,
     /// The negative control was found: the scanner matches things that are not there.
@@ -503,6 +517,7 @@ impl std::fmt::Display for Failure {
             Failure::MetadataFound => "row leftovers found",
             Failure::HeaderControl => "positive control (SQLite header) not found",
             Failure::KeptControl => "positive control (kept body window) not found",
+            Failure::ProbeFailed => "probe (header after a long run of zero bytes) failed",
             Failure::NegativeControlMissing => "negative control not supplied",
             Failure::NegativeControlFound => "negative control found",
         })
@@ -527,6 +542,8 @@ pub struct Verdict {
     pub metadata_finds: u64,
     pub compaction_completed: bool,
     pub header_control_held: bool,
+    /// The probe held: the header found once at a non-zero offset, nothing else found.
+    pub probe_held: bool,
     /// `None` when no kept-body control was supplied.
     pub kept_control_held: Option<bool>,
     pub negative_control_held: bool,
@@ -542,9 +559,31 @@ impl Verdict {
     }
 }
 
-/// Runs `scanner` over the three files and decides. `stats` comes from the index that
-/// built the scanner. A read error is an `Err`: the caller treats it as not verified.
-pub fn verify(
+/// Runs the index's scanner over the three files and decides. This is the entry point:
+/// the stats come from the same index, so they cannot claim a control the scanner never
+/// held. A read error is an `Err`: the caller treats it as not verified.
+pub fn verify_index(index: &WindowIndex, files: Files<'_>, compaction_completed: bool) -> io::Result<Verdict> {
+    verify(index, index.stats(), files, compaction_completed)
+}
+
+/// Runs the probe through `scanner`. The filler is `DEFAULT_CHUNK - 5` zero bytes, then
+/// `SQLITE_HEADER`: the header starts at a non-zero offset, 5 bytes before a chunk edge
+/// of the default size. It must be found once and no other class at all.
+///
+/// Why the filler cannot match anything else: a body or metadata window is indexed only
+/// with at least `MIN_DISTINCT` different bytes, and every window of the filler has one.
+/// A window that mixes zero bytes with the header's first bytes would have to equal a
+/// deleted text, which would then be a find in a real file too. A control window is not
+/// checked for variety, so a caller who supplies a control of 16 zero bytes (or a
+/// window made of zero bytes and a header prefix) makes the probe fail. That fails
+/// safe: the verdict is "not clean", never a false "clean".
+fn run_probe(scanner: &dyn Scanner) -> io::Result<bool> {
+    let mut probe = io::repeat(0).take((DEFAULT_CHUNK - 5) as u64).chain(&SQLITE_HEADER[..]);
+    let c = scanner.scan(&mut probe)?;
+    Ok(c.header == 1 && c.body == 0 && c.metadata == 0 && c.kept_body == 0 && c.negative == 0)
+}
+
+fn verify(
     scanner: &dyn Scanner,
     stats: Stats,
     files: Files<'_>,
@@ -560,6 +599,7 @@ pub fn verify(
     let kept_control_held = stats.kept_control_supplied.then_some(db.kept_body >= 1);
     let negative_found = db.negative + wal.negative + shm.negative;
     let negative_control_held = stats.negative_control_supplied && negative_found == 0;
+    let probe_held = run_probe(scanner)?;
 
     let mut failures = Vec::new();
     if !compaction_completed {
@@ -577,6 +617,9 @@ pub fn verify(
     if kept_control_held == Some(false) {
         failures.push(Failure::KeptControl);
     }
+    if !probe_held {
+        failures.push(Failure::ProbeFailed);
+    }
     if !stats.negative_control_supplied {
         failures.push(Failure::NegativeControlMissing);
     } else if negative_found > 0 {
@@ -589,6 +632,7 @@ pub fn verify(
         metadata_finds,
         compaction_completed,
         header_control_held,
+        probe_held,
         kept_control_held,
         negative_control_held,
         failures,
@@ -1150,6 +1194,93 @@ mod tests {
         assert_eq!(Failure::MetadataFound.to_string(), "row leftovers found");
     }
 
+    /// Matches only at position 0 of a stream, the way a scanner whose rolling step is
+    /// broken would: the first window is hashed fresh, every later one is wrong.
+    struct StartOnly;
+    impl Scanner for StartOnly {
+        fn scan(&self, reader: &mut dyn Read) -> io::Result<Counts> {
+            let mut all = Vec::new();
+            reader.read_to_end(&mut all)?;
+            let header = all.starts_with(&SQLITE_HEADER) as u64;
+            Ok(Counts { size: all.len() as u64, header, ..Counts::default() })
+        }
+    }
+
+    #[test]
+    fn a_scanner_that_matches_only_at_the_start_is_rejected_by_the_probe_even_when_its_controls_hold() {
+        let c = case();
+        let stats = case_index(&c, false, true).stats();
+        // A deleted body at offset 116, which this scanner cannot see.
+        let db = [&SQLITE_HEADER[..], &[0u8; 100][..], &c.body[..WINDOW]].concat();
+        let v = verdict_of(&StartOnly, stats, &db, b"", b"", true);
+        assert_eq!(v.body_finds, 0, "the planted body is missed");
+        assert!(v.header_control_held, "the header at offset 0 is found");
+        assert!(!v.probe_held);
+        assert_eq!(v.failures, vec![Failure::ProbeFailed]);
+        assert!(!v.passed());
+    }
+
+    #[test]
+    fn the_probe_holds_for_the_real_index_and_a_real_file_with_a_deleted_body_does_not_pass() {
+        let c = case();
+        let idx = case_index(&c, true, true);
+        assert!(run_probe(&idx).unwrap());
+        let mut small = case_index(&c, true, true);
+        small.set_chunk_size(7);
+        assert!(run_probe(&small).unwrap(), "any chunk size");
+        let db = [&clean_db()[..], &[0u8; 20][..], &c.body[..WINDOW]].concat();
+        let v = verdict_of(&idx, idx.stats(), &db, b"", b"", true);
+        assert!(v.probe_held);
+        assert_eq!(v.failures, vec![Failure::BodyFound]);
+    }
+
+    #[test]
+    fn a_control_made_of_zero_bytes_fails_the_probe_on_the_safe_side() {
+        let c = case();
+        let mut b = IndexBuilder::new_forced(BASE);
+        b.add_text(TextKind::Body, &c.body).unwrap();
+        b.add_negative_control([0u8; WINDOW]);
+        let idx = b.build();
+        assert!(!run_probe(&idx).unwrap());
+        let v = verdict_of(&idx, idx.stats(), &SQLITE_HEADER, b"", b"", true);
+        assert!(v.failures.contains(&Failure::ProbeFailed) && !v.passed());
+    }
+
+    #[test]
+    fn verify_index_takes_its_stats_from_the_index_it_scans_with() {
+        let c = case();
+        let with_both = case_index(&c, true, true);
+        let without = case_index(&c, false, false);
+        let db = clean_db();
+        let v = verify_index(&with_both, Files { db: &mut &db[..], wal: &mut &b""[..], shm: &mut &b""[..] }, true).unwrap();
+        assert!(v.passed(), "{:?}", v.failures);
+        assert_eq!(v.stats, with_both.stats());
+        assert_eq!(v.kept_control_held, Some(true));
+        // An index with no negative control cannot be reported as having one.
+        let v = verify_index(&without, Files { db: &mut &db[..], wal: &mut &b""[..], shm: &mut &b""[..] }, true).unwrap();
+        assert_eq!(v.stats, without.stats());
+        assert_eq!(v.failures, vec![Failure::NegativeControlMissing]);
+    }
+
+    #[test]
+    fn a_scan_with_no_live_windows_passes_today_and_this_is_an_open_decision_for_ip5() {
+        // Every text too short, low-variety, or dropped: nothing was searched for, and the
+        // verdict is still "passed" when the controls hold. IP-5 must decide whether the
+        // clean line may be printed over such a scan.
+        let mut b = IndexBuilder::new_forced(BASE);
+        b.add_text(TextKind::Body, b"short").unwrap();
+        b.add_text(TextKind::Metadata, &[b'a'; 40]).unwrap();
+        let doomed = fake(81, 24);
+        b.add_text(TextKind::Body, &doomed).unwrap();
+        b.add_negative_control(NEVER);
+        let mut idx = b.build();
+        assert_eq!(idx.drop_kept(&doomed), 2, "both windows of the third text are dropped");
+        let stats = idx.stats();
+        assert_eq!((stats.windows_made, stats.low_variety, stats.dropped, stats.too_short_texts), (4 + 2, 4, 2, 1));
+        let v = verify_index(&idx, Files { db: &mut &SQLITE_HEADER[..], wal: &mut &b""[..], shm: &mut &b""[..] }, true).unwrap();
+        assert!(v.passed(), "{:?}", v.failures);
+    }
+
     #[test]
     fn a_missing_negative_control_fails_and_a_missing_kept_control_is_not_required() {
         let c = case();
@@ -1207,7 +1338,8 @@ mod tests {
         conn.execute_batch("CREATE TABLE t(body TEXT); PRAGMA wal_checkpoint(TRUNCATE);").expect("create");
         conn.execute("INSERT INTO t VALUES (?1)", [DOOMED]).expect("insert");
         drop(conn);
-        let idx = doomed_index();
+        let mut idx = doomed_index();
+        idx.set_chunk_size(7); // small, so the finds cross chunk edges
         let counts = idx.scan(&mut File::open(&path).expect("read")).expect("scan");
         assert!(counts.body >= 1, "{counts:?}");
         assert_eq!(counts.header, 1);
@@ -1228,7 +1360,8 @@ mod tests {
         let mut wal = File::open(dir.join("coding.db-wal")).expect("open wal");
         let mut db = File::open(&path).expect("open db");
         drop(conn);
-        let idx = doomed_index();
+        let mut idx = doomed_index();
+        idx.set_chunk_size(7);
         let in_wal = idx.scan(&mut wal).expect("scan wal");
         assert!(in_wal.body >= 1, "{in_wal:?}");
         assert!(in_wal.size > 0);
@@ -1249,7 +1382,8 @@ mod tests {
         file.write_all(DOOMED.as_bytes()).expect("write");
         file.write_all(&[7u8; 50]).expect("write");
         drop(file);
-        let idx = doomed_index();
+        let mut idx = doomed_index();
+        idx.set_chunk_size(7);
         let counts = idx.scan(&mut File::open(&path).expect("read")).expect("scan");
         assert!(counts.body >= 1, "{counts:?}");
         assert_eq!(counts.size, 100 + DOOMED.len() as u64 + 50);
@@ -1257,7 +1391,7 @@ mod tests {
     }
 
     #[test]
-    fn a_real_delete_with_vacuum_and_checkpoint_scans_clean_and_without_them_it_does_not() {
+    fn a_real_delete_with_vacuum_and_checkpoint_scans_clean_and_the_same_file_before_the_delete_does_not() {
         let dir = scratch_dir("end");
         let path = dir.join("coding.db");
         let conn = rusqlite::Connection::open(&path).expect("open");
