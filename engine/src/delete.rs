@@ -89,7 +89,10 @@ fn reminder_states(
 /// from what remains, in one transaction:
 ///
 /// 1. `PRAGMA secure_delete = ON` is set on `conn` (and left on), so SQLite
-///    writes zeros over the deleted rows (sqlite.org/pragma.html);
+///    writes zeros over each deleted cell and over the pages the delete frees
+///    (sqlite.org/pragma.html). It does not clear stale copies a page can keep
+///    in its unused gap (P13 section 2, correction of 2026-12-21), so the
+///    `VACUUM` in `scrub_file` is still needed;
 /// 2. with `only`, an id that is not an event of the pair is `NotFound`, and
 ///    one of another kind is `NotRecorded`; nothing is deleted;
 /// 3. the events' `intention_fire` rows, then the events, are deleted; no
@@ -554,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn the_delete_itself_writes_zeros_over_the_deleted_text() {
+    fn secure_delete_zeroes_the_deleted_text_when_every_row_on_its_pages_goes() {
         let path = path("zeros");
         let conn = open_shared(&path, 2000).expect("open_shared");
         // Prompts of about 7 KB: each row runs onto overflow pages (4096-byte
@@ -568,7 +571,11 @@ mod tests {
         assert_eq!(busy, 0);
         assert!(hits(&path)[0] >= 18, "{:?}", hits(&path));
         delete_recorded_events(&conn, P, A, None).expect("delete");
-        // Only a checkpoint, no VACUUM: the database file holds no copy.
+        // Only a checkpoint, no VACUUM. Every row of the table is deleted, so no
+        // page keeps a live row next to an old copy, and the file holds none.
+        // This is what this layout shows, not a rule: when some rows of a page
+        // stay, a stale copy can remain in the page's unused gap (P13 section 2),
+        // which is why `scrub_file` runs VACUUM.
         let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
         assert_eq!(busy, 0);
         assert_eq!(hits(&path), [0, 0, 0]);
