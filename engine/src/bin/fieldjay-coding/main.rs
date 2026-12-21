@@ -529,15 +529,15 @@ fn delete(what: &str) -> ExitCode {
         eprintln!("fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted");
         return ExitCode::from(1);
     }
-    let conn = match open_coding_file() {
-        Ok(conn) => conn,
+    let mut run = match open_coding_file() {
+        Ok(conn) => DeleteRun { conn, scan_files: Default::default() },
         Err(error) => {
             eprintln!("fieldjay-coding: {error}; nothing was deleted");
             return ExitCode::from(1);
         }
     };
     let mut input = std::io::stdin().lock();
-    match delete_on(&conn, what, &mut input, &mut std::io::stdout()) {
+    match delete_on(&mut run, what, &mut input, &mut std::io::stdout()) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
         Err(error) => {
@@ -545,6 +545,21 @@ fn delete(what: &str) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// The delete's connection, then the scan's handles on `coding.db`,
+/// `coding.db-wal` and `coding.db-shm`, in this order on purpose: Rust drops a
+/// struct's fields in the order they are declared, so `conn` is always closed
+/// before any of the handles. A `close()` of any descriptor on these files
+/// while a SQLite connection of this process is open cancels that process's
+/// POSIX locks on the file (sqlite.org/howtocorrupt.html, section 2.2), and the
+/// connection could then take itself for the last one and checkpoint and
+/// delete `-wal` and `-shm` while another program still uses them. The handles
+/// are opened while `conn` is open, so they read the files as the scan left
+/// them, and nothing closes them before the whole struct is dropped.
+struct DeleteRun {
+    conn: Connection,
+    scan_files: [Option<std::fs::File>; 3],
 }
 
 /// What the delete cannot reach, printed after every run that reaches the
@@ -580,7 +595,8 @@ fn delete_error_line(error: &DeleteError) -> String {
 /// receipt. When none is left, ask nothing and only scrub. `Ok(true)` when
 /// deleted text is in none of the three files. Deletes nothing when `what` is
 /// not typed again exactly, and then does not scrub either.
-fn delete_on(conn: &Connection, what: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
+fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
+    let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
     let only = (what != "recorded").then_some(what);
     let (prompts, tools) = recorded_counts(conn, PRINCIPAL, AUDIENCE, only).map_err(|e| sql_reason(&e).to_string())?;
@@ -1133,5 +1149,239 @@ mod tests {
             delete_error_line(&DeleteError::NotFound),
             "nothing was deleted: the event is not a recorded event of this audience"
         );
+    }
+
+    // ---- IP-5: the scan after `delete` (P13 feature 1) ----
+
+    /// The receipt's clean line, as the delete integration test pins it.
+    const CLEAN: &str = "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.\n";
+    /// The receipt's line when another connection reads the file.
+    const LEFT: &str = "Another program has the file open (a running Claude Code session), so the file was not compacted or its write-ahead log not emptied: deleted text may still be in coding.db and coding.db-wal. Close the sessions and run the same command again.\n";
+    /// Compaction completed, but the scan does not let the program say more.
+    const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.\n";
+    /// Owner decision D-093: no live window, so no clean line.
+    const NOTHING: &str = "The scan had nothing to search for: every deleted text was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.\n";
+    /// Made-up values no redaction rule knows, so the recorder stores them.
+    const IN_PROMPT: &str = "zqxjscanprompt1";
+    const IN_TOOL: &str = "zqxjscantool1";
+
+    /// Not a test. A new shared file at a scratch path, the program's run on
+    /// it, and a second connection the test keeps open (as a running session
+    /// would), so the program's connection is never the file's last.
+    fn scan_file(name: &str) -> (std::path::PathBuf, super::DeleteRun, rusqlite::Connection) {
+        let path = std::env::temp_dir().join(format!("fieldjay-coding-scan-{name}-{}.db", std::process::id()));
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+        let conn = open_shared(&path, 2000).expect("open_shared");
+        let other = open_shared(&path, 2000).expect("open_shared");
+        (path, super::DeleteRun { conn, scan_files: Default::default() }, other)
+    }
+
+    fn remove_scan_file(path: &std::path::Path) {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+
+    /// Not a test. Records a prompt (`cc-prompt-<id>`) or a tool result
+    /// (`cc-tool-<id>`) through the recorder, in session `session`.
+    fn recorded(conn: &rusqlite::Connection, tool: bool, id: &str, text: &str, session: &str) {
+        use fieldjay_engine::recorder::{prepare, record, Channel};
+        let (input, channel) = if tool {
+            let input = serde_json::json!({
+                "hook_event_name": "PostToolUse", "session_id": session, "cwd": "/work/fake",
+                "tool_name": "Bash", "tool_use_id": id, "tool_input": {"command": "cat notes"},
+                "tool_response": {"stdout": text},
+            });
+            (input, Channel::Tool)
+        } else {
+            let input = serde_json::json!({
+                "hook_event_name": "UserPromptSubmit", "session_id": session, "cwd": "/work/fake",
+                "prompt_id": id, "prompt": text,
+            });
+            (input, Channel::Prompt)
+        };
+        let prepared = prepare(input.to_string().as_bytes(), channel).expect("prepare");
+        record(conn, &prepared, PRINCIPAL, AUDIENCE, "2026-12-01T10:00:00Z").expect("record").expect("stored");
+    }
+
+    /// Not a test. A verified word reminder that no recorded text fires; its
+    /// body is a kept text of at least 16 bytes.
+    fn kept_reminder(conn: &rusqlite::Connection) {
+        let create = NewSourceEvent {
+            event_id: "evt_sc_1",
+            body: "check the migration notes",
+            occurred_at: "2020-01-01T00:00:00Z",
+            session_id: "terminal",
+            task_id: "",
+            trace_ids: "[]",
+            contract_version: "fieldjay-coding-test",
+            kind: "intention.create",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Verified,
+        };
+        let cue = IntentionCue::Words { words: &["rollback", "window"], task_scope: None, expires_at: None };
+        assert_eq!(intend(conn, &create, &cue).expect("intend"), IntendReport::Created);
+    }
+
+    /// Not a test. Runs `delete_on` with `what` typed again, and returns its
+    /// answer and what it printed.
+    fn delete(run: &mut super::DeleteRun, what: &str) -> (bool, String) {
+        let mut out = Vec::new();
+        let typed = format!("{what}\n");
+        let done = super::delete_on(run, what, &mut typed.as_bytes(), &mut out).expect("delete_on");
+        (done, String::from_utf8(out).expect("utf-8"))
+    }
+
+    /// How often `value` is in the file, its `-wal` and its `-shm`, counted by
+    /// a child process, so this process opens and closes no descriptor on them.
+    fn hits(path: &std::path::Path, value: &str) -> [usize; 3] {
+        ["", "-wal", "-shm"].map(|suffix| {
+            let out = std::process::Command::new("sh")
+                .args(["-c", r#"if [ -f "$1" ]; then grep -a -o "$2" "$1" | wc -l; else echo 0; fi"#, "sh"])
+                .arg(format!("{}{suffix}", path.display()))
+                .arg(value)
+                .output()
+                .expect("run sh");
+            String::from_utf8_lossy(&out.stdout).trim().parse().expect("a count")
+        })
+    }
+
+    /// The count on the scan's line for `file`: "Scan of <file>: <size> bytes,
+    /// <n> window(s) of deleted text found."
+    fn found(shown: &str, file: &str) -> u64 {
+        let start = format!("Scan of {file}: ");
+        let line = shown.lines().find(|line| line.starts_with(&start)).unwrap_or_else(|| panic!("no scan line for {file}: {shown:?}"));
+        let rest = line.split(", ").nth(1).unwrap_or_else(|| panic!("{line:?}"));
+        assert!(rest.ends_with(" window(s) of deleted text found."), "{line:?}");
+        rest.split(' ').next().expect("count").parse().expect("a number")
+    }
+
+    /// Rule 3: counts and file names only. Never the deleted text, never a
+    /// deleted event's id.
+    fn assert_no_leak(shown: &str, deleted_ids: &[&str]) {
+        for value in [IN_PROMPT, IN_TOOL].iter().chain(deleted_ids) {
+            assert!(!shown.contains(value), "{value} printed: {shown:?}");
+        }
+    }
+
+    #[test]
+    fn the_reader_case_now_reports_deleted_text_found_by_the_scan_and_is_not_clean() {
+        let (path, mut run, other) = scan_file("reader");
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+        let busy: i64 = other.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
+        assert_eq!(busy, 0);
+        other.execute_batch("BEGIN; SELECT COUNT(*) FROM source_event;").expect("read");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(!done, "{shown:?}");
+        assert!(shown.contains(LEFT), "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        // The scan reads the bytes and finds what the line above only guesses.
+        assert!(found(&shown, "coding.db") > 0, "{shown:?}");
+        assert!(shown.contains("Not clean: compaction did not complete; deleted body windows found"), "{shown:?}");
+        assert!(hits(&path, IN_PROMPT)[0] > 0);
+        assert_no_leak(&shown, &["cc-prompt-p1", "cc-tool-t1"]);
+        other.execute_batch("COMMIT").expect("end read");
+        drop(run);
+        drop(other);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn the_scan_not_the_scrub_says_not_clean_when_deleted_text_is_where_compaction_does_not_reach() {
+        let (path, mut run, other) = scan_file("planted");
+        kept_reminder(&other);
+        let body = format!("note {IN_PROMPT} for later");
+        recorded(&other, false, "p1", &body, "ses_fake");
+        // Plant the stored body past the first 32 KiB of `coding.db-shm`, a part
+        // of the wal-index SQLite does not use for a short log, so neither
+        // VACUUM nor the checkpoint touches it. A child process writes it: this
+        // process closes no descriptor on the file.
+        let shm = format!("{}-shm", path.display());
+        assert_eq!(std::fs::metadata(&shm).expect("shm").len(), 32768);
+        let status = std::process::Command::new("sh")
+            .args(["-c", r#"printf '%s' "$2" >> "$1""#, "sh", &shm, &body])
+            .status()
+            .expect("run sh");
+        assert!(status.success());
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(!done, "{shown:?}");
+        // Compaction completed, so the scrub alone would have printed clean.
+        assert!(shown.contains(COMPACTED), "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        assert_eq!((found(&shown, "coding.db"), found(&shown, "coding.db-wal")), (0, 0), "{shown:?}");
+        assert!(found(&shown, "coding.db-shm") > 0, "{shown:?}");
+        assert!(shown.contains("Not clean: deleted body windows found.\n"), "{shown:?}");
+        assert_no_leak(&shown, &["cc-prompt-p1"]);
+        drop(run);
+        drop(other);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_full_delete_prints_the_clean_line_then_the_scan_and_passes() {
+        let (path, mut run, other) = scan_file("full");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        assert!(shown.contains(&format!("{CLEAN}Scan of coding.db: ")), "{shown:?}");
+        for file in ["coding.db", "coding.db-wal", "coding.db-shm"] {
+            assert_eq!(found(&shown, file), 0, "{file} {shown:?}");
+        }
+        assert!(shown.contains("Row leftovers (trace, session and task values of the deleted events): 0 window(s) found in coding.db, 0 in coding.db-wal, 0 in coding.db-shm.\n"), "{shown:?}");
+        assert!(shown.contains("Controls: the SQLite header was found in coding.db; a window of a kept text was found in coding.db; a never-written window was found nowhere; the probe held.\n"), "{shown:?}");
+        assert!(!shown.contains("Not clean") && !shown.contains(NOTHING), "{shown:?}");
+        assert!(shown.ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
+        assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
+        assert_no_leak(&shown, &["cc-prompt-p1", "cc-tool-t1"]);
+        drop(run);
+        drop(other);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_delete_of_only_short_or_kept_text_says_the_scan_had_nothing_to_search_for() {
+        let (path, mut run, other) = scan_file("nothing");
+        // Two prompts of the same length: one body under 16 bytes, and the
+        // same trace, session and folder as the prompt that stays.
+        recorded(&other, false, "p1", "note a", "ses_fake");
+        recorded(&other, false, "p2", "note b", "ses_fake");
+        let (done, shown) = delete(&mut run, "cc-prompt-p1");
+        assert!(done, "{shown:?}");
+        assert!(shown.contains(&format!("Deleted 1 recorded prompt(s) and 0 recorded tool result(s).\n{COMPACTED}")), "{shown:?}");
+        assert!(shown.contains(NOTHING), "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        assert!(shown.contains("1 text(s) under 16 bytes not searched"), "{shown:?}");
+        drop(run);
+        drop(other);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_kept_row_in_the_same_session_does_not_make_the_delete_fail() {
+        let (path, mut run, other) = scan_file("same-session");
+        // A session id long enough to be scanned, shared by a kept prompt.
+        let session = "ses_7f3a9c21-b84e-4d6a";
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), session);
+        recorded(&other, false, "p2", "a different prompt that stays", session);
+        let (done, shown) = delete(&mut run, "cc-prompt-p1");
+        assert!(done, "{shown:?}");
+        assert!(shown.contains(CLEAN), "{shown:?}");
+        let windows = shown.lines().find(|line| line.starts_with("Windows: ")).expect("windows line");
+        let dropped: u64 = windows
+            .split(", ")
+            .find(|part| part.contains(" dropped because a kept row holds them too"))
+            .and_then(|part| part.split(' ').next()?.parse().ok())
+            .unwrap_or_else(|| panic!("{windows:?}"));
+        assert!(dropped > 0, "{windows:?}");
+        assert!(hits(&path, session).iter().sum::<usize>() > 0);
+        drop(run);
+        drop(other);
+        remove_scan_file(&path);
     }
 }
