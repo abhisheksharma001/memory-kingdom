@@ -1,4 +1,3 @@
-#![allow(dead_code, unused_imports)]
 //! The self-scan behind `delete` (P13 feature 1): find windows of deleted text in the
 //! bytes of `coding.db`, `coding.db-wal` and `coding.db-shm`, and prove the search can
 //! both find and not find. Built in IP-4; nothing calls it yet (IP-5 wires it in).
@@ -146,16 +145,73 @@ pub trait Scanner {
 
 // ---- hash ------------------------------------------------------------------------
 
-fn window_hash(_window: &[u8], _base: u64) -> u64 {
-    todo!()
+fn reduce(x: u128) -> u64 {
+    let lo = (x & MODULUS as u128) as u64;
+    let hi = (x >> 61) as u64;
+    let mut r = lo + hi;
+    r = (r & MODULUS) + (r >> 61);
+    if r >= MODULUS {
+        r -= MODULUS;
+    }
+    r
 }
 
-fn leaving_weight(_base: u64) -> u64 {
-    todo!()
+fn mulmod(a: u64, b: u64) -> u64 {
+    reduce(a as u128 * b as u128)
 }
 
-fn each_window(_data: &[u8], _base: u64, _weight: u64, _f: impl FnMut(u64, &[u8])) {
-    todo!()
+fn add_byte(h: u64, byte: u8) -> u64 {
+    let r = h + byte as u64;
+    if r >= MODULUS {
+        r - MODULUS
+    } else {
+        r
+    }
+}
+
+fn window_hash(window: &[u8], base: u64) -> u64 {
+    window.iter().fold(0, |h, &b| add_byte(mulmod(h, base), b))
+}
+
+/// base^(WINDOW - 1): the weight of the byte that leaves the window.
+fn leaving_weight(base: u64) -> u64 {
+    (1..WINDOW).fold(1, |p, _| mulmod(p, base))
+}
+
+fn roll(h: u64, out: u8, incoming: u8, base: u64, weight: u64) -> u64 {
+    let without = h + MODULUS - mulmod(out as u64, weight);
+    let without = if without >= MODULUS { without - MODULUS } else { without };
+    add_byte(mulmod(without, base), incoming)
+}
+
+/// Calls `f(hash, window)` for every 16-byte window of `data`, in order.
+fn each_window(data: &[u8], base: u64, weight: u64, mut f: impl FnMut(u64, &[u8])) {
+    if data.len() < WINDOW {
+        return;
+    }
+    let mut h = window_hash(&data[..WINDOW], base);
+    for i in 0..=data.len() - WINDOW {
+        f(h, &data[i..i + WINDOW]);
+        if i + WINDOW < data.len() {
+            h = roll(h, data[i], data[i + WINDOW], base, weight);
+        }
+    }
+}
+
+/// Window start offsets for a text of `len` bytes: stride 8 from 0, plus one ending at the last byte.
+fn window_offsets(len: usize) -> impl Iterator<Item = usize> {
+    let last = len.checked_sub(WINDOW);
+    let strided = last.into_iter().flat_map(|last| (0..=last).step_by(STRIDE));
+    let tail = last.filter(|last| last % STRIDE != 0);
+    strided.chain(tail)
+}
+
+fn distinct_bytes(window: &[u8]) -> usize {
+    let mut seen = [false; 256];
+    for &b in window {
+        seen[b as usize] = true;
+    }
+    seen.iter().filter(|&&s| s).count()
 }
 
 // ---- building the index ----------------------------------------------------------
@@ -163,62 +219,222 @@ fn each_window(_data: &[u8], _base: u64, _weight: u64, _f: impl FnMut(u64, &[u8]
 /// Collects the deleted texts and the controls, then `build`s the lookup.
 pub struct IndexBuilder {
     base: u64,
+    texts: Vec<Box<[u8]>>,
+    classes: Vec<Class>,
+    entries: Vec<Entry>,
+    stats: Stats,
 }
 
 impl IndexBuilder {
-    pub fn new(_base: u64) -> Result<Self, ScanError> {
-        todo!()
+    /// `base` is the hash base for this run (IP-5 draws it from SQLite `randomblob`).
+    /// A base under `MIN_BASE` or at or over 2^61 - 1 is refused.
+    pub fn new(base: u64) -> Result<Self, ScanError> {
+        if !(MIN_BASE..MODULUS - 1).contains(&base) {
+            return Err(ScanError::DegenerateBase);
+        }
+        Ok(Self::with_base(base))
     }
 
+    /// Tests only: any base, to force hash collisions.
     #[cfg(test)]
-    fn new_forced(_base: u64) -> Self {
-        todo!()
+    fn new_forced(base: u64) -> Self {
+        Self::with_base(base)
     }
 
-    pub fn add_text(&mut self, _kind: TextKind, _bytes: &[u8]) -> Result<(), ScanError> {
-        todo!()
+    fn with_base(base: u64) -> Self {
+        let mut builder = IndexBuilder {
+            base,
+            texts: Vec::new(),
+            classes: Vec::new(),
+            entries: Vec::new(),
+            stats: Stats::default(),
+        };
+        builder.push_control(Class::Header, SQLITE_HEADER);
+        builder
     }
 
-    pub fn add_kept_control(&mut self, _window: [u8; WINDOW]) {
-        todo!()
+    fn push_control(&mut self, class: Class, window: [u8; WINDOW]) {
+        let text = self.texts.len() as u32;
+        self.entries.push(Entry { hash: window_hash(&window, self.base), text, offset: 0 });
+        self.texts.push(Box::new(window));
+        self.classes.push(class);
     }
 
-    pub fn add_negative_control(&mut self, _window: [u8; WINDOW]) {
-        todo!()
+    /// Cuts `bytes` into windows and indexes them. The bytes are copied in.
+    pub fn add_text(&mut self, kind: TextKind, bytes: &[u8]) -> Result<(), ScanError> {
+        if bytes.len() < WINDOW {
+            self.stats.too_short_texts += 1;
+            return Ok(());
+        }
+        if u32::try_from(bytes.len()).is_err() || u32::try_from(self.texts.len()).is_err() {
+            return Err(ScanError::TooLarge);
+        }
+        let text = self.texts.len() as u32;
+        let before = self.entries.len();
+        for offset in window_offsets(bytes.len()) {
+            let window = &bytes[offset..offset + WINDOW];
+            self.stats.windows_made += 1;
+            if distinct_bytes(window) < MIN_DISTINCT {
+                self.stats.low_variety += 1;
+                continue;
+            }
+            self.entries.push(Entry { hash: window_hash(window, self.base), text, offset: offset as u32 });
+        }
+        if self.entries.len() > before {
+            self.texts.push(bytes.into());
+            self.classes.push(match kind {
+                TextKind::Body => Class::Body,
+                TextKind::Metadata => Class::Metadata,
+            });
+        }
+        Ok(())
     }
 
-    pub fn build(self) -> WindowIndex {
-        todo!()
+    /// A 16-byte window of a body that stays: it must be found in `coding.db`.
+    pub fn add_kept_control(&mut self, window: [u8; WINDOW]) {
+        self.stats.kept_control_supplied = true;
+        self.push_control(Class::KeptBody, window);
+    }
+
+    /// A 16-byte window that was never written (random): it must be found nowhere.
+    pub fn add_negative_control(&mut self, window: [u8; WINDOW]) {
+        self.stats.negative_control_supplied = true;
+        self.push_control(Class::Negative, window);
+    }
+
+    pub fn build(mut self) -> WindowIndex {
+        self.entries.sort_unstable_by_key(|e| e.hash);
+        let dropped = vec![0u64; self.entries.len().div_ceil(64)];
+        WindowIndex {
+            base: self.base,
+            weight: leaving_weight(self.base),
+            texts: self.texts,
+            classes: self.classes,
+            entries: self.entries,
+            dropped,
+            stats: self.stats,
+            chunk: DEFAULT_CHUNK,
+        }
     }
 }
 
-/// The lookup. Holds deleted text: no `Debug`, no `Display`.
+// ---- the index -------------------------------------------------------------------
+
+/// The lookup: sorted (hash, text, offset) entries into the held texts, a bit per entry
+/// for "dropped", and the controls. Holds deleted text: no `Debug`, no `Display`.
 pub struct WindowIndex {
     base: u64,
+    weight: u64,
+    texts: Vec<Box<[u8]>>,
+    classes: Vec<Class>,
+    entries: Vec<Entry>,
+    dropped: Vec<u64>,
+    stats: Stats,
+    chunk: usize,
 }
 
 impl WindowIndex {
     pub fn stats(&self) -> Stats {
-        todo!()
+        self.stats
     }
 
-    pub fn set_chunk_size(&mut self, _chunk: usize) {
-        todo!()
+    /// New bytes read per chunk (at least 1). Tests use small values to put chunk edges
+    /// inside windows.
+    pub fn set_chunk_size(&mut self, chunk: usize) {
+        self.chunk = chunk.max(1);
     }
 
-    pub fn drop_kept(&mut self, _value: &[u8]) -> u64 {
-        todo!()
+    fn is_dropped(&self, i: usize) -> bool {
+        (self.dropped[i / 64] >> (i % 64)) & 1 == 1
     }
 
-    fn scan_chunked(&self, _reader: &mut dyn Read, _chunk: usize) -> io::Result<Counts> {
-        todo!()
+    fn class_of(&self, i: usize) -> Class {
+        self.classes[self.entries[i].text as usize]
+    }
+
+    fn bytes_of(&self, i: usize) -> &[u8] {
+        let e = &self.entries[i];
+        let start = e.offset as usize;
+        &self.texts[e.text as usize][start..start + WINDOW]
+    }
+
+    /// Indexes of live entries whose hash is `h` and whose bytes equal `window`.
+    fn matches<'a>(&'a self, h: u64, window: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
+        let start = self.entries.partition_point(|e| e.hash < h);
+        (start..self.entries.len())
+            .take_while(move |&i| self.entries[i].hash == h)
+            .filter(move |&i| !self.is_dropped(i) && self.bytes_of(i) == window)
+    }
+
+    /// Drops every indexed window that `value` (a value that stays in the database) also
+    /// holds, byte for byte, and returns how many were dropped now. Controls are never dropped.
+    pub fn drop_kept(&mut self, value: &[u8]) -> u64 {
+        let mut found = Vec::new();
+        each_window(value, self.base, self.weight, |h, window| {
+            found.extend(self.matches(h, window).filter(|&i| !self.class_of(i).is_control()));
+        });
+        let mut newly = 0;
+        for i in found {
+            if !self.is_dropped(i) {
+                self.dropped[i / 64] |= 1 << (i % 64);
+                newly += 1;
+            }
+        }
+        self.stats.dropped += newly;
+        newly
+    }
+
+    fn scan_chunked(&self, reader: &mut dyn Read, chunk: usize) -> io::Result<Counts> {
+        let mut counts = Counts::default();
+        // `buf` holds the carried overlap, then the new bytes. Every window in it ends in
+        // the new part (the carry is under 16 bytes), so each window is seen once.
+        let mut buf: Vec<u8> = Vec::with_capacity(OVERLAP + chunk);
+        loop {
+            let carry = buf.len();
+            buf.resize(carry + chunk, 0);
+            let n = read_full(reader, &mut buf[carry..])?;
+            buf.truncate(carry + n);
+            counts.size += n as u64;
+            each_window(&buf, self.base, self.weight, |h, window| {
+                let mut seen = 0u8;
+                for i in self.matches(h, window) {
+                    seen |= 1 << self.class_of(i) as u8;
+                }
+                if seen != 0 {
+                    counts.body += ((seen >> Class::Body as u8) & 1) as u64;
+                    counts.metadata += ((seen >> Class::Metadata as u8) & 1) as u64;
+                    counts.header += ((seen >> Class::Header as u8) & 1) as u64;
+                    counts.kept_body += ((seen >> Class::KeptBody as u8) & 1) as u64;
+                    counts.negative += ((seen >> Class::Negative as u8) & 1) as u64;
+                }
+            });
+            if n < chunk {
+                return Ok(counts);
+            }
+            let cut = buf.len().saturating_sub(OVERLAP);
+            buf.drain(..cut);
+        }
     }
 }
 
 impl Scanner for WindowIndex {
-    fn scan(&self, _reader: &mut dyn Read) -> io::Result<Counts> {
-        todo!()
+    fn scan(&self, reader: &mut dyn Read) -> io::Result<Counts> {
+        self.scan_chunked(reader, self.chunk)
     }
+}
+
+/// Fills `buf` unless the stream ends first; returns the bytes read.
+fn read_full(reader: &mut dyn Read, buf: &mut [u8]) -> io::Result<usize> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match reader.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(filled)
 }
 
 // ---- the verdict -----------------------------------------------------------------
@@ -296,14 +512,57 @@ impl Verdict {
     }
 }
 
-/// Runs `scanner` over the three files and decides.
+/// Runs `scanner` over the three files and decides. `stats` comes from the index that
+/// built the scanner. A read error is an `Err`: the caller treats it as not verified.
 pub fn verify(
-    _scanner: &dyn Scanner,
-    _stats: Stats,
-    _files: Files<'_>,
-    _compaction_completed: bool,
+    scanner: &dyn Scanner,
+    stats: Stats,
+    files: Files<'_>,
+    compaction_completed: bool,
 ) -> io::Result<Verdict> {
-    todo!()
+    let db = scanner.scan(files.db)?;
+    let wal = scanner.scan(files.wal)?;
+    let shm = scanner.scan(files.shm)?;
+    let report = |name, c: &Counts| FileReport { name, size: c.size, body_finds: c.body, metadata_finds: c.metadata };
+    let body_finds = db.body + wal.body + shm.body;
+    let metadata_finds = db.metadata + wal.metadata + shm.metadata;
+    let header_control_held = db.header >= 1;
+    let kept_control_held = stats.kept_control_supplied.then_some(db.kept_body >= 1);
+    let negative_found = db.negative + wal.negative + shm.negative;
+    let negative_control_held = stats.negative_control_supplied && negative_found == 0;
+
+    let mut failures = Vec::new();
+    if !compaction_completed {
+        failures.push(Failure::CompactionIncomplete);
+    }
+    if body_finds > 0 {
+        failures.push(Failure::BodyFound);
+    }
+    if metadata_finds > 0 {
+        failures.push(Failure::MetadataFound);
+    }
+    if !header_control_held {
+        failures.push(Failure::HeaderControl);
+    }
+    if kept_control_held == Some(false) {
+        failures.push(Failure::KeptControl);
+    }
+    if !stats.negative_control_supplied {
+        failures.push(Failure::NegativeControlMissing);
+    } else if negative_found > 0 {
+        failures.push(Failure::NegativeControlFound);
+    }
+    Ok(Verdict {
+        files: [report(DB_NAME, &db), report(WAL_NAME, &wal), report(SHM_NAME, &shm)],
+        stats,
+        body_finds,
+        metadata_finds,
+        compaction_completed,
+        header_control_held,
+        kept_control_held,
+        negative_control_held,
+        failures,
+    })
 }
 
 #[cfg(test)]
@@ -473,7 +732,7 @@ mod tests {
             }
         }
         let idx = index(BASE, &[]);
-        let err = idx.scan(&mut Broken).err().expect("error");
+        let err = idx.scan(&mut Broken).expect_err("error");
         assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
     }
 
@@ -924,9 +1183,9 @@ mod tests {
             }
             for p in 0..=haystack.len() - 16 {
                 let window = &haystack[p..p + 16];
-                for class in 0..5 {
+                for (class, slot) in out.iter_mut().enumerate() {
                     if self.windows.iter().any(|(c, w)| *c == class && w == window) {
-                        out[class] += 1;
+                        *slot += 1;
                     }
                 }
             }
