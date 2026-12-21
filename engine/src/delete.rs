@@ -249,13 +249,17 @@ pub fn delete_and_index(
 /// from SQLite's `randomblob` (no new crate).
 fn index_builder(tx: &Transaction<'_>) -> Result<IndexBuilder, DeleteError> {
     let random: Vec<u8> = tx.query_row("SELECT randomblob(8)", [], |row| row.get(0))?;
-    let random = u64::from_le_bytes(random.try_into().unwrap_or_default());
-    // 2^61 - 1 is the hash's modulus; `IndexBuilder::new` takes 256 to 2^61 - 3.
-    let base = MIN_BASE + random % ((1u64 << 61) - 2 - MIN_BASE);
+    let base = hash_base(u64::from_le_bytes(random.try_into().unwrap_or_default()));
     let mut builder = IndexBuilder::new(base).map_err(DeleteError::Scan)?;
     let negative: Vec<u8> = tx.query_row("SELECT randomblob(?1)", [WINDOW as i64], |row| row.get(0))?;
     builder.add_negative_control(negative.try_into().unwrap_or_default());
     Ok(builder)
+}
+
+/// A random number mapped onto every base `IndexBuilder::new` accepts, 256 to
+/// 2^61 - 3 (2^61 - 1 is the hash's modulus).
+fn hash_base(random: u64) -> u64 {
+    MIN_BASE + random % ((1u64 << 61) - 2 - MIN_BASE)
 }
 
 /// Runs every TEXT and BLOB value of every table, and every column of
@@ -930,5 +934,18 @@ mod tests {
             drop(b);
             remove(&path);
         }
+    }
+
+    #[test]
+    fn the_hash_base_covers_every_base_the_index_accepts_and_no_other() {
+        use super::hash_base;
+        use crate::scan::IndexBuilder;
+        let top = (1u64 << 61) - 3;
+        let span = top - 256 + 1;
+        for (random, base) in [(0, 256), (1000, 1256), (span - 1, top), (span, 256), (u64::MAX, 256 + u64::MAX % span)] {
+            assert_eq!(hash_base(random), base, "{random}");
+            assert!(IndexBuilder::new(base).is_ok(), "{base}");
+        }
+        assert!(IndexBuilder::new(top + 1).is_err() && IndexBuilder::new(255).is_err());
     }
 }

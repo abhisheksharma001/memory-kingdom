@@ -1504,4 +1504,54 @@ mod tests {
         drop(other);
         remove_scan_file(&path);
     }
+
+    #[test]
+    fn a_delete_of_only_low_variety_or_kept_text_also_has_nothing_to_search_for() {
+        let (path, mut run, other) = scan_file("low-variety");
+        // Every window of the deleted body has under 6 different bytes; the
+        // kept prompt has the same length, so the same trace, session and folder.
+        recorded(&other, false, "p1", &"a".repeat(24), "ses_fake");
+        recorded(&other, false, "p2", &"b".repeat(24), "ses_fake");
+        let (done, shown) = delete(&mut run, "cc-prompt-p1");
+        assert!(done, "{shown:?}");
+        assert!(shown.contains(NOTHING), "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        assert!(shown.contains(" made from the deleted text, 2 low-variety and not searched, "), "{shown:?}");
+        drop(run);
+        drop(other);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_file_the_scan_cannot_open_is_not_clean_and_a_missing_one_is_read_as_empty() {
+        use std::os::unix::fs::PermissionsExt;
+        // Unreadable `-wal`: the scan cannot run, so no clean line.
+        let (path, mut run, other) = scan_file("unreadable");
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        // The program's connection reads once, so it holds its own handle on
+        // the log before the file's mode is taken away.
+        let rows: i64 = run.conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("read");
+        assert_eq!(rows, 1);
+        let wal = format!("{}-wal", path.display());
+        std::fs::set_permissions(&wal, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+        let (done, shown) = delete(&mut run, "recorded");
+        std::fs::set_permissions(&wal, std::fs::Permissions::from_mode(0o600)).expect("chmod back");
+        assert!(!done, "{shown:?}");
+        assert!(shown.contains("Not clean: the scan could not read the files, so it cannot show that the deleted text is gone.\n"), "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        drop(run);
+        drop(other);
+        remove_scan_file(&path);
+        // Missing `-shm` (removed by name while the connections keep theirs):
+        // scanned as an empty file, not an error.
+        let (path, mut run, other) = scan_file("missing");
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        std::fs::remove_file(format!("{}-shm", path.display())).expect("remove shm");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        assert!(shown.contains("Scan of coding.db-shm: 0 bytes, 0 window(s) of deleted text found.\n"), "{shown:?}");
+        drop(run);
+        drop(other);
+        remove_scan_file(&path);
+    }
 }
