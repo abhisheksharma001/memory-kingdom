@@ -577,9 +577,16 @@ pub fn verify_index(index: &WindowIndex, files: Files<'_>, compaction_completed:
 /// checked for variety, so a caller who supplies a control of 16 zero bytes (or a
 /// window made of zero bytes and a header prefix) makes the probe fail. That fails
 /// safe: the verdict is "not clean", never a false "clean".
+/// The probe's bytes: `PROBE_HEADER_AT` zero bytes, then `SQLITE_HEADER`.
+fn probe_stream() -> impl Read {
+    io::repeat(0).take(PROBE_HEADER_AT as u64).chain(&SQLITE_HEADER[..])
+}
+
+/// Where the header starts in the probe: 5 bytes before the end of a default-size chunk.
+const PROBE_HEADER_AT: usize = DEFAULT_CHUNK - 5;
+
 fn run_probe(scanner: &dyn Scanner) -> io::Result<bool> {
-    let mut probe = io::repeat(0).take((DEFAULT_CHUNK - 5) as u64).chain(&SQLITE_HEADER[..]);
-    let c = scanner.scan(&mut probe)?;
+    let c = scanner.scan(&mut probe_stream())?;
     Ok(c.header == 1 && c.body == 0 && c.metadata == 0 && c.kept_body == 0 && c.negative == 0)
 }
 
@@ -1232,6 +1239,15 @@ mod tests {
         let v = verdict_of(&idx, idx.stats(), &db, b"", b"", true);
         assert!(v.probe_held);
         assert_eq!(v.failures, vec![Failure::BodyFound]);
+    }
+
+    #[test]
+    fn the_probe_puts_the_header_at_a_non_zero_offset_across_the_default_chunk_edge() {
+        let mut bytes = Vec::new();
+        probe_stream().read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes.len(), DEFAULT_CHUNK - 5 + WINDOW);
+        assert_eq!(&bytes[DEFAULT_CHUNK - 5..], &SQLITE_HEADER[..]);
+        assert!(bytes[..DEFAULT_CHUNK - 5].iter().all(|&b| b == 0));
     }
 
     #[test]
