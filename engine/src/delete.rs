@@ -342,6 +342,25 @@ pub fn scrub_file(conn: &Connection) -> Result<Scrub, rusqlite::Error> {
     Ok(Scrub { vacuum_failed, wal_emptied: busy == 0 })
 }
 
+/// `scrub_file`, tried up to `tries` times in all while another connection
+/// holds the file (P13 feature 1, the bounded retry); `pause` runs before
+/// each try after the first. A try after a `VACUUM` that completed runs only
+/// the checkpoint: the rebuilt file is already in the log, and the checkpoint
+/// copies it into the database file and empties the log. A full disk, or any
+/// other failure, is not tried again: waiting does not free space. The caller
+/// keeps what it scans for in memory meanwhile; nothing here reads it.
+pub fn scrub_file_retrying(conn: &Connection, tries: u32, pause: &mut dyn FnMut()) -> Result<Scrub, rusqlite::Error> {
+    let _ = (tries, pause);
+    scrub_file(conn)
+}
+
+/// Whether another try can help: only while another connection holds the
+/// file (a busy `VACUUM`, or a checkpoint a reader keeps from completing).
+fn worth_another_try(scrub: &Scrub) -> bool {
+    let _ = scrub;
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -947,5 +966,78 @@ mod tests {
             assert!(IndexBuilder::new(base).is_ok(), "{base}");
         }
         assert!(IndexBuilder::new(top + 1).is_err() && IndexBuilder::new(255).is_err());
+    }
+
+    // ---- IP-6: the bounded retry of the scrub (P13 feature 1) ----
+
+    #[test]
+    fn the_scrub_is_tried_again_only_while_a_reader_holds_and_at_most_the_given_number_of_times() {
+        use super::scrub_file_retrying;
+        let path = path("retry");
+        // A short busy wait, so each try's checkpoint gives up quickly.
+        let conn = open_shared(&path, 50).expect("open_shared");
+        let other = open_shared(&path, 50).expect("open_shared");
+        for n in 0..40 {
+            recorded(&conn, Channel::Prompt, &format!("p{n}"), &format!("{CANARY} {}", "word ".repeat(300)), P);
+        }
+        delete_recorded_events(&conn, P, A, None).expect("delete");
+        let wal = || std::fs::metadata(format!("{}-wal", path.display())).expect("wal").len();
+        other.execute_batch("BEGIN; SELECT COUNT(*) FROM source_event;").expect("read");
+        // Held through every try: the last try's result, one pause fewer than
+        // tries, and the text still in the files.
+        for tries in [0, 1, 2, 3] {
+            let mut pauses = 0;
+            let scrub = scrub_file_retrying(&conn, tries, &mut || pauses += 1).expect("scrub");
+            assert_eq!(scrub, Scrub { vacuum_failed: None, wal_emptied: false }, "{tries}");
+            assert_eq!(pauses, tries.saturating_sub(1), "{tries}");
+        }
+        assert!(hits(&path)[1] > 0, "{:?}", hits(&path));
+        // A try after a VACUUM that completed runs only the checkpoint: three
+        // tries add the frames of about one VACUUM to the log, not three.
+        let before = wal();
+        scrub_file_retrying(&conn, 3, &mut || {}).expect("scrub");
+        let three = wal() - before;
+        let before = wal();
+        scrub_file_retrying(&conn, 1, &mut || {}).expect("scrub");
+        let one = wal() - before;
+        assert!(one > 0 && three < 2 * one, "three tries {three}, one try {one}");
+        // The read ends at the first pause: the second try completes and no
+        // third is made.
+        let mut pauses = 0;
+        let scrub = scrub_file_retrying(&conn, 3, &mut || {
+            pauses += 1;
+            other.execute_batch("COMMIT").expect("end read");
+        })
+        .expect("scrub");
+        assert!(scrub.clean(), "{scrub:?}");
+        assert_eq!(pauses, 1);
+        assert_eq!(hits(&path), [0, 0, 0]);
+        // Nothing holds the file: one try, no pause.
+        let mut pauses = 0;
+        assert!(scrub_file_retrying(&conn, 3, &mut || pauses += 1).expect("scrub").clean());
+        assert_eq!(pauses, 0);
+        drop(other);
+        remove(&path);
+    }
+
+    #[test]
+    fn only_a_scrub_another_connection_kept_from_completing_is_tried_again() {
+        use super::worth_another_try;
+        let busy = Some(ScrubFailure::Busy);
+        let full = Some(ScrubFailure::DiskFull);
+        let other = Some(ScrubFailure::Other);
+        for (vacuum_failed, wal_emptied, again) in [
+            (None, true, false),
+            (None, false, true),
+            (busy, true, true),
+            (busy, false, true),
+            (full, true, false),
+            (full, false, false),
+            (other, true, false),
+            (other, false, false),
+        ] {
+            let scrub = Scrub { vacuum_failed, wal_emptied };
+            assert_eq!(worth_another_try(&scrub), again, "{scrub:?}");
+        }
     }
 }

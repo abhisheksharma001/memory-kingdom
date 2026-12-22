@@ -86,7 +86,7 @@
 //! calls it.
 
 use fieldjay_engine::delete::{
-    delete_and_index, recorded_counts, scrub_file, DeleteError, Scrub, ScrubFailure,
+    delete_and_index, recorded_counts, scrub_file_retrying, DeleteError, Scrub, ScrubFailure,
 };
 use fieldjay_engine::scan::{verify_index, Files, Verdict, WindowIndex};
 use fieldjay_engine::RebuildError;
@@ -603,6 +603,14 @@ fn delete_error_line(error: &DeleteError) -> String {
 /// Compaction completed, without a claim about the bytes.
 const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.";
 
+/// The scrub runs this many times in all while another program holds the
+/// file, with `SCRUB_PAUSE` before each try after the first (P13 feature 1).
+/// Each try's checkpoint already waits up to `BUSY_MS` for readers, so with a
+/// reader held throughout the delete waits about 3 x 2 s + 2 x 0.25 s, and a
+/// short read of a hook ends well inside that.
+const SCRUB_TRIES: u32 = 3;
+const SCRUB_PAUSE: Duration = Duration::from_millis(250);
+
 /// Opens `coding.db`, `coding.db-wal` and `coding.db-shm` next to `conn`'s
 /// file into `files`, while `conn` is open. A file that does not exist is
 /// `None` and is scanned as empty. Refuses, changing nothing, when `files`
@@ -685,6 +693,19 @@ fn scan_lines(verdict: &Verdict) -> String {
 /// nothing when `what` is not typed again exactly, and then does not scrub
 /// either.
 fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
+    delete_with_pause(run, what, input, out, &mut || std::thread::sleep(SCRUB_PAUSE))
+}
+
+/// `delete_on` with `pause` run between the scrub's tries in place of the
+/// `SCRUB_PAUSE` sleep, so a test can end another connection's read there
+/// without a timed wait.
+fn delete_with_pause(
+    run: &mut DeleteRun,
+    what: &str,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    pause: &mut dyn FnMut(),
+) -> Result<bool, String> {
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
     let only = (what != "recorded").then_some(what);
@@ -731,7 +752,7 @@ fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut
             )
             .map_err(shown)?;
         }
-        let scrub = scrub_file(conn)
+        let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
             .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
         let verdict = scan_three(conn, &mut run.scan_files, &index, scrub.clean());
         drop(index);
@@ -763,7 +784,7 @@ fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut
         write!(out, "{NOT_REACHED}").map_err(shown)?;
         return Ok(passed);
     }
-    let scrub = scrub_file(conn)
+    let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
         .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
     writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
     write!(out, "{NOT_REACHED}").map_err(shown)?;
@@ -1602,6 +1623,122 @@ mod tests {
         assert!(done, "{shown:?}");
         assert!(!shown.contains(CLEAN), "{shown:?}");
         assert!(shown.contains(NOTHING), "{shown:?}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    // ---- IP-6: the bounded retry, and the rerun that cannot scan ----
+
+    /// The rerun's line for the scan (P13 section 5, open decision D-3).
+    const NOT_RUN: &str = "scan: not run, deleted text is no longer known\n";
+    /// The rerun's first line when nothing recorded is left.
+    const NONE_LEFT: &str = "No recorded prompt or tool result of this coding agent is left to delete.\n";
+
+    /// Not a test. `delete_with_pause` with `what` typed again; `pause` runs
+    /// where the program would wait between the scrub's tries.
+    fn delete_pausing(run: &mut super::DeleteRun, what: &str, pause: &mut dyn FnMut()) -> (bool, String) {
+        let mut out = Vec::new();
+        let typed = format!("{what}\n");
+        let done = super::delete_with_pause(run, what, &mut typed.as_bytes(), &mut out, pause).expect("delete_with_pause");
+        (done, String::from_utf8(out).expect("utf-8"))
+    }
+
+    /// Not a test. `scan_file` with a kept reminder, a recorded prompt and a
+    /// recorded tool result, all copied into the database file, and the
+    /// second connection holding a read. The program's own busy wait is cut
+    /// to 50 ms, so a try whose checkpoint the read blocks ends quickly.
+    fn file_with_a_reader(name: &str) -> (std::path::PathBuf, super::DeleteRun, rusqlite::Connection) {
+        let (path, run, other) = scan_file(name);
+        kept_reminder(&other);
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+        let busy: i64 = other.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0)).expect("checkpoint");
+        assert_eq!(busy, 0);
+        run.conn.busy_timeout(std::time::Duration::from_millis(50)).expect("busy timeout");
+        other.execute_batch("BEGIN; SELECT COUNT(*) FROM source_event;").expect("read");
+        (path, run, other)
+    }
+
+    #[test]
+    fn a_reader_that_ends_between_tries_lets_the_same_run_complete_and_pass() {
+        let (path, mut run, other) = file_with_a_reader("retry-ends");
+        let mut pauses = 0;
+        let (done, shown) = delete_pausing(&mut run, "recorded", &mut || {
+            pauses += 1;
+            if pauses == 1 {
+                other.execute_batch("COMMIT").expect("end read");
+            }
+        });
+        assert!(done, "{shown:?}");
+        assert_eq!(pauses, 1, "{shown:?}");
+        assert!(shown.contains(&format!("{CLEAN}Scan of coding.db: ")), "{shown:?}");
+        assert!(!shown.contains(LEFT) && !shown.contains("Not clean"), "{shown:?}");
+        for file in ["coding.db", "coding.db-wal", "coding.db-shm"] {
+            assert_eq!(found(&shown, file), 0, "{file} {shown:?}");
+        }
+        assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
+        assert_eq!(hits(&path, IN_TOOL), [0, 0, 0]);
+        assert_no_leak(&shown, &["cc-prompt-p1", "cc-tool-t1"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_reader_held_through_every_try_is_not_clean_and_the_scan_counts_what_is_left() {
+        let (path, mut run, other) = file_with_a_reader("retry-held");
+        let mut pauses = 0;
+        let (done, shown) = delete_pausing(&mut run, "recorded", &mut || pauses += 1);
+        assert!(!done, "{shown:?}");
+        assert_eq!(pauses, super::SCRUB_TRIES - 1, "{shown:?}");
+        assert!(shown.contains(LEFT), "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        assert!(found(&shown, "coding.db") > 0, "{shown:?}");
+        assert!(shown.contains("Not clean: compaction did not complete; deleted body windows found"), "{shown:?}");
+        assert!(hits(&path, IN_PROMPT)[0] > 0);
+        assert_no_leak(&shown, &["cc-prompt-p1", "cc-tool-t1"]);
+        other.execute_batch("COMMIT").expect("end read");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_rerun_after_a_reader_says_the_scan_did_not_run_and_never_prints_the_clean_line() {
+        let (path, mut run, other) = file_with_a_reader("rerun");
+        let (done, shown) = delete_pausing(&mut run, "recorded", &mut || {});
+        assert!(!done && shown.contains(LEFT), "{shown:?}");
+        // Again while the read still holds: the same tries, still not
+        // compacted, exit 1, and no scan, since the deleted text is gone from
+        // memory with the first run.
+        let mut pauses = 0;
+        let (done, shown) = delete_pausing(&mut run, "recorded", &mut || pauses += 1);
+        assert!(!done, "{shown:?}");
+        assert_eq!(pauses, super::SCRUB_TRIES - 1, "{shown:?}");
+        assert_eq!(shown, format!("{NONE_LEFT}{LEFT}{NOT_RUN}{}", super::NOT_REACHED));
+        assert!(hits(&path, IN_PROMPT)[0] > 0);
+        // Again, and the read ends between tries: compacted, exit 0 (D-3),
+        // still no scan and no clean line, although the text is now gone.
+        let mut pauses = 0;
+        let (done, shown) = delete_pausing(&mut run, "recorded", &mut || {
+            pauses += 1;
+            if pauses == 1 {
+                other.execute_batch("COMMIT").expect("end read");
+            }
+        });
+        assert!(done, "{shown:?}");
+        assert_eq!(pauses, 1, "{shown:?}");
+        assert_eq!(shown, format!("{NONE_LEFT}{COMPACTED}{NOT_RUN}{}", super::NOT_REACHED));
+        assert!(!shown.contains(CLEAN) && !shown.contains("Scan of"), "{shown:?}");
+        assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
+        // An unknown id takes the same path.
+        let (done, shown) = delete_pausing(&mut run, "cc-tool-none", &mut || {});
+        assert!(done, "{shown:?}");
+        assert_eq!(
+            shown,
+            format!("No recorded event cc-tool-none in this audience. Nothing was deleted.\n{COMPACTED}{NOT_RUN}{}", super::NOT_REACHED)
+        );
         drop(other);
         drop(run);
         remove_scan_file(&path);
