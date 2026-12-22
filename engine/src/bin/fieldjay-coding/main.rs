@@ -59,8 +59,12 @@
 //! printed only over such a scan that searched for at least one window of a
 //! deleted body; with none (every deleted body too short, low-variety or also
 //! held by a kept row, whatever trace, session or task windows are left) it
-//! says so and exits 0 (owner decision D-093). The run with nothing left to
-//! delete does not scan yet (IP-6). No hook and no MCP tool calls it.
+//! says so and exits 0 (owner decision D-093). While another program holds
+//! the file, the compaction is tried up to three times in all, the deleted
+//! text's windows still in memory, and the scan runs once, after the last try
+//! (IP-6). The run with nothing left to delete has no deleted text to scan
+//! for: it prints that the scan did not run, never the clean line, and exits
+//! 0 when compaction completed. No hook and no MCP tool calls it.
 //!
 //! `fieldjay-coding growth` is the owner's read-only growth report (F-51.13):
 //! for the coding principal and audience, the events and their body bytes in
@@ -611,6 +615,9 @@ const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.
 const SCRUB_TRIES: u32 = 3;
 const SCRUB_PAUSE: Duration = Duration::from_millis(250);
 
+/// The scan's line on a run with nothing left to delete (P13 section 5).
+const NOT_RUN: &str = "scan: not run, deleted text is no longer known";
+
 /// Opens `coding.db`, `coding.db-wal` and `coding.db-shm` next to `conn`'s
 /// file into `files`, while `conn` is open. A file that does not exist is
 /// `None` and is scanned as empty. Refuses, changing nothing, when `files`
@@ -688,10 +695,11 @@ fn scan_lines(verdict: &Verdict) -> String {
 /// Show how many recorded events `what` (`recorded`, or one event id) names,
 /// ask for `what` again on `input`, then delete, scrub, scan, and print the
 /// receipt. `Ok(true)` when compaction completed and the scan passed. When
-/// none is left, ask nothing and only scrub; then `Ok(true)` when compaction
-/// completed (no scan: the deleted text is no longer known; IP-6). Deletes
-/// nothing when `what` is not typed again exactly, and then does not scrub
-/// either.
+/// none is left, ask nothing and only scrub; then say the scan did not run
+/// (the deleted text is no longer known), never print the clean line, and
+/// `Ok(true)` when compaction completed (IP-6). The scrub is tried up to
+/// `SCRUB_TRIES` times while another program holds the file. Deletes nothing
+/// when `what` is not typed again exactly, and then does not scrub either.
 fn delete_on(run: &mut DeleteRun, what: &str, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
     delete_with_pause(run, what, input, out, &mut || std::thread::sleep(SCRUB_PAUSE))
 }
@@ -786,7 +794,15 @@ fn delete_with_pause(
     }
     let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
         .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
-    writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
+    // The deleted text is no longer known, so there is nothing to scan for and
+    // the clean line is never printed; exit 0 when compaction completed (P13
+    // section 5, open decision D-3).
+    if scrub.clean() {
+        writeln!(out, "{COMPACTED}").map_err(shown)?;
+    } else {
+        writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
+    }
+    writeln!(out, "{NOT_RUN}").map_err(shown)?;
     write!(out, "{NOT_REACHED}").map_err(shown)?;
     Ok(scrub.clean())
 }
@@ -1300,7 +1316,7 @@ mod tests {
     const LEFT: &str = "Another program has the file open (a running Claude Code session), so the file was not compacted or its write-ahead log not emptied: deleted text may still be in coding.db and coding.db-wal. Close the sessions and run the same command again.\n";
     /// Compaction completed, but the scan does not let the program say more.
     const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.\n";
-    /// Owner decision D-093: no live window, so no clean line.
+    /// Owner decision D-093: no live body window, so no clean line.
     const NOTHING: &str = "The scan had nothing of the deleted text to search for: every deleted body was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.\n";
     /// Made-up values no redaction rule knows, so the recorder stores them.
     const IN_PROMPT: &str = "zqxjscanprompt1";

@@ -348,17 +348,28 @@ pub fn scrub_file(conn: &Connection) -> Result<Scrub, rusqlite::Error> {
 /// the checkpoint: the rebuilt file is already in the log, and the checkpoint
 /// copies it into the database file and empties the log. A full disk, or any
 /// other failure, is not tried again: waiting does not free space. The caller
-/// keeps what it scans for in memory meanwhile; nothing here reads it.
+/// keeps what it scans for in memory meanwhile; nothing here reads it. The
+/// first try always runs, so `tries` 0 is one try.
 pub fn scrub_file_retrying(conn: &Connection, tries: u32, pause: &mut dyn FnMut()) -> Result<Scrub, rusqlite::Error> {
-    let _ = (tries, pause);
-    scrub_file(conn)
+    let mut scrub = scrub_file(conn)?;
+    for _ in 1..tries {
+        if !worth_another_try(&scrub) {
+            break;
+        }
+        pause();
+        if scrub.vacuum_failed.is_some() {
+            scrub.vacuum_failed = conn.execute_batch("VACUUM").err().map(|error| failure_of(&error));
+        }
+        let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+        scrub.wal_emptied = busy == 0;
+    }
+    Ok(scrub)
 }
 
 /// Whether another try can help: only while another connection holds the
 /// file (a busy `VACUUM`, or a checkpoint a reader keeps from completing).
 fn worth_another_try(scrub: &Scrub) -> bool {
-    let _ = scrub;
-    false
+    !scrub.clean() && matches!(scrub.vacuum_failed, None | Some(ScrubFailure::Busy))
 }
 
 #[cfg(test)]
