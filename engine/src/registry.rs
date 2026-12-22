@@ -2,7 +2,8 @@
 //! text, what each of its text columns holds, which column links a row to its
 //! source, and what `delete recorded` does to it. It states; it does not
 //! delete. The module is built only for tests, and the tests below fail when
-//! the schema of a fresh file and this list disagree.
+//! the schema of a fresh file and this list disagree, or when a delete on a
+//! scratch file does not do to a column what its entry says.
 //!
 //! Which columns are listed: every table in `sqlite_master`, with no
 //! exceptions (virtual tables, their shadow tables and SQLite's own
@@ -30,14 +31,14 @@ pub(crate) enum OnDelete {
     Kept,
 }
 
-/// One column that can hold text. `derived_text` and `on_delete` are a
-/// statement for readers and reviewers; no code reads them yet.
-#[allow(dead_code)]
+/// One column that can hold text.
 pub(crate) struct Column {
     pub name: &'static str,
     /// The column holds text or words that a person, a model or a tool wrote,
     /// or a copy of them, or the session metadata stored beside them. False
-    /// for ids, times, the principal and audience, and fixed words.
+    /// for ids, times, the principal and audience, and fixed words. A
+    /// statement for readers and reviewers; no code reads it.
+    #[allow(dead_code)]
     pub derived_text: bool,
     pub on_delete: OnDelete,
 }
@@ -269,7 +270,11 @@ pub(crate) fn check(conn: &Connection, registry: &[Table]) -> Result<Vec<String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::open;
+    use crate::delete::{delete_recorded_events, RECORDED_KINDS};
+    use crate::fact::{record_fact, NewFact};
+    use crate::{ack_intention, append_source_event, intend, open, IntentionCue, NewSourceEvent, SourceTrust};
+    use rusqlite::types::Value;
+    use std::collections::BTreeMap;
     use std::path::PathBuf;
 
     /// A fresh file made by the engine's own `open`, removed on drop.
@@ -342,5 +347,160 @@ mod tests {
         ] {
             assert!(problems.contains(&line.to_string()), "{problems:?}");
         }
+    }
+
+    fn event<'a>(event_id: &'a str, body: &'a str, kind: &'a str) -> NewSourceEvent<'a> {
+        NewSourceEvent {
+            event_id,
+            body,
+            occurred_at: "2026-11-10T09:00:00Z",
+            session_id: "session-one",
+            task_id: "task-one",
+            trace_ids: "trace-one",
+            contract_version: "lh-fauna-0.1",
+            kind,
+            principal_id: "p",
+            audience: "a",
+            source_trust: SourceTrust::Verified,
+        }
+    }
+
+    /// Rows in every registered table, with a value in every listed column:
+    /// two recorded events, of which one fires the reminder `fires`; the
+    /// other kinds of event; a reminder by time, an acknowledged one and a
+    /// refused duplicate; and a fact that replaced another.
+    fn fill(conn: &Connection) {
+        let words = |words, task_scope, expires_at| IntentionCue::Words { words, task_scope, expires_at };
+        let create = |id, body, cue: &IntentionCue<'_>| {
+            intend(conn, &event(id, body, "intention.create"), cue).expect("intend");
+        };
+        let scoped = words(&["deploy"], Some("task-one"), Some("2026-12-01T00:00:00Z"));
+        create("fires", "check the logs", &scoped);
+        create("fires-again", "check the logs", &scoped);
+        create("acked", "tag the release", &words(&["ship"], None, None));
+        create("by-time", "renew the pass", &IntentionCue::DueAt { due_at: "2026-12-01T00:00:00Z" });
+        ack_intention(conn, &event("ack", "done", "intention.ack"), "acked").expect("ack");
+        for (id, value) in [("fact-old", "blue"), ("fact-new", "green")] {
+            let event = event(id, value, "fact.record");
+            record_fact(conn, &NewFact { event: &event, subject: "door colour", as_of: "2026-11-10T09:00:00Z" })
+                .expect("fact");
+        }
+        append_source_event(conn, &event("typed", "please deploy it now", RECORDED_KINDS[0])).expect("prompt");
+        append_source_event(conn, &event("result", "build finished", RECORDED_KINDS[1])).expect("tool result");
+    }
+
+    /// One row: column name to value.
+    type Row = BTreeMap<String, Value>;
+
+    /// Every row of `table`, by its primary key (its rowid when it has none).
+    fn rows(conn: &Connection, table: &str) -> BTreeMap<String, Row> {
+        let mut keys = conn
+            .prepare("SELECT name FROM pragma_table_xinfo(?1) WHERE pk > 0 ORDER BY pk")
+            .expect("prepare")
+            .query_map([table], |row| row.get::<_, String>(0))
+            .expect("keys")
+            .collect::<Result<Vec<_>, _>>()
+            .expect("key");
+        if keys.is_empty() {
+            keys.push("rowid".to_string());
+        }
+        let mut statement = conn.prepare(&format!("SELECT {}, * FROM {table}", keys.join(", "))).expect("select");
+        let names: Vec<String> = statement.column_names().map(str::to_string).collect();
+        let mut found = statement.query([]).expect("query");
+        let mut all = BTreeMap::new();
+        while let Some(row) = found.next().expect("row") {
+            let value = |i: usize| row.get::<_, Value>(i).expect("value");
+            let key = format!("{:?}", (0..keys.len()).map(value).collect::<Vec<_>>());
+            let columns = (keys.len()..names.len()).map(|i| (names[i].clone(), value(i))).collect();
+            assert!(all.insert(key, columns).is_none(), "{table}: two rows with one key");
+        }
+        all
+    }
+
+    /// Holds each entry's `on_delete` against a real delete. `Kept`: every
+    /// row stays with its value. `Deleted` and `DeletedWithEvent`: the rows
+    /// of the recorded events, or naming one through the link, are gone, the
+    /// rest stay with their values, and at least one row did go.
+    /// `ResetByReplay`: every row stays and at least one value changed. So an
+    /// entry that states the wrong one of these fails.
+    #[test]
+    fn delete_does_to_each_column_what_its_entry_says() {
+        let (_file, conn) = Fresh::new("delete");
+        fill(&conn);
+        let before: BTreeMap<&str, _> = REGISTRY.iter().map(|table| (table.name, rows(&conn, table.name))).collect();
+        let text = |row: &Row, column: &str| match row.get(column) {
+            Some(Value::Text(text)) => Some(text.clone()),
+            _ => None,
+        };
+        let recorded = |row: &Row| text(row, "kind").is_some_and(|kind| RECORDED_KINDS.contains(&kind.as_str()));
+        let gone_events: Vec<String> = before["source_event"]
+            .values()
+            .filter(|row| recorded(row))
+            .filter_map(|row| text(row, "event_id"))
+            .collect();
+        assert_eq!(gone_events, ["typed", "result"]);
+
+        delete_recorded_events(&conn, "p", "a", None).expect("delete");
+
+        let mut wrong = Vec::new();
+        for table in REGISTRY {
+            let old = &before[table.name];
+            let new = rows(&conn, table.name);
+            for column in table.columns {
+                let name = format!("{}.{}", table.name, column.name);
+                // A column that was empty everywhere would prove nothing.
+                assert!(old.values().any(|row| row[column.name] != Value::Null), "{name}: no value before");
+                let (mut gone, mut changed) = (0, 0);
+                for (key, row) in old {
+                    let expected_gone = match column.on_delete {
+                        OnDelete::Deleted => recorded(row),
+                        OnDelete::DeletedWithEvent => table
+                            .link
+                            .and_then(|link| text(row, link))
+                            .is_some_and(|event_id| gone_events.contains(&event_id)),
+                        OnDelete::ResetByReplay | OnDelete::Kept => false,
+                    };
+                    match new.get(key) {
+                        None if expected_gone => gone += 1,
+                        None => wrong.push(format!("{name}: a row is gone")),
+                        Some(_) if expected_gone => wrong.push(format!("{name}: a row is still there")),
+                        Some(now) if now[column.name] != row[column.name] => {
+                            changed += 1;
+                            if column.on_delete != OnDelete::ResetByReplay {
+                                wrong.push(format!("{name}: a value changed"));
+                            }
+                        }
+                        Some(_) => {}
+                    }
+                }
+                match column.on_delete {
+                    OnDelete::Deleted | OnDelete::DeletedWithEvent if gone == 0 => {
+                        wrong.push(format!("{name}: stated {:?}, but no row went", column.on_delete));
+                    }
+                    OnDelete::ResetByReplay if changed == 0 => {
+                        wrong.push(format!("{name}: stated ResetByReplay, but no value changed"));
+                    }
+                    _ => {}
+                }
+            }
+            // Only the cue index gains rows; it is checked below.
+            if table.name != "intention_word" {
+                assert!(new.keys().all(|key| old.contains_key(key)), "{}: a row appeared", table.name);
+            }
+        }
+        assert!(wrong.is_empty(), "entries and delete disagree:\n{}", wrong.join("\n"));
+
+        // `intention_word` is `Kept`, and more: the fire had removed the rows
+        // of the reminder it fired, and the replay writes them back.
+        let words = &before["intention_word"];
+        let added: Vec<(Option<String>, Option<String>)> = rows(&conn, "intention_word")
+            .iter()
+            .filter(|(key, _)| !words.contains_key(*key))
+            .map(|(_, row)| (text(row, "intention_id"), text(row, "word")))
+            .collect();
+        assert_eq!(added, [(Some("fires".to_string()), Some("deploy".to_string()))]);
+        let reminders = rows(&conn, "intention");
+        let fired = reminders.values().find(|row| text(row, "intention_id").as_deref() == Some("fires")).expect("fires");
+        assert_eq!((text(fired, "state"), &fired["fired_by_event_id"]), (Some("dormant".to_string()), &Value::Null));
     }
 }
