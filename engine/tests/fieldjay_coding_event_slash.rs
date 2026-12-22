@@ -66,6 +66,10 @@ fn a_slash_event_without_prompt_id_is_skipped_silently_and_makes_no_file() {
         );
         assert_eq!(run(&home, "prompt", &input), SILENT_OK);
     }
+    let null_id = format!(
+        r#"{{"session_id":"ses_{MARK}","prompt_id":null,"cwd":"/w/proj","hook_event_name":"UserPromptSubmit","prompt":"/login"}}"#
+    );
+    assert_eq!(run(&home, "prompt", &null_id), SILENT_OK);
     assert!(!home.join(".fieldjay").exists());
 }
 
