@@ -30,7 +30,9 @@ pub(crate) enum OnDelete {
     Kept,
 }
 
-/// One column that can hold text.
+/// One column that can hold text. `derived_text` and `on_delete` are a
+/// statement for readers and reviewers; no code reads them yet.
+#[allow(dead_code)]
 pub(crate) struct Column {
     pub name: &'static str,
     /// The column holds text or words that a person, a model or a tool wrote,
@@ -49,7 +51,159 @@ pub(crate) struct Table {
     pub columns: &'static [Column],
 }
 
-pub(crate) const REGISTRY: &[Table] = &[];
+/// A column with `derived_text` true.
+const fn text(name: &'static str, on_delete: OnDelete) -> Column {
+    Column { name, derived_text: true, on_delete }
+}
+
+/// A column with `derived_text` false.
+const fn plain(name: &'static str, on_delete: OnDelete) -> Column {
+    Column { name, derived_text: false, on_delete }
+}
+
+/// P13 feature 2's "Today" table, one entry per table.
+pub(crate) const REGISTRY: &[Table] = &[
+    // The log. A recorded event is its own source.
+    Table {
+        name: "source_event",
+        link: None,
+        columns: &[
+            plain("event_id", OnDelete::Deleted),
+            text("body", OnDelete::Deleted),
+            plain("recorded_at", OnDelete::Deleted),
+            plain("occurred_at", OnDelete::Deleted),
+            text("session_id", OnDelete::Deleted),
+            text("task_id", OnDelete::Deleted),
+            text("trace_ids", OnDelete::Deleted),
+            plain("contract_version", OnDelete::Deleted),
+            plain("kind", OnDelete::Deleted),
+            plain("principal_id", OnDelete::Deleted),
+            plain("audience", OnDelete::Deleted),
+            plain("source_trust", OnDelete::Deleted),
+        ],
+    },
+    // Fires: a recorded event set off a reminder.
+    Table {
+        name: "intention_fire",
+        link: Some("event_id"),
+        columns: &[
+            plain("event_id", OnDelete::DeletedWithEvent),
+            plain("intention_id", OnDelete::DeletedWithEvent),
+        ],
+    },
+    // Reminders. `intention_id` is the create event's id; `fired_by_event_id`
+    // also points at the event that fired it.
+    Table {
+        name: "intention",
+        link: Some("intention_id"),
+        columns: &[
+            plain("intention_id", OnDelete::Kept),
+            plain("principal_id", OnDelete::Kept),
+            plain("audience", OnDelete::Kept),
+            text("task_scope", OnDelete::Kept),
+            text("text", OnDelete::Kept),
+            text("words", OnDelete::Kept),
+            plain("due_at", OnDelete::Kept),
+            plain("expires_at", OnDelete::Kept),
+            plain("created_trust", OnDelete::Kept),
+            plain("created_occurred_at", OnDelete::Kept),
+            plain("state", OnDelete::ResetByReplay),
+            plain("fired_by_event_id", OnDelete::ResetByReplay),
+        ],
+    },
+    // The cue index. The replay rewrites its rows, so a reminder that a
+    // deleted event fired gets the rows of the same words back.
+    Table {
+        name: "intention_word",
+        link: Some("intention_id"),
+        columns: &[
+            plain("principal_id", OnDelete::Kept),
+            plain("audience", OnDelete::Kept),
+            text("word", OnDelete::Kept),
+            plain("intention_id", OnDelete::Kept),
+        ],
+    },
+    Table {
+        name: "intention_spec",
+        link: Some("event_id"),
+        columns: &[
+            plain("event_id", OnDelete::Kept),
+            text("words", OnDelete::Kept),
+            plain("due_at", OnDelete::Kept),
+            plain("expires_at", OnDelete::Kept),
+            text("task_scope", OnDelete::Kept),
+        ],
+    },
+    Table {
+        name: "intention_words_given",
+        link: Some("event_id"),
+        columns: &[
+            plain("event_id", OnDelete::Kept),
+            text("words", OnDelete::Kept),
+        ],
+    },
+    Table {
+        name: "intention_outcome",
+        link: Some("event_id"),
+        columns: &[
+            plain("event_id", OnDelete::Kept),
+            plain("outcome", OnDelete::Kept),
+            plain("reason", OnDelete::Kept),
+            plain("existing_intention_id", OnDelete::Kept),
+        ],
+    },
+    Table {
+        name: "intention_ref",
+        link: Some("event_id"),
+        columns: &[
+            plain("event_id", OnDelete::Kept),
+            plain("intention_id", OnDelete::Kept),
+        ],
+    },
+    // Facts, made from `fact.record` events, which delete does not remove.
+    Table {
+        name: "fact_spec",
+        link: Some("event_id"),
+        columns: &[
+            plain("event_id", OnDelete::Kept),
+            text("subject", OnDelete::Kept),
+            plain("as_of", OnDelete::Kept),
+            plain("replaces_fact_id", OnDelete::Kept),
+        ],
+    },
+    Table {
+        name: "fact",
+        link: Some("fact_id"),
+        columns: &[
+            plain("fact_id", OnDelete::Kept),
+            plain("principal_id", OnDelete::Kept),
+            plain("audience", OnDelete::Kept),
+            text("subject", OnDelete::Kept),
+            text("value", OnDelete::Kept),
+            plain("as_of", OnDelete::Kept),
+            plain("replaced_by", OnDelete::Kept),
+        ],
+    },
+    Table {
+        name: "fact_cue",
+        link: Some("fact_id"),
+        columns: &[
+            plain("principal_id", OnDelete::Kept),
+            plain("audience", OnDelete::Kept),
+            text("word", OnDelete::Kept),
+            plain("fact_id", OnDelete::Kept),
+        ],
+    },
+    // SQLite's own AUTOINCREMENT counter: a table name and a number.
+    Table {
+        name: "sqlite_sequence",
+        link: None,
+        columns: &[
+            plain("name", OnDelete::Kept),
+            plain("seq", OnDelete::Kept),
+        ],
+    },
+];
 
 /// Whether a column declared with this type can be expected to hold text.
 fn can_hold_text(declared: &str) -> bool {
