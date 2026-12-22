@@ -1032,6 +1032,37 @@ mod tests {
     }
 
     #[test]
+    fn a_vacuum_that_another_writer_kept_busy_is_run_again_on_the_next_try() {
+        use super::scrub_file_retrying;
+        let path = path("retry-writer");
+        // A short busy wait, so a try the writer blocks gives up quickly.
+        let conn = open_shared(&path, 50).expect("open_shared");
+        let other = open_shared(&path, 50).expect("open_shared");
+        for n in 0..40 {
+            recorded(&conn, Channel::Prompt, &format!("p{n}"), &format!("{CANARY} {}", "word ".repeat(300)), P);
+        }
+        delete_recorded_events(&conn, P, A, None).expect("delete");
+        other.execute_batch("BEGIN IMMEDIATE").expect("write lock");
+        // One try while the other connection holds the write lock: VACUUM is
+        // busy.
+        let scrub = scrub_file_retrying(&conn, 1, &mut || {}).expect("scrub");
+        assert_eq!(scrub.vacuum_failed, Some(ScrubFailure::Busy), "{scrub:?}");
+        // The lock ends at the first pause: the second try runs VACUUM again,
+        // and the scrub completes.
+        let mut pauses = 0;
+        let scrub = scrub_file_retrying(&conn, 3, &mut || {
+            pauses += 1;
+            other.execute_batch("COMMIT").expect("end write lock");
+        })
+        .expect("scrub");
+        assert!(scrub.clean(), "{scrub:?}");
+        assert_eq!(pauses, 1);
+        assert_eq!(hits(&path), [0, 0, 0]);
+        drop(other);
+        remove(&path);
+    }
+
+    #[test]
     fn only_a_scrub_another_connection_kept_from_completing_is_tried_again() {
         use super::worth_another_try;
         let busy = Some(ScrubFailure::Busy);
