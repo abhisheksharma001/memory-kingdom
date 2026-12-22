@@ -55,6 +55,12 @@ not read `coding.db` ... back" and "A check of the bytes after a delete is
 planned". C-50 to C-53 are the sentences that replace them; their tests last
 passed on 2026-12-21 with `cargo test --locked --all-features` from `engine/`.
 
+P13 IP-6 (2026-12-23) made the rerun with nothing left to delete say that the
+scan did not run instead of printing the clean line, and tries the compaction
+up to three times. C-40 ("prints the same completed line") went; C-54 and C-55
+are the new sentences; their tests last passed on 2026-12-23 with
+`cargo test --all-targets` from `engine/`.
+
 ## Claims
 
 | id | claim | where | test | last passed |
@@ -91,7 +97,6 @@ passed on 2026-12-21 with `cargo test --locked --all-features` from `engine/`.
 | C-37 | If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. | README.md | `engine/src/delete.rs::scrub_removes_the_deleted_text_from_every_file_unless_another_connection_reads`<br>`engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
 | C-38 | The text may then still be in the file, the command says so and exits 1. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`<br>`engine/src/bin/fieldjay-coding/main.rs::the_receipt_names_each_scrub_outcome_and_where_text_may_be_left` | 2026-12-20 |
 | C-39 | Close the sessions and run the same command again. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
-| C-40 | A rerun with nothing left to delete prints the same completed line when both steps finish. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-20 |
 | C-41 | The text of reminders is not deleted. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`<br>`engine/src/delete.rs::deleting_the_recorded_events_keeps_every_other_row_of_the_log` | 2026-12-20 |
 | C-42 | Tested in https://github.com/abhisheksharma001/deletion-canary, a Docker test that scans the files after a delete. | README.md | `canary:abhisheksharma001/deletion-canary@fc67bd6` | 2026-12-14 |
 | C-43 | It is two programs, both written in Rust: `fieldjay-coding` for Claude Code, and `fieldjay-file`. | README.md | `engine/tests/fieldjay_coding_event.rs::a_prompt_and_a_tool_result_are_each_stored_once_untrusted_and_silently`<br>`engine/tests/fieldjay_file_record.rs::a_record_is_the_current_fact_and_a_repeat_stores_nothing` | 2026-12-20 |
@@ -105,6 +110,8 @@ passed on 2026-12-21 with `cargo test --locked --all-features` from `engine/`.
 | C-51 | It prints counts per file, never the text, and exits 0 only if both steps finished, nothing was found and the search's own checks held. | README.md | `engine/src/bin/fieldjay-coding/main.rs::the_reader_case_now_reports_deleted_text_found_by_the_scan_and_is_not_clean`<br>`engine/src/bin/fieldjay-coding/main.rs::the_scan_not_the_scrub_says_not_clean_when_deleted_text_is_where_compaction_does_not_reach`<br>`engine/src/bin/fieldjay-coding/main.rs::a_full_delete_prints_the_clean_line_then_the_scan_and_passes`<br>`engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes` | 2026-12-21 |
 | C-52 | A deleted text under 16 bytes, or a piece that a kept row also holds, is not searched for, and the command prints how many. | README.md | `engine/src/bin/fieldjay-coding/main.rs::a_delete_of_only_short_or_kept_text_says_the_scan_had_nothing_to_search_for`<br>`engine/src/bin/fieldjay-coding/main.rs::a_kept_row_in_the_same_session_does_not_make_the_delete_fail`<br>`engine/src/bin/fieldjay-coding/main.rs::a_delete_of_only_low_variety_or_kept_text_also_has_nothing_to_search_for` | 2026-12-21 |
 | C-53 | When it searched for no piece of the deleted prompts and tool results themselves, it says so instead of saying the text is gone. | README.md | `engine/src/bin/fieldjay-coding/main.rs::a_delete_of_only_short_or_kept_text_says_the_scan_had_nothing_to_search_for`<br>`engine/src/bin/fieldjay-coding/main.rs::a_short_deleted_body_with_a_searchable_trace_left_still_has_nothing_of_the_text_to_search_for` | 2026-12-21 |
+| C-54 | The command tries up to three times in all before it gives up. | README.md | `engine/src/delete.rs::the_scrub_is_tried_again_only_while_a_reader_holds_and_at_most_the_given_number_of_times`<br>`engine/src/bin/fieldjay-coding/main.rs::a_reader_that_ends_between_tries_lets_the_same_run_complete_and_pass`<br>`engine/src/bin/fieldjay-coding/main.rs::a_reader_held_through_every_try_is_not_clean_and_the_scan_counts_what_is_left` | 2026-12-23 |
+| C-55 | A rerun with nothing left to delete has no deleted text to search for: it says the search did not run and never says the text is gone. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`<br>`engine/src/bin/fieldjay-coding/main.rs::a_rerun_after_a_reader_says_the_scan_did_not_run_and_never_prints_the_clean_line` | 2026-12-23 |
 
 ## Not claims
 
