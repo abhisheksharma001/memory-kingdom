@@ -19,6 +19,12 @@ const IN_TOOL: &str = "zqxjcanaryt1";
 const LEFT: &str = "Another program has the file open (a running Claude Code session), so the file was not compacted or its write-ahead log not emptied: deleted text may still be in coding.db and coding.db-wal. Close the sessions and run the same command again.\n";
 /// The receipt's line when it is not.
 const CLEAN: &str = "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.\n";
+/// The receipt's line when the file was compacted, with no claim about the
+/// bytes.
+const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.\n";
+/// A run with nothing left to delete has no deleted text to scan for (P13
+/// section 5, open decision D-3).
+const NOT_RUN: &str = "scan: not run, deleted text is no longer known\n";
 
 /// A test's `HOME` folder. Dropping it removes the folder, so a failed
 /// assertion or a panic cannot skip the removal.
@@ -259,7 +265,8 @@ fn delete_of_one_event_id_deletes_only_that_recorded_event() {
     for id in ["evt_dl_1", "cc-tool-none"] {
         let (code, shown) = on_terminal(&home, &format!(r#"exec "$PROGRAM" delete {id}"#), None);
         assert_eq!(code, Some(0), "{shown:?}");
-        assert!(shown.starts_with(&format!("No recorded event {id} in this audience. Nothing was deleted.\n{CLEAN}")), "{shown:?}");
+        assert!(shown.starts_with(&format!("No recorded event {id} in this audience. Nothing was deleted.\n{COMPACTED}{NOT_RUN}")), "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
     }
     assert_eq!(event_ids(&conn), ["cc-prompt-p1", "evt_dl_1", "cc-tool-t1"]);
     let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" delete cc-prompt-p1"#, Some("cc-prompt-p1"));
@@ -299,10 +306,13 @@ fn delete_says_so_when_another_program_reads_the_file_and_the_same_command_again
         }
         conn.execute_batch("COMMIT").expect("end read");
         // The same command again: nothing left to delete, nothing asked, the
-        // file compacted and its log emptied.
+        // file compacted and its log emptied. It no longer knows the deleted
+        // text, so it scans nothing and never prints the clean line (P13
+        // section 5 and section 8, open decision D-3).
         let (code, shown) = on_terminal(&home, &line, None);
         assert_eq!(code, Some(0), "{name} {shown:?}");
-        assert!(shown.starts_with(&format!("{again}{CLEAN}")), "{name} {shown:?}");
+        assert!(shown.starts_with(&format!("{again}{COMPACTED}{NOT_RUN}")), "{name} {shown:?}");
+        assert!(!shown.contains(CLEAN), "{name} {shown:?}");
         for value in &deleted {
             assert_eq!(hits(&home, value), [0, 0, 0], "{name} {value}");
         }
