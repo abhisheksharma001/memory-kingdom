@@ -137,6 +137,8 @@ pub mod recorder;
 pub mod delete;
 pub mod scan;
 pub mod fact;
+#[cfg(test)]
+mod registry;
 
 /// Open a SQLite file and create the source-event table if it is absent.
 /// It also creates `intention_spec` and `intention` (F-46),
