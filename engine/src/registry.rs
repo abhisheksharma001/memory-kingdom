@@ -19,8 +19,9 @@ use rusqlite::Connection;
 /// What `delete recorded` does to a column's value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OnDelete {
-    /// The row is removed when its event's kind is in
-    /// `delete::RECORDED_KINDS`; rows of every other kind are kept.
+    /// The row is removed when it is a recorded event (its kind is in
+    /// `delete::RECORDED_KINDS`) of the principal and audience the delete
+    /// names; every other row is kept.
     Deleted,
     /// The row is removed together with the recorded event it names.
     DeletedWithEvent,
@@ -36,9 +37,7 @@ pub(crate) struct Column {
     pub name: &'static str,
     /// The column holds text or words that a person, a model or a tool wrote,
     /// or a copy of them, or the session metadata stored beside them. False
-    /// for ids, times, the principal and audience, and fixed words. A
-    /// statement for readers and reviewers; no code reads it.
-    #[allow(dead_code)]
+    /// for ids, times, the principal and audience, and fixed words.
     pub derived_text: bool,
     pub on_delete: OnDelete,
 }
@@ -47,7 +46,8 @@ pub(crate) struct Column {
 pub(crate) struct Table {
     pub name: &'static str,
     /// The column that links a row to the event it came from; `None` when the
-    /// row is not made from another row.
+    /// row is not made from another row. A table with any `derived_text`
+    /// column must have one, except `source_event`, which is the source.
     pub link: Option<&'static str>,
     pub columns: &'static [Column],
 }
@@ -216,8 +216,12 @@ fn can_hold_text(declared: &str) -> bool {
     has("CHAR") || has("CLOB") || has("TEXT") || has("BLOB") || !(has("REAL") || has("FLOA") || has("DOUB"))
 }
 
-/// Every way the schema of `conn` and `registry` disagree, one line each,
-/// naming the table and the column. Empty means they agree.
+/// Every way the schema of `conn` and `registry` disagree, and every entry
+/// that contradicts itself, one line each, naming the table and the column.
+/// Empty means there is none. An entry contradicts itself when it holds
+/// written text and names no link (`source_event` aside), lists a column
+/// twice, or gives its columns different behaviours while one of them removes
+/// the row, which removes them all.
 pub(crate) fn check(conn: &Connection, registry: &[Table]) -> Result<Vec<String>, rusqlite::Error> {
     let mut statement = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")?;
     let tables = statement
@@ -249,6 +253,18 @@ pub(crate) fn check(conn: &Connection, registry: &[Table]) -> Result<Vec<String>
             if !text.contains(&column.name) {
                 problems.push(format!("{table}.{}: registered, but no such text column", column.name));
             }
+            if entry.columns.iter().filter(|other| other.name == column.name).count() > 1 {
+                problems.push(format!("{table}.{}: listed more than once", column.name));
+            }
+        }
+        if entry.link.is_none() && table != "source_event" && entry.columns.iter().any(|column| column.derived_text) {
+            problems.push(format!("{table}: holds derived text, but the entry names no link"));
+        }
+        let removes_rows = |on_delete| matches!(on_delete, OnDelete::Deleted | OnDelete::DeletedWithEvent);
+        if entry.columns.iter().any(|column| removes_rows(column.on_delete))
+            && entry.columns.iter().any(|column| column.on_delete != entry.columns[0].on_delete)
+        {
+            problems.push(format!("{table}: a delete removes whole rows, but the columns' behaviours differ"));
         }
         if let Some(link) = entry.link {
             if !columns.iter().any(|(name, _)| name == link) {
@@ -365,10 +381,50 @@ mod tests {
         }
     }
 
+    /// The registry with one entry changed.
+    fn registry_with(name: &str, change: impl Fn(&Table) -> Table) -> Vec<Table> {
+        REGISTRY
+            .iter()
+            .map(|table| {
+                let same = Table { name: table.name, link: table.link, columns: table.columns };
+                if table.name == name { change(&same) } else { same }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_table_with_derived_text_and_no_link_is_reported() {
+        let (_file, conn) = Fresh::new("link");
+        let registry = registry_with("fact", |table| Table { link: None, ..*table });
+        let problems = check(&conn, &registry).expect("check");
+        assert_eq!(problems, ["fact: holds derived text, but the entry names no link"]);
+    }
+
+    #[test]
+    fn an_entry_that_contradicts_itself_is_reported() {
+        const TWICE: &[Column] = &[
+            plain("event_id", OnDelete::Kept),
+            plain("intention_id", OnDelete::Kept),
+            plain("intention_id", OnDelete::Kept),
+        ];
+        const MIXED: &[Column] = &[plain("event_id", OnDelete::DeletedWithEvent), plain("intention_id", OnDelete::Kept)];
+        let (_file, conn) = Fresh::new("entry");
+        for (columns, line) in [
+            (TWICE, "intention_fire.intention_id: listed more than once"),
+            (MIXED, "intention_fire: a delete removes whole rows, but the columns' behaviours differ"),
+        ] {
+            let registry = registry_with("intention_fire", |table| Table { columns, ..*table });
+            let problems = check(&conn, &registry).expect("check");
+            assert!(problems.iter().any(|problem| problem == line), "{problems:?}");
+        }
+    }
+
     /// Rows in every registered table, with a value in every listed column:
     /// two recorded events, of which one fires the reminder `fires`; the
     /// other kinds of event; a reminder by time, an acknowledged one and a
-    /// refused duplicate; and a fact that replaced another.
+    /// refused duplicate; and a fact that replaced another. One more recorded
+    /// event each of another principal and of another audience, which the
+    /// delete does not name.
     fn fill(conn: &Connection) {
         let words = |words, task_scope, expires_at| IntentionCue::Words { words, task_scope, expires_at };
         let create = |id, body, cue: &IntentionCue<'_>| {
@@ -387,6 +443,10 @@ mod tests {
         }
         append_source_event(conn, &event("typed", "please deploy it now", RECORDED_KINDS[0])).expect("prompt");
         append_source_event(conn, &event("result", "build finished", RECORDED_KINDS[1])).expect("tool result");
+        let other = event("other-principal", "not yours", RECORDED_KINDS[0]);
+        append_source_event(conn, &NewSourceEvent { principal_id: "q", ..other }).expect("other principal");
+        let other = event("other-audience", "not here", RECORDED_KINDS[0]);
+        append_source_event(conn, &NewSourceEvent { audience: "b", ..other }).expect("other audience");
     }
 
     /// One row: column name to value.
@@ -419,8 +479,9 @@ mod tests {
 
     /// Holds each entry's `on_delete` against a real delete. `Kept`: every
     /// row stays with its value. `Deleted` and `DeletedWithEvent`: the rows
-    /// of the recorded events, or naming one through the link, are gone, the
-    /// rest stay with their values, and at least one row did go.
+    /// of the recorded events of the pair the delete names, or naming one
+    /// through the link, are gone, the rest stay with their values, and at
+    /// least one row did go.
     /// `ResetByReplay`: every row stays and at least one value changed. So an
     /// entry that states the wrong one of these fails.
     #[test]
@@ -432,7 +493,12 @@ mod tests {
             Some(Value::Text(text)) => Some(text.clone()),
             _ => None,
         };
-        let recorded = |row: &Row| text(row, "kind").is_some_and(|kind| RECORDED_KINDS.contains(&kind.as_str()));
+        // A recorded event of the pair the delete names.
+        let recorded = |row: &Row| {
+            text(row, "kind").is_some_and(|kind| RECORDED_KINDS.contains(&kind.as_str()))
+                && text(row, "principal_id").as_deref() == Some("p")
+                && text(row, "audience").as_deref() == Some("a")
+        };
         let gone_events: Vec<String> = before["source_event"]
             .values()
             .filter(|row| recorded(row))
