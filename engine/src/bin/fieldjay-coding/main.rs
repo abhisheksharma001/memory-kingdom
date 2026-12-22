@@ -164,9 +164,10 @@ fn due() -> ExitCode {
 
 /// `fieldjay-coding event prompt|tool`: read one hook input on stdin and store
 /// at most one event. Prints nothing on stdout (on `UserPromptSubmit`,
-/// stdout would reach the model). Exit 0 when stored or skipped; exit 1
-/// with one line on stderr when nothing could be stored. Never exit 2: on
-/// `UserPromptSubmit` that would block the owner's prompt.
+/// stdout would reach the model). Exit 0 when stored or skipped (including a
+/// `UserPromptSubmit` with no `prompt_id`, F-B6); exit 1 with one line on
+/// stderr when nothing could be stored. Never exit 2: on `UserPromptSubmit`
+/// that would block the owner's prompt.
 fn event(channel: Channel) -> ExitCode {
     // A panic must not print any part of the input.
     std::panic::set_hook(Box::new(|_| {}));
@@ -191,7 +192,13 @@ fn record_input(channel: Channel) -> Result<(), &'static str> {
     let mut input = Vec::new();
     let limit = HOOK_INPUT_MAX_BYTES as u64 + 1;
     std::io::stdin().take(limit).read_to_end(&mut input).map_err(|_| "could not read the hook input")?;
-    let prepared = prepare(&input, channel)?;
+    let prepared = match prepare(&input, channel) {
+        Ok(prepared) => prepared,
+        // Claude Code runs UserPromptSubmit for local slash commands such as
+        // /login with no prompt_id; there is no user prompt to record (F-B6).
+        Err("prompt_id: missing") if channel == Channel::Prompt => return Ok(()),
+        Err(reason) => return Err(reason),
+    };
     if matches!(prepared, Prepared::Skip(_)) {
         return Ok(());
     }
