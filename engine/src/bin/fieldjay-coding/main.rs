@@ -609,9 +609,11 @@ const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.
 
 /// The scrub runs this many times in all while another program holds the
 /// file, with `SCRUB_PAUSE` before each try after the first (P13 feature 1).
-/// Each try's checkpoint already waits up to `BUSY_MS` for readers, so with a
-/// reader held throughout the delete waits about 3 x 2 s + 2 x 0.25 s, and a
-/// short read of a hook ends well inside that.
+/// Each try's checkpoint already waits up to `BUSY_MS` for readers, and a try
+/// whose `VACUUM` a writer keeps busy waits up to `BUSY_MS` for it too, so the
+/// delete waits about 7 s with a reader held throughout, and up to about
+/// 13.5 s if a writer holds the write lock (measured in review). A short read
+/// of a hook ends well inside that.
 const SCRUB_TRIES: u32 = 3;
 const SCRUB_PAUSE: Duration = Duration::from_millis(250);
 
