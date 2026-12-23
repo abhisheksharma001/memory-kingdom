@@ -9,12 +9,12 @@ def no_duplicates(pairs):
         sys.exit("settings.json has a duplicate key: nothing changed")
     return dict(pairs)
 s = json.loads(p.read_text(encoding="utf-8"), object_pairs_hook=no_duplicates)
-mine = {f'"$HOME/.fieldjay/bin/fieldjay-coding" event {kind} || exit 1' for kind in ("prompt", "tool")}
+mine = {f'"$HOME/.fieldjay/bin/fieldjay-coding" event {kind} || exit 1' for kind in ("prompt", "tool", "tool-failure")}
 hooks = s.get("hooks", {})
 removed = 0
 backup_s = json.loads(backup.read_text(encoding="utf-8")) if backup.is_file() else {}
 backup_hooks = backup_s.get("hooks", {})
-for event in ("UserPromptSubmit", "PostToolUse"):
+for event in ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure"):
     entries = hooks.get(event)
     if entries is None:
         continue

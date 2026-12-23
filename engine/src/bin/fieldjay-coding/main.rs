@@ -41,7 +41,9 @@
 //! `untrusted`. It prints nothing on stdout. It exits 0 when the event is
 //! stored, was stored before, or is skipped; on any error it exits 1 with one
 //! line on stderr that holds a fixed reason and no part of the input, never
-//! exit 2.
+//! exit 2. `event tool-failure` is the same recorder for a failed tool call
+//! (`PostToolUseFailure`, F-B7): of that input it stores the `error` string.
+//! The usage lines do not list it (a test pins them).
 //!
 //! `fieldjay-coding delete recorded|<event-id>` is the owner's delete of
 //! recorded prompts and tool results (F-51.8f; memo D-086), under the close
@@ -145,6 +147,7 @@ fn main() -> ExitCode {
         ["mcp"] => mcp::run(),
         ["event", "prompt"] => event(Channel::Prompt),
         ["event", "tool"] => event(Channel::Tool),
+        ["event", "tool-failure"] => event(Channel::ToolFailure),
         ["event", ..] => {
             // Never exit 2 here: on `UserPromptSubmit`, exit 2 blocks the prompt.
             // Not `eprintln!`: it panics when stderr is closed.

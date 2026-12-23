@@ -1,6 +1,7 @@
 //! The coding-agent event recorder (F-51.8b): turns one Claude Code hook
-//! input (a typed prompt from `UserPromptSubmit`, or a tool's result from
-//! `PostToolUse`) into at most one source event. In this order: FAUNA's own
+//! input (a typed prompt from `UserPromptSubmit`, a tool's result from
+//! `PostToolUse`, or a failed call's error from `PostToolUseFailure`) into at
+//! most one source event. In this order: FAUNA's own
 //! calls are skipped; the text is redacted (`redact`, F-51.3); a prompt is
 //! cut to `EVENT_BODY_MAX_BYTES` (`cut_text`) and tool output becomes its
 //! word set (`word_set`), both after redaction; the event is labelled
@@ -36,6 +37,9 @@ pub enum Channel {
     Prompt,
     /// `PostToolUse`: the event is the tool's result, as a word set.
     Tool,
+    /// `PostToolUseFailure`: the event is the failed call's `error`, stored
+    /// as a tool's result is (F-B7).
+    ToolFailure,
 }
 
 /// What `prepare` decided.
@@ -66,6 +70,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
     let (expected, kind) = match channel {
         Channel::Prompt => ("UserPromptSubmit", "coding.prompt"),
         Channel::Tool => ("PostToolUse", "coding.tool_output"),
+        Channel::ToolFailure => ("PostToolUseFailure", "coding.tool_output"),
     };
     if field("hook_event_name") != Some(expected) {
         return Err("hook_event_name: not the hook this command records");
@@ -81,7 +86,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
             let text = field("prompt").ok_or("prompt: missing")?;
             (format!("cc-prompt-{id}"), text.len(), redact(text), json!({ "hook": expected }))
         }
-        Channel::Tool => {
+        Channel::Tool | Channel::ToolFailure => {
             let tool = field("tool_name").ok_or("tool_name: missing")?;
             if tool.starts_with(OWN_MCP_PREFIX) {
                 return Ok(Prepared::Skip("own_tool"));
@@ -95,7 +100,11 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
                 return Err("tool_use_id: empty");
             }
             let mut leaves = Vec::new();
-            collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
+            if channel == Channel::ToolFailure {
+                leaves.push((Under::Plain, field("error").ok_or("error: missing")?));
+            } else {
+                collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
+            }
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
             let redacted = redact_response(&leaves);
@@ -118,7 +127,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
                     trace["omitted_bytes"] = json!(omitted);
                     body
                 }
-                Channel::Tool => {
+                Channel::Tool | Channel::ToolFailure => {
                     let set = word_set(&redacted, EVENT_BODY_MAX_BYTES);
                     trace["words"] = json!(set.words);
                     trace["unmatchable_dropped"] = json!(set.unmatchable_dropped);
