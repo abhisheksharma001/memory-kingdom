@@ -2383,4 +2383,135 @@ mod tests {
         drop(run);
         remove_scan_file(&path);
     }
+
+    // ---- IP-19: the receipt block, printed last ----
+
+    /// Not a test. The receipt block at the end of `shown`, checked as
+    /// `before_receipt` checks it.
+    fn receipt_of(shown: &str) -> &str {
+        &shown[before_receipt(shown).len()..]
+    }
+
+    /// Not a test. The value of the receipt line `<key>: <value>`.
+    fn receipt_field<'a>(block: &'a str, key: &str) -> &'a str {
+        let start = format!("{key}: ");
+        block.lines().find_map(|line| line.strip_prefix(start.as_str())).unwrap_or_else(|| panic!("no {key}: {block:?}"))
+    }
+
+    /// Not a test. The numbers in `line`, in order.
+    fn numbers(line: &str) -> Vec<u64> {
+        line.split(|c: char| !c.is_ascii_digit()).filter(|run| !run.is_empty()).map(|run| run.parse().expect("a number")).collect()
+    }
+
+    /// Not a test. The rest of the first line of `shown` from `start` on
+    /// (the line after the prompt to type again holds the answer's echo).
+    fn line_of<'a>(shown: &'a str, start: &str) -> &'a str {
+        shown.lines().find_map(|line| line.find(start).map(|at| &line[at..])).unwrap_or_else(|| panic!("no line {start:?}: {shown:?}"))
+    }
+
+    #[test]
+    fn the_receipt_block_counts_what_the_lines_above_it_count() {
+        let (path, mut run, other) = scan_file("receipt-counts");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        recorded(&other, false, "p2", "short", "ses_fake");
+        recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "form"), "delete recorded");
+        assert_eq!(numbers(line_of(&shown, "Deleted ")), [2, 1]);
+        assert_eq!(receipt_field(block, "deleted"), "2 prompt(s), 1 tool result(s)");
+        assert_eq!(receipt_field(block, "kept because they fired an open reminder"), "0");
+        assert_eq!(receipt_field(block, "compaction"), "completed");
+        assert_eq!(receipt_field(block, "scan"), "ran");
+        let leftovers = numbers(line_of(&shown, "Row leftovers "));
+        for (index, file) in ["coding.db", "coding.db-wal", "coding.db-shm"].into_iter().enumerate() {
+            let scan = numbers(line_of(&shown, &format!("Scan of {file}: ")));
+            let size_and_finds = &scan[scan.len() - 2..];
+            let receipt = numbers(receipt_field(block, file));
+            assert_eq!(receipt, [size_and_finds[0], size_and_finds[1], leftovers[index]], "{file}: {shown}");
+        }
+        let windows = numbers(line_of(&shown, "Windows: "));
+        let receipt = numbers(receipt_field(block, "windows"));
+        // Made, low-variety, dropped, too-short texts; both lines then name 16 bytes as a number.
+        assert_eq!(receipt[..5], windows[..5], "{shown}");
+        assert!(receipt[3] >= 1 && receipt[5] > 0, "{block}");
+        assert_eq!(receipt_field(block, "controls"), "SQLite header found; kept window found; never-written window found nowhere; probe held");
+        assert_eq!(receipt_field(block, "result"), "clean");
+        assert_eq!(receipt_field(block, "file layout"), format!("{0} (this program writes {0})", fieldjay_engine::SCHEMA_VERSION));
+        assert_eq!(receipt_field(block, "key"), "unsigned");
+        assert_no_leak(block, &["cc-prompt-p1", "cc-prompt-p2", "cc-tool-t1", "ses_fake", "/work/fake"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_receipt_under_a_held_reader_says_compaction_did_not_complete_and_counts_what_the_scan_found() {
+        let (path, mut run, other) = file_with_a_reader("receipt-held");
+        let (done, shown) = delete_pausing(&mut run, "recorded", &mut || {});
+        assert!(!done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "compaction"), "not completed, another program had the file open");
+        assert_eq!(numbers(receipt_field(block, "coding.db"))[1], found(&shown, "coding.db"));
+        assert!(found(&shown, "coding.db") > 0, "{shown}");
+        assert!(receipt_field(block, "result").starts_with("not clean, compaction did not complete; deleted body windows found"), "{block}");
+        assert_no_leak(block, &["cc-prompt-p1", "cc-tool-t1"]);
+        other.execute_batch("COMMIT").expect("end read");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn the_one_event_receipt_names_no_id_and_the_age_receipt_names_its_days_and_what_it_kept() {
+        let (path, mut run, other) = scan_file("receipt-forms");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", "rollback window before the zqxjolderkept1 release", "ses_fake");
+        recorded(&other, false, "p2", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+        stored_long_ago(&other, &["cc-prompt-p1", "cc-tool-t1"]);
+        let (done, shown) = delete(&mut run, "cc-prompt-p2");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "form"), "delete one event, its id not shown");
+        assert_eq!(receipt_field(block, "deleted"), "1 prompt(s), 0 tool result(s)");
+        assert_no_leak(block, &["cc-prompt-p2", "p2"]);
+        // A run scans once: the next delete is a new run, as each command is.
+        drop(run);
+        let mut run = super::DeleteRun { conn: open_shared(&path, 2000).expect("open_shared"), scan_files: Default::default() };
+        let (done, shown) = older(&mut run, 30, "30\n");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "form"), "delete recorded --older-than 30");
+        let kept = numbers(line_of(&shown, "Deleted "));
+        assert_eq!(receipt_field(block, "deleted"), format!("{} prompt(s), {} tool result(s)", kept[0], kept[1]));
+        assert_eq!(receipt_field(block, "kept because they fired an open reminder"), kept[3].to_string(), "{shown}");
+        assert_eq!(kept[3], 1, "{shown}");
+        // With nothing old enough left: the receipt still says what it kept.
+        let (done, shown) = older(&mut run, 30, "");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "deleted"), "0 prompt(s), 0 tool result(s)");
+        assert_eq!(receipt_field(block, "kept because they fired an open reminder"), "1");
+        assert_eq!(receipt_field(block, "result"), "not verified, the scan did not run");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_wrong_answer_deletes_nothing_and_prints_no_receipt() {
+        let (path, mut run, other) = scan_file("receipt-wrong");
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        let mut out = Vec::new();
+        let done = super::delete_on(&mut run, "recorded", &mut "recorde\n".as_bytes(), &mut out).expect("delete_on");
+        let shown = String::from_utf8(out).expect("utf-8");
+        assert!(!done && shown.ends_with("Not the same. Nothing was deleted.\n"), "{shown:?}");
+        assert!(!shown.contains(RECEIPT_FIRST.trim_end()), "{shown:?}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
 }
