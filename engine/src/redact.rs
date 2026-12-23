@@ -8,14 +8,18 @@
 //! in any other form are returned unchanged: a password written in prose, a
 //! key in a vendor format not on the list, a secret that is base64-, hex-, or
 //! URL-encoded, split across two texts, or wrapped across lines outside a PEM
-//! block, the assignment forms the `secret-assignment` rule names as
-//! missed, and a secret glued inside an earlier match of the same rule that
+//! block, the forms the comments of `secret-assignment`,
+//! `curl-user-password`, `mysql-password` and `netrc-password` name as
+//! missed (among them a second `-u` or `-p` in one command, an argument
+//! list, Oracle's unquoted `IDENTIFIED BY`, and a `_pass` name in lower
+//! case), and a secret glued inside an earlier match of the same rule that
 //! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
 //! Personal data (names, email addresses) is not touched at all.
 //!
 //! Every rule was written from the format the vendor or standard publishes
-//! (the F-51.3 and F-51.12 tickets give each source and the date it was
-//! read), except as follows. `secret-assignment` and `key-assignment` are
+//! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a
+//! added or widened, give each source and the date it was read), except as
+//! follows. `secret-assignment` and `key-assignment` are
 //! this module's own rules, not formats anyone publishes. `openai-key`'s
 //! `sk-proj-` and `sk-svcacct-` are on no OpenAI page: they come from
 //! secondary sources (an OpenAI community forum post, the maskflare.com
@@ -44,8 +48,13 @@ const RESCAN_BYTES: usize = 1024;
 /// pass, which may then also replace the `[REDACTED]` together with kept
 /// text next to it and, for a user name, the password after it, up to that
 /// rule's own stop characters (for a bare value: whitespace, a quote, `,` or
-/// `;`). The class is described from observed cases, not proved for every
-/// input. It never brings back anything the first pass removed.
+/// `;`). Also (F-B11a): a second `-u` or `-p` in one command, which
+/// `curl-user-password` or `mysql-password` leaves, is removed only if
+/// `redact` runs again on its own output, as that run reads on past the
+/// first value once it is `[REDACTED]`; the recorder redacts once, so the
+/// stored text keeps it. The class is described from observed cases, not
+/// proved for every input. It never brings back anything the first pass
+/// removed.
 pub const REDACTED: &str = "[REDACTED]";
 
 /// Why `redact` returned no text.
@@ -83,8 +92,9 @@ pub enum Redacted {
 }
 
 /// One rule: an id for the counts, and a pattern for the `regex` crate. When
-/// the pattern has a group named `s`, only that group is replaced (a name or
-/// a user name before it stays); otherwise the whole match is.
+/// the pattern has named groups, only the named group that took part in the
+/// match is replaced (a name or a user name before it stays); otherwise the
+/// whole match is. No rule has a named group that is not a secret.
 struct Rule {
     id: &'static str,
     pattern: &'static str,
@@ -234,7 +244,58 @@ const RULES: &[Rule] = &[
     // A name whose only secret word is the plural `tokens` (no letter after
     // it) or `tokeniz…` is not a secret name (F-51.3c): `max_tokens: 4096`
     // and `tokenizer = …` stay; cost: `AUTH_TOKENS=…` keeps its value.
-    Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
+    // F-B11a adds five shell, flag and SQL forms that name a password; the
+    // value goes and the words before it stay. Each source was read live on
+    // 2026-12-23:
+    // - a shell name in capitals ending in `_PASS` right before `=`
+    //   (`export DB_PASS=…`; POSIX.1-2024 `export name[=word]`,
+    //   https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html):
+    //   not `pass` alone (`bypass`, `compass`), not another letter case, and
+    //   not `: ` (10 Rust constants such as `FIRST_PASS: u32` in the cargo
+    //   registry);
+    // - `MYSQL_PWD=` (MySQL 8.4 manual, Environment Variables: "The default
+    //   password when connecting to mysqld",
+    //   https://dev.mysql.com/doc/refman/8.4/en/environment-variables.html),
+    //   not `PWD=` (POSIX: the working folder) or another `_PWD`;
+    // - `--password`, `--<words>-password` or `--passwd`, then spaces and the
+    //   value (argparse: a long option's value is the next argument, or
+    //   after `=`, https://docs.python.org/3/library/argparse.html; Docker's
+    //   `login -p, --password`, https://docs.docker.com/reference/cli/docker/login/);
+    //   `--password-stdin` and `--password=` are not this form, nor is a
+    //   first word `no` (PostgreSQL's `-w, --no-password`: "Never issue a
+    //   password prompt", https://www.postgresql.org/docs/current/app-pgdump.html,
+    //   read live 2026-12-24); cost: a help line's placeholder word
+    //   (`--password string`), and MySQL's `--password dbname`, where the
+    //   next word is the database;
+    // - `-p` and a space after `docker login` and only a user name flag or a
+    //   registry (the same Docker page, read live 2026-12-24: "-p,
+    //   --password … or `-` to read from stdin");
+    // in these four, a bare value cannot start with `-`, `=`, `<`, `[`,
+    // `{`, `$`, `\` or a backtick (another flag, `==`, a placeholder, a
+    // variable);
+    // - SQL `PASSWORD '…'` (PostgreSQL CREATE ROLE, `[ ENCRYPTED ] PASSWORD
+    //   'password'`, https://www.postgresql.org/docs/current/sql-createrole.html)
+    //   and `IDENTIFIED [WITH <plugin>] BY '…'` or `"…"` (MySQL 8.4 CREATE
+    //   USER, https://dev.mysql.com/doc/refman/8.4/en/create-user.html), in
+    //   any letter case, in quotes only, and not when the quoted text starts
+    //   with a space (`'bad password ' + name`); missed: Oracle's unquoted
+    //   `IDENTIFIED BY <password>` (https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/CREATE-USER.html),
+    //   MySQL's `SET PASSWORD FOR … = '…'`, and a value holding a doubled
+    //   `''`; cost: prose quoting a word after "identified by" or
+    //   "password" (1 line of the cargo registry).
+    Rule {
+        id: "secret-assignment",
+        pattern: concat!(
+            r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"#,
+            r#"|(?:(?-i:(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*_PASS=)"#,
+            r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
+            r#"|(?:^|[^A-Za-z0-9_-])--(?:(?:[a-mo-z0-9][a-z0-9]*|n(?:[a-np-z0-9][a-z0-9]*)?|no[a-z0-9]+)-(?:[a-z0-9]+-)*)?passw(?:or)?d[ \t]+"#,
+            r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+)"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
+            r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
+            r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)")"#,
+        ),
+    },
     // The module's own rule, not a vendor format (F-51.12): a name of
     // letters, digits, `_`, `.` and `-` that ends in `_key` or `-key`, in any
     // letter case, in the assignment forms of `secret-assignment`, then a
@@ -254,6 +315,93 @@ const RULES: &[Rule] = &[
             r#"(?:"(?P<s>"#, key_value!(), r#"\.*)""#,
             r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
             r#"|(?P<u>"#, key_value!(), r#"))"#,
+        ),
+    },
+    // F-B11a: curl's `-u`, `--user`, `-U` and `--proxy-user <user:password>`
+    // (curl man page, curl 8.25.0, https://curl.se/docs/manpage.html, read
+    // live 2026-12-23: "The username and passwords are split up on the first
+    // colon"; a short option's value may follow with or without a space, a
+    // long one's after a space or, since 8.16.0, `=`), anywhere after the
+    // word `curl` on the same line or on lines joined by a backslash; only
+    // the password goes. The word is needed: `-u` is a user id elsewhere
+    // (`docker run -u 1000:1000`). A rule of its own, not a branch of
+    // `url-password`: its match runs from `curl`, and a rule searches again
+    // from the secret on (F-51.3b), so a URL's password between `curl` and
+    // `-u` would be skipped. The user and the password may be quoted together
+    // or apart (`admin:'…'`, `'admin':'…'`; attack round, 2026-12-24). A bare
+    // password cannot start with `-`, `=`, `<`, `[`, `{`, `$`, `\` or a
+    // backtick (a flag, a placeholder, a variable).
+    // Missed: a second `-u` in the same command (the first match hides it),
+    // `-u` in a bundle (`-su`), and an argument list (`["curl", "-u", …]`).
+    // Cost: a `-u` with a colon after `curl` on the same line, for any
+    // command (`curl … | docker run -u 1000:1000`).
+    Rule {
+        id: "curl-user-password",
+        pattern: concat!(
+            r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
+            r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|(?:'[^'\n]*'|"[^"\n]*"|[^\s'":]*):"#,
+            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*)))"#,
+        ),
+    },
+    // F-B11a: `-p` and a password with no space after `mysql…` or
+    // `mariadb…` (MySQL 8.4 manual, https://dev.mysql.com/doc/refman/8.4/en/connection-options.html,
+    // and the MariaDB client page, https://mariadb.com/docs/server/clients-and-utilities/mariadb-client/mariadb-command-line-client,
+    // both read live 2026-12-23: "there must be no space" / "you cannot have
+    // a space"; `-p` with a space prompts, and the next word is the
+    // database), on the same line or on lines joined by a backslash; only
+    // the password goes. `-P` is the port, so `-p` is matched in lower case
+    // only, and the name must be the command's program, as `-p` is a port
+    // or a path flag elsewhere (`ssh -p 22`, `mkdir -p`, `docker run --name
+    // mysql -p3306:3306`; attack round, 2026-12-24): at a line's start or
+    // after a prompt or `set -x` trace mark (`$`, `%`, `#`, `>` or `+`, then
+    // a space), `;`, `&`, `|`, `(`, a backtick or `-c '`, then
+    // after any of `sudo`, `exec`, `env`, `nohup` or `time` with their `-`
+    // flags, `NAME=value`, and `docker`, `podman` or `kubectl exec …`, and
+    // as a path's last part; the search for `-p` ends at `;`, `&` or `|`
+    // outside quotes. A rule of its own, for the reason
+    // `curl-user-password` gives: a `secret-assignment` value between the
+    // program and `-p` (`mysql -e "… IDENTIFIED BY '…'" -p…`) would be
+    // skipped. A bare password cannot start as `curl-user-password`'s. Missed:
+    // a second `-p` in the same command, an argument list, a flag's value
+    // before the name (`sudo -u admin mysql`), and a name in capitals.
+    Rule {
+        id: "mysql-password",
+        pattern: concat!(
+            r#"(?-i:(?:(?m:^)|[;&|`(]|[$%#>+][ \t]|[ \t]-c[ \t]+['"])[ \t]*"#,
+            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+"#,
+            r#"|(?:docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+)*"#,
+            r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
+        ),
+    },
+    // F-B11a: a `.netrc` entry's `password` token, after `machine <name>`, or
+    // after `default` and a `login`, `account` or `port` token, with any of
+    // those tokens between, across spaces, tabs or line breaks (FreeBSD
+    // ftp(1), https://man.freebsd.org/cgi/man.cgi?query=ftp&sektion=1, and
+    // https://everything.curl.dev/usingcurl/netrc.html, both read live
+    // 2026-12-23: tokens are separated by spaces, tabs or new lines; curl
+    // reads a value in double quotes, which may hold spaces); only the
+    // password goes. The keywords are matched in lower case only, `machine`
+    // or `default` must start a line (after spaces or tabs) or follow a
+    // quote, so prose stays ("my machine login password expired"; attack
+    // round, 2026-12-24), and `default` needs a token first, so "the default
+    // password is" stays. A rule of its own, for the reason
+    // `curl-user-password` gives: a token that is itself a
+    // `secret-assignment` (`login api_key=…`) would be skipped. A bare value
+    // is any run of characters (curl's page above), so it may start with a
+    // symbol (attack round), except `$` and a name in capitals or `${`,
+    // taken for a shell variable a script writes in, and `[R`, so
+    // `[REDACTED]` is not matched again; a lone `$`, `[` or `\` is not a
+    // value. Missed: a value holding `\"`, a `macdef` body, and a second
+    // entry on the same line.
+    Rule {
+        id: "netrc-password",
+        pattern: concat!(
+            r#"(?-i:(?:(?m:^)[ \t]*|["'])(?:machine[ \t\r\n]+[^ \t\r\n]+(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)*"#,
+            r#"|default(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)+)[ \t\r\n]+password[ \t\r\n]+)"#,
+            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>(?:[^\s'"$\[\\]|\\[^\s'"]|\[[^R\s'"]|\$[^\s'"{A-Z_]"#,
+            r#"|\$[A-Z_][A-Z0-9_]*[^A-Z0-9_\s'"])[^\s'"]*))"#,
         ),
     },
 ];
@@ -308,10 +456,7 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
         let mut counted_to = 0;
         while let Some(caps) = regex.captures_at(&text, at) {
             let whole = caps.get(0).expect("group 0 is the match");
-            let secret = ["s", "t", "u"]
-                .iter()
-                .find_map(|name| caps.name(name))
-                .unwrap_or(whole);
+            let secret = regex.capture_names().flatten().find_map(|name| caps.name(name)).unwrap_or(whole);
             spans.push((secret.start(), secret.end()));
             // Count each secret once: a match whose secret ends at or before
             // the end of one already counted is not counted.
@@ -330,7 +475,9 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // or none, and searching from each byte of a long name or scheme
             // costs a search to the end of it per byte. A new rule with a
             // named group must keep that property; add its shapes to the
-            // test `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`.
+            // test `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`,
+            // or, that test being locked, to a new one as F-B11a's
+            // `f_b11a_starting_at_the_secret_finds_what_starting_before_it_finds`.
             // A start inside a character is safe: a match never starts there.
             reach = reach.max(whole.end());
             at = (whole.start() + 1).max(secret.start()).max(reach.saturating_sub(RESCAN_BYTES));
@@ -544,7 +691,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 38] = [
+    const EXPECTED: [&str; 41] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -552,7 +699,8 @@ mod tests {
         "sendgrid-key", "anthropic-key", "openai-key", "supabase-secret-key", "digitalocean-token",
         "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
         "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "bearer-token",
-        "url-password", "secret-assignment", "key-assignment",
+        "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
+        "netrc-password",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -707,6 +855,53 @@ mod tests {
                 };
                 (line, secret)
             }
+            "curl-user-password" | "mysql-password" | "netrc-password" => {
+                // After `$ `, so the glued letter of `contexts` stays outside
+                // the program's name and the netrc keywords.
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let quoted = match g.below(3) {
+                    0 => secret.clone(),
+                    1 => format!("'{secret}'"),
+                    _ => format!("\"{secret}\""),
+                };
+                let line = match rule {
+                    "curl-user-password" => {
+                        let opt = pick(g, &["-u ", "-u", "--user ", "--user=", "-U ", "--proxy-user "]);
+                        let cred = format!("u{}:{secret}", g.text(LOWER_HEX, 5));
+                        let cred = match g.below(3) {
+                            0 => cred,
+                            1 => format!("'{cred}'"),
+                            _ => format!("\"{cred}\""),
+                        };
+                        match g.below(3) {
+                            0 => format!("$ curl -s {opt}{cred} https://api.example.test/v1"),
+                            1 => format!("$ curl https://api.example.test/v1 -X POST {opt}{cred}"),
+                            _ => format!("$ curl -s \\\n  {opt}{cred} \\\n  https://api.example.test/v1"),
+                        }
+                    }
+                    "mysql-password" => {
+                        let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump"]);
+                        match g.below(3) {
+                            0 => format!("$ {prog} -u root -p{quoted} app_db"),
+                            1 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{quoted} -e 'select 1'"),
+                            _ => format!("$ {prog} -u root \\\n  -p{quoted} app_db"),
+                        }
+                    }
+                    _ => {
+                        // A netrc value is bare or in double quotes.
+                        let pw = if quoted.starts_with('\'') { secret.clone() } else { quoted };
+                        let host = format!("h{}.example.test", g.text(LOWER_HEX, 4));
+                        let entry = match g.below(4) {
+                            0 => format!("machine {host} login someone password {pw}"),
+                            1 => format!("machine {host}\nlogin someone\npassword {pw}"),
+                            2 => format!("machine {host}\n\tlogin someone\n\taccount acct\n\tpassword {pw}\n"),
+                            _ => format!("default login anonymous password {pw}"),
+                        };
+                        format!("$ cat .netrc\n{entry}")
+                    }
+                };
+                (line, secret)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -760,7 +955,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 38 rules, 8 contexts, 40 generated secrets each.
+        // 41 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -881,8 +1076,9 @@ mod tests {
     #[test]
     fn redact_is_idempotent_and_returns_unmatched_text_unchanged() {
         // Property tests: redact(redact(x)) == redact(x); text with no
-        // `:`, `=`, `_`, `-`, digit, or capital letter, and no word `bearer`
-        // before a run of 20 or more letters, comes back unchanged.
+        // `:`, `=`, `_`, `-`, digit, or capital letter, no word `bearer`
+        // before a run of 20 or more letters, and no `password '…'`,
+        // `identified by '…'` or `.netrc` entry, comes back unchanged.
         for seed in 0..300u64 {
             let g = Gen::new(seed + 900_000);
             let mut input = String::new();
@@ -956,7 +1152,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (12_160, 12_160));
+        assert_eq!((caught, planted_n), (13_120, 13_120));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
@@ -1710,6 +1906,591 @@ mod tests {
             };
             assert!(probe.ends_with("\n."), "{text:?}");
             assert_eq!(redact(&format!("{text}{}", marks.closer())), redact(&text), "{text:?}");
+        }
+    }
+
+    /// Not a test. One fake for each F-B11a shape (bug F-B11a, the
+    /// whole-project review of 2026-12-23), built at test time like `fake`:
+    /// 0 curl's `-u`, 1 `mysql -p`, 2 `--password <value>`, 3 a `.netrc`
+    /// entry, 4 SQL `PASSWORD '…'`, 5 SQL `IDENTIFIED BY '…'`, 6 a `_PASS=`
+    /// shell name, 7 `MYSQL_PWD=`. In each, the words its rule needs follow
+    /// a space, a `$` or a line break, so the glued letter of `contexts`
+    /// stays outside them. Returns the text to plant, the part that must not
+    /// survive, and the rule that counts it.
+    fn fake_f_b11a(shape: usize, g: &Gen) -> (String, String, &'static str) {
+        const REST: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&*+-./:;=?@^_|~,$";
+        let pick = |g: &Gen, items: &[&str]| items[g.below(items.len())].to_string();
+        let secret = format!("{}{}", g.text(ALNUM, 1), g.text(REST, 11 + g.below(30)));
+        let quoted = |g: &Gen| match g.below(3) {
+            0 => secret.clone(),
+            1 => format!("'{secret}'"),
+            _ => format!("\"{secret}\""),
+        };
+        let text = match shape {
+            0 => {
+                let opt = pick(g, &["-u ", "-u", "--user ", "--user=", "-U ", "--proxy-user "]);
+                let user = format!("u{}", g.text(LOWER_HEX, 5));
+                let cred = match g.below(3) {
+                    0 => format!("{user}:{secret}"),
+                    1 => format!("'{user}:{secret}'"),
+                    _ => format!("\"{user}:{secret}\""),
+                };
+                match g.below(3) {
+                    0 => format!("$ curl -s {opt}{cred} https://api.example.test/v1"),
+                    1 => format!("$ curl https://api.example.test/v1 -X POST {opt}{cred}"),
+                    _ => format!("$ curl -s \\\n  {opt}{cred} \\\n  https://api.example.test/v1"),
+                }
+            }
+            1 => {
+                let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump"]);
+                let pw = quoted(g);
+                match g.below(3) {
+                    0 => format!("$ {prog} -u root -p{pw} app_db"),
+                    1 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{pw} -e 'select 1'"),
+                    _ => format!("$ {prog} -u root \\\n  -p{pw} app_db"),
+                }
+            }
+            2 => {
+                let flag = pick(g, &["--password", "--db-password", "--passwd", "--admin-password"]);
+                let pw = quoted(g);
+                match g.below(2) {
+                    0 => format!("$ docker login -u someone {flag} {pw} registry.example.test"),
+                    _ => format!("$ tool connect {flag}\t {pw}"),
+                }
+            }
+            3 => {
+                let host = format!("h{}.example.test", g.text(LOWER_HEX, 4));
+                let pw = if g.below(2) == 0 { secret.clone() } else { format!("\"{secret}\"") };
+                let entry = match g.below(4) {
+                    0 => format!("machine {host} login someone password {pw}"),
+                    1 => format!("machine {host}\nlogin someone\npassword {pw}"),
+                    2 => format!("machine {host}\n\tlogin someone\n\taccount acct\n\tpassword {pw}\n"),
+                    _ => format!("default login anonymous password {pw}"),
+                };
+                format!("$ cat .netrc\n{entry}")
+            }
+            4 => match g.below(3) {
+                0 => format!("CREATE USER app WITH PASSWORD '{secret}';"),
+                1 => format!("alter role app with login encrypted password '{secret}' valid until 'infinity';"),
+                _ => format!("psql -c \"CREATE ROLE app LOGIN PASSWORD '{secret}'\""),
+            },
+            5 => match g.below(4) {
+                0 => format!("CREATE USER 'app'@'%' IDENTIFIED BY '{secret}';"),
+                1 => format!("create user 'app'@'localhost'\n  identified with caching_sha2_password by '{secret}'\n  password expire;"),
+                2 => format!("ALTER USER app IDENTIFIED BY \"{secret}\";"),
+                _ => format!("mysql -e \"CREATE USER 'app'@'%' IDENTIFIED BY '{secret}'\""),
+            },
+            6 => {
+                let name = pick(g, &["DB_PASS", "SMTP_PASS", "RABBITMQ_DEFAULT_PASS", "REDIS_PASS"]);
+                let pw = quoted(g);
+                match g.below(3) {
+                    0 => format!("export {name}={pw}"),
+                    1 => format!("$ {name}={pw} ./run.sh"),
+                    _ => format!("docker run -e {name}={pw} app"),
+                }
+            }
+            _ => {
+                let pw = quoted(g);
+                match g.below(3) {
+                    0 => format!("export MYSQL_PWD={pw}"),
+                    1 => format!("$ MYSQL_PWD={pw} mysql -u root app"),
+                    _ => format!("env MYSQL_PWD={pw} mysqldump app > a.sql"),
+                }
+            }
+        };
+        let rule = match shape {
+            0 => "curl-user-password",
+            1 => "mysql-password",
+            3 => "netrc-password",
+            _ => "secret-assignment",
+        };
+        (text, secret, rule)
+    }
+
+    /// Not a test. Property test for one F-B11a shape, as
+    /// `f51_3d_the_added_forms_do_not_survive_in_any_context`: 40 fakes in
+    /// the 8 contexts; no 8 characters in a row of the value survive, and
+    /// alone the shape's rule counts it. Then each exact case (the words
+    /// before the value stay; pinned costs and leftovers too) and its second
+    /// pass. Then each near miss and stated miss: byte for byte, no count.
+    fn check_f_b11a_shape(shape: usize, exact: &[(String, String)], near: &[String]) {
+        for seed in 0..40u64 {
+            let g = Gen::new(seed * 1000 + 11 + shape as u64);
+            let (planted, secret, rule) = fake_f_b11a(shape, &g);
+            for input in contexts(&planted) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, &secret).is_none(), "shape {shape} seed {seed}: {input:?} -> {out:?}");
+                assert!(!counts.is_empty(), "shape {shape} seed {seed}: {input:?}");
+            }
+            let (_, counts) = text_of(&planted);
+            assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "shape {shape} seed {seed}: {planted:?} {counts:?}");
+        }
+        for (input, output) in exact {
+            assert_eq!(&text_of(input).0, output, "shape {shape}: {input:?}");
+            assert_eq!(&text_of(output).0, output, "shape {shape}, a second pass: {input:?}");
+        }
+        for input in near {
+            assert_eq!(text_of(input), (input.clone(), vec![]), "shape {shape}: {input:?}");
+        }
+    }
+
+    /// Not a test. A made-up value of 16 letters and digits.
+    fn made_up(seed: u64) -> String {
+        Gen::new(seed).text(ALNUM, 16)
+    }
+
+    /// Not a test. Each `(input, output)` pair as owned strings.
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    /// Not a test. Each string as an owned string.
+    fn owned(list: &[&str]) -> Vec<String> {
+        list.iter().map(|text| text.to_string()).collect()
+    }
+
+    #[test]
+    fn f_b11a_a_curl_user_password_goes_and_the_user_stays() {
+        let v = made_up(110);
+        let mut exact = vec![
+            (format!("curl -u admin:{v} https://x.test"), "curl -u admin:[REDACTED] https://x.test".to_string()),
+            (format!("curl --user 'admin:{v} x' https://x.test"), "curl --user 'admin:[REDACTED]' https://x.test".to_string()),
+            (format!("curl -s \\\n  --proxy-user \"me@x.test:{v}\" -x proxy https://x.test"), "curl -s \\\n  --proxy-user \"me@x.test:[REDACTED]\" -x proxy https://x.test".to_string()),
+            (format!("curl https://x.test -uadmin:{v}"), "curl https://x.test -uadmin:[REDACTED]".to_string()),
+            // A URL's password between `curl` and `-u` goes too: the reason
+            // this is a rule of its own.
+            (format!("curl https://a:{v}y@x.test -u admin:{v}"), "curl https://a:[REDACTED]@x.test -u admin:[REDACTED]".to_string()),
+        ];
+        // Cost, pinned: a `-u` with a colon after `curl` on the same line.
+        exact.extend(pairs(&[("curl -s x.test | docker run -u 1000:1000 app", "curl -s x.test | docker run -u 1000:[REDACTED] app")]));
+        let mut near = owned(&[
+            "docker run -u 1000:1000 app",
+            "git push -u origin main",
+            "curl -u admin https://x.test",
+            "curl -u admin:<password> https://x.test",
+            "curl -u admin:$PASS https://x.test",
+            "curl --user-agent \"a:b\" https://x.test",
+        ]);
+        // Stated misses: `-u` in a bundle, and an argument list.
+        near.extend([format!("curl -su admin:{v} https://x.test"), format!("[\"curl\", \"-u\", \"admin:{v}\"]")]);
+        check_f_b11a_shape(0, &exact, &near);
+        // Leftover, pinned: a second `-u` in the same command keeps its
+        // value, and a second pass, reading on past the first, removes it.
+        let once = format!("curl -u a:[REDACTED] -u b:{v}x https://x.test");
+        assert_eq!(text_of(&format!("curl -u a:{v} -u b:{v}x https://x.test")).0, once);
+        assert_eq!(text_of(&once).0, "curl -u a:[REDACTED] -u b:[REDACTED] https://x.test");
+    }
+
+    #[test]
+    fn f_b11a_a_mysql_dash_p_password_goes_and_the_command_stays() {
+        let v = made_up(111);
+        let exact = vec![
+            (format!("mysql -u root -p{v} app"), "mysql -u root -p[REDACTED] app".to_string()),
+            (format!("mysqldump -u root -p'{v} x' app > a.sql"), "mysqldump -u root -p'[REDACTED]' app > a.sql".to_string()),
+            (format!("mariadb -u root \\\n  -p\"{v}\" app"), "mariadb -u root \\\n  -p\"[REDACTED]\" app".to_string()),
+            // A `secret-assignment` value between the program and `-p` goes
+            // too: the reason this is a rule of its own.
+            (format!("mysql -e \"CREATE USER 'a'@'%' IDENTIFIED BY '{v}'\" -u root -p{v}x"), "mysql -e \"CREATE USER 'a'@'%' IDENTIFIED BY '[REDACTED]'\" -u root -p[REDACTED]".to_string()),
+            // A glued `-p` of another command on the same line: a cost until
+            // the attack round, which ends the search at `;`, `&` or `|`.
+            ("mysql app; ssh -p2222 host".to_string(), "mysql app; ssh -p2222 host".to_string()),
+        ];
+        let near = owned(&[
+            "mysql -u root -p app_db",
+            "mysql -h db -P3306 app_db",
+            "ssh -p 22 host",
+            "ssh -p2222 host && mkdir -p /tmp/x",
+            "mysql -u root -p$DB_PASS app_db",
+            "mysql -u root -p<password> app_db",
+            "mysql_config --cflags -pthread",
+            "the `mysql -p` form",
+        ]);
+        check_f_b11a_shape(1, &exact, &near);
+        // Leftover, pinned: a second `-p` in the same command keeps its
+        // value, and a second pass removes it.
+        let once = format!("mysql -p[REDACTED] -p{v}x app");
+        assert_eq!(text_of(&format!("mysql -p{v} -p{v}x app")).0, once);
+        assert_eq!(text_of(&once).0, "mysql -p[REDACTED] -p[REDACTED] app");
+    }
+
+    #[test]
+    fn f_b11a_a_password_after_a_space_goes_and_the_flag_stays() {
+        let v = made_up(112);
+        let mut exact = vec![
+            (format!("docker login -u me --password {v} registry.test"), "docker login -u me --password [REDACTED] registry.test".to_string()),
+            (format!("tool --db-password '{v} x' --host db"), "tool --db-password '[REDACTED]' --host db".to_string()),
+            (format!("tool --PASSWD \"{v}\""), "tool --PASSWD \"[REDACTED]\"".to_string()),
+        ];
+        // Costs, pinned: a help line's placeholder word, and MySQL's
+        // `--password dbname`.
+        exact.extend(pairs(&[
+            ("  -p, --password string   Password", "  -p, --password [REDACTED]   Password"),
+            ("mysql --password app_db", "mysql --password [REDACTED]"),
+        ]));
+        let near = owned(&[
+            "docker login --password-stdin registry.test",
+            "docker login --password - registry.test",
+            "tool --password <value>",
+            "tool --password $PASSWORD --host db",
+            "tool --password --host db",
+            "tool --password\n",
+            "a two-word--password field",
+        ]);
+        check_f_b11a_shape(2, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_a_netrc_password_goes_and_the_machine_and_login_stay() {
+        let v = made_up(113);
+        let exact = vec![
+            (format!("machine x.test login me password {v}"), "machine x.test login me password [REDACTED]".to_string()),
+            (format!("machine x.test\n  login me\n  password \"{v} x\"\n"), "machine x.test\n  login me\n  password \"[REDACTED]\"\n".to_string()),
+            (format!("default login anonymous password {v}"), "default login anonymous password [REDACTED]".to_string()),
+            // A token that is itself a secret-named assignment goes too: the
+            // reason this is a rule of its own.
+            (format!("machine x.test login api_key={v} password {v}x"), "machine x.test login api_key=[REDACTED] password [REDACTED]".to_string()),
+        ];
+        let near = owned(&[
+            "the default password is admin",
+            "a machine password is rotated every 30 days",
+            "machine x.test login me",
+            "Machine x.test login me password later",
+        ]);
+        check_f_b11a_shape(3, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_an_sql_password_literal_goes_and_the_statement_stays() {
+        let v = made_up(114);
+        let exact = vec![
+            (format!("CREATE USER app WITH PASSWORD '{v}';"), "CREATE USER app WITH PASSWORD '[REDACTED]';".to_string()),
+            (format!("alter role app encrypted password '{v} x' valid until 'infinity';"), "alter role app encrypted password '[REDACTED]' valid until 'infinity';".to_string()),
+        ];
+        let mut near = owned(&["the password is in the vault", "ALTER ROLE app PASSWORD NULL;", "CREATE USER app PASSWORD EXPIRE;", "print('bad password ' + name)"]);
+        // Stated miss: MySQL's `SET PASSWORD FOR`.
+        near.push(format!("SET PASSWORD FOR 'app'@'%' = '{v}';"));
+        check_f_b11a_shape(4, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_an_identified_by_literal_goes_and_the_statement_stays() {
+        let v = made_up(115);
+        let mut exact = vec![
+            (format!("CREATE USER 'app'@'%' IDENTIFIED BY '{v}';"), "CREATE USER 'app'@'%' IDENTIFIED BY '[REDACTED]';".to_string()),
+            (format!("alter user app\n  identified with caching_sha2_password\n  by \"{v} x\";"), "alter user app\n  identified with caching_sha2_password\n  by \"[REDACTED]\";".to_string()),
+        ];
+        // Cost, pinned: prose quoting a word after "identified by".
+        exact.extend(pairs(&[("the program identified by 'sequence' and", "the program identified by '[REDACTED]' and")]));
+        let mut near = owned(&[
+            "the user identified by the id",
+            "CREATE USER 'app'@'%' IDENTIFIED BY RANDOM PASSWORD;",
+            "CREATE USER 'app'@'%' IDENTIFIED WITH auth_socket;",
+            "a row identified by ' its key'",
+        ]);
+        // Stated miss: Oracle's unquoted password.
+        near.push(format!("CREATE USER app IDENTIFIED BY {v};"));
+        check_f_b11a_shape(5, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_a_pass_shell_name_s_value_goes_and_the_name_stays() {
+        let v = made_up(116);
+        let exact = vec![
+            (format!("export DB_PASS={v}"), "export DB_PASS=[REDACTED]".to_string()),
+            (format!("RABBITMQ_DEFAULT_PASS='{v} x' ./run.sh"), "RABBITMQ_DEFAULT_PASS='[REDACTED]' ./run.sh".to_string()),
+        ];
+        let mut near = owned(&[
+            "bypass=1 compass=north",
+            "pub const FIRST_PASS: u32 = 1;",
+            "FIRST_PASS = 1",
+            "DB_PASS_FILE=/run/secrets/db",
+            "DB_PASS=$SECRET",
+            "if [ $DB_PASS == x ]; then",
+            "cat $DB_PASS",
+        ]);
+        // Stated misses: another letter case, `: `, and `pass` as the whole name.
+        near.extend([format!("export db_pass={v}"), format!("DB_PASS: {v}"), format!("pass={v}")]);
+        check_f_b11a_shape(6, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_a_mysql_pwd_value_goes_and_the_working_folder_stays() {
+        let v = made_up(117);
+        let exact = vec![
+            (format!("export MYSQL_PWD={v}"), "export MYSQL_PWD=[REDACTED]".to_string()),
+            (format!("MYSQL_PWD=\"{v} x\" mysql -u root"), "MYSQL_PWD=\"[REDACTED]\" mysql -u root".to_string()),
+        ];
+        let mut near = owned(&["PWD=/some/dir", "OLDPWD=/some/dir", "cd $PWD", "MYSQL_PWD_FILE=/run/secrets/db", "export PWD=/some/dir"]);
+        // Stated miss: a `_PWD` name other than MySQL's.
+        near.push(format!("DB_PWD={v}"));
+        check_f_b11a_shape(7, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_the_f_b14_near_misses_are_redacted_as_before() {
+        // Must not (F-B11): no more redaction than at `4f545e6` on F-B14's
+        // near misses. Each output here is what `main` returns.
+        for (input, output, counts) in [
+            ("task_test_RunnerHarness", "ta[REDACTED]", vec![("stripe-key", 1)]),
+            ("token:refresh_success", "token:[REDACTED]", vec![("secret-assignment", 1)]),
+            ("password: string;", "password: [REDACTED];", vec![("secret-assignment", 1)]),
+        ] {
+            assert_eq!(text_of(input), (output.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // The property `redact`'s search loop relies on (F-51.3b, PR #246
+        // review N1), for the rules and branches F-B11a adds: a match that starts
+        // before a secret finds the same secret or none. As in the locked
+        // test `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`,
+        // the loop is run without that term, here reading every named group,
+        // on glued layouts of the new shapes.
+        fn without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
+            let (mut counts, mut spans) = (Vec::new(), Vec::new());
+            for (id, regex) in rules {
+                let (mut found, mut at, mut reach, mut counted_to) = (0, 0, 0, 0);
+                while let Some(caps) = regex.captures_at(text, at) {
+                    let whole = caps.get(0).expect("group 0 is the match");
+                    let secret = regex.capture_names().flatten().find_map(|name| caps.name(name)).unwrap_or(whole);
+                    spans.push((secret.start(), secret.end()));
+                    if secret.end() > counted_to {
+                        found += 1;
+                        counted_to = secret.end();
+                    }
+                    reach = reach.max(whole.end());
+                    at = (whole.start() + 1).max(reach.saturating_sub(super::RESCAN_BYTES));
+                }
+                if found > 0 {
+                    counts.push((*id, found));
+                }
+            }
+            spans.sort_unstable();
+            let (mut out, mut kept_to) = (String::new(), 0);
+            let mut open: Option<(usize, usize)> = None;
+            for (start, end) in spans {
+                match open {
+                    Some((from, to)) if start <= to => open = Some((from, to.max(end))),
+                    _ => {
+                        if let Some((from, to)) = open {
+                            out.push_str(&text[kept_to..from]);
+                            out.push_str(REDACTED);
+                            kept_to = to;
+                        }
+                        open = Some((start, end));
+                    }
+                }
+            }
+            if let Some((from, to)) = open {
+                out.push_str(&text[kept_to..from]);
+                out.push_str(REDACTED);
+                kept_to = to;
+            }
+            out.push_str(&text[kept_to..]);
+            (out, counts)
+        }
+        let rules = compile(RULES).expect("the rules compile");
+        let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", "'", "\"", "-", "é", "\\\n", "$ ", "curl -u a:", "mysql -p"];
+        let mut changed = 0;
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 11_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(4) {
+                input.push_str(glue[g.below(glue.len())]);
+                let (planted, _, _) = fake_f_b11a(g.below(8), &g);
+                input.push_str(&planted);
+            }
+            let (text, counts) = text_of(&input);
+            if text != input {
+                changed += 1;
+            }
+            assert_eq!((text, counts), without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        // Most inputs hold a new shape's value; with any one shape's rule or
+        // branch taken out, still more than 2,900 do (the break tests).
+        assert!(changed >= 2900, "{changed}");
+    }
+
+    #[test]
+    fn f_b11a_long_runs_of_the_new_words_are_searched_in_bounded_time() {
+        // The new rules and branches scan a line from `curl`, `mysql`,
+        // `machine`, `default` or `identified` on; 256 KiB runs of those
+        // words with no value must not cost a search per word to the end of
+        // the run.
+        for unit in ["curl -u x ", "mysql -p ", "machine h login u ", "default login u ", "identified with x ", "A_PASS ", "--password\n", "password ' "] {
+            let input = unit.repeat(256 * 1024 / unit.len());
+            let started = std::time::Instant::now();
+            let _ = text_of(&input);
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit:?}: {:?}", started.elapsed());
+        }
+    }
+
+    #[test]
+    fn f_b11a_no_rule_but_bearer_token_holds_a_unicode_word_boundary() {
+        // F-B11a attack round (SPEED): a Unicode `\b` makes the `regex`
+        // crate's lazy DFA give up at the first non-ASCII byte, so a rule
+        // that holds one scans such text in a slower engine, several times
+        // slower on CJK text. Every rule but `bearer-token` (as on `main`,
+        // where its literal word keeps the scan short) uses the ASCII form
+        // `(?-u:\b)`.
+        for rule in RULES.iter().filter(|rule| rule.id != "bearer-token") {
+            let rest = rule.pattern.replace(r"(?-u:\b)", "");
+            assert!(!rest.contains(r"\b") && !rest.contains(r"\B"), "{}", rule.id);
+        }
+    }
+
+    #[test]
+    fn f_b11a_mysql_counts_only_as_the_program_of_a_command() {
+        // Attack round R1: `mysql…` or `mariadb…` as an argument, a path, a
+        // service or a package is not the program, and a `-p` after `;`,
+        // `&` or `|` belongs to another command. All of these stayed on
+        // `main`.
+        for near in [
+            "docker run -d --name mysql -p3306:3306 mysql:8",
+            "docker run -v /var/lib/mysql:/data -p8080:80 nginx",
+            "gcc -I/usr/include/mysql main.c -pthread -o app",
+            "systemctl restart mysql && mkdir -pv /var/log/app",
+            "pgrep mysqld; ps -p1234 -o pid,cmd",
+            "Install mariadb-server; then run python app.py -p8000",
+            "mysql app; ssh -p2222 host",
+            "mysql -u root app | grep -p1",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        // The program at a command's start: a line, `$ `, `;`, `&&`, `|`,
+        // `$(`, a backtick, `sudo`, `env`, `exec`, `docker exec`, variable
+        // settings, or a path ending in the name.
+        let v = made_up(119);
+        for (input, output) in [
+            (format!("sudo mysql -u root -p{v} app"), "sudo mysql -u root -p[REDACTED] app".to_string()),
+            (format!("cd /srv && mysql -u root -p{v} app"), "cd /srv && mysql -u root -p[REDACTED] app".to_string()),
+            (format!("echo 'select 1' | mariadb -p{v} app"), "echo 'select 1' | mariadb -p[REDACTED] app".to_string()),
+            (format!("/usr/local/bin/mysqldump -p'{v}' app"), "/usr/local/bin/mysqldump -p'[REDACTED]' app".to_string()),
+            (format!("out=$(mysqldump -p{v} app)"), "out=$(mysqldump -p[REDACTED] app)".to_string()),
+            (format!("env -i HOST=db mysql -p{v} app"), "env -i HOST=db mysql -p[REDACTED] app".to_string()),
+            (format!("docker exec -it db mysql -uroot -p\"{v}\""), "docker exec -it db mysql -uroot -p\"[REDACTED]\"".to_string()),
+            (format!("x; MYSQL_HOST=db exec mysql -h db -p{v}"), "x; MYSQL_HOST=db exec mysql -h db -p[REDACTED]".to_string()),
+            (format!("run `mysql -e 'select 1; select 2' -p{v} app`"), "run `mysql -e 'select 1; select 2' -p[REDACTED] app`".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (output, vec![("mysql-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_a_no_password_switch_is_not_a_password_flag() {
+        // Attack round R2: PostgreSQL's `-w, --no-password` takes no value.
+        for near in ["pg_dump --no-password appdb > backup.sql", "psql -w --no-password appdb", "app --no-db-password now"] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        let v = made_up(120);
+        assert_eq!(text_of(&format!("app --new-password {v}")).0, "app --new-password [REDACTED]");
+        assert_eq!(text_of(&format!("app --node-password {v}")).0, "app --node-password [REDACTED]");
+    }
+
+    #[test]
+    fn f_b11a_netrc_words_count_only_at_a_line_start_or_after_a_quote() {
+        // Attack round R3: prose that says "machine … password" is not a
+        // `.netrc` entry.
+        for near in ["My machine login password expired yesterday, so I reset it.", "Each build machine root password must rotate monthly."] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        let v = made_up(121);
+        for (input, output) in [
+            (format!("  machine h.test login u password {v}"), "  machine h.test login u password [REDACTED]".to_string()),
+            (format!("{{\"netrc\": \"machine h.test login u password {v}\"}}"), "{\"netrc\": \"machine h.test login u password [REDACTED]\"}".to_string()),
+            (format!("f.write('default login u password {v}')"), "f.write('default login u password [REDACTED]')".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (output, vec![("netrc-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_a_quoted_curl_password_alone_goes() {
+        // Attack round L1: the password alone in quotes, or the user and
+        // the password quoted apart.
+        let v = made_up(122);
+        for (input, output) in [
+            (format!("curl -u admin:'{v}!x' https://x.test"), "curl -u admin:'[REDACTED]' https://x.test"),
+            (format!("curl -u admin:\"{v} x\" https://x.test"), "curl -u admin:\"[REDACTED]\" https://x.test"),
+            (format!("curl -u 'admin':'{v}' https://x.test"), "curl -u 'admin':'[REDACTED]' https://x.test"),
+            (format!("curl --user \"admin\":{v} https://x.test"), "curl --user \"admin\":[REDACTED] https://x.test"),
+        ] {
+            assert_eq!(text_of(&input), (output.to_string(), vec![("curl-user-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_a_netrc_password_may_start_with_a_symbol() {
+        // Attack round L5: a `.netrc` value is any run of characters (curl's
+        // netrc page), so it may start with a symbol. `$` and a name in
+        // capitals, or `${`, is taken for a shell variable a script writes
+        // into the file, and stays.
+        let v = made_up(123);
+        for start in ["$q", "$Zq", "$1", "-", "{", "[", "<", "\\", "`", "="] {
+            let input = format!("machine api.x.test login someone password {start}{v}");
+            assert_eq!(text_of(&input).0, "machine api.x.test login someone password [REDACTED]", "{start:?}");
+        }
+        for near in ["machine api.x.test login someone password $TOKEN", "machine api.x.test login someone password ${GH_TOKEN}"] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_docker_login_dash_p_goes() {
+        // Attack round L7: Docker's short form of `--password` (docker
+        // login reference: "-p, --password").
+        let v = made_up(124);
+        for (input, output) in [
+            (format!("docker login -u someone -p {v} registry.example.test"), "docker login -u someone -p [REDACTED] registry.example.test"),
+            (format!("docker login registry.example.test --username someone -p '{v} x'"), "docker login registry.example.test --username someone -p '[REDACTED]'"),
+        ] {
+            assert_eq!(text_of(&input), (output.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for near in [
+            "docker login -u someone --password-stdin registry.example.test",
+            "docker login -u someone -p - registry.example.test",
+            "docker login -u someone -p $TOKEN registry.example.test",
+            "docker run -p 8080:80 app",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_a_netrc_entry_s_marker_is_not_matched_again() {
+        // A bare `.netrc` value may start with `[`, but not `[R`, so a
+        // redacted entry matches nothing on a second pass.
+        for done in ["machine h.test login u password [REDACTED]", "$ cat .netrc\ndefault login u password [REDACTED]\n"] {
+            assert_eq!(text_of(done), (done.to_string(), vec![]), "{done:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_docker_login_s_dash_p_hides_no_password_flag_before_it() {
+        // Between `docker login` and `-p` only a user name flag or a
+        // registry may stand, so a `--passwd` value there is its own match
+        // and is not skipped (F-51.3b).
+        let v = made_up(125);
+        let input = format!("docker login --passwd {v} -p {v}x registry.example.test");
+        assert!(!text_of(&input).0.contains(&format!("{v} ")), "{input:?}");
+    }
+
+    #[test]
+    fn f_b11a_mysql_after_a_trace_or_prompt_mark_goes() {
+        // The replay of the attack round's cases found `set -x` output in a
+        // tool's stderr (`+ mysql -uroot -p…`) stored after the R1 fix: a
+        // shell's trace mark and its prompts (`$`, `%`, `#`, `>`) start a
+        // command too.
+        let v = made_up(126);
+        for (input, output) in [
+            (format!("mysql: [Warning] Using a password on the command line interface can be insecure.\n+ mysql -uroot -p{v} app"), "mysql: [Warning] Using a password on the command line interface can be insecure.\n+ mysql -uroot -p[REDACTED] app".to_string()),
+            (format!("++ mysqldump -p{v} app"), "++ mysqldump -p[REDACTED] app".to_string()),
+            (format!("% mariadb -p{v} app"), "% mariadb -p[REDACTED] app".to_string()),
+            (format!("# mysql -u root -p{v}"), "# mysql -u root -p[REDACTED]".to_string()),
+            (format!("> mysql -u root -p{v}"), "> mysql -u root -p[REDACTED]".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (output, vec![("mysql-password", 1)]), "{input:?}");
         }
     }
 }
