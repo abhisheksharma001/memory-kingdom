@@ -198,8 +198,90 @@ const FILE_NAMES: [&str; 3] = ["coding.db", "coding.db-wal", "coding.db-shm"];
 
 /// The block's text, byte for byte as printed (and, from IP-20, signed).
 pub fn render(receipt: &Receipt) -> String {
-    let _ = (receipt, FILE_NAMES);
-    String::new() // IP-19 stub: the failing tests come first
+    let mut lines: Vec<String> = vec![String::from(FIRST_LINE)];
+    lines.push(format!("id: {}", receipt.id.iter().map(|byte| format!("{byte:02x}")).collect::<String>()));
+    lines.push(format!("time: {}", receipt.time));
+    lines.push(match receipt.form {
+        Form::Recorded => String::from("form: delete recorded"),
+        Form::OneEvent => String::from("form: delete one event, its id not shown"),
+        Form::OlderThan { days } => format!("form: delete recorded --older-than {days}"),
+    });
+    lines.push(format!("deleted: {} prompt(s), {} tool result(s)", receipt.prompts, receipt.tool_results));
+    lines.push(format!("kept because they fired an open reminder: {}", receipt.kept_for_open_reminders));
+    lines.push(String::from(match receipt.compaction {
+        Compaction::Completed => "compaction: completed",
+        Compaction::Busy => "compaction: not completed, another program had the file open",
+        Compaction::DiskFull => "compaction: not completed, the disk was too full",
+        Compaction::Failed => "compaction: not completed",
+    }));
+    let figures = match &receipt.scan {
+        Scan::Ran(figures) => Some(figures),
+        Scan::NotRun | Scan::Unreadable => None,
+    };
+    lines.push(String::from(match receipt.scan {
+        Scan::Ran(_) => "scan: ran",
+        Scan::NotRun => "scan: not run, no deleted text is known to this run",
+        Scan::Unreadable => "scan: could not read the files",
+    }));
+    for (index, name) in FILE_NAMES.iter().enumerate() {
+        lines.push(match figures {
+            Some(figures) => {
+                let file = figures.files[index];
+                format!(
+                    "{name}: {} bytes, {} window(s) of deleted text, {} row leftover window(s)",
+                    file.size, file.body_finds, file.metadata_finds
+                )
+            }
+            None => format!("{name}: not scanned"),
+        });
+    }
+    lines.push(match figures {
+        Some(f) => format!(
+            "windows: {} made, {} low-variety, {} dropped, {} text(s) under 16 bytes, {} searched for",
+            f.windows_made, f.low_variety, f.dropped, f.too_short_texts, f.live_body_windows
+        ),
+        None => String::from("windows: none made"),
+    });
+    lines.push(match figures {
+        Some(f) => format!(
+            "controls: SQLite header {}; kept window {}; never-written window {}; probe {}",
+            if f.header_held { "found" } else { "not found" },
+            match f.kept_held {
+                Some(true) => "found",
+                Some(false) => "not found",
+                None => "not checked, no kept text",
+            },
+            if f.negative_held { "found nowhere" } else { "found" },
+            if f.probe_held { "held" } else { "failed" },
+        ),
+        None => String::from("controls: not run"),
+    });
+    lines.push(match &receipt.scan {
+        Scan::NotRun => String::from("result: not verified, the scan did not run"),
+        Scan::Unreadable => String::from("result: not clean, the scan could not read the files"),
+        Scan::Ran(f) if !f.failures.is_empty() => format!(
+            "result: not clean, {}",
+            f.failures.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+        ),
+        Scan::Ran(f) if f.live_body_windows == 0 => String::from("result: nothing of the deleted text to search for"),
+        Scan::Ran(_) => String::from("result: clean"),
+    });
+    lines.push(format!("program: fieldjay-coding {}", env!("CARGO_PKG_VERSION")));
+    lines.push(format!("file layout: {} (this program writes {})", receipt.file_layout, crate::SCHEMA_VERSION));
+    lines.push(String::from(LIMIT_LINE));
+    // The constant is ASCII today; the byte rules hold even if it changes.
+    for line in receipt.not_reached.lines() {
+        let line: String = line.chars().map(|c| if (' '..='~').contains(&c) { c } else { '?' }).collect();
+        let line = line.trim_end();
+        if !line.is_empty() {
+            lines.push(line.to_string());
+        }
+    }
+    lines.push(format!("key: {UNSIGNED}"));
+    lines.push(String::from(LAST_LINE));
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
 }
 
 #[cfg(test)]

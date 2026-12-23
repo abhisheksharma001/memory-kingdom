@@ -106,6 +106,7 @@ use fieldjay_engine::delete::{
     delete_and_index, delete_older_and_index, older_counts, recorded_counts, scrub_file_retrying, DeleteError,
     DeleteReport, KeptCopy, Scrub, ScrubFailure,
 };
+use fieldjay_engine::receipt::{Compaction, Form, Receipt, Scan, ScanFigures, UtcTime};
 use fieldjay_engine::scan::{verify_index, Files, Verdict, WindowIndex};
 use fieldjay_engine::RebuildError;
 use fieldjay_engine::{
@@ -600,6 +601,49 @@ struct DeleteRun {
     scan_files: [Option<std::fs::File>; 3],
 }
 
+/// What a delete run read once at its start, for its receipt block (P13
+/// IP-19): a random id from SQLite's `randomblob(16)`, the clock through
+/// SQLite, the form, and the file's own layout number (`PRAGMA
+/// user_version`). Nothing of any event.
+struct RunStart {
+    id: [u8; 16],
+    time: UtcTime,
+    form: Form,
+    file_layout: i32,
+}
+
+/// The id and the time from one row of a statement that selected
+/// `randomblob(16)` and `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, then the
+/// file's layout number.
+fn run_start(conn: &Connection, form: Form, id: Vec<u8>, time: Option<String>) -> Result<RunStart, String> {
+    let unread = || String::from("the clock could not be read; nothing was deleted");
+    let id: [u8; 16] = id.try_into().map_err(|_| unread())?;
+    let time = time.as_deref().and_then(UtcTime::parse).ok_or_else(unread)?;
+    let file_layout: i32 =
+        conn.pragma_query_value(None, "user_version", |row| row.get(0)).map_err(|error| sql_reason(&error).to_string())?;
+    Ok(RunStart { id, time, form, file_layout })
+}
+
+/// The receipt block of a run that reached the file: printed last, after
+/// what the delete cannot reach. It holds no deleted text, no deleted id and
+/// no hash of either (P13 feature 6, item 2); `Receipt` has no field that
+/// could.
+fn receipt_block(start: &RunStart, deleted: (usize, usize, usize), scrub: &Scrub, scan: Scan) -> String {
+    let (prompts, tool_results, kept) = deleted;
+    fieldjay_engine::receipt::render(&Receipt {
+        id: start.id,
+        time: start.time,
+        form: start.form,
+        prompts: prompts as u64,
+        tool_results: tool_results as u64,
+        kept_for_open_reminders: kept as u64,
+        compaction: Compaction::of(scrub),
+        scan,
+        file_layout: start.file_layout,
+        not_reached: NOT_REACHED,
+    })
+}
+
 /// What the delete cannot reach, printed after every run that reaches the
 /// file.
 const NOT_REACHED: &str = "Not reached by this command: the copy Claude Code already sent to the model provider with each prompt and tool result; Claude Code's own session transcripts, kept in plain text under ~/.claude/projects for 30 days by default, which hold the same prompts and tool output before redaction; backups and copies of ~/.fieldjay (Time Machine, snapshots, synced folders); old blocks the disk keeps (a truncated or deleted -wal file, or a deleted -journal file, is not overwritten); and the text of reminders and facts.\nRecording goes on: events recorded after this are kept.\n";
@@ -774,6 +818,11 @@ fn delete_with_pause(
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
     let only = (what != "recorded").then_some(what);
+    let form = if only.is_some() { Form::OneEvent } else { Form::Recorded };
+    let (id, time) = conn
+        .query_row("SELECT randomblob(16), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(|error| sql_reason(&error).to_string())?;
+    let start = run_start(conn, form, id, time)?;
     let (prompts, tools) = recorded_counts(conn, PRINCIPAL, AUDIENCE, only).map_err(|e| sql_reason(&e).to_string())?;
     if (prompts, tools) == (0, 0) {
         match only {
@@ -817,14 +866,15 @@ fn delete_with_pause(
             )
             .map_err(shown)?;
         }
-        return scrub_scan_and_report(run, &report, index, out, pause);
+        return scrub_scan_and_report(run, &report, index, out, pause, &start);
     }
-    nothing_left(run, out, pause)
+    nothing_left(run, out, pause, &start, 0)
 }
 
 /// After a delete: scrub (up to `SCRUB_TRIES` times), scan the three files
 /// for `index`, and print the receipt's lines, the kept copies of the
-/// report and what the delete cannot reach. `Ok(true)` when compaction
+/// report, what the delete cannot reach and, last, the receipt block
+/// (IP-19). `Ok(true)` when compaction
 /// completed and the scan passed. The pinned clean line only over a scan
 /// that ran, searched for a window of a deleted body and passed (D-093).
 fn scrub_scan_and_report(
@@ -833,6 +883,7 @@ fn scrub_scan_and_report(
     index: WindowIndex,
     out: &mut dyn Write,
     pause: &mut dyn FnMut(),
+    start: &RunStart,
 ) -> Result<bool, String> {
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
@@ -869,13 +920,26 @@ fn scrub_scan_and_report(
     // so it changes neither the exit code nor the clean line.
     write!(out, "{}", kept_copy_lines(&report.kept_copies)).map_err(shown)?;
     write!(out, "{NOT_REACHED}").map_err(shown)?;
+    let scan = match &verdict {
+        Ok(verdict) => Scan::Ran(ScanFigures::of(verdict)),
+        Err(_) => Scan::Unreadable,
+    };
+    let deleted = (report.prompts, report.tool_results, report.kept_for_open_reminders);
+    write!(out, "{}", receipt_block(start, deleted, &scrub, scan)).map_err(shown)?;
     Ok(passed)
 }
 
 /// With nothing left to delete: scrub only. The deleted text is no longer
 /// known, so the scan does not run and the clean line is never printed;
-/// `Ok(true)` when compaction completed (IP-6, D-3).
-fn nothing_left(run: &mut DeleteRun, out: &mut dyn Write, pause: &mut dyn FnMut()) -> Result<bool, String> {
+/// `Ok(true)` when compaction completed (IP-6, D-3). The receipt block comes
+/// last and says the scan did not run; `kept` is what `--older-than` kept.
+fn nothing_left(
+    run: &mut DeleteRun,
+    out: &mut dyn Write,
+    pause: &mut dyn FnMut(),
+    start: &RunStart,
+    kept: usize,
+) -> Result<bool, String> {
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
     let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
@@ -890,6 +954,7 @@ fn nothing_left(run: &mut DeleteRun, out: &mut dyn Write, pause: &mut dyn FnMut(
     }
     writeln!(out, "{NOT_RUN}").map_err(shown)?;
     write!(out, "{NOT_REACHED}").map_err(shown)?;
+    write!(out, "{}", receipt_block(start, (0, 0, kept), &scrub, Scan::NotRun)).map_err(shown)?;
     Ok(scrub.clean())
 }
 
@@ -965,15 +1030,23 @@ fn delete_older_with_pause(
 ) -> Result<bool, String> {
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
-    let before: Option<String> = conn
-        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1)", [format!("-{days} days")], |row| row.get(0))
+    // One statement, one step: SQLite gives every 'now' in one
+    // sqlite3_step() the same value (sqlite.org/lang_datefunc.html), so the
+    // limit and the receipt's time are one clock read.
+    let (before, id, time): (Option<String>, Vec<u8>, Option<String>) = conn
+        .query_row(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1), randomblob(16), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+            [format!("-{days} days")],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
         .map_err(|error| sql_reason(&error).to_string())?;
     let before = before.ok_or_else(|| String::from("the clock could not be read; nothing was deleted"))?;
+    let start = run_start(conn, Form::OlderThan { days }, id, time)?;
     let counts = older_counts(conn, PRINCIPAL, AUDIENCE, &before).map_err(|error| delete_error_line(&error))?;
     let kept = counts.kept_for_open_reminders;
     if (counts.prompts, counts.tool_results) == (0, 0) {
         writeln!(out, "No recorded prompt or tool result of this coding agent stored more than {days} day(s) ago is left to delete; {kept} older one(s) are kept because they fired a reminder that is still open.").map_err(shown)?;
-        return nothing_left(run, out, pause);
+        return nothing_left(run, out, pause, &start, kept);
     }
     writeln!(
         out,
@@ -1012,7 +1085,7 @@ fn delete_older_with_pause(
         )
         .map_err(shown)?;
     }
-    scrub_scan_and_report(run, &report, index, out, pause)
+    scrub_scan_and_report(run, &report, index, out, pause, &start)
 }
 
 /// `fieldjay-coding growth`: the report on stdout and exit 0, or one line on
