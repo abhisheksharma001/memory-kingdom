@@ -100,17 +100,69 @@ pub fn recorded_counts(
     audience: &str,
     only: Option<&str>,
 ) -> Result<(usize, usize), rusqlite::Error> {
+    taken_counts(conn, principal_id, audience, only, None)
+}
+
+/// The events of a reminder still `fired` that has a fire row of them: the
+/// age-limited delete keeps these (P13 feature 3). Every such event, the
+/// first fire of a reminder re-armed and fired again included.
+const OPEN_FIRES: &str = "SELECT f.event_id FROM intention_fire f
+     JOIN intention i ON i.intention_id = f.intention_id WHERE i.state = 'fired'";
+
+/// The rows of `source_event` a delete takes: of the pair (?1, ?2), of kind
+/// ?3 or ?4, and every one, or the one ?5 names, or with ?6 those stored
+/// (`recorded_at`) before ?6 that `OPEN_FIRES` does not hold. The count, the
+/// read of the text and the delete all use it, so they take the same rows.
+fn taken() -> String {
+    format!(
+        "principal_id = ?1 AND audience = ?2 AND kind IN (?3, ?4)
+           AND (?5 IS NULL OR event_id = ?5)
+           AND (?6 IS NULL OR (recorded_at < ?6 AND event_id NOT IN ({OPEN_FIRES})))"
+    )
+}
+
+/// `(prompts, tool_results)` the rows `taken` names.
+fn taken_counts(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    only: Option<&str>,
+    before: Option<&str>,
+) -> Result<(usize, usize), rusqlite::Error> {
+    let sql = format!("SELECT COUNT(*) FROM source_event WHERE {}", taken());
     let count = |kind: &str| {
-        conn.query_row(
-            "SELECT COUNT(*) FROM source_event
-             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
-               AND (?4 IS NULL OR event_id = ?4)",
-            (principal_id, audience, kind, only),
-            |row| row.get::<_, i64>(0),
-        )
-        .map(|n| n as usize)
+        conn.query_row(&sql, (principal_id, audience, kind, kind, only, before), |row| row.get::<_, i64>(0))
+            .map(|n| n as usize)
     };
     Ok((count(RECORDED_KINDS[0])?, count(RECORDED_KINDS[1])?))
+}
+
+/// Recorded events of the pair stored before `before` that `OPEN_FIRES`
+/// holds: the ones the age-limited delete keeps.
+fn kept_for_open(conn: &Connection, principal_id: &str, audience: &str, before: &str) -> Result<usize, rusqlite::Error> {
+    conn.query_row(
+        &format!(
+            "SELECT COUNT(*) FROM source_event
+             WHERE principal_id = ?1 AND audience = ?2 AND kind IN (?3, ?4)
+               AND recorded_at < ?5 AND event_id IN ({OPEN_FIRES})"
+        ),
+        (principal_id, audience, RECORDED_KINDS[0], RECORDED_KINDS[1], before),
+        |row| row.get::<_, i64>(0),
+    )
+    .map(|n| n as usize)
+}
+
+/// `before` is a UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`: SQLite's
+/// `strftime` gives back the same text, the form `recorded_at` is stored in,
+/// so the text comparison of `taken` orders by time.
+fn check_before(conn: &Connection, before: &str) -> Result<(), DeleteError> {
+    let normal: Option<String> =
+        conn.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)", [before], |row| row.get(0))?;
+    if normal.as_deref() == Some(before) {
+        Ok(())
+    } else {
+        Err(DeleteError::BadCutoff)
+    }
 }
 
 /// What `delete_older_and_index` with the same `before` would do now.
@@ -125,24 +177,41 @@ pub struct OlderCounts {
     pub kept_for_open_reminders: usize,
 }
 
-/// Not built yet (IP-12 stub).
+/// How many recorded events of the pair `delete_older_and_index` with the
+/// same `before` would remove now, and how many stored before it it would
+/// keep. `before` must be a UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`, or
+/// `BadCutoff`. Writes nothing; reads no clock.
 pub fn older_counts(
-    _conn: &Connection,
-    _principal_id: &str,
-    _audience: &str,
-    _before: &str,
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    before: &str,
 ) -> Result<OlderCounts, DeleteError> {
-    Err(DeleteError::BadCutoff)
+    check_before(conn, before)?;
+    let (prompts, tool_results) = taken_counts(conn, principal_id, audience, None, Some(before))?;
+    let kept_for_open_reminders = kept_for_open(conn, principal_id, audience, before)?;
+    Ok(OlderCounts { prompts, tool_results, kept_for_open_reminders })
 }
 
-/// Not built yet (IP-12 stub).
+/// `delete_and_index` for the recorded events of the pair stored
+/// (`recorded_at`) before `before`, a UTC time in the form
+/// `YYYY-MM-DDTHH:MM:SSZ` the caller reads from the clock (P13 feature 3).
+/// An event that fired a reminder still `fired` (one that has a fire row of
+/// it) is kept, so that reminder keeps its fire and stays due, and the kept
+/// ones are counted in `DeleteReport::kept_for_open_reminders`. Every other
+/// step is `delete_and_index`'s, in the same one transaction: an event that
+/// fired a reminder now acknowledged, cancelled or re-armed goes, and the
+/// reminder keeps its state; a kept event's text is a kept value, so a
+/// window it holds is dropped, not searched for. Not a time in that form is
+/// `BadCutoff`, and nothing is deleted.
 pub fn delete_older_and_index(
-    _conn: &Connection,
-    _principal_id: &str,
-    _audience: &str,
-    _before: &str,
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    before: &str,
 ) -> Result<(DeleteReport, WindowIndex), DeleteError> {
-    Err(DeleteError::BadCutoff)
+    check_before(conn, before)?;
+    delete_taken(conn, principal_id, audience, None, Some(before))
 }
 
 /// Each reminder's `(state, fired_by_event_id)`, by id.
@@ -229,6 +298,17 @@ pub fn delete_and_index(
     audience: &str,
     only: Option<&str>,
 ) -> Result<(DeleteReport, WindowIndex), DeleteError> {
+    delete_taken(conn, principal_id, audience, only, None)
+}
+
+/// `delete_and_index` of the rows `taken` names, with `limit` as its ?6.
+fn delete_taken(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    only: Option<&str>,
+    limit: Option<&str>,
+) -> Result<(DeleteReport, WindowIndex), DeleteError> {
     conn.execute_batch("PRAGMA secure_delete = ON")?;
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     if let Some(event_id) = only {
@@ -248,12 +328,9 @@ pub fn delete_and_index(
     let before = reminder_states(&tx)?;
     let mut builder = index_builder(&tx)?;
     {
-        let mut statement = tx.prepare(
-            "SELECT body, trace_ids, session_id, task_id FROM source_event
-             WHERE principal_id = ?1 AND audience = ?2 AND kind IN (?3, ?4)
-               AND (?5 IS NULL OR event_id = ?5)",
-        )?;
-        let mut rows = statement.query((principal_id, audience, RECORDED_KINDS[0], RECORDED_KINDS[1], only))?;
+        let mut statement =
+            tx.prepare(&format!("SELECT body, trace_ids, session_id, task_id FROM source_event WHERE {}", taken()))?;
+        let mut rows = statement.query((principal_id, audience, RECORDED_KINDS[0], RECORDED_KINDS[1], only, limit))?;
         while let Some(row) = rows.next()? {
             for (column, kind) in [(0, TextKind::Body), (1, TextKind::Metadata), (2, TextKind::Metadata), (3, TextKind::Metadata)] {
                 if let Some(bytes) = text_or_blob(row.get_ref(column)?) {
@@ -262,20 +339,23 @@ pub fn delete_and_index(
             }
         }
     }
+    // Read before the delete; the delete changes no reminder's state, so the
+    // same rows stay out of `taken` until the replay.
+    let kept_for_open_reminders = match limit {
+        Some(limit) => kept_for_open(&tx, principal_id, audience, limit)?,
+        None => 0,
+    };
     let mut removed = [0usize; 2];
     for (n, kind) in RECORDED_KINDS.iter().enumerate() {
+        // An event `taken` names has no fire row of a reminder still `fired`,
+        // so removing its fire rows changes which rows `taken` names for none.
         tx.execute(
-            "DELETE FROM intention_fire WHERE event_id IN (
-                 SELECT event_id FROM source_event
-                 WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
-                   AND (?4 IS NULL OR event_id = ?4))",
-            (principal_id, audience, kind, only),
+            &format!("DELETE FROM intention_fire WHERE event_id IN (SELECT event_id FROM source_event WHERE {})", taken()),
+            (principal_id, audience, kind, kind, only, limit),
         )?;
         removed[n] = tx.execute(
-            "DELETE FROM source_event
-             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
-               AND (?4 IS NULL OR event_id = ?4)",
-            (principal_id, audience, kind, only),
+            &format!("DELETE FROM source_event WHERE {}", taken()),
+            (principal_id, audience, kind, kind, only, limit),
         )?;
     }
     let kept: Option<Vec<u8>> = tx
@@ -292,7 +372,7 @@ pub fn delete_and_index(
     let mut index = builder.build();
     if removed == [0, 0] {
         return Ok((
-            DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new(), kept_copies: Vec::new(), kept_for_open_reminders: 0 },
+            DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new(), kept_copies: Vec::new(), kept_for_open_reminders },
             index,
         ));
     }
@@ -315,7 +395,7 @@ pub fn delete_and_index(
             after: after.get(id).cloned(),
         })
         .collect();
-    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed, kept_copies, kept_for_open_reminders: 0 }, index))
+    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed, kept_copies, kept_for_open_reminders }, index))
 }
 
 /// A builder with this run's hash base and its negative control, both drawn

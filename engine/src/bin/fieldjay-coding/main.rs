@@ -69,6 +69,16 @@
 //! for: it prints that the scan did not run, never the clean line, and exits
 //! 0 when compaction completed. No hook and no MCP tool calls it.
 //!
+//! `fieldjay-coding delete recorded --older-than <days>` (P13 feature 3,
+//! IP-12) deletes only the recorded events stored more than `<days>` days
+//! ago, by the clock read once through SQLite. `<days>` is one whole number
+//! from 1 to 36500 in digits and has no default; anything else is refused,
+//! exit 1, before the file is opened. An old event that fired a reminder
+//! still open (`fired`) is kept, so that reminder stays due, and how many
+//! were kept is printed. The owner types the number of days again. The rest
+//! (scrub, scan, exit code, clean line, kept copies, nothing left to delete)
+//! is the delete's above; its reminder lines name no trigger id.
+//!
 //! `fieldjay-coding growth` is the owner's read-only growth report (F-51.13):
 //! for the coding principal and audience, the events and their body bytes in
 //! all and per kind, the bytes of `coding.db` and `coding.db-wal`, the oldest
@@ -93,7 +103,8 @@
 //! calls it.
 
 use fieldjay_engine::delete::{
-    delete_and_index, recorded_counts, scrub_file_retrying, DeleteError, KeptCopy, Scrub, ScrubFailure,
+    delete_and_index, delete_older_and_index, older_counts, recorded_counts, scrub_file_retrying, DeleteError,
+    DeleteReport, KeptCopy, Scrub, ScrubFailure,
 };
 use fieldjay_engine::scan::{verify_index, Files, Verdict, WindowIndex};
 use fieldjay_engine::RebuildError;
@@ -542,16 +553,9 @@ fn close_on(
 /// `fieldjay-coding delete recorded|<event-id>`: refused, deleting nothing,
 /// unless standard input and standard output are both a terminal.
 fn delete(what: &str) -> ExitCode {
-    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
-        eprintln!("fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted");
-        return ExitCode::from(1);
-    }
-    let mut run = match open_coding_file() {
-        Ok(conn) => DeleteRun { conn, scan_files: Default::default() },
-        Err(error) => {
-            eprintln!("fieldjay-coding: {error}; nothing was deleted");
-            return ExitCode::from(1);
-        }
+    let mut run = match delete_run() {
+        Ok(run) => run,
+        Err(code) => return code,
     };
     let mut input = std::io::stdin().lock();
     match delete_on(&mut run, what, &mut input, &mut std::io::stdout()) {
@@ -560,6 +564,23 @@ fn delete(what: &str) -> ExitCode {
         Err(error) => {
             eprintln!("fieldjay-coding: {error}");
             ExitCode::from(1)
+        }
+    }
+}
+
+/// Both delete forms: refused, with one line and exit 1, unless standard
+/// input and standard output are both a terminal; then the file, opened as
+/// `due` opens it.
+fn delete_run() -> Result<DeleteRun, ExitCode> {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
+        eprintln!("fieldjay-coding: delete needs a terminal for its input and its output; nothing was deleted");
+        return Err(ExitCode::from(1));
+    }
+    match open_coding_file() {
+        Ok(conn) => Ok(DeleteRun { conn, scan_files: Default::default() }),
+        Err(error) => {
+            eprintln!("fieldjay-coding: {error}; nothing was deleted");
+            Err(ExitCode::from(1))
         }
     }
 }
@@ -605,7 +626,7 @@ fn delete_error_line(error: &DeleteError) -> String {
         }
         DeleteError::NotFound | DeleteError::NotRecorded => String::from("nothing was deleted: the event is not a recorded event of this audience"),
         DeleteError::Scan(_) => String::from("nothing was deleted: the deleted text is too large to scan"),
-        DeleteError::BadCutoff => String::from("nothing was deleted: the age limit is not a time"),
+        DeleteError::BadCutoff => String::from("nothing was deleted: the age limit is not a time in the form YYYY-MM-DDTHH:MM:SSZ"),
     }
 }
 
@@ -796,41 +817,67 @@ fn delete_with_pause(
             )
             .map_err(shown)?;
         }
-        let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
-            .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
-        let verdict = scan_three(conn, &mut run.scan_files, &index, scrub.clean());
-        drop(index);
-        let passed = match &verdict {
-            Ok(verdict) => verdict.passed(),
-            Err(_) => false,
-        };
-        // Searched: at least one window of a deleted body was looked for. Live
-        // metadata windows alone do not count (owner decision D-093).
-        let searched = verdict.as_ref().is_ok_and(|verdict| verdict.stats().live_body_windows > 0);
-        // The pinned clean line only over a scan that ran, searched and passed.
-        if (passed && searched) || !scrub.clean() {
-            writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
-        } else {
-            writeln!(out, "{COMPACTED}").map_err(shown)?;
-        }
-        match &verdict {
-            Ok(verdict) => {
-                write!(out, "{}", scan_lines(verdict)).map_err(shown)?;
-                if !passed {
-                    let failures: Vec<String> = verdict.failures().iter().map(ToString::to_string).collect();
-                    writeln!(out, "Not clean: {}.", failures.join("; ")).map_err(shown)?;
-                } else if !searched {
-                    writeln!(out, "The scan had nothing of the deleted text to search for: every deleted body was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.").map_err(shown)?;
-                }
-            }
-            Err(_) => writeln!(out, "Not clean: the scan could not read the files, so it cannot show that the deleted text is gone.").map_err(shown)?,
-        }
-        // Information only: a kept copy is not residue of what was deleted,
-        // so it changes neither the exit code nor the clean line.
-        write!(out, "{}", kept_copy_lines(&report.kept_copies)).map_err(shown)?;
-        write!(out, "{NOT_REACHED}").map_err(shown)?;
-        return Ok(passed);
+        return scrub_scan_and_report(run, &report, index, out, pause);
     }
+    nothing_left(run, out, pause)
+}
+
+/// After a delete: scrub (up to `SCRUB_TRIES` times), scan the three files
+/// for `index`, and print the receipt's lines, the kept copies of the
+/// report and what the delete cannot reach. `Ok(true)` when compaction
+/// completed and the scan passed. The pinned clean line only over a scan
+/// that ran, searched for a window of a deleted body and passed (D-093).
+fn scrub_scan_and_report(
+    run: &mut DeleteRun,
+    report: &DeleteReport,
+    index: WindowIndex,
+    out: &mut dyn Write,
+    pause: &mut dyn FnMut(),
+) -> Result<bool, String> {
+    let conn = &run.conn;
+    let shown = |error: std::io::Error| error.to_string();
+    let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
+        .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
+    let verdict = scan_three(conn, &mut run.scan_files, &index, scrub.clean());
+    drop(index);
+    let passed = match &verdict {
+        Ok(verdict) => verdict.passed(),
+        Err(_) => false,
+    };
+    // Searched: at least one window of a deleted body was looked for. Live
+    // metadata windows alone do not count (owner decision D-093).
+    let searched = verdict.as_ref().is_ok_and(|verdict| verdict.stats().live_body_windows > 0);
+    // The pinned clean line only over a scan that ran, searched and passed.
+    if (passed && searched) || !scrub.clean() {
+        writeln!(out, "{}", scrub_line(&scrub)).map_err(shown)?;
+    } else {
+        writeln!(out, "{COMPACTED}").map_err(shown)?;
+    }
+    match &verdict {
+        Ok(verdict) => {
+            write!(out, "{}", scan_lines(verdict)).map_err(shown)?;
+            if !passed {
+                let failures: Vec<String> = verdict.failures().iter().map(ToString::to_string).collect();
+                writeln!(out, "Not clean: {}.", failures.join("; ")).map_err(shown)?;
+            } else if !searched {
+                writeln!(out, "The scan had nothing of the deleted text to search for: every deleted body was under 16 bytes, low-variety, or also held by a kept row, so it cannot show that the deleted text is gone.").map_err(shown)?;
+            }
+        }
+        Err(_) => writeln!(out, "Not clean: the scan could not read the files, so it cannot show that the deleted text is gone.").map_err(shown)?,
+    }
+    // Information only: a kept copy is not residue of what was deleted,
+    // so it changes neither the exit code nor the clean line.
+    write!(out, "{}", kept_copy_lines(&report.kept_copies)).map_err(shown)?;
+    write!(out, "{NOT_REACHED}").map_err(shown)?;
+    Ok(passed)
+}
+
+/// With nothing left to delete: scrub only. The deleted text is no longer
+/// known, so the scan does not run and the clean line is never printed;
+/// `Ok(true)` when compaction completed (IP-6, D-3).
+fn nothing_left(run: &mut DeleteRun, out: &mut dyn Write, pause: &mut dyn FnMut()) -> Result<bool, String> {
+    let conn = &run.conn;
+    let shown = |error: std::io::Error| error.to_string();
     let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
         .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
     // The deleted text is no longer known, so there is nothing to scan for and
@@ -846,37 +893,126 @@ fn delete_with_pause(
     Ok(scrub.clean())
 }
 
-/// The most days `delete recorded --older-than` takes: 100 years.
+/// The most days `delete recorded --older-than` takes: 100 years. A limit
+/// that far back reaches no event a file of this program holds, and a fixed
+/// bound keeps SQLite's date arithmetic inside the years it handles.
 const OLDER_THAN_MAX_DAYS: u32 = 36500;
 
 /// Why `delete recorded --older-than` refused before it opened anything.
 const OLDER_THAN_REFUSED: &str = "delete recorded --older-than needs one whole number of days, from 1 to 36500, written in digits only; there is no default; nothing was deleted";
 
-/// Not built yet (IP-12 stub).
-fn older_than_days(_args: &[&str]) -> Result<u32, &'static str> {
-    Err(OLDER_THAN_REFUSED)
+/// The words after `delete recorded --older-than`: exactly one whole number
+/// of days from 1 to `OLDER_THAN_MAX_DAYS`, in ASCII digits only (no sign,
+/// no space, no unit). There is no default (P13 D-9): a missing number is
+/// refused like a wrong one.
+fn older_than_days(args: &[&str]) -> Result<u32, &'static str> {
+    match args {
+        [days] if !days.is_empty() && days.bytes().all(|byte| byte.is_ascii_digit()) => match days.parse::<u32>() {
+            Ok(days) if (1..=OLDER_THAN_MAX_DAYS).contains(&days) => Ok(days),
+            _ => Err(OLDER_THAN_REFUSED),
+        },
+        _ => Err(OLDER_THAN_REFUSED),
+    }
 }
 
-/// Not built yet (IP-12 stub).
+/// `fieldjay-coding delete recorded --older-than <days>`: refused, before
+/// any file is opened, unless the number of days is well formed; then
+/// `delete_run`, as `delete`.
 fn delete_older(args: &[&str]) -> ExitCode {
-    let _ = (older_than_days(args), OLDER_THAN_MAX_DAYS);
-    ExitCode::from(1)
+    let days = match older_than_days(args) {
+        Ok(days) => days,
+        Err(line) => {
+            eprintln!("fieldjay-coding: {line}");
+            return ExitCode::from(1);
+        }
+    };
+    let mut run = match delete_run() {
+        Ok(run) => run,
+        Err(code) => return code,
+    };
+    let mut input = std::io::stdin().lock();
+    match delete_older_on(&mut run, days, &mut input, &mut std::io::stdout()) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(error) => {
+            eprintln!("fieldjay-coding: {error}");
+            ExitCode::from(1)
+        }
+    }
 }
 
-/// Not built yet (IP-12 stub).
+/// The age-limited delete (P13 feature 3). Reads the clock once, through
+/// SQLite, as the limit `days` days back; shows how many recorded events
+/// stored before it will go and how many are kept because they fired a
+/// reminder still open; asks for the number of days again on `input`; then
+/// deletes with that same limit, so the count shown is the count deleted
+/// unless a reminder changes state meanwhile. The rest is `delete_on`'s:
+/// scrub, scan, kept copies, what it cannot reach, and nothing left to
+/// delete asks nothing and only scrubs. A reminder's change line names no
+/// trigger id: the trigger can be a deleted event (P13 rule 3).
 fn delete_older_on(run: &mut DeleteRun, days: u32, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
     delete_older_with_pause(run, days, input, out, &mut || std::thread::sleep(SCRUB_PAUSE))
 }
 
-/// Not built yet (IP-12 stub).
+/// `delete_older_on` with `pause` between the scrub's tries, as
+/// `delete_with_pause`.
 fn delete_older_with_pause(
-    _run: &mut DeleteRun,
-    _days: u32,
-    _input: &mut dyn BufRead,
-    _out: &mut dyn Write,
-    _pause: &mut dyn FnMut(),
+    run: &mut DeleteRun,
+    days: u32,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    pause: &mut dyn FnMut(),
 ) -> Result<bool, String> {
-    Err(String::from("not built"))
+    let conn = &run.conn;
+    let shown = |error: std::io::Error| error.to_string();
+    let before: Option<String> = conn
+        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1)", [format!("-{days} days")], |row| row.get(0))
+        .map_err(|error| sql_reason(&error).to_string())?;
+    let before = before.ok_or_else(|| String::from("the clock could not be read; nothing was deleted"))?;
+    let counts = older_counts(conn, PRINCIPAL, AUDIENCE, &before).map_err(|error| delete_error_line(&error))?;
+    let kept = counts.kept_for_open_reminders;
+    if (counts.prompts, counts.tool_results) == (0, 0) {
+        writeln!(out, "No recorded prompt or tool result of this coding agent stored more than {days} day(s) ago is left to delete; {kept} older one(s) are kept because they fired a reminder that is still open.").map_err(shown)?;
+        return nothing_left(run, out, pause);
+    }
+    writeln!(
+        out,
+        "This deletes {} recorded prompt(s) and {} recorded tool result(s) of this coding agent stored more than {days} day(s) ago, as counted now, and keeps {kept} older one(s) that fired a reminder that is still open, so that it stays due; the receipt counts what was deleted. Reminders are kept; an acknowledged or cancelled reminder one of them fired stays closed.",
+        counts.prompts, counts.tool_results
+    )
+    .map_err(shown)?;
+    write!(out, "To delete, type {days} again: ").map_err(shown)?;
+    out.flush().map_err(shown)?;
+    let mut typed = String::new();
+    input.read_line(&mut typed).map_err(shown)?;
+    if typed.trim_end_matches(['\n', '\r']) != days.to_string() {
+        writeln!(out, "Not the same. Nothing was deleted.").map_err(shown)?;
+        return Ok(false);
+    }
+    let (report, index) =
+        delete_older_and_index(conn, PRINCIPAL, AUDIENCE, &before).map_err(|error| delete_error_line(&error))?;
+    writeln!(
+        out,
+        "Deleted {} recorded prompt(s) and {} recorded tool result(s) stored more than {days} day(s) ago; kept {} older one(s) that fired a reminder that is still open.",
+        report.prompts, report.tool_results, report.kept_for_open_reminders
+    )
+    .map_err(shown)?;
+    let named = |state: &Option<(String, Option<String>)>| match state {
+        Some((state, Some(_))) => format!("{} with a trigger", state.escape_debug()),
+        Some((state, None)) => format!("{} with no trigger", state.escape_debug()),
+        None => String::from("absent"),
+    };
+    for change in &report.changed {
+        writeln!(
+            out,
+            "Reminder {}: was {}, now {}.",
+            change.intention_id.escape_debug(),
+            named(&change.before),
+            named(&change.after)
+        )
+        .map_err(shown)?;
+    }
+    scrub_scan_and_report(run, &report, index, out, pause)
 }
 
 /// `fieldjay-coding growth`: the report on stdout and exit 0, or one line on
