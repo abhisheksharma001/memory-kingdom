@@ -121,15 +121,17 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
             if id.is_empty() {
                 return Err("tool_use_id: empty");
             }
-            let mut leaves = Vec::new();
+            let (mut leaves, mut names) = (Vec::new(), Vec::new());
             if source == Hook::ToolFailure {
                 leaves.push((Under::Plain, field("error").ok_or("error: missing")?));
             } else {
-                collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
+                let response = hook.get("tool_response").unwrap_or(&Value::Null);
+                collect_strings(response, Under::Plain, &mut leaves);
+                collect_names(response, &mut names);
             }
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
-            let redacted = redact_response(&leaves);
+            let redacted = redact_response(&leaves, &names);
             (format!("cc-tool-{id}"), text_bytes, redacted, json!({ "hook": expected, "tool": tool_label(tool) }))
         }
     };
@@ -276,6 +278,19 @@ fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a
     }
 }
 
+/// Every object key in `value`, at any depth. They are read for `redact_response`'s
+/// block signs only, never stored (the F-B8 attack, L1).
+fn collect_names<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
+    match value {
+        Value::Array(items) => items.iter().for_each(|item| collect_names(item, out)),
+        Value::Object(map) => map.iter().for_each(|(name, item)| {
+            out.push(name);
+            collect_names(item, out);
+        }),
+        _ => {}
+    }
+}
+
 /// Redact a tool's response twice (reviews of PR #140 and PR #404):
 /// - pass B, which runs first, redacts all the strings joined by line breaks,
 ///   each followed by the closing marks of the blocks it ends inside
@@ -293,25 +308,31 @@ fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a
 /// when:
 /// - (i) a key holds a `<private>` tag or a private key's first line, or is
 ///   too long to scan;
-/// - (ii) a string ends inside a block and another string holds a closing
-///   mark (`BlockMarks::closing`: a `</private>` or a private key's END line,
-///   whether or not a block of its own ends there): a block that crosses
-///   strings;
-/// - (iii) a string ends inside a block with only whitespace after its last
-///   opening mark (`BlockMarks::bare`: a bare tag or header, whose block is
-///   in another string), and another string is not empty;
+/// - (ii) a string ends inside a block and another string or an object key
+///   (`names`) holds a closing mark (`BlockMarks::closing`: a `</private>`
+///   or a private key's END line, whether or not a block of its own ends
+///   there): a block that crosses strings;
+/// - (iii) a string ends inside a block with no letter or digit after its
+///   last opening mark (`BlockMarks::bare`: a bare tag or header, whose block
+///   is in another string), and another string is not empty;
 /// - (iv) a string ends inside a block and holds a BEGIN line
-///   (`BlockMarks::begin`), and another string holds `KEY_LINE_RUN` (64) or
-///   more base64 characters in a row (one line of a key's body).
+///   (`BlockMarks::begin`), and another string or an object key holds
+///   `KEY_LINE_RUN` (64) or more base64 characters in a row (one line of a
+///   key's body).
+///
+/// An object key is never stored, so it is read for (ii) and (iv) only: a
+/// key that is not empty is not "another string" for (iii), since nothing of
+/// a block a key holds is kept.
 ///
 /// Which string comes next is not known, since an object's keys were sorted.
 /// Accepted leak, named for the owner (F-B8): when a string ends inside a
 /// block and none of (i) to (iv) holds, every other string is kept, though
-/// the block may go on in it. That is a block whose opening mark has text
-/// after it in its own string, continued in another string, where no other
-/// string holds a closing mark and, when the opening string holds a BEGIN
-/// line, no other string holds 64 base64 characters in a row. A block split
-/// over two hook calls is the same class, and is not handled either.
+/// the block may go on in it. That is a block whose opening mark has a letter
+/// or digit after it in its own string, continued in another string, where
+/// no other string and no object key holds a closing mark and, when the
+/// opening string holds a BEGIN line, none holds 64 base64 characters in a
+/// row. A block split over two hook calls is the same class, and is not
+/// handled either.
 ///
 /// Otherwise a word is kept when each pass keeps it in some place and pass A
 /// took it out of no string altogether; the marker's word `redacted` is kept
@@ -320,7 +341,7 @@ fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a
 /// The returned text is meant for `word_set` only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
 /// once.
-fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
+fn redact_response(leaves: &[(Under, &str)], names: &[&str]) -> Redacted {
     let marks: Vec<BlockMarks> = leaves.iter().map(|(_, value)| block_marks(value)).collect();
     let joined: Vec<String> = leaves.iter().zip(&marks).map(|((_, value), mark)| format!("{value}{}", mark.closer())).collect();
     let (whole, whole_counts) = match redact(&joined.join("\n")) {
@@ -333,7 +354,9 @@ fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
     let filled: Vec<bool> = leaves.iter().map(|(_, value)| !value.is_empty()).collect();
     let key_line: Vec<bool> = leaves.iter().map(|(_, value)| holds_key_line(value)).collect();
     let total = |flags: &[bool]| flags.iter().filter(|flag| **flag).count();
-    let (closings, fills, key_lines) = (total(&closing), total(&filled), total(&key_line));
+    let named = |sign: fn(&str) -> bool| names.iter().filter(|name| sign(name)).count();
+    let closings = total(&closing) + named(|name| block_marks(name).closing);
+    let (fills, key_lines) = (total(&filled), total(&key_line) + named(holds_key_line));
     let split = leaves.iter().any(|(above, _)| *above == Under::Block)
         || marks.iter().enumerate().any(|(i, mark)| {
             (mark.private_open || mark.key_open)

@@ -419,8 +419,11 @@ pub(crate) struct BlockMarks {
     /// The text ends inside a private key: the `pem-private-key` rule,
     /// reading the text with its `<private>` blocks removed, removes its end.
     pub(crate) key_open: bool,
-    /// Only whitespace comes after the last `<private>` or BEGIN line, in the
-    /// text or in the text with its `<private>` blocks removed.
+    /// No letter or digit (`char::is_alphanumeric`, any script) comes after
+    /// the last `<private>` or BEGIN line, in the text or in the text with
+    /// its `<private>` blocks removed: whitespace, ` -->`, a zero-width
+    /// space, a byte order mark or a NUL is not text of the block. A
+    /// backslash and `n` written out is (a letter).
     pub(crate) bare: bool,
     /// The text holds a BEGIN line, or does once its `<private>` blocks are
     /// removed.
@@ -482,7 +485,7 @@ fn block_marks_with(text: &str, readers: Option<&Readers>) -> BlockMarks {
         }
         last
     };
-    let bare = |text: &str, mark: Option<usize>| mark.is_some_and(|at| text[at..].trim().is_empty());
+    let bare = |text: &str, mark: Option<usize>| mark.is_some_and(|at| !text[at..].chars().any(char::is_alphanumeric));
     let last_tag = text.rfind(PRIVATE_OPEN).map(|at| at + PRIVATE_OPEN.len());
     let (text_begin, kept_begin) = (last_begin(text), last_begin(&kept));
     // The rule removes a line break and a dot put after the text only when
