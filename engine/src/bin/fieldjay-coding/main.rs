@@ -145,6 +145,7 @@ fn main() -> ExitCode {
         ["adopt", id] => close(Close::Adopt, id),
         ["unadopt", id] => close(Close::Unadopt, id),
         ["delete", what] => delete(what),
+        ["delete", "recorded", "--older-than", days @ ..] => delete_older(days),
         ["growth"] => growth(),
         ["waiting"] => waiting(),
         _ => {
@@ -604,6 +605,7 @@ fn delete_error_line(error: &DeleteError) -> String {
         }
         DeleteError::NotFound | DeleteError::NotRecorded => String::from("nothing was deleted: the event is not a recorded event of this audience"),
         DeleteError::Scan(_) => String::from("nothing was deleted: the deleted text is too large to scan"),
+        DeleteError::BadCutoff => String::from("nothing was deleted: the age limit is not a time"),
     }
 }
 
@@ -842,6 +844,39 @@ fn delete_with_pause(
     writeln!(out, "{NOT_RUN}").map_err(shown)?;
     write!(out, "{NOT_REACHED}").map_err(shown)?;
     Ok(scrub.clean())
+}
+
+/// The most days `delete recorded --older-than` takes: 100 years.
+const OLDER_THAN_MAX_DAYS: u32 = 36500;
+
+/// Why `delete recorded --older-than` refused before it opened anything.
+const OLDER_THAN_REFUSED: &str = "delete recorded --older-than needs one whole number of days, from 1 to 36500, written in digits only; there is no default; nothing was deleted";
+
+/// Not built yet (IP-12 stub).
+fn older_than_days(_args: &[&str]) -> Result<u32, &'static str> {
+    Err(OLDER_THAN_REFUSED)
+}
+
+/// Not built yet (IP-12 stub).
+fn delete_older(args: &[&str]) -> ExitCode {
+    let _ = (older_than_days(args), OLDER_THAN_MAX_DAYS);
+    ExitCode::from(1)
+}
+
+/// Not built yet (IP-12 stub).
+fn delete_older_on(run: &mut DeleteRun, days: u32, input: &mut dyn BufRead, out: &mut dyn Write) -> Result<bool, String> {
+    delete_older_with_pause(run, days, input, out, &mut || std::thread::sleep(SCRUB_PAUSE))
+}
+
+/// Not built yet (IP-12 stub).
+fn delete_older_with_pause(
+    _run: &mut DeleteRun,
+    _days: u32,
+    _input: &mut dyn BufRead,
+    _out: &mut dyn Write,
+    _pause: &mut dyn FnMut(),
+) -> Result<bool, String> {
+    Err(String::from("not built"))
 }
 
 /// `fieldjay-coding growth`: the report on stdout and exit 0, or one line on
@@ -1953,6 +1988,239 @@ mod tests {
         assert!(done, "{shown:?}");
         assert!(shown.contains(&format!("{NO_KEPT_COPY}{}", super::NOT_REACHED)), "{shown:?}");
         assert!(!shown.contains("Kept reminder") && !shown.contains("Kept fact"), "{shown:?}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    // ---- IP-12: delete recorded --older-than <days> (P13 feature 3) ----
+
+    /// A store time older than any limit these tests pass.
+    const LONG_AGO: &str = "2000-01-01T00:00:00Z";
+    /// Made-up words, stored as typed, that a kept old prompt and a deleted
+    /// one share.
+    const SHARED: &str = "zqxjsharedpiece moves to the night batch on friday";
+
+    /// Not a test. Sets the store time of each event in `ids` to `LONG_AGO`.
+    fn stored_long_ago(conn: &rusqlite::Connection, ids: &[&str]) {
+        for id in ids {
+            let changed = conn
+                .execute("UPDATE source_event SET recorded_at = ?1 WHERE event_id = ?2", (LONG_AGO, id))
+                .expect("update");
+            assert_eq!(changed, 1, "{id}");
+        }
+    }
+
+    /// Every event id in the file, in store order.
+    fn events(conn: &rusqlite::Connection) -> Vec<String> {
+        let mut statement = conn.prepare("SELECT event_id FROM source_event ORDER BY seq").expect("prepare");
+        statement.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("rows")
+    }
+
+    /// A reminder's `(state, fired_by_event_id)`.
+    fn state_of(conn: &rusqlite::Connection, id: &str) -> (String, Option<String>) {
+        let record = get_intention(conn, PRINCIPAL, AUDIENCE, id).expect("get").expect("a reminder");
+        (record.state, record.fired_by_event_id)
+    }
+
+    /// The reminders on the due page, with why each is due.
+    fn due_now(conn: &rusqlite::Connection) -> Vec<(String, fieldjay_engine::DueReason)> {
+        let page = fieldjay_engine::list_due_intentions(conn, PRINCIPAL, AUDIENCE, "2026-12-23T00:00:00Z", 10, 100).expect("due");
+        page.items.into_iter().map(|item| (item.intention_id, item.reason)).collect()
+    }
+
+    /// The count of windows dropped because a kept row holds them too.
+    fn dropped(shown: &str) -> u64 {
+        let windows = shown.lines().find(|line| line.starts_with("Windows: ")).expect("windows line");
+        windows
+            .split(", ")
+            .find(|part| part.contains(" dropped because a kept row holds them too"))
+            .and_then(|part| part.split(' ').next()?.parse().ok())
+            .unwrap_or_else(|| panic!("{windows:?}"))
+    }
+
+    /// Not a test. Runs `delete_older_on` for `days` with `typed` as what the
+    /// owner types, and returns its answer and what it printed.
+    fn older(run: &mut super::DeleteRun, days: u32, typed: &str) -> (bool, String) {
+        let mut out = Vec::new();
+        let done = super::delete_older_on(run, days, &mut typed.as_bytes(), &mut out).expect("delete_older_on");
+        (done, String::from_utf8(out).expect("utf-8"))
+    }
+
+    #[test]
+    fn an_old_prompt_that_fired_an_open_reminder_is_kept_and_counted_and_the_reminder_stays_due() {
+        let (path, mut run, other) = scan_file("older-open");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", "rollback window before the zqxjolderkept1 release", "ses_fake");
+        recorded(&other, false, "p2", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+        recorded(&other, false, "p3", "a young prompt that stays", "ses_fake");
+        stored_long_ago(&other, &["cc-prompt-p1", "cc-prompt-p2", "cc-tool-t1"]);
+        assert_eq!(state_of(&other, "evt_sc_1"), ("fired".to_string(), Some("cc-prompt-p1".to_string())));
+        let (done, shown) = older(&mut run, 30, "30\n");
+        assert!(done, "{shown:?}");
+        // The count asked about is the count deleted, the kept one included.
+        assert!(shown.starts_with("This deletes 1 recorded prompt(s) and 1 recorded tool result(s) of this coding agent stored more than 30 day(s) ago, as counted now, and keeps 1 older one(s) that fired a reminder that is still open, so that it stays due; the receipt counts what was deleted."), "{shown:?}");
+        assert!(shown.contains("To delete, type 30 again: Deleted 1 recorded prompt(s) and 1 recorded tool result(s) stored more than 30 day(s) ago; kept 1 older one(s) that fired a reminder that is still open.\n"), "{shown:?}");
+        assert!(shown.contains(&format!("{CLEAN}Scan of coding.db: ")), "{shown:?}");
+        assert!(!shown.contains("Reminder evt_sc_1"), "{shown:?}");
+        // The reminder keeps its fire and stays due.
+        assert_eq!(state_of(&other, "evt_sc_1"), ("fired".to_string(), Some("cc-prompt-p1".to_string())));
+        assert_eq!(due_now(&other), [("evt_sc_1".to_string(), fieldjay_engine::DueReason::Fired)]);
+        assert_eq!(events(&other), ["evt_sc_1", "cc-prompt-p1", "cc-prompt-p3"]);
+        assert_no_leak(&shown, &["cc-prompt-p2", "cc-tool-t1"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn an_old_prompt_that_fired_an_acknowledged_reminder_goes_and_no_line_names_its_id() {
+        let (path, mut run, other) = scan_file("older-acked");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", &format!("rollback window {IN_PROMPT} tonight"), "ses_fake");
+        let ack = NewSourceEvent {
+            event_id: "evt_ot_ack",
+            body: "",
+            occurred_at: "2026-12-01T12:00:00Z",
+            session_id: "terminal",
+            task_id: "",
+            trace_ids: "[]",
+            contract_version: "fieldjay-coding-test",
+            kind: "intention.ack",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Verified,
+        };
+        let report = fieldjay_engine::ack_intention(&other, &ack, "evt_sc_1").expect("ack");
+        assert_eq!(report, fieldjay_engine::RequestReport::Accepted);
+        stored_long_ago(&other, &["cc-prompt-p1"]);
+        let (done, shown) = older(&mut run, 7, "7\n");
+        assert!(done, "{shown:?}");
+        // The change is named without the deleted event's id (P13 rule 3).
+        assert!(shown.contains("Deleted 1 recorded prompt(s) and 0 recorded tool result(s) stored more than 7 day(s) ago; kept 0 older one(s) that fired a reminder that is still open.\nReminder evt_sc_1: was acked with a trigger, now acked with no trigger.\n"), "{shown:?}");
+        assert!(shown.contains(CLEAN), "{shown:?}");
+        assert_eq!(state_of(&other, "evt_sc_1"), ("acked".to_string(), None));
+        assert!(due_now(&other).is_empty());
+        assert_eq!(events(&other), ["evt_sc_1", "evt_ot_ack"]);
+        assert_no_leak(&shown, &["cc-prompt-p1"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn with_nothing_old_enough_but_what_an_open_reminder_needs_it_asks_nothing_and_says_why() {
+        let (path, mut run, other) = scan_file("older-none");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", "rollback window tonight please", "ses_fake");
+        recorded(&other, true, "t1", "a young tool result", "ses_fake");
+        stored_long_ago(&other, &["cc-prompt-p1"]);
+        let before = events(&other);
+        let (done, shown) = older(&mut run, 30, "");
+        // Compaction completed; the scan did not run and the clean line is not printed.
+        assert!(done, "{shown:?}");
+        assert_eq!(
+            shown,
+            format!(
+                "No recorded prompt or tool result of this coding agent stored more than 30 day(s) ago is left to delete; 1 older one(s) are kept because they fired a reminder that is still open.\n{COMPACTED}{}\n{}",
+                super::NOT_RUN,
+                super::NOT_REACHED
+            )
+        );
+        assert_eq!(events(&other), before);
+        assert_eq!(state_of(&other, "evt_sc_1"), ("fired".to_string(), Some("cc-prompt-p1".to_string())));
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn the_number_of_days_is_required_and_is_a_whole_number_from_1_to_36500() {
+        use super::{older_than_days, OLDER_THAN_REFUSED};
+        let refused: [&[&str]; 15] = [
+            &[],
+            &[""],
+            &["0"],
+            &["00"],
+            &["-5"],
+            &["+5"],
+            &["5d"],
+            &["1.5"],
+            &["abc"],
+            &[" 5"],
+            &["36501"],
+            &["99999999999999999999"],
+            &["5", "6"],
+            &["--older-than"],
+            &["٣"],
+        ];
+        for args in refused {
+            assert_eq!(older_than_days(args), Err(OLDER_THAN_REFUSED), "{args:?}");
+        }
+        for (args, days) in [(&["1"], 1), (&["30"], 30), (&["007"], 7), (&["36500"], 36500)] {
+            assert_eq!(older_than_days(args), Ok(days), "{args:?}");
+        }
+        assert!(OLDER_THAN_REFUSED.contains("there is no default; nothing was deleted"));
+    }
+
+    #[test]
+    fn any_answer_but_the_same_number_deletes_nothing() {
+        let (path, mut run, other) = scan_file("older-typed");
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        stored_long_ago(&other, &["cc-prompt-p1"]);
+        for typed in ["3\n", "recorded\n", "30 \n", "030\n", "\n", ""] {
+            let (done, shown) = older(&mut run, 30, typed);
+            assert!(!done, "{typed:?}");
+            assert!(shown.ends_with("To delete, type 30 again: Not the same. Nothing was deleted.\n"), "{shown:?}");
+            assert_eq!(events(&other), ["cc-prompt-p1"], "{typed:?}");
+        }
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_kept_old_prompt_that_holds_a_piece_of_the_deleted_text_does_not_make_the_delete_fail() {
+        let (path, mut run, other) = scan_file("older-shared");
+        kept_reminder(&other);
+        let session = "ses_7f3a9c21-b84e-4d6a";
+        // Kept: it fired the open reminder. Deleted: it shares a piece with it.
+        recorded(&other, false, "p1", &format!("rollback window {SHARED}"), session);
+        recorded(&other, false, "p2", &format!("{SHARED} and {IN_PROMPT} goes"), session);
+        stored_long_ago(&other, &["cc-prompt-p1", "cc-prompt-p2"]);
+        let (done, shown) = older(&mut run, 30, "30\n");
+        assert!(done, "{shown:?}");
+        assert!(shown.contains(CLEAN), "{shown:?}");
+        assert!(!shown.contains("Not clean"), "{shown:?}");
+        for file in ["coding.db", "coding.db-wal", "coding.db-shm"] {
+            assert_eq!(found(&shown, file), 0, "{file} {shown:?}");
+        }
+        // The shared piece and the session stay in the file, legitimately: dropped, not found.
+        assert!(dropped(&shown) > 0, "{shown:?}");
+        assert!(hits(&path, SHARED)[0] > 0);
+        assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
+        assert!(!shown.contains(SHARED), "{shown:?}");
+        assert_no_leak(&shown, &["cc-prompt-p2"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_deleted_old_body_that_a_kept_old_prompt_holds_whole_leaves_nothing_to_search_for() {
+        let (path, mut run, other) = scan_file("older-whole");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", &format!("rollback window {SHARED}"), "ses_fake");
+        recorded(&other, false, "p2", SHARED, "ses_fake");
+        stored_long_ago(&other, &["cc-prompt-p1", "cc-prompt-p2"]);
+        let (done, shown) = older(&mut run, 30, "30\n");
+        // Owner decision D-093: no live window of a deleted body, so no clean line.
+        assert!(done, "{shown:?}");
+        assert!(shown.contains(&format!("kept 1 older one(s) that fired a reminder that is still open.\n{COMPACTED}")), "{shown:?}");
+        assert!(shown.contains(NOTHING), "{shown:?}");
+        assert!(!shown.contains(CLEAN), "{shown:?}");
+        assert_eq!(events(&other), ["evt_sc_1", "cc-prompt-p1"]);
         drop(other);
         drop(run);
         remove_scan_file(&path);
