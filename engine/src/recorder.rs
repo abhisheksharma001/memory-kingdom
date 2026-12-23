@@ -37,6 +37,14 @@ pub enum Channel {
     Prompt,
     /// `PostToolUse`: the event is the tool's result, as a word set.
     Tool,
+}
+
+/// The hook whose input is read. Not `Channel`: a failed call is not a third
+/// channel to the rest of the engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hook {
+    Prompt,
+    Tool,
     /// `PostToolUseFailure`: the event is the failed call's `error`, stored
     /// as a tool's result is (F-B7).
     ToolFailure,
@@ -62,23 +70,37 @@ pub enum Prepared {
 /// Decide what one hook input stores (F-51.8b). `Err` names what is wrong
 /// with the input; nothing is stored then.
 pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str> {
+    match channel {
+        Channel::Prompt => prepare_hook(input, Hook::Prompt),
+        Channel::Tool => prepare_hook(input, Hook::Tool),
+    }
+}
+
+/// `prepare` for a `PostToolUseFailure` input (F-B7): the failed call's
+/// `error` string is redacted and stored as a tool's result is, under the same
+/// kind and the same ids.
+pub fn prepare_tool_failure(input: &[u8]) -> Result<Prepared, &'static str> {
+    prepare_hook(input, Hook::ToolFailure)
+}
+
+fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
     if input.len() > HOOK_INPUT_MAX_BYTES {
         return Err("input: over 4 MiB");
     }
     let hook: Value = serde_json::from_slice(input).map_err(|error| parse_reason(&error))?;
     let field = |name: &str| hook.get(name).and_then(Value::as_str);
-    let (expected, kind) = match channel {
-        Channel::Prompt => ("UserPromptSubmit", "coding.prompt"),
-        Channel::Tool => ("PostToolUse", "coding.tool_output"),
-        Channel::ToolFailure => ("PostToolUseFailure", "coding.tool_output"),
+    let (expected, kind) = match source {
+        Hook::Prompt => ("UserPromptSubmit", "coding.prompt"),
+        Hook::Tool => ("PostToolUse", "coding.tool_output"),
+        Hook::ToolFailure => ("PostToolUseFailure", "coding.tool_output"),
     };
     if field("hook_event_name") != Some(expected) {
         return Err("hook_event_name: not the hook this command records");
     }
     let session_id = field("session_id").ok_or("session_id: missing")?.to_string();
     let task_id = field("cwd").unwrap_or("").to_string();
-    let (event_id, text_bytes, redacted, mut trace) = match channel {
-        Channel::Prompt => {
+    let (event_id, text_bytes, redacted, mut trace) = match source {
+        Hook::Prompt => {
             let id = field("prompt_id").ok_or("prompt_id: missing")?;
             if id.is_empty() {
                 return Err("prompt_id: empty");
@@ -86,7 +108,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
             let text = field("prompt").ok_or("prompt: missing")?;
             (format!("cc-prompt-{id}"), text.len(), redact(text), json!({ "hook": expected }))
         }
-        Channel::Tool | Channel::ToolFailure => {
+        Hook::Tool | Hook::ToolFailure => {
             let tool = field("tool_name").ok_or("tool_name: missing")?;
             if tool.starts_with(OWN_MCP_PREFIX) {
                 return Ok(Prepared::Skip("own_tool"));
@@ -100,7 +122,7 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
                 return Err("tool_use_id: empty");
             }
             let mut leaves = Vec::new();
-            if channel == Channel::ToolFailure {
+            if source == Hook::ToolFailure {
                 leaves.push((Under::Plain, field("error").ok_or("error: missing")?));
             } else {
                 collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
@@ -121,13 +143,13 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
             let counts: serde_json::Map<String, Value> =
                 counts.into_iter().map(|(id, n)| (id.to_string(), json!(n))).collect();
             trace["redactions"] = Value::Object(counts);
-            match channel {
-                Channel::Prompt => {
+            match source {
+                Hook::Prompt => {
                     let (body, omitted) = cut_text(&redacted, EVENT_BODY_MAX_BYTES);
                     trace["omitted_bytes"] = json!(omitted);
                     body
                 }
-                Channel::Tool | Channel::ToolFailure => {
+                Hook::Tool | Hook::ToolFailure => {
                     let set = word_set(&redacted, EVENT_BODY_MAX_BYTES);
                     trace["words"] = json!(set.words);
                     trace["unmatchable_dropped"] = json!(set.unmatchable_dropped);
