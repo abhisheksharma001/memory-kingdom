@@ -336,8 +336,9 @@ thread_local! {
 }
 
 /// Add the pieces of `value` to `pieces`, visiting each value once:
-/// `in_piece` says that a piece member is above `value`, and `without_file`
-/// that one of them is a member of an object with no whole file.
+/// `in_piece` says that a piece member or `SHELL_DIFF_MEMBER` is above
+/// `value`, and `without_file` that a piece member above it is a member of
+/// an object with no whole file.
 fn find_pieces(value: &Value, in_piece: bool, without_file: bool, pieces: &mut Pieces) {
     #[cfg(test)]
     PIECE_VISITS.with(|visits| visits.set(visits.get() + 1));
@@ -416,16 +417,16 @@ fn holds_block_mark(mark: BlockMarks) -> bool {
 ///
 /// Pieces of a file (bug F-B16, `Pieces`): a piece's words are not stored
 /// when any string or object key of the response holds a block mark
-/// (`holds_block_mark`), or when the piece's object has no whole file as a
-/// string. A shell command's diff (`SHELL_DIFF_MEMBER`) is kept out only
-/// for a mark. A piece is still read for all the rest: pass B, rules (i) to
-/// (iv), the words pass A takes out, and the counts. Cost, accepted by the
-/// owner (2026-12-23): an Edit of a file that holds any mark, even far from
-/// the edit, stores none of the Edit's new words. A piece shown with no whole
-/// file and no mark at all (a Read of some lines, a Grep line, a shell
-/// command's output or diff) cannot be told from other text and is stored.
-/// Only the member names listed here are known: a piece under any other name
-/// is stored.
+/// (`holds_block_mark`), or when the object that holds its piece member has
+/// no whole file as a string. A shell command's diff (`SHELL_DIFF_MEMBER`) is
+/// kept out only for a mark. A piece is still read for all the rest: pass B,
+/// rules (i) to (iv), the words pass A takes out, and the counts. Cost,
+/// accepted by the owner (2026-12-23): an Edit of a file that holds any mark,
+/// even far from the edit, stores none of the Edit's new words. A piece shown
+/// with no whole file and no mark at all (a Read of some lines, a Grep line,
+/// a shell command's output or diff) cannot be told from other text and is
+/// stored. Only the member names listed here are known: a piece under any
+/// other name is stored.
 ///
 /// The returned text is meant for `word_set` only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
