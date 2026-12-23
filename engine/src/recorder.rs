@@ -2197,4 +2197,100 @@ mod tests {
         drop(conn);
         let _ = std::fs::remove_file(&path);
     }
+
+    /// Not a test. Bug F-B11a: each `text` (its value built here) is stored
+    /// as a prompt and as a `Bash` result through `prepare`; no 8 characters
+    /// in a row of the value are in the body or the trace, and the trace
+    /// counts `rule`. Then `near` comes back byte for byte as a prompt, and
+    /// neither channel counts a rule for it.
+    fn f_b11a_stored_through_both_channels(texts: &[String], value: &str, rule: &str, near: &str) {
+        for (n, text) in texts.iter().enumerate() {
+            let inputs = [
+                (prompt_input(&format!("p-{n}"), text), Channel::Prompt),
+                (tool_input(&format!("t-{n}"), "Bash", "history", text), Channel::Tool),
+            ];
+            for (input, channel) in inputs {
+                let prepared = prepare(&input, channel).expect("prepare");
+                let Prepared::Event { body, trace, .. } = &prepared else { panic!("{prepared:?}") };
+                assert!(!holds_part(body, value) && !holds_part(trace, value), "{rule} {channel:?}: {body:?} {trace}");
+                let trace: serde_json::Value = serde_json::from_str(trace).expect("trace");
+                assert!(trace["redactions"][rule].as_u64() >= Some(1), "{rule} {channel:?}: {text:?} {trace}");
+            }
+        }
+        let prepared = prepare(&prompt_input("p-near", near), Channel::Prompt).expect("prepare");
+        let Prepared::Event { body, trace, .. } = &prepared else { panic!("{prepared:?}") };
+        assert_eq!(body, near);
+        assert_eq!(serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"], json!({}));
+        let prepared = prepare(&tool_input("t-near", "Bash", "history", near), Channel::Tool).expect("prepare");
+        let Prepared::Event { trace, .. } = &prepared else { panic!("{prepared:?}") };
+        assert_eq!(serde_json::from_str::<serde_json::Value>(trace).expect("trace")["redactions"], json!({}));
+    }
+
+    #[test]
+    fn f_b11a_a_curl_user_password_is_not_stored() {
+        let v = Gen::new(1101).text(ALNUM, 24);
+        let texts = [
+            format!("$ curl -s -u deploy:{v} https://api.example.test/v1"),
+            format!("curl https://api.example.test/v1 \\\n  --user 'deploy:{v}'"),
+        ];
+        f_b11a_stored_through_both_channels(&texts, &v, "curl-user-password", "docker run -u 1000:1000 app");
+    }
+
+    #[test]
+    fn f_b11a_a_mysql_dash_p_password_is_not_stored() {
+        let v = Gen::new(1102).text(ALNUM, 24);
+        let texts = [format!("$ mysqldump -u root -p{v} app_db > a.sql"), format!("mariadb -h db -u root -p\"{v}\" app_db")];
+        f_b11a_stored_through_both_channels(&texts, &v, "mysql-password", "ssh -p 22 host && mkdir -p build");
+    }
+
+    #[test]
+    fn f_b11a_a_password_after_a_space_is_not_stored() {
+        let v = Gen::new(1103).text(ALNUM, 24);
+        let texts = [format!("$ docker login -u someone --password {v} registry.example.test"), format!("tool --db-password '{v}'")];
+        f_b11a_stored_through_both_channels(&texts, &v, "secret-assignment", "docker login --password-stdin registry.example.test");
+    }
+
+    #[test]
+    fn f_b11a_a_netrc_password_is_not_stored() {
+        let v = Gen::new(1104).text(ALNUM, 24);
+        let texts = [format!("machine api.example.test\n  login someone\n  password {v}\n"), format!("default login anonymous password \"{v}\"")];
+        f_b11a_stored_through_both_channels(&texts, &v, "netrc-password", "the default password is in the vault");
+    }
+
+    #[test]
+    fn f_b11a_an_sql_password_literal_is_not_stored() {
+        let v = Gen::new(1105).text(ALNUM, 24);
+        let texts = [format!("CREATE ROLE app LOGIN PASSWORD '{v}';"), format!("psql -c \"alter role app password '{v}'\"")];
+        f_b11a_stored_through_both_channels(&texts, &v, "secret-assignment", "ALTER ROLE app PASSWORD NULL;");
+    }
+
+    #[test]
+    fn f_b11a_an_identified_by_literal_is_not_stored() {
+        let v = Gen::new(1106).text(ALNUM, 24);
+        let texts = [
+            format!("CREATE USER 'app'@'%' IDENTIFIED BY '{v}';"),
+            format!("alter user app identified with caching_sha2_password by \"{v}\";"),
+        ];
+        f_b11a_stored_through_both_channels(&texts, &v, "secret-assignment", "CREATE USER 'app'@'%' IDENTIFIED BY RANDOM PASSWORD;");
+    }
+
+    #[test]
+    fn f_b11a_a_pass_shell_name_s_value_is_not_stored() {
+        let v = Gen::new(1107).text(ALNUM, 24);
+        let texts = [format!("export DB_PASS={v}"), format!("docker run -e RABBITMQ_DEFAULT_PASS='{v}' app")];
+        f_b11a_stored_through_both_channels(&texts, &v, "secret-assignment", "bypass=1 compass=north FIRST_PASS: u32");
+        // The same rule names the keys of a structured response, so a string
+        // under such a key is removed whole (cost: `FIRST_PASS` as a key).
+        let (body, counts) = stored(json!({"env": {"DB_PASS": format!("{v} x"), "FIRST_PASS": "1 9", "HOME_DIR": "deploy"}}));
+        assert_eq!((body.as_str(), counts), ("deploy redacted", json!({"secret-assignment": 2})));
+    }
+
+    #[test]
+    fn f_b11a_a_mysql_pwd_value_is_not_stored() {
+        let v = Gen::new(1108).text(ALNUM, 24);
+        let texts = [format!("$ MYSQL_PWD={v} mysql -u root app_db"), format!("export MYSQL_PWD=\"{v}\"")];
+        f_b11a_stored_through_both_channels(&texts, &v, "secret-assignment", "PWD=/some/dir OLDPWD=/some/dir");
+        let (body, counts) = stored(json!({"env": {"MYSQL_PWD": format!("{v} x"), "PWD": "/deploy"}}));
+        assert_eq!((body.as_str(), counts), ("deploy redacted", json!({"secret-assignment": 1})));
+    }
 }

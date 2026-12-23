@@ -1761,4 +1761,420 @@ mod tests {
             assert_eq!(redact(&format!("{text}{}", marks.closer())), redact(&text), "{text:?}");
         }
     }
+
+    /// Not a test. One fake for each F-B11a shape (bug F-B11a, the
+    /// whole-project review of 2026-12-23), built at test time like `fake`:
+    /// 0 curl's `-u`, 1 `mysql -p`, 2 `--password <value>`, 3 a `.netrc`
+    /// entry, 4 SQL `PASSWORD '…'`, 5 SQL `IDENTIFIED BY '…'`, 6 a `_PASS=`
+    /// shell name, 7 `MYSQL_PWD=`. In each, the words its rule needs follow
+    /// a space, a `$` or a line break, so the glued letter of `contexts`
+    /// stays outside them. Returns the text to plant, the part that must not
+    /// survive, and the rule that counts it.
+    fn fake_f_b11a(shape: usize, g: &Gen) -> (String, String, &'static str) {
+        const REST: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&*+-./:;=?@^_|~,$";
+        let pick = |g: &Gen, items: &[&str]| items[g.below(items.len())].to_string();
+        let secret = format!("{}{}", g.text(ALNUM, 1), g.text(REST, 11 + g.below(30)));
+        let quoted = |g: &Gen| match g.below(3) {
+            0 => secret.clone(),
+            1 => format!("'{secret}'"),
+            _ => format!("\"{secret}\""),
+        };
+        let text = match shape {
+            0 => {
+                let opt = pick(g, &["-u ", "-u", "--user ", "--user=", "-U ", "--proxy-user "]);
+                let user = format!("u{}", g.text(LOWER_HEX, 5));
+                let cred = match g.below(3) {
+                    0 => format!("{user}:{secret}"),
+                    1 => format!("'{user}:{secret}'"),
+                    _ => format!("\"{user}:{secret}\""),
+                };
+                match g.below(3) {
+                    0 => format!("$ curl -s {opt}{cred} https://api.example.test/v1"),
+                    1 => format!("$ curl https://api.example.test/v1 -X POST {opt}{cred}"),
+                    _ => format!("$ curl -s \\\n  {opt}{cred} \\\n  https://api.example.test/v1"),
+                }
+            }
+            1 => {
+                let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump"]);
+                let pw = quoted(g);
+                match g.below(3) {
+                    0 => format!("$ {prog} -u root -p{pw} app_db"),
+                    1 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{pw} -e 'select 1'"),
+                    _ => format!("$ {prog} -u root \\\n  -p{pw} app_db"),
+                }
+            }
+            2 => {
+                let flag = pick(g, &["--password", "--db-password", "--passwd", "--admin-password"]);
+                let pw = quoted(g);
+                match g.below(2) {
+                    0 => format!("$ docker login -u someone {flag} {pw} registry.example.test"),
+                    _ => format!("$ tool connect {flag}\t {pw}"),
+                }
+            }
+            3 => {
+                let host = format!("h{}.example.test", g.text(LOWER_HEX, 4));
+                let pw = if g.below(2) == 0 { secret.clone() } else { format!("\"{secret}\"") };
+                let entry = match g.below(4) {
+                    0 => format!("machine {host} login someone password {pw}"),
+                    1 => format!("machine {host}\nlogin someone\npassword {pw}"),
+                    2 => format!("machine {host}\n\tlogin someone\n\taccount acct\n\tpassword {pw}\n"),
+                    _ => format!("default login anonymous password {pw}"),
+                };
+                format!("$ cat .netrc\n{entry}")
+            }
+            4 => match g.below(3) {
+                0 => format!("CREATE USER app WITH PASSWORD '{secret}';"),
+                1 => format!("alter role app with login encrypted password '{secret}' valid until 'infinity';"),
+                _ => format!("psql -c \"CREATE ROLE app LOGIN PASSWORD '{secret}'\""),
+            },
+            5 => match g.below(4) {
+                0 => format!("CREATE USER 'app'@'%' IDENTIFIED BY '{secret}';"),
+                1 => format!("create user 'app'@'localhost'\n  identified with caching_sha2_password by '{secret}'\n  password expire;"),
+                2 => format!("ALTER USER app IDENTIFIED BY \"{secret}\";"),
+                _ => format!("mysql -e \"CREATE USER 'app'@'%' IDENTIFIED BY '{secret}'\""),
+            },
+            6 => {
+                let name = pick(g, &["DB_PASS", "SMTP_PASS", "RABBITMQ_DEFAULT_PASS", "REDIS_PASS"]);
+                let pw = quoted(g);
+                match g.below(3) {
+                    0 => format!("export {name}={pw}"),
+                    1 => format!("$ {name}={pw} ./run.sh"),
+                    _ => format!("docker run -e {name}={pw} app"),
+                }
+            }
+            _ => {
+                let pw = quoted(g);
+                match g.below(3) {
+                    0 => format!("export MYSQL_PWD={pw}"),
+                    1 => format!("$ MYSQL_PWD={pw} mysql -u root app"),
+                    _ => format!("env MYSQL_PWD={pw} mysqldump app > a.sql"),
+                }
+            }
+        };
+        let rule = match shape {
+            0 => "curl-user-password",
+            1 => "mysql-password",
+            3 => "netrc-password",
+            _ => "secret-assignment",
+        };
+        (text, secret, rule)
+    }
+
+    /// Not a test. Property test for one F-B11a shape, as
+    /// `f51_3d_the_added_forms_do_not_survive_in_any_context`: 40 fakes in
+    /// the 8 contexts; no 8 characters in a row of the value survive, and
+    /// alone the shape's rule counts it. Then each exact case (the words
+    /// before the value stay; pinned costs and leftovers too) and its second
+    /// pass. Then each near miss and stated miss: byte for byte, no count.
+    fn check_f_b11a_shape(shape: usize, exact: &[(String, String)], near: &[String]) {
+        for seed in 0..40u64 {
+            let g = Gen::new(seed * 1000 + 11 + shape as u64);
+            let (planted, secret, rule) = fake_f_b11a(shape, &g);
+            for input in contexts(&planted) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, &secret).is_none(), "shape {shape} seed {seed}: {input:?} -> {out:?}");
+                assert!(!counts.is_empty(), "shape {shape} seed {seed}: {input:?}");
+            }
+            let (_, counts) = text_of(&planted);
+            assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "shape {shape} seed {seed}: {planted:?} {counts:?}");
+        }
+        for (input, output) in exact {
+            assert_eq!(&text_of(input).0, output, "shape {shape}: {input:?}");
+            assert_eq!(&text_of(output).0, output, "shape {shape}, a second pass: {input:?}");
+        }
+        for input in near {
+            assert_eq!(text_of(input), (input.clone(), vec![]), "shape {shape}: {input:?}");
+        }
+    }
+
+    /// Not a test. A made-up value of 16 letters and digits.
+    fn made_up(seed: u64) -> String {
+        Gen::new(seed).text(ALNUM, 16)
+    }
+
+    /// Not a test. Each `(input, output)` pair as owned strings.
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    /// Not a test. Each string as an owned string.
+    fn owned(list: &[&str]) -> Vec<String> {
+        list.iter().map(|text| text.to_string()).collect()
+    }
+
+    #[test]
+    fn f_b11a_a_curl_user_password_goes_and_the_user_stays() {
+        let v = made_up(110);
+        let mut exact = vec![
+            (format!("curl -u admin:{v} https://x.test"), "curl -u admin:[REDACTED] https://x.test".to_string()),
+            (format!("curl --user 'admin:{v} x' https://x.test"), "curl --user 'admin:[REDACTED]' https://x.test".to_string()),
+            (format!("curl -s \\\n  --proxy-user \"me@x.test:{v}\" -x proxy https://x.test"), "curl -s \\\n  --proxy-user \"me@x.test:[REDACTED]\" -x proxy https://x.test".to_string()),
+            (format!("curl https://x.test -uadmin:{v}"), "curl https://x.test -uadmin:[REDACTED]".to_string()),
+            // A URL's password between `curl` and `-u` goes too: the reason
+            // this is a rule of its own.
+            (format!("curl https://a:{v}y@x.test -u admin:{v}"), "curl https://a:[REDACTED]@x.test -u admin:[REDACTED]".to_string()),
+        ];
+        // Cost, pinned: a `-u` with a colon after `curl` on the same line.
+        exact.extend(pairs(&[("curl -s x.test | docker run -u 1000:1000 app", "curl -s x.test | docker run -u 1000:[REDACTED] app")]));
+        let mut near = owned(&[
+            "docker run -u 1000:1000 app",
+            "git push -u origin main",
+            "curl -u admin https://x.test",
+            "curl -u admin:<password> https://x.test",
+            "curl -u admin:$PASS https://x.test",
+            "curl --user-agent \"a:b\" https://x.test",
+        ]);
+        // Stated misses: `-u` in a bundle, and an argument list.
+        near.extend([format!("curl -su admin:{v} https://x.test"), format!("[\"curl\", \"-u\", \"admin:{v}\"]")]);
+        check_f_b11a_shape(0, &exact, &near);
+        // Leftover, pinned: a second `-u` in the same command keeps its
+        // value, and a second pass, reading on past the first, removes it.
+        let once = format!("curl -u a:[REDACTED] -u b:{v}x https://x.test");
+        assert_eq!(text_of(&format!("curl -u a:{v} -u b:{v}x https://x.test")).0, once);
+        assert_eq!(text_of(&once).0, "curl -u a:[REDACTED] -u b:[REDACTED] https://x.test");
+    }
+
+    #[test]
+    fn f_b11a_a_mysql_dash_p_password_goes_and_the_command_stays() {
+        let v = made_up(111);
+        let exact = vec![
+            (format!("mysql -u root -p{v} app"), "mysql -u root -p[REDACTED] app".to_string()),
+            (format!("mysqldump -u root -p'{v} x' app > a.sql"), "mysqldump -u root -p'[REDACTED]' app > a.sql".to_string()),
+            (format!("mariadb -u root \\\n  -p\"{v}\" app"), "mariadb -u root \\\n  -p\"[REDACTED]\" app".to_string()),
+            // A `secret-assignment` value between the program and `-p` goes
+            // too: the reason this is a rule of its own.
+            (format!("mysql -e \"CREATE USER 'a'@'%' IDENTIFIED BY '{v}'\" -u root -p{v}x"), "mysql -e \"CREATE USER 'a'@'%' IDENTIFIED BY '[REDACTED]'\" -u root -p[REDACTED]".to_string()),
+            // Cost, pinned: a glued `-p` of another command on the same line.
+            ("mysql app; ssh -p2222 host".to_string(), "mysql app; ssh -p[REDACTED] host".to_string()),
+        ];
+        let near = owned(&[
+            "mysql -u root -p app_db",
+            "mysql -h db -P3306 app_db",
+            "ssh -p 22 host",
+            "ssh -p2222 host && mkdir -p /tmp/x",
+            "mysql -u root -p$DB_PASS app_db",
+            "mysql -u root -p<password> app_db",
+            "mysql_config --cflags -pthread",
+            "the `mysql -p` form",
+        ]);
+        check_f_b11a_shape(1, &exact, &near);
+        // Leftover, pinned: a second `-p` in the same command keeps its
+        // value, and a second pass removes it.
+        let once = format!("mysql -p[REDACTED] -p{v}x app");
+        assert_eq!(text_of(&format!("mysql -p{v} -p{v}x app")).0, once);
+        assert_eq!(text_of(&once).0, "mysql -p[REDACTED] -p[REDACTED] app");
+    }
+
+    #[test]
+    fn f_b11a_a_password_after_a_space_goes_and_the_flag_stays() {
+        let v = made_up(112);
+        let mut exact = vec![
+            (format!("docker login -u me --password {v} registry.test"), "docker login -u me --password [REDACTED] registry.test".to_string()),
+            (format!("tool --db-password '{v} x' --host db"), "tool --db-password '[REDACTED]' --host db".to_string()),
+            (format!("tool --PASSWD \"{v}\""), "tool --PASSWD \"[REDACTED]\"".to_string()),
+        ];
+        // Costs, pinned: a help line's placeholder word, and MySQL's
+        // `--password dbname`.
+        exact.extend(pairs(&[
+            ("  -p, --password string   Password", "  -p, --password [REDACTED]   Password"),
+            ("mysql --password app_db", "mysql --password [REDACTED]"),
+        ]));
+        let near = owned(&[
+            "docker login --password-stdin registry.test",
+            "docker login --password - registry.test",
+            "tool --password <value>",
+            "tool --password $PASSWORD --host db",
+            "tool --password --host db",
+            "tool --password\n",
+            "a two-word--password field",
+        ]);
+        check_f_b11a_shape(2, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_a_netrc_password_goes_and_the_machine_and_login_stay() {
+        let v = made_up(113);
+        let exact = vec![
+            (format!("machine x.test login me password {v}"), "machine x.test login me password [REDACTED]".to_string()),
+            (format!("machine x.test\n  login me\n  password \"{v} x\"\n"), "machine x.test\n  login me\n  password \"[REDACTED]\"\n".to_string()),
+            (format!("default login anonymous password {v}"), "default login anonymous password [REDACTED]".to_string()),
+            // A token that is itself a secret-named assignment goes too: the
+            // reason this is a rule of its own.
+            (format!("machine x.test login api_key={v} password {v}x"), "machine x.test login api_key=[REDACTED] password [REDACTED]".to_string()),
+        ];
+        let near = owned(&[
+            "the default password is admin",
+            "a machine password is rotated every 30 days",
+            "machine x.test login me",
+            "Machine x.test login me password later",
+        ]);
+        check_f_b11a_shape(3, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_an_sql_password_literal_goes_and_the_statement_stays() {
+        let v = made_up(114);
+        let exact = vec![
+            (format!("CREATE USER app WITH PASSWORD '{v}';"), "CREATE USER app WITH PASSWORD '[REDACTED]';".to_string()),
+            (format!("alter role app encrypted password '{v} x' valid until 'infinity';"), "alter role app encrypted password '[REDACTED]' valid until 'infinity';".to_string()),
+        ];
+        let mut near = owned(&["the password is in the vault", "ALTER ROLE app PASSWORD NULL;", "CREATE USER app PASSWORD EXPIRE;", "print('bad password ' + name)"]);
+        // Stated miss: MySQL's `SET PASSWORD FOR`.
+        near.push(format!("SET PASSWORD FOR 'app'@'%' = '{v}';"));
+        check_f_b11a_shape(4, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_an_identified_by_literal_goes_and_the_statement_stays() {
+        let v = made_up(115);
+        let mut exact = vec![
+            (format!("CREATE USER 'app'@'%' IDENTIFIED BY '{v}';"), "CREATE USER 'app'@'%' IDENTIFIED BY '[REDACTED]';".to_string()),
+            (format!("alter user app\n  identified with caching_sha2_password\n  by \"{v} x\";"), "alter user app\n  identified with caching_sha2_password\n  by \"[REDACTED]\";".to_string()),
+        ];
+        // Cost, pinned: prose quoting a word after "identified by".
+        exact.extend(pairs(&[("the program identified by 'sequence' and", "the program identified by '[REDACTED]' and")]));
+        let mut near = owned(&[
+            "the user identified by the id",
+            "CREATE USER 'app'@'%' IDENTIFIED BY RANDOM PASSWORD;",
+            "CREATE USER 'app'@'%' IDENTIFIED WITH auth_socket;",
+            "a row identified by ' its key'",
+        ]);
+        // Stated miss: Oracle's unquoted password.
+        near.push(format!("CREATE USER app IDENTIFIED BY {v};"));
+        check_f_b11a_shape(5, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_a_pass_shell_name_s_value_goes_and_the_name_stays() {
+        let v = made_up(116);
+        let exact = vec![
+            (format!("export DB_PASS={v}"), "export DB_PASS=[REDACTED]".to_string()),
+            (format!("RABBITMQ_DEFAULT_PASS='{v} x' ./run.sh"), "RABBITMQ_DEFAULT_PASS='[REDACTED]' ./run.sh".to_string()),
+        ];
+        let mut near = owned(&[
+            "bypass=1 compass=north",
+            "pub const FIRST_PASS: u32 = 1;",
+            "FIRST_PASS = 1",
+            "DB_PASS_FILE=/run/secrets/db",
+            "DB_PASS=$SECRET",
+            "if [ $DB_PASS == x ]; then",
+            "cat $DB_PASS",
+        ]);
+        // Stated misses: another letter case, `: `, and `pass` as the whole name.
+        near.extend([format!("export db_pass={v}"), format!("DB_PASS: {v}"), format!("pass={v}")]);
+        check_f_b11a_shape(6, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_a_mysql_pwd_value_goes_and_the_working_folder_stays() {
+        let v = made_up(117);
+        let exact = vec![
+            (format!("export MYSQL_PWD={v}"), "export MYSQL_PWD=[REDACTED]".to_string()),
+            (format!("MYSQL_PWD=\"{v} x\" mysql -u root"), "MYSQL_PWD=\"[REDACTED]\" mysql -u root".to_string()),
+        ];
+        let mut near = owned(&["PWD=/some/dir", "OLDPWD=/some/dir", "cd $PWD", "MYSQL_PWD_FILE=/run/secrets/db", "export PWD=/some/dir"]);
+        // Stated miss: a `_PWD` name other than MySQL's.
+        near.push(format!("DB_PWD={v}"));
+        check_f_b11a_shape(7, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11a_the_f_b14_near_misses_are_redacted_as_before() {
+        // Must not (F-B11): no more redaction than at `4f545e6` on F-B14's
+        // near misses. Each output here is what `main` returns.
+        for (input, output, counts) in [
+            ("task_test_RunnerHarness", "ta[REDACTED]", vec![("stripe-key", 1)]),
+            ("token:refresh_success", "token:[REDACTED]", vec![("secret-assignment", 1)]),
+            ("password: string;", "password: [REDACTED];", vec![("secret-assignment", 1)]),
+        ] {
+            assert_eq!(text_of(input), (output.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // The property `redact`'s search loop relies on (F-51.3b, PR #246
+        // review N1), for the rules and branches F-B11a adds: a match that starts
+        // before a secret finds the same secret or none. As in the locked
+        // test `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`,
+        // the loop is run without that term, here reading every named group,
+        // on glued layouts of the new shapes.
+        fn without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
+            let (mut counts, mut spans) = (Vec::new(), Vec::new());
+            for (id, regex) in rules {
+                let (mut found, mut at, mut reach, mut counted_to) = (0, 0, 0, 0);
+                while let Some(caps) = regex.captures_at(text, at) {
+                    let whole = caps.get(0).expect("group 0 is the match");
+                    let secret = regex.capture_names().flatten().find_map(|name| caps.name(name)).unwrap_or(whole);
+                    spans.push((secret.start(), secret.end()));
+                    if secret.end() > counted_to {
+                        found += 1;
+                        counted_to = secret.end();
+                    }
+                    reach = reach.max(whole.end());
+                    at = (whole.start() + 1).max(reach.saturating_sub(super::RESCAN_BYTES));
+                }
+                if found > 0 {
+                    counts.push((*id, found));
+                }
+            }
+            spans.sort_unstable();
+            let (mut out, mut kept_to) = (String::new(), 0);
+            let mut open: Option<(usize, usize)> = None;
+            for (start, end) in spans {
+                match open {
+                    Some((from, to)) if start <= to => open = Some((from, to.max(end))),
+                    _ => {
+                        if let Some((from, to)) = open {
+                            out.push_str(&text[kept_to..from]);
+                            out.push_str(REDACTED);
+                            kept_to = to;
+                        }
+                        open = Some((start, end));
+                    }
+                }
+            }
+            if let Some((from, to)) = open {
+                out.push_str(&text[kept_to..from]);
+                out.push_str(REDACTED);
+                kept_to = to;
+            }
+            out.push_str(&text[kept_to..]);
+            (out, counts)
+        }
+        let rules = compile(RULES).expect("the rules compile");
+        let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", "'", "\"", "-", "é", "\\\n", "$ ", "curl -u a:", "mysql -p"];
+        let mut changed = 0;
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 11_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(4) {
+                input.push_str(glue[g.below(glue.len())]);
+                let (planted, _, _) = fake_f_b11a(g.below(8), &g);
+                input.push_str(&planted);
+            }
+            let (text, counts) = text_of(&input);
+            if text != input {
+                changed += 1;
+            }
+            assert_eq!((text, counts), without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        // Most inputs hold a new shape's value; with any one shape's rule or
+        // branch taken out, still more than 2,900 do (the break tests).
+        assert!(changed >= 2900, "{changed}");
+    }
+
+    #[test]
+    fn f_b11a_long_runs_of_the_new_words_are_searched_in_bounded_time() {
+        // The new rules and branches scan a line from `curl`, `mysql`,
+        // `machine`, `default` or `identified` on; 256 KiB runs of those
+        // words with no value must not cost a search per word to the end of
+        // the run.
+        for unit in ["curl -u x ", "mysql -p ", "machine h login u ", "default login u ", "identified with x ", "A_PASS ", "--password\n", "password ' "] {
+            let input = unit.repeat(256 * 1024 / unit.len());
+            let started = std::time::Instant::now();
+            let _ = text_of(&input);
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit:?}: {:?}", started.elapsed());
+        }
+    }
 }
