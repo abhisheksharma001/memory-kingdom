@@ -41,7 +41,9 @@
 //! `untrusted`. It prints nothing on stdout. It exits 0 when the event is
 //! stored, was stored before, or is skipped; on any error it exits 1 with one
 //! line on stderr that holds a fixed reason and no part of the input, never
-//! exit 2.
+//! exit 2. `event tool-failure` is the same recorder for a failed tool call
+//! (`PostToolUseFailure`, F-B7): of that input it stores the `error` string.
+//! The usage lines do not list it (a test pins them).
 //!
 //! `fieldjay-coding delete recorded|<event-id>` is the owner's delete of
 //! recorded prompts and tool results (F-51.8f; memo D-086), under the close
@@ -116,7 +118,7 @@ use fieldjay_engine::{
     DUE_DEFAULT_MAX_ITEMS, DUE_DEFAULT_PREVIEW_BYTES,
 };
 use rusqlite::{Connection, ErrorCode, OpenFlags};
-use fieldjay_engine::recorder::{prepare, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
+use fieldjay_engine::recorder::{prepare, prepare_tool_failure, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::process::ExitCode;
@@ -143,8 +145,9 @@ fn main() -> ExitCode {
         ["due"] => due(),
         #[cfg(feature = "mcp")]
         ["mcp"] => mcp::run(),
-        ["event", "prompt"] => event(Channel::Prompt),
-        ["event", "tool"] => event(Channel::Tool),
+        ["event", "prompt"] => event(|input| prepare(input, Channel::Prompt)),
+        ["event", "tool"] => event(|input| prepare(input, Channel::Tool)),
+        ["event", "tool-failure"] => event(prepare_tool_failure),
         ["event", ..] => {
             // Never exit 2 here: on `UserPromptSubmit`, exit 2 blocks the prompt.
             // Not `eprintln!`: it panics when stderr is closed.
@@ -182,15 +185,18 @@ fn due() -> ExitCode {
     }
 }
 
+/// How one hook's input is read.
+type Reader = fn(&[u8]) -> Result<Prepared, &'static str>;
+
 /// `fieldjay-coding event prompt|tool`: read one hook input on stdin and store
 /// at most one event. Prints nothing on stdout (on `UserPromptSubmit`,
 /// stdout would reach the model). Exit 0 when stored or skipped; exit 1
 /// with one line on stderr when nothing could be stored. Never exit 2: on
 /// `UserPromptSubmit` that would block the owner's prompt.
-fn event(channel: Channel) -> ExitCode {
+fn event(prepare: Reader) -> ExitCode {
     // A panic must not print any part of the input.
     std::panic::set_hook(Box::new(|_| {}));
-    match caught(|| record_input(channel)) {
+    match caught(|| record_input(prepare)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(reason) => {
             // Not `eprintln!`: it panics when stderr is closed.
@@ -207,11 +213,11 @@ fn caught(work: impl FnOnce() -> Result<(), &'static str>) -> Result<(), &'stati
 
 /// Read one hook input on stdin and store at most one event. `Err` is a fixed
 /// reason that holds no part of the input; nothing is stored then.
-fn record_input(channel: Channel) -> Result<(), &'static str> {
+fn record_input(prepare: Reader) -> Result<(), &'static str> {
     let mut input = Vec::new();
     let limit = HOOK_INPUT_MAX_BYTES as u64 + 1;
     std::io::stdin().take(limit).read_to_end(&mut input).map_err(|_| "could not read the hook input")?;
-    let prepared = prepare(&input, channel)?;
+    let prepared = prepare(&input)?;
     if matches!(prepared, Prepared::Skip(_)) {
         return Ok(());
     }

@@ -50,5 +50,24 @@ h, f = fresh("s4", base)
 f.write_text('{"hooks": {"UserPromptSubmit": []}, "hooks": {"Stop": []}}\n'); before = f.read_text()
 r = run(h, install); check("duplicate key: install refused, file unchanged", r.returncode == 1 and f.read_text() == before)
 r = run(h, rollback); check("duplicate key: rollback refused, file unchanged", r.returncode == 1 and f.read_text() == before)
+# F-B7: the third hook, for a failed tool call.
+FAIL_CMD = '"$HOME/.fieldjay/bin/fieldjay-coding" event tool-failure || exit 1'
+h, f = fresh("s5", base)
+r = run(h, install)
+failure = json.loads(f.read_text())["hooks"]["PostToolUseFailure"]
+check("install adds one PostToolUseFailure entry beside the owner's empty one",
+      failure[:1] == base["hooks"]["PostToolUseFailure"] and failure[1:] == [{"matcher": "*", "hooks": [{"type": "command", "command": FAIL_CMD, "timeout": 5, "onFailure": "continue"}]}])
+check("install names the third hook", "PostToolUseFailure * event tool-failure" in r.stdout)
+r = run(h, rollback)
+check("rollback removes 3 hooks and restores the original", "removed 3 recorder hook(s)" in r.stdout and json.loads(f.read_text()) == base)
+third = json.loads(json.dumps(base)); third["hooks"]["PostToolUseFailure"].append({"matcher": "*", "hooks": [{"type": "command", "command": FAIL_CMD}]})
+h, f = fresh("s6", third); before = f.read_text()
+r = run(h, install); check("only the third hook present: install refused, file unchanged", r.returncode == 1 and "already installed: PostToolUseFailure" in r.stderr and f.read_text() == before)
+h, f = fresh("s7", base, prog=None)
+old = h / ".fieldjay" / "bin" / "fieldjay-coding"
+old.write_text('#!/bin/sh\nif [ "$2" = tool-failure ]; then echo "usage: fieldjay-coding event prompt|tool" >&2; exit 1; fi\nexec "%s" "$@"\n' % pathlib.Path(binary).resolve())
+os.chmod(old, 0o755)
+before = f.read_text(); r = run(h, install)
+check("program without the tool-failure arm: refused, file unchanged", r.returncode == 1 and "usage:" in r.stderr and f.read_text() == before)
 print("FAILED:", fails if fails else "none")
 sys.exit(1 if fails else 0)

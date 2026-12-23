@@ -12,9 +12,14 @@ if not (home / ".claude" / "settings.json.bak-f51-8c").is_file():
 # The hooks run in shell form and end in `|| exit 1`, so they can never
 # return 2 (exit 2 on UserPromptSubmit blocks the prompt), even if the
 # program at that path is later replaced by one without the `event` arm.
-CMD = {kind: f'"$HOME/.fieldjay/bin/fieldjay-coding" event {kind} || exit 1' for kind in ("prompt", "tool")}
-for kind in ("prompt", "tool"):
-    direct = subprocess.run([fauna, "event", kind], input=b"", capture_output=True).returncode
+CMD = {kind: f'"$HOME/.fieldjay/bin/fieldjay-coding" event {kind} || exit 1' for kind in ("prompt", "tool", "tool-failure")}
+for kind in ("prompt", "tool", "tool-failure"):
+    run = subprocess.run([fauna, "event", kind], input=b"", capture_output=True)
+    direct = run.returncode
+    # An older program answers an event it does not know with its usage line
+    # and exit 1, which the exit codes below cannot tell apart.
+    if run.stderr.startswith(b"usage:"):
+        sys.exit(f"event {kind}: the program answered usage: (an older build): not installed")
     wrapped = subprocess.run(["sh", "-c", CMD[kind]], input=b"", capture_output=True).returncode
     if (direct, wrapped) != (1, 1):
         sys.exit(f"event {kind}: program exited {direct}, hook command {wrapped}; both must be 1: not installed")
@@ -25,10 +30,11 @@ def no_duplicates(pairs):
     return dict(pairs)
 s = json.loads(p.read_text(encoding="utf-8"), object_pairs_hook=no_duplicates)
 hooks = s.setdefault("hooks", {})
-for event, kind in (("UserPromptSubmit", "prompt"), ("PostToolUse", "tool")):
+EVENTS = (("UserPromptSubmit", "prompt"), ("PostToolUse", "tool"), ("PostToolUseFailure", "tool-failure"))
+for event, kind in EVENTS:
     if any(h.get("command") == CMD[kind] for e in hooks.get(event, []) for h in e.get("hooks", [])):
         sys.exit(f"already installed: {event}")
-for event, kind in (("UserPromptSubmit", "prompt"), ("PostToolUse", "tool")):
+for event, kind in EVENTS:
     handler = {"type": "command", "command": CMD[kind], "timeout": 5, "onFailure": "continue"}
     entry = {"hooks": [handler]} if event == "UserPromptSubmit" else {"matcher": "*", "hooks": [handler]}
     hooks.setdefault(event, []).append(entry)
@@ -41,5 +47,5 @@ with os.fdopen(fd, "w", encoding="utf-8") as out:
     out.write(json.dumps(s, indent=2, ensure_ascii=False) + "\n")
 os.chmod(tmp, mode)
 os.replace(tmp, p)
-print(f"added: UserPromptSubmit event prompt; PostToolUse * event tool; mode {mode:o} kept")
+print(f"added: UserPromptSubmit event prompt; PostToolUse * event tool; PostToolUseFailure * event tool-failure; mode {mode:o} kept")
 PY

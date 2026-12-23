@@ -38,6 +38,7 @@ The program is `engine/target/release/fieldjay-coding`. Add `--features mcp` to 
 - `waiting`: list open reminders (terminal only).
 - `ack`, `cancel`, `rearm`, `adopt`, `unadopt <id>`: change a reminder. Each needs a terminal and asks you to type the id again.
 - `event prompt|tool`: the recorder. Reads one Claude Code hook input on standard input and stores at most one event.
+- `event tool-failure`: the same recorder for a failed tool call. It stores the error text of the call, as a list of its words.
 - `growth`: read-only report of how many events are stored and how big the files are.
 - `mcp`: the MCP server with three tools, `create`, `list` and `get`. It cannot close a reminder. Only in a `--features mcp` build.
 - `delete recorded|<event-id>` and `delete recorded --older-than <days>`: see the next section.
