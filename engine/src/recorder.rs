@@ -319,9 +319,19 @@ struct Pieces {
     without_file: HashSet<*const u8>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The values the piece walk has visited on this thread, so a test can
+    /// check that its work grows with the size of a result, not with its
+    /// depth times its size (attack round on F-B16).
+    static PIECE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Add the pieces of `value` to `pieces`; `in_piece` says that a piece
 /// member is above `value`.
 fn find_pieces(value: &Value, in_piece: bool, pieces: &mut Pieces) {
+    #[cfg(test)]
+    PIECE_VISITS.with(|visits| visits.set(visits.get() + 1));
     match value {
         Value::String(text) if in_piece => {
             pieces.all.insert(text.as_ptr());
@@ -343,6 +353,8 @@ fn find_pieces(value: &Value, in_piece: bool, pieces: &mut Pieces) {
 
 /// Add the address of every string in `value` to `out`.
 fn every_string(value: &Value, out: &mut HashSet<*const u8>) {
+    #[cfg(test)]
+    PIECE_VISITS.with(|visits| visits.set(visits.get() + 1));
     match value {
         Value::String(text) => {
             out.insert(text.as_ptr());
@@ -1929,5 +1941,30 @@ mod tests {
             nulls += usize::from(null);
         }
         assert!(inside_edits >= 100 && nulls >= 50, "{inside_edits} inside, {nulls} null");
+    }
+
+    #[test]
+    fn f_b16_the_piece_walk_visits_each_value_once() {
+        // Attack round on F-B16 (SPEED-1): the walk went over a piece
+        // member's value again at every object above it that had a piece
+        // member and no whole file, so a list of edits nested 60 deep (120
+        // levels of JSON; a hook input may hold 128) was walked about 30
+        // times over. The test counts the values visited, not time, so it
+        // holds on a loaded machine.
+        let mut response = json!({"newString": "wifi qxnew"});
+        for level in 0..60 {
+            response = json!({"edits": [response, format!("line {level}")]});
+        }
+        fn values(value: &serde_json::Value) -> usize {
+            1 + match value {
+                serde_json::Value::Array(items) => items.iter().map(values).sum(),
+                serde_json::Value::Object(map) => map.values().map(values).sum(),
+                _ => 0,
+            }
+        }
+        let count = values(&response);
+        let before = super::PIECE_VISITS.with(std::cell::Cell::get);
+        assert_eq!(stored(response).0, "");
+        assert_eq!(super::PIECE_VISITS.with(std::cell::Cell::get) - before, count);
     }
 }
