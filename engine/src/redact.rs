@@ -2355,7 +2355,7 @@ mod tests {
         }
         let v = made_up(120);
         assert_eq!(text_of(&format!("app --new-password {v}")).0, "app --new-password [REDACTED]");
-        assert_eq!(text_of(&format!("app --nopassword {v}")).0, "app --nopassword [REDACTED]");
+        assert_eq!(text_of(&format!("app --node-password {v}")).0, "app --node-password [REDACTED]");
     }
 
     #[test]

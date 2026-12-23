@@ -2302,7 +2302,7 @@ mod tests {
         // the same round that must stay.
         let v = Gen::new(1109).text(ALNUM, 24);
         let curl = [format!("curl -u admin:'{v}' https://x.test")];
-        f_b11a_stored_through_both_channels(&curl, &v, "curl-user-password", "curl -s https://x.test/health && date -u +%H:%M:%S");
+        f_b11a_stored_through_both_channels(&curl, &v, "curl-user-password", "curl -u admin https://x.test");
         let mysql = [format!("cd /srv && mysql -u root -p{v} app")];
         f_b11a_stored_through_both_channels(&mysql, &v, "mysql-password", "gcc -I/usr/include/mysql main.c -pthread -o app");
         let netrc = [format!("machine api.example.test login someone password ${v}")];
