@@ -569,6 +569,15 @@ pub fn append_source_event(
     Ok(report)
 }
 
+/// Stub for F-B9: the cue text is not read yet.
+pub fn append_source_event_cued(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    _cue_text: &str,
+) -> Result<AppendReport, AppendError> {
+    append_source_event(conn, event)
+}
+
 /// Compose `text` to Unicode NFC (canonical composition, Unicode Standard
 /// Annex #15) with the `unicode-normalization` crate, so an accent typed as a
 /// separate mark (`e` then U+0301, as macOS file names hold it) becomes one
@@ -11179,6 +11188,52 @@ mod tests {
             assert_eq!(words_given(&conn, &event_id), None);
         }
         assert_eq!(given_rows(&conn), 0);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn f_b9_a_word_only_in_the_cue_text_fires_and_rebuilds_the_same() {
+        use super::{append_source_event_cued, rebuild_intentions};
+        let path = intention_path("f-b9-cued");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_b9_r", "check the herd", &word_cue(&["zebra"]));
+        let event = cue_event("evt_b9_e", "alpha");
+        let report = append_source_event_cued(&conn, &event, "alpha zebra").expect("append");
+        assert_eq!(report, AppendReport::Stored);
+        let fired = ("fired".to_string(), Some("evt_b9_e".to_string()));
+        assert_eq!(fire_state(&conn, "evt_b9_r"), fired);
+        assert_eq!(read_source_event(&conn, "evt_b9_e").expect("read"), Some("alpha".to_string()));
+        let fires: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM intention_fire WHERE event_id = 'evt_b9_e' AND intention_id = 'evt_b9_r'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(fires, 1);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(fire_state(&conn, "evt_b9_r"), fired);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn f_b9_a_body_with_a_word_the_cue_text_lacks_is_refused_and_stores_nothing() {
+        use super::{append_source_event_cued, AppendError};
+        let path = intention_path("f-b9-refused");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_b9_r", "check the herd", &word_cue(&["zebra"]));
+        for (body, cue_text) in [("alpha zebra", "zebra"), ("alpha", ""), ("Alpha beta", "alpha")] {
+            let refused = append_source_event_cued(&conn, &cue_event("evt_b9_e", body), cue_text);
+            assert!(
+                matches!(
+                    refused,
+                    Err(AppendError::Invalid("cue text: the body holds a word the cue text does not"))
+                ),
+                "{body:?} {cue_text:?}: {refused:?}"
+            );
+            assert_eq!(read_source_event(&conn, "evt_b9_e").expect("read"), None);
+            assert_eq!(fire_state(&conn, "evt_b9_r"), dormant());
+        }
         let _ = std::fs::remove_file(&path);
     }
 }
