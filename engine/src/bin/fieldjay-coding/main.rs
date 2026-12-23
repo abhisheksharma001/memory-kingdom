@@ -106,6 +106,7 @@ use fieldjay_engine::delete::{
     delete_and_index, delete_older_and_index, older_counts, recorded_counts, scrub_file_retrying, DeleteError,
     DeleteReport, KeptCopy, Scrub, ScrubFailure,
 };
+use fieldjay_engine::receipt::{Compaction, Form, Receipt, Scan, ScanFigures, UtcTime, WindowFigures};
 use fieldjay_engine::scan::{verify_index, Files, Verdict, WindowIndex};
 use fieldjay_engine::RebuildError;
 use fieldjay_engine::{
@@ -600,6 +601,49 @@ struct DeleteRun {
     scan_files: [Option<std::fs::File>; 3],
 }
 
+/// What a delete run read once at its start, for its receipt block (P13
+/// IP-19): a random id from SQLite's `randomblob(16)`, the clock through
+/// SQLite, the form, and the file's own layout number (`PRAGMA
+/// user_version`). Nothing of any event.
+struct RunStart {
+    id: [u8; 16],
+    time: UtcTime,
+    form: Form,
+    file_layout: i32,
+}
+
+/// The id and the time from one row of a statement that selected
+/// `randomblob(16)` and `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`, then the
+/// file's layout number.
+fn run_start(conn: &Connection, form: Form, id: Vec<u8>, time: Option<String>) -> Result<RunStart, String> {
+    let unread = || String::from("the clock could not be read; nothing was deleted");
+    let id: [u8; 16] = id.try_into().map_err(|_| unread())?;
+    let time = time.as_deref().and_then(UtcTime::parse).ok_or_else(unread)?;
+    let file_layout: i32 =
+        conn.pragma_query_value(None, "user_version", |row| row.get(0)).map_err(|error| sql_reason(&error).to_string())?;
+    Ok(RunStart { id, time, form, file_layout })
+}
+
+/// The receipt block of a run that reached the file: printed last, after
+/// what the delete cannot reach. It holds no deleted text, no deleted id and
+/// no hash of either (P13 feature 6, item 2); `Receipt` has no field that
+/// could.
+fn receipt_block(start: &RunStart, deleted: (usize, usize, usize), scrub: &Scrub, scan: Scan) -> String {
+    let (prompts, tool_results, kept) = deleted;
+    fieldjay_engine::receipt::render(&Receipt {
+        id: start.id,
+        time: start.time,
+        form: start.form,
+        prompts: prompts as u64,
+        tool_results: tool_results as u64,
+        kept_for_open_reminders: kept as u64,
+        compaction: Compaction::of(scrub),
+        scan,
+        file_layout: start.file_layout,
+        not_reached: NOT_REACHED,
+    })
+}
+
 /// What the delete cannot reach, printed after every run that reaches the
 /// file.
 const NOT_REACHED: &str = "Not reached by this command: the copy Claude Code already sent to the model provider with each prompt and tool result; Claude Code's own session transcripts, kept in plain text under ~/.claude/projects for 30 days by default, which hold the same prompts and tool output before redaction; backups and copies of ~/.fieldjay (Time Machine, snapshots, synced folders); old blocks the disk keeps (a truncated or deleted -wal file, or a deleted -journal file, is not overwritten); and the text of reminders and facts.\nRecording goes on: events recorded after this are kept.\n";
@@ -774,6 +818,11 @@ fn delete_with_pause(
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
     let only = (what != "recorded").then_some(what);
+    let form = if only.is_some() { Form::OneEvent } else { Form::Recorded };
+    let (id, time) = conn
+        .query_row("SELECT randomblob(16), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(|error| sql_reason(&error).to_string())?;
+    let start = run_start(conn, form, id, time)?;
     let (prompts, tools) = recorded_counts(conn, PRINCIPAL, AUDIENCE, only).map_err(|e| sql_reason(&e).to_string())?;
     if (prompts, tools) == (0, 0) {
         match only {
@@ -817,14 +866,15 @@ fn delete_with_pause(
             )
             .map_err(shown)?;
         }
-        return scrub_scan_and_report(run, &report, index, out, pause);
+        return scrub_scan_and_report(run, &report, index, out, pause, &start);
     }
-    nothing_left(run, out, pause)
+    nothing_left(run, out, pause, &start, 0)
 }
 
 /// After a delete: scrub (up to `SCRUB_TRIES` times), scan the three files
 /// for `index`, and print the receipt's lines, the kept copies of the
-/// report and what the delete cannot reach. `Ok(true)` when compaction
+/// report, what the delete cannot reach and, last, the receipt block
+/// (IP-19). `Ok(true)` when compaction
 /// completed and the scan passed. The pinned clean line only over a scan
 /// that ran, searched for a window of a deleted body and passed (D-093).
 fn scrub_scan_and_report(
@@ -833,12 +883,16 @@ fn scrub_scan_and_report(
     index: WindowIndex,
     out: &mut dyn Write,
     pause: &mut dyn FnMut(),
+    start: &RunStart,
 ) -> Result<bool, String> {
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
     let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
         .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
     let verdict = scan_three(conn, &mut run.scan_files, &index, scrub.clean());
+    // The windows made are known even when the files cannot be read; the
+    // receipt block counts them (IP-19, review round 1).
+    let windows = WindowFigures::of(index.stats());
     drop(index);
     let passed = match &verdict {
         Ok(verdict) => verdict.passed(),
@@ -869,13 +923,26 @@ fn scrub_scan_and_report(
     // so it changes neither the exit code nor the clean line.
     write!(out, "{}", kept_copy_lines(&report.kept_copies)).map_err(shown)?;
     write!(out, "{NOT_REACHED}").map_err(shown)?;
+    let scan = match &verdict {
+        Ok(verdict) => Scan::Ran(ScanFigures::of(verdict)),
+        Err(_) => Scan::Unreadable(windows),
+    };
+    let deleted = (report.prompts, report.tool_results, report.kept_for_open_reminders);
+    write!(out, "{}", receipt_block(start, deleted, &scrub, scan)).map_err(shown)?;
     Ok(passed)
 }
 
 /// With nothing left to delete: scrub only. The deleted text is no longer
 /// known, so the scan does not run and the clean line is never printed;
-/// `Ok(true)` when compaction completed (IP-6, D-3).
-fn nothing_left(run: &mut DeleteRun, out: &mut dyn Write, pause: &mut dyn FnMut()) -> Result<bool, String> {
+/// `Ok(true)` when compaction completed (IP-6, D-3). The receipt block comes
+/// last and says the scan did not run; `kept` is what `--older-than` kept.
+fn nothing_left(
+    run: &mut DeleteRun,
+    out: &mut dyn Write,
+    pause: &mut dyn FnMut(),
+    start: &RunStart,
+    kept: usize,
+) -> Result<bool, String> {
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
     let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
@@ -890,6 +957,7 @@ fn nothing_left(run: &mut DeleteRun, out: &mut dyn Write, pause: &mut dyn FnMut(
     }
     writeln!(out, "{NOT_RUN}").map_err(shown)?;
     write!(out, "{NOT_REACHED}").map_err(shown)?;
+    write!(out, "{}", receipt_block(start, (0, 0, kept), &scrub, Scan::NotRun)).map_err(shown)?;
     Ok(scrub.clean())
 }
 
@@ -965,15 +1033,23 @@ fn delete_older_with_pause(
 ) -> Result<bool, String> {
     let conn = &run.conn;
     let shown = |error: std::io::Error| error.to_string();
-    let before: Option<String> = conn
-        .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1)", [format!("-{days} days")], |row| row.get(0))
+    // One statement, one step: SQLite gives every 'now' in one
+    // sqlite3_step() the same value (sqlite.org/lang_datefunc.html), so the
+    // limit and the receipt's time are one clock read.
+    let (before, id, time): (Option<String>, Vec<u8>, Option<String>) = conn
+        .query_row(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1), randomblob(16), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+            [format!("-{days} days")],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
         .map_err(|error| sql_reason(&error).to_string())?;
     let before = before.ok_or_else(|| String::from("the clock could not be read; nothing was deleted"))?;
+    let start = run_start(conn, Form::OlderThan { days }, id, time)?;
     let counts = older_counts(conn, PRINCIPAL, AUDIENCE, &before).map_err(|error| delete_error_line(&error))?;
     let kept = counts.kept_for_open_reminders;
     if (counts.prompts, counts.tool_results) == (0, 0) {
         writeln!(out, "No recorded prompt or tool result of this coding agent stored more than {days} day(s) ago is left to delete; {kept} older one(s) are kept because they fired a reminder that is still open.").map_err(shown)?;
-        return nothing_left(run, out, pause);
+        return nothing_left(run, out, pause, &start, kept);
     }
     writeln!(
         out,
@@ -1012,7 +1088,7 @@ fn delete_older_with_pause(
         )
         .map_err(shown)?;
     }
-    scrub_scan_and_report(run, &report, index, out, pause)
+    scrub_scan_and_report(run, &report, index, out, pause, &start)
 }
 
 /// `fieldjay-coding growth`: the report on stdout and exit 0, or one line on
@@ -1701,7 +1777,7 @@ mod tests {
         assert!(shown.contains("Row leftovers (trace, session and task values of the deleted events): 0 window(s) found in coding.db, 0 in coding.db-wal, 0 in coding.db-shm.\n"), "{shown:?}");
         assert!(shown.contains("Controls: the SQLite header was found in coding.db; a window of a kept text was found in coding.db; a never-written window was found nowhere; the probe held.\n"), "{shown:?}");
         assert!(!shown.contains("Not clean") && !shown.contains(NOTHING), "{shown:?}");
-        assert!(shown.ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
+        assert!(before_receipt(&shown).ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
         assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
         assert_no_leak(&shown, &["cc-prompt-p1", "cc-tool-t1"]);
         drop(other);
@@ -1858,6 +1934,28 @@ mod tests {
     const NOT_RUN: &str = "scan: not run, deleted text is no longer known\n";
     /// The rerun's first line when nothing recorded is left.
     const NONE_LEFT: &str = "No recorded prompt or tool result of this coding agent is left to delete.\n";
+    /// The receipt block's fixed first and last lines (P13 IP-19).
+    const RECEIPT_FIRST: &str = "fieldjay-coding delete receipt v1\n";
+    const RECEIPT_LAST: &str = "end of delete receipt v1\n";
+
+    /// What a delete printed before its receipt block, which a run that reaches
+    /// the file prints last (P13 IP-19, owner decision of 2026-12-23). Panics
+    /// unless exactly one block is there, it runs from its first line to its last
+    /// line with nothing after it, and it keeps the byte rules: ASCII, `\n` line
+    /// ends, no tab, no carriage return, no empty line, no trailing space.
+    fn before_receipt(shown: &str) -> &str {
+        let start = shown.find(RECEIPT_FIRST).unwrap_or_else(|| panic!("no receipt block: {shown:?}"));
+        assert!(start == 0 || shown[..start].ends_with('\n'), "the block starts mid-line: {shown:?}");
+        let block = &shown[start..];
+        assert_eq!(block.matches(RECEIPT_FIRST).count(), 1, "{shown:?}");
+        assert_eq!(block.matches(RECEIPT_LAST).count(), 1, "{shown:?}");
+        assert!(block.ends_with(&format!("\n{RECEIPT_LAST}")), "something after the block: {shown:?}");
+        assert!(block.is_ascii() && !block.contains('\t') && !block.contains('\r'), "{block:?}");
+        for line in block.split_terminator('\n') {
+            assert!(!line.is_empty() && !line.ends_with(' '), "{line:?} in {block:?}");
+        }
+        &shown[..start]
+    }
 
     /// Not a test. `delete_with_pause` with `what` typed again; `pause` runs
     /// where the program would wait between the scrub's tries.
@@ -1940,7 +2038,7 @@ mod tests {
         let (done, shown) = delete_pausing(&mut run, "recorded", &mut || pauses += 1);
         assert!(!done, "{shown:?}");
         assert_eq!(pauses, super::SCRUB_TRIES - 1, "{shown:?}");
-        assert_eq!(shown, format!("{NONE_LEFT}{LEFT}{NOT_RUN}{}", super::NOT_REACHED));
+        assert_eq!(before_receipt(&shown), format!("{NONE_LEFT}{LEFT}{NOT_RUN}{}", super::NOT_REACHED));
         assert!(hits(&path, IN_PROMPT)[0] > 0);
         // Again, and the read ends between tries: compacted, exit 0 (D-3),
         // still no scan and no clean line, although the text is now gone.
@@ -1953,14 +2051,14 @@ mod tests {
         });
         assert!(done, "{shown:?}");
         assert_eq!(pauses, 1, "{shown:?}");
-        assert_eq!(shown, format!("{NONE_LEFT}{COMPACTED}{NOT_RUN}{}", super::NOT_REACHED));
+        assert_eq!(before_receipt(&shown), format!("{NONE_LEFT}{COMPACTED}{NOT_RUN}{}", super::NOT_REACHED));
         assert!(!shown.contains(CLEAN) && !shown.contains("Scan of"), "{shown:?}");
         assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
         // An unknown id takes the same path.
         let (done, shown) = delete_pausing(&mut run, "cc-tool-none", &mut || {});
         assert!(done, "{shown:?}");
         assert_eq!(
-            shown,
+            before_receipt(&shown),
             format!("No recorded event cc-tool-none in this audience. Nothing was deleted.\n{COMPACTED}{NOT_RUN}{}", super::NOT_REACHED)
         );
         drop(other);
@@ -2051,7 +2149,7 @@ mod tests {
         let line = "Kept reminder evt_kc_1 holds its own copy of a piece of the deleted text: dormant, created untrusted, not adopted.\n";
         assert!(shown.contains(&format!("{line}{}", super::NOT_REACHED)), "{shown:?}");
         // What the command does not reach names the facts too.
-        assert!(shown.contains("and the text of reminders and facts.\n"), "{shown:?}");
+        assert!(before_receipt(&shown).contains("and the text of reminders and facts.\n"), "{shown:?}");
         // The reminder that holds none of it is not listed, and the none line is not printed.
         assert!(!shown.contains("evt_sc_1") && !shown.contains(NO_KEPT_COPY), "{shown:?}");
         // Never the reminder's text, its cue word or the deleted text.
@@ -2257,7 +2355,7 @@ mod tests {
         // Compaction completed; the scan did not run and the clean line is not printed.
         assert!(done, "{shown:?}");
         assert_eq!(
-            shown,
+            before_receipt(&shown),
             format!(
                 "No recorded prompt or tool result of this coding agent stored more than 30 day(s) ago is left to delete; 1 older one(s) are kept because they fired a reminder that is still open.\n{COMPACTED}{}\n{}",
                 super::NOT_RUN,
@@ -2357,6 +2455,206 @@ mod tests {
         assert!(shown.contains(NOTHING), "{shown:?}");
         assert!(!shown.contains(CLEAN), "{shown:?}");
         assert_eq!(events(&other), ["evt_sc_1", "cc-prompt-p1"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    // ---- IP-19: the receipt block, printed last ----
+
+    /// Not a test. The receipt block at the end of `shown`, checked as
+    /// `before_receipt` checks it.
+    fn receipt_of(shown: &str) -> &str {
+        &shown[before_receipt(shown).len()..]
+    }
+
+    /// Not a test. The value of the receipt line `<key>: <value>`.
+    fn receipt_field<'a>(block: &'a str, key: &str) -> &'a str {
+        let start = format!("{key}: ");
+        block.lines().find_map(|line| line.strip_prefix(start.as_str())).unwrap_or_else(|| panic!("no {key}: {block:?}"))
+    }
+
+    /// Not a test. The numbers in `line`, in order.
+    fn numbers(line: &str) -> Vec<u64> {
+        line.split(|c: char| !c.is_ascii_digit()).filter(|run| !run.is_empty()).map(|run| run.parse().expect("a number")).collect()
+    }
+
+    /// Not a test. The rest of the first line of `shown` from `start` on
+    /// (the line after the prompt to type again holds the answer's echo).
+    fn line_of<'a>(shown: &'a str, start: &str) -> &'a str {
+        shown.lines().find_map(|line| line.find(start).map(|at| &line[at..])).unwrap_or_else(|| panic!("no line {start:?}: {shown:?}"))
+    }
+
+    #[test]
+    fn the_receipt_block_counts_what_the_lines_above_it_count() {
+        let (path, mut run, other) = scan_file("receipt-counts");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        recorded(&other, false, "p2", "short", "ses_fake");
+        recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "form"), "delete recorded");
+        assert_eq!(numbers(line_of(&shown, "Deleted ")), [2, 1]);
+        assert_eq!(receipt_field(block, "deleted"), "2 prompt(s), 1 tool result(s)");
+        assert_eq!(receipt_field(block, "kept because they fired an open reminder"), "0");
+        assert_eq!(receipt_field(block, "compaction"), "completed");
+        assert_eq!(receipt_field(block, "scan"), "ran");
+        let leftovers = numbers(line_of(&shown, "Row leftovers "));
+        for (index, file) in ["coding.db", "coding.db-wal", "coding.db-shm"].into_iter().enumerate() {
+            let scan = numbers(line_of(&shown, &format!("Scan of {file}: ")));
+            let size_and_finds = &scan[scan.len() - 2..];
+            let receipt = numbers(receipt_field(block, file));
+            assert_eq!(receipt, [size_and_finds[0], size_and_finds[1], leftovers[index]], "{file}: {shown}");
+        }
+        let windows = numbers(line_of(&shown, "Windows: "));
+        let receipt = numbers(receipt_field(block, "windows"));
+        // Made, low-variety, dropped, too-short texts; both lines then name 16 bytes as a number.
+        assert_eq!(receipt[..5], windows[..5], "{shown}");
+        assert!(receipt[3] >= 1 && receipt[5] > 0, "{block}");
+        assert_eq!(receipt_field(block, "controls"), "SQLite header found; kept window found; never-written window found nowhere; probe held");
+        assert_eq!(receipt_field(block, "result"), "clean");
+        assert_eq!(receipt_field(block, "file layout"), format!("{0} (this program writes {0})", fieldjay_engine::SCHEMA_VERSION));
+        assert_eq!(receipt_field(block, "key"), "unsigned");
+        assert_no_leak(block, &["cc-prompt-p1", "cc-prompt-p2", "cc-tool-t1", "ses_fake", "/work/fake"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_receipt_under_a_held_reader_says_compaction_did_not_complete_and_counts_what_the_scan_found() {
+        let (path, mut run, other) = file_with_a_reader("receipt-held");
+        let (done, shown) = delete_pausing(&mut run, "recorded", &mut || {});
+        assert!(!done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "compaction"), "not completed, another program had the file open");
+        assert_eq!(numbers(receipt_field(block, "coding.db"))[1], found(&shown, "coding.db"));
+        assert!(found(&shown, "coding.db") > 0, "{shown}");
+        assert!(receipt_field(block, "result").starts_with("not clean, compaction did not complete; deleted body windows found"), "{block}");
+        assert_no_leak(block, &["cc-prompt-p1", "cc-tool-t1"]);
+        other.execute_batch("COMMIT").expect("end read");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn the_one_event_receipt_names_no_id_and_the_age_receipt_names_its_days_and_what_it_kept() {
+        let (path, mut run, other) = scan_file("receipt-forms");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", "rollback window before the zqxjolderkept1 release", "ses_fake");
+        recorded(&other, false, "p2", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+        stored_long_ago(&other, &["cc-prompt-p1", "cc-tool-t1"]);
+        let (done, shown) = delete(&mut run, "cc-prompt-p2");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "form"), "delete one event, its id not shown");
+        assert_eq!(receipt_field(block, "deleted"), "1 prompt(s), 0 tool result(s)");
+        assert_no_leak(block, &["cc-prompt-p2", "p2"]);
+        // A run scans once: the next delete is a new run, as each command is.
+        drop(run);
+        let mut run = super::DeleteRun { conn: open_shared(&path, 2000).expect("open_shared"), scan_files: Default::default() };
+        let (done, shown) = older(&mut run, 30, "30\n");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "form"), "delete recorded --older-than 30");
+        let kept = numbers(line_of(&shown, "Deleted "));
+        assert_eq!(receipt_field(block, "deleted"), format!("{} prompt(s), {} tool result(s)", kept[0], kept[1]));
+        assert_eq!(receipt_field(block, "kept because they fired an open reminder"), kept[3].to_string(), "{shown}");
+        assert_eq!(kept[3], 1, "{shown}");
+        // With nothing old enough left: the receipt still says what it kept.
+        let (done, shown) = older(&mut run, 30, "");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "deleted"), "0 prompt(s), 0 tool result(s)");
+        assert_eq!(receipt_field(block, "kept because they fired an open reminder"), "1");
+        assert_eq!(receipt_field(block, "result"), "not verified, the scan did not run");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_wrong_answer_deletes_nothing_and_prints_no_receipt() {
+        let (path, mut run, other) = scan_file("receipt-wrong");
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        let mut out = Vec::new();
+        let done = super::delete_on(&mut run, "recorded", &mut "recorde\n".as_bytes(), &mut out).expect("delete_on");
+        let shown = String::from_utf8(out).expect("utf-8");
+        assert!(!done && shown.ends_with("Not the same. Nothing was deleted.\n"), "{shown:?}");
+        assert!(!shown.contains(RECEIPT_FIRST.trim_end()), "{shown:?}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    /// Review round 1: a scan that cannot read the files still made its
+    /// windows, so the receipt block counts them as a readable run of the
+    /// same records does; only the files and the controls are "not scanned"
+    /// and "not run".
+    #[test]
+    fn a_receipt_of_a_scan_that_cannot_read_the_files_still_counts_the_windows_it_made() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut blocks = Vec::new();
+        for unreadable in [false, true] {
+            let (path, mut run, other) = scan_file(if unreadable { "receipt-unreadable" } else { "receipt-readable" });
+            recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+            recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+            // The program's connection reads once, so it holds its own handle
+            // on the log before the file's mode is taken away (as in
+            // `a_file_the_scan_cannot_open_is_not_clean_and_a_missing_one_is_read_as_empty`).
+            let rows: i64 = run.conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("read");
+            assert_eq!(rows, 2);
+            let wal = format!("{}-wal", path.display());
+            if unreadable {
+                std::fs::set_permissions(&wal, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+            }
+            let (done, shown) = delete(&mut run, "recorded");
+            if unreadable {
+                std::fs::set_permissions(&wal, std::fs::Permissions::from_mode(0o600)).expect("chmod back");
+            }
+            assert_eq!(done, !unreadable, "{shown:?}");
+            blocks.push(receipt_of(&shown).to_string());
+            drop(other);
+            drop(run);
+            remove_scan_file(&path);
+        }
+        let (readable, unreadable) = (&blocks[0], &blocks[1]);
+        assert_eq!(receipt_field(readable, "result"), "clean", "{readable}");
+        assert_eq!(receipt_field(unreadable, "scan"), "could not read the files", "{unreadable}");
+        for file in ["coding.db", "coding.db-wal", "coding.db-shm"] {
+            assert_eq!(receipt_field(unreadable, file), "not scanned", "{unreadable}");
+        }
+        assert_eq!(receipt_field(unreadable, "controls"), "not run", "{unreadable}");
+        assert_eq!(receipt_field(unreadable, "result"), "not clean, the scan could not read the files", "{unreadable}");
+        // The same records make the same windows, whether or not the files
+        // could then be read.
+        let windows = receipt_field(unreadable, "windows");
+        assert_eq!(windows, receipt_field(readable, "windows"), "{unreadable}");
+        assert!(numbers(windows)[0] > 0 && numbers(windows)[5] > 0, "{unreadable}");
+    }
+
+    /// Review round 1: a run that deleted nothing kept nothing for an open
+    /// reminder; only `--older-than` passes a count of what it kept.
+    #[test]
+    fn a_rerun_or_an_unknown_id_receipt_says_it_kept_nothing() {
+        let (path, mut run, other) = scan_file("receipt-kept-none");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        let (done, shown) = delete(&mut run, "cc-tool-none");
+        assert!(done, "{shown:?}");
+        assert_eq!(receipt_field(receipt_of(&shown), "kept because they fired an open reminder"), "0", "{shown}");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        assert_eq!(receipt_field(receipt_of(&shown), "kept because they fired an open reminder"), "0", "{shown}");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "deleted"), "0 prompt(s), 0 tool result(s)", "{block}");
+        assert_eq!(receipt_field(block, "kept because they fired an open reminder"), "0", "{block}");
         drop(other);
         drop(run);
         remove_scan_file(&path);

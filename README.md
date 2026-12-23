@@ -50,13 +50,15 @@ The program is `engine/target/release/fieldjay-coding`. Add `--features mcp` to 
 
 A deleted text under 16 bytes, or a piece that a kept row also holds, is not searched for, and the command prints how many. When it searched for no piece of the deleted prompts and tool results themselves, it says so instead of saying the text is gone. The deletion-canary repo, linked below, does it in Docker.
 
+Last, it prints a fixed-format receipt block, from the line `fieldjay-coding delete receipt v1` to the line `end of delete receipt v1`, in every form and also when nothing was left to delete. The block holds a random id, the time the run started, the counts deleted, each file's size and what the search found (or that the file was not scanned), the result, the program version and the file layout number, the redaction limit, and what the command cannot reach. It holds none of the deleted text, no deleted event id, and no run of 16 or more hex digits but its own random id.
+
 Limits, stated plainly:
 
 - If another program has the database open, for example a running Claude Code session, the compaction or the checkpoint can fail. The command tries up to three times in all before it gives up. The text may then still be in the file, the command says so and exits 1. Close the sessions and run the same command again.
 - A rerun with nothing left to delete has no deleted text to search for: it says the search did not run and never says the text is gone. It cannot know what an earlier failed run left behind.
 - The text of reminders is not deleted. The command names, by id and state and never with its text, each kept reminder and fact that holds a copy of 23 bytes or more of the deleted text as it was stored (a tool result is stored as its list of words); a shorter or reworded copy can be missed.
 - It reaches nothing outside its own database: Claude Code's own session transcripts, the copy already sent to the model provider, backups and snapshots, and old disk blocks the filesystem keeps.
-- It does not store a signed or tamper-evident receipt.
+- The receipt block is not signed, and the command does not store it: copy it from the terminal to keep it.
 
 Tested in https://github.com/abhisheksharma001/deletion-canary, a Docker test that scans the files after a delete. It was written by the same author and covers the prompt channel only.
 

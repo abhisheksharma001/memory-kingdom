@@ -23,6 +23,28 @@ const IN_TOOL: &str = "zqxjoldert1";
 const CLEAN: &str = "The file was compacted and its write-ahead log emptied: deleted text is no longer in coding.db, coding.db-wal or coding.db-shm.\n";
 const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.\n";
 const NOT_RUN: &str = "scan: not run, deleted text is no longer known\n";
+/// The receipt block's fixed first and last lines (P13 IP-19).
+const RECEIPT_FIRST: &str = "fieldjay-coding delete receipt v1\n";
+const RECEIPT_LAST: &str = "end of delete receipt v1\n";
+
+/// What a delete printed before its receipt block, which a run that reaches
+/// the file prints last (P13 IP-19, owner decision of 2026-12-23). Panics
+/// unless exactly one block is there, it runs from its first line to its last
+/// line with nothing after it, and it keeps the byte rules: ASCII, `\n` line
+/// ends, no tab, no carriage return, no empty line, no trailing space.
+fn before_receipt(shown: &str) -> &str {
+    let start = shown.find(RECEIPT_FIRST).unwrap_or_else(|| panic!("no receipt block: {shown:?}"));
+    assert!(start == 0 || shown[..start].ends_with('\n'), "the block starts mid-line: {shown:?}");
+    let block = &shown[start..];
+    assert_eq!(block.matches(RECEIPT_FIRST).count(), 1, "{shown:?}");
+    assert_eq!(block.matches(RECEIPT_LAST).count(), 1, "{shown:?}");
+    assert!(block.ends_with(&format!("\n{RECEIPT_LAST}")), "something after the block: {shown:?}");
+    assert!(block.is_ascii() && !block.contains('\t') && !block.contains('\r'), "{block:?}");
+    for line in block.split_terminator('\n') {
+        assert!(!line.is_empty() && !line.ends_with(' '), "{line:?} in {block:?}");
+    }
+    &shown[..start]
+}
 /// A store time older than any limit these tests pass.
 const LONG_AGO: &str = "2000-01-01T00:00:00Z";
 
@@ -271,7 +293,7 @@ fn an_older_than_run_on_a_terminal_deletes_the_old_prompt_and_keeps_the_one_an_o
         shown.contains(&format!("Deleted 1 recorded prompt(s) and 0 recorded tool result(s) stored more than 30 day(s) ago; kept 1 older one(s) that fired a reminder that is still open.\n{CLEAN}")),
         "{shown:?}"
     );
-    assert!(shown.ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
+    assert!(before_receipt(&shown).ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
     assert_eq!(std::fs::read(home.join("stderr")).expect("stderr"), b"");
     // The old prompt went; the old tool result that fired the open reminder
     // and the young prompt stayed; the reminder keeps its fire.

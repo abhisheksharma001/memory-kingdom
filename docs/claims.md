@@ -72,6 +72,15 @@ C-59 are the new sentences; their tests last passed on 2026-12-23 with
 `cargo test --all-targets` from `engine/`. C-57 to C-59 are also backed by
 `engine/tests/fieldjay_coding_delete_older.rs`, which runs the program itself.
 
+P13 IP-19 (2026-12-23) made every delete that reaches the file print a
+fixed-format, unsigned receipt block last. The not-claim "It does not store a
+signed or tamper-evident receipt." went; C-60 to C-63 are the new sentences.
+The block is called the receipt block so it is not confused with the lines
+above it that C-38 and earlier rows call the receipt. Their tests last passed
+on 2026-12-23 with `cargo test --all-targets` from `engine/`. Review round 1
+reworded C-61: the time is the time the run started, and a file the search
+did not read is shown as not scanned.
+
 ## Claims
 
 | id | claim | where | test | last passed |
@@ -127,6 +136,10 @@ C-59 are the new sentences; their tests last passed on 2026-12-23 with
 | C-57 | `delete recorded --older-than <days>` removes only the recorded prompts and tool results stored more than that many days ago, and asks you to type the number again. | README.md | `engine/src/bin/fieldjay-coding/main.rs::an_old_prompt_that_fired_an_open_reminder_is_kept_and_counted_and_the_reminder_stays_due`<br>`engine/src/bin/fieldjay-coding/main.rs::any_answer_but_the_same_number_deletes_nothing`<br>`engine/src/delete.rs::an_old_event_that_fired_an_open_reminder_is_kept_and_the_reminder_stays_due`<br>`engine/src/delete.rs::an_age_limit_deletes_only_the_pairs_own_old_events`<br>`engine/tests/fieldjay_coding_delete_older.rs::an_older_than_run_on_a_terminal_deletes_the_old_prompt_and_keeps_the_one_an_open_reminder_needs` | 2026-12-23 |
 | C-58 | It refuses a missing number, and anything but a whole number from 1 to 36500, and deletes nothing: there is no default. | README.md | `engine/src/bin/fieldjay-coding/main.rs::the_number_of_days_is_required_and_is_a_whole_number_from_1_to_36500`<br>`engine/tests/fieldjay_coding_delete_older.rs::a_missing_or_wrong_number_of_days_is_refused_before_anything_is_opened`<br>`engine/tests/fieldjay_coding_delete_older.rs::a_refused_number_deletes_nothing_from_a_file_that_holds_old_records` | 2026-12-23 |
 | C-59 | It keeps an old prompt or tool result that fired a reminder that is still open, so that reminder stays due, and prints how many it kept. | README.md | `engine/src/bin/fieldjay-coding/main.rs::an_old_prompt_that_fired_an_open_reminder_is_kept_and_counted_and_the_reminder_stays_due`<br>`engine/src/bin/fieldjay-coding/main.rs::with_nothing_old_enough_but_what_an_open_reminder_needs_it_asks_nothing_and_says_why`<br>`engine/src/delete.rs::an_old_event_that_fired_an_open_reminder_is_kept_and_the_reminder_stays_due`<br>`engine/src/delete.rs::the_counts_before_an_age_limited_delete_are_what_it_deletes_and_no_open_reminder_loses_its_fire`<br>`engine/tests/fieldjay_coding_delete_older.rs::an_older_than_run_on_a_terminal_deletes_the_old_prompt_and_keeps_the_one_an_open_reminder_needs` | 2026-12-23 |
+| C-60 | Last, it prints a fixed-format receipt block, from the line `fieldjay-coding delete receipt v1` to the line `end of delete receipt v1`, in every form and also when nothing was left to delete. | README.md | `engine/tests/fieldjay_coding_receipt.rs::the_receipt_of_each_delete_form_holds_no_canary_string_no_deleted_id_and_no_hash`<br>`engine/tests/fieldjay_coding_receipt.rs::a_rerun_with_nothing_left_prints_a_receipt_that_says_the_scan_did_not_run_with_a_new_id`<br>`engine/tests/fieldjay_coding_delete.rs::delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_word_is_typed_again`<br>`engine/src/bin/fieldjay-coding/main.rs::a_rerun_after_a_reader_says_the_scan_did_not_run_and_never_prints_the_clean_line`<br>`engine/src/receipt.rs::every_form_compaction_and_scan_keeps_the_byte_rules_and_the_same_line_keys` | 2026-12-23 |
+| C-61 | The block holds a random id, the time the run started, the counts deleted, each file's size and what the search found (or that the file was not scanned), the result, the program version and the file layout number, the redaction limit, and what the command cannot reach. | README.md | `engine/src/receipt.rs::a_clean_run_renders_exactly_this_block`<br>`engine/src/receipt.rs::an_unreadable_scan_counts_the_windows_it_made_and_no_file_or_control`<br>`engine/src/bin/fieldjay-coding/main.rs::a_receipt_of_a_scan_that_cannot_read_the_files_still_counts_the_windows_it_made`<br>`engine/src/bin/fieldjay-coding/main.rs::the_receipt_block_counts_what_the_lines_above_it_count`<br>`engine/src/bin/fieldjay-coding/main.rs::the_one_event_receipt_names_no_id_and_the_age_receipt_names_its_days_and_what_it_kept`<br>`engine/tests/fieldjay_coding_receipt.rs::a_rerun_with_nothing_left_prints_a_receipt_that_says_the_scan_did_not_run_with_a_new_id` | 2026-12-23 |
+| C-62 | It holds none of the deleted text, no deleted event id, and no run of 16 or more hex digits but its own random id. | README.md | `engine/tests/fieldjay_coding_receipt.rs::the_receipt_of_each_delete_form_holds_no_canary_string_no_deleted_id_and_no_hash`<br>`engine/src/bin/fieldjay-coding/main.rs::the_receipt_block_counts_what_the_lines_above_it_count` | 2026-12-23 |
+| C-63 | The receipt block is not signed, and the command does not store it: copy it from the terminal to keep it. | README.md | `engine/tests/fieldjay_coding_receipt.rs::a_delete_stores_no_receipt_no_file_and_no_row`<br>`engine/src/receipt.rs::a_clean_run_renders_exactly_this_block` | 2026-12-23 |
 
 ## Not claims
 
@@ -159,7 +172,6 @@ C-59 are the new sentences; their tests last passed on 2026-12-23 with
 | Limits, stated plainly: | Lead-in to the list of limits. |
 | It cannot know what an earlier failed run left behind. | A limit. |
 | It reaches nothing outside its own database: Claude Code's own session transcripts, the copy already sent to the model provider, backups and snapshots, and old disk blocks the filesystem keeps. | A limit. |
-| It does not store a signed or tamper-evident receipt. | A limit. |
 | It was written by the same author and covers the prompt channel only. | Authorship and scope of the canary repo; a limit. |
 | [`PRD.md`](PRD.md) is the product requirements document, and [`docs/steps.md`](docs/steps.md) records each built step and its proof. | Pointer to other documents. |
 | Parts of these documents describe planned work. | Warning about other documents. |

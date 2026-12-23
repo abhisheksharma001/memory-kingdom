@@ -136,6 +136,7 @@ pub mod stored_form;
 pub mod recorder;
 pub mod delete;
 pub mod scan;
+pub mod receipt;
 pub mod fact;
 #[cfg(test)]
 mod registry;

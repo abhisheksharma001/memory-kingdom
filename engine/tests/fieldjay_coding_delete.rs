@@ -25,6 +25,28 @@ const COMPACTED: &str = "The file was compacted and its write-ahead log emptied.
 /// A run with nothing left to delete has no deleted text to scan for (P13
 /// section 5, open decision D-3).
 const NOT_RUN: &str = "scan: not run, deleted text is no longer known\n";
+/// The receipt block's fixed first and last lines (P13 IP-19).
+const RECEIPT_FIRST: &str = "fieldjay-coding delete receipt v1\n";
+const RECEIPT_LAST: &str = "end of delete receipt v1\n";
+
+/// What a delete printed before its receipt block, which a run that reaches
+/// the file prints last (P13 IP-19, owner decision of 2026-12-23). Panics
+/// unless exactly one block is there, it runs from its first line to its last
+/// line with nothing after it, and it keeps the byte rules: ASCII, `\n` line
+/// ends, no tab, no carriage return, no empty line, no trailing space.
+fn before_receipt(shown: &str) -> &str {
+    let start = shown.find(RECEIPT_FIRST).unwrap_or_else(|| panic!("no receipt block: {shown:?}"));
+    assert!(start == 0 || shown[..start].ends_with('\n'), "the block starts mid-line: {shown:?}");
+    let block = &shown[start..];
+    assert_eq!(block.matches(RECEIPT_FIRST).count(), 1, "{shown:?}");
+    assert_eq!(block.matches(RECEIPT_LAST).count(), 1, "{shown:?}");
+    assert!(block.ends_with(&format!("\n{RECEIPT_LAST}")), "something after the block: {shown:?}");
+    assert!(block.is_ascii() && !block.contains('\t') && !block.contains('\r'), "{block:?}");
+    for line in block.split_terminator('\n') {
+        assert!(!line.is_empty() && !line.ends_with(' '), "{line:?} in {block:?}");
+    }
+    &shown[..start]
+}
 
 /// A test's `HOME` folder. Dropping it removes the folder, so a failed
 /// assertion or a panic cannot skip the removal.
@@ -231,9 +253,9 @@ fn delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_wo
         "{shown:?}"
     );
     assert!(shown.contains(&format!("Deleted 1 recorded prompt(s) and 1 recorded tool result(s).\nReminder evt_dl_1: was fired by cc-tool-t1, now dormant.\n{CLEAN}")), "{shown:?}");
-    assert!(shown.contains("the copy Claude Code already sent to the model provider"), "{shown:?}");
-    assert!(shown.contains("kept in plain text under ~/.claude/projects for 30 days by default"), "{shown:?}");
-    assert!(shown.ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
+    assert!(before_receipt(&shown).contains("the copy Claude Code already sent to the model provider"), "{shown:?}");
+    assert!(before_receipt(&shown).contains("kept in plain text under ~/.claude/projects for 30 days by default"), "{shown:?}");
+    assert!(before_receipt(&shown).ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
     assert!(!shown.contains(IN_PROMPT) && !shown.contains(IN_TOOL), "{shown:?}");
     assert_eq!(event_ids(&conn), ["evt_dl_1"]);
     assert_eq!(state(&conn), ("dormant".to_string(), None));
