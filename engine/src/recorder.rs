@@ -1954,4 +1954,48 @@ mod tests {
         assert_eq!(stored(response).0, "");
         assert_eq!(super::PIECE_VISITS.with(std::cell::Cell::get) - before, count);
     }
+
+    /// Not a test. A shell command's result whose `bashEditDiff` shows one
+    /// changed file, `/w/notes.md`, with `hunks`.
+    fn shell_edit(hunks: serde_json::Value) -> serde_json::Value {
+        json!({"stdout": "", "stderr": "", "interrupted": false,
+            "bashEditDiff": {"changedFiles": ["/w/notes.md"], "files": [{"filePath": "/w/notes.md", "hunks": hunks}]}})
+    }
+
+    #[test]
+    fn f_b16_a_shell_edit_beside_a_mark_stores_no_part_of_its_diff() {
+        // Attack round on F-B16 (LEAK-1): the diff a shell command's result
+        // shows in `bashEditDiff` was not a piece, so an edit inside a block
+        // was stored when the diff held a mark but not the block's opening
+        // tag or BEGIN line. It has no whole file beside it, so only a mark
+        // anywhere in the result keeps it out.
+        let g = Gen::new(163);
+        let (_, end) = key_marks("");
+        let (body, old, new) = (g.text(ALNUM, 64), g.text(ALNUM, 64), g.text(ALNUM, 64));
+        let hunk = |lines: &[&str]| json!([{"oldStart": 20, "oldLines": 4, "newStart": 20, "newLines": 4, "lines": lines}]);
+        for (hunks, counts) in [
+            // The block's closing tag as context below the edit.
+            (hunk(&[" line delta", "-wifi qxold", "+wifi qxnew", " line omega", " </private>"]), json!({})),
+            // The same hunk as one string.
+            (json!(["@@ -20,4 +20,4 @@\n line delta\n-wifi qxold\n+wifi qxnew\n </private>\n"]), json!({})),
+            // The closing tag on the edited line.
+            (hunk(&[" line delta", "-wifi qxold </private>", "+wifi qxnew </private>", " outro"]), json!({})),
+            // The opening tag shares a context line with words.
+            (hunk(&[" intro", " notes <private> wifi", "-password qxold", "+password qxnew", " outro"]), json!({"private-tag": 1})),
+            // A key's body line replaced, its END line as context.
+            (hunk(&[&format!(" {body}"), &format!("-{old}"), &format!("+{new}"), &format!(" {end}")]), json!({})),
+        ] {
+            let shown = hunks.to_string();
+            assert_eq!(stored(shell_edit(hunks)), (String::new(), counts), "{shown}");
+        }
+    }
+
+    #[test]
+    fn f_b16_a_shell_edit_with_no_mark_keeps_its_words() {
+        // `bashEditDiff` never has a whole file beside it, so the rule that
+        // keeps out pieces with no whole file does not apply to it.
+        let response = shell_edit(json!([{"oldStart": 1, "oldLines": 3, "newStart": 1, "newLines": 3,
+            "lines": [" intro", "-zebra old", "+zebra newword", " outro"]}]));
+        assert_eq!(stored(response).0, "intro md newword notes old outro w zebra");
+    }
 }
