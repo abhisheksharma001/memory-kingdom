@@ -44,8 +44,11 @@ const RESCAN_BYTES: usize = 1024;
 /// pass, which may then also replace the `[REDACTED]` together with kept
 /// text next to it and, for a user name, the password after it, up to that
 /// rule's own stop characters (for a bare value: whitespace, a quote, `,` or
-/// `;`). The class is described from observed cases, not proved for every
-/// input. It never brings back anything the first pass removed.
+/// `;`). Also (F-B11a): a second `-u` or `-p` in one command, which the first
+/// pass of `curl-user-password` or `mysql-password` leaves, is removed by a
+/// second pass, which reads on past the first value once it is
+/// `[REDACTED]`. The class is described from observed cases, not proved for
+/// every input. It never brings back anything the first pass removed.
 pub const REDACTED: &str = "[REDACTED]";
 
 /// Why `redact` returned no text.
@@ -83,8 +86,9 @@ pub enum Redacted {
 }
 
 /// One rule: an id for the counts, and a pattern for the `regex` crate. When
-/// the pattern has a group named `s`, only that group is replaced (a name or
-/// a user name before it stays); otherwise the whole match is.
+/// the pattern has named groups, only the named group that took part in the
+/// match is replaced (a name or a user name before it stays); otherwise the
+/// whole match is. No rule has a named group that is not a secret.
 struct Rule {
     id: &'static str,
     pattern: &'static str,
@@ -234,7 +238,51 @@ const RULES: &[Rule] = &[
     // A name whose only secret word is the plural `tokens` (no letter after
     // it) or `tokeniz…` is not a secret name (F-51.3c): `max_tokens: 4096`
     // and `tokenizer = …` stay; cost: `AUTH_TOKENS=…` keeps its value.
-    Rule { id: "secret-assignment", pattern: r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"# },
+    // F-B11a adds five shell, flag and SQL forms that name a password; the
+    // value goes and the words before it stay. Each source was read live on
+    // 2026-12-23:
+    // - a shell name in capitals ending in `_PASS` right before `=`
+    //   (`export DB_PASS=…`; POSIX.1-2024 `export name[=word]`,
+    //   https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html):
+    //   not `pass` alone (`bypass`, `compass`), not another letter case, and
+    //   not `: ` (10 Rust constants such as `FIRST_PASS: u32` in the cargo
+    //   registry);
+    // - `MYSQL_PWD=` (MySQL 8.4 manual, Environment Variables: "The default
+    //   password when connecting to mysqld",
+    //   https://dev.mysql.com/doc/refman/8.4/en/environment-variables.html),
+    //   not `PWD=` (POSIX: the working folder) or another `_PWD`;
+    // - `--password`, `--<words>-password` or `--passwd`, then spaces and the
+    //   value (argparse: a long option's value is the next argument, or
+    //   after `=`, https://docs.python.org/3/library/argparse.html; Docker's
+    //   `login -p, --password`, https://docs.docker.com/reference/cli/docker/login/);
+    //   `--password-stdin` and `--password=` are not this form; cost: a help
+    //   line's placeholder word (`--password string`), and MySQL's
+    //   `--password dbname`, where the next word is the database;
+    // in these three, a bare value cannot start with `-`, `=`, `<`, `[`,
+    // `{`, `$`, `\` or a backtick (another flag, `==`, a placeholder, a
+    // variable);
+    // - SQL `PASSWORD '…'` (PostgreSQL CREATE ROLE, `[ ENCRYPTED ] PASSWORD
+    //   'password'`, https://www.postgresql.org/docs/current/sql-createrole.html)
+    //   and `IDENTIFIED [WITH <plugin>] BY '…'` or `"…"` (MySQL 8.4 CREATE
+    //   USER, https://dev.mysql.com/doc/refman/8.4/en/create-user.html), in
+    //   any letter case, in quotes only, and not when the quoted text starts
+    //   with a space (`'bad password ' + name`); missed: Oracle's unquoted
+    //   `IDENTIFIED BY <password>` (https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/CREATE-USER.html),
+    //   MySQL's `SET PASSWORD FOR … = '…'`, and a value holding a doubled
+    //   `''`; cost: prose quoting a word after "identified by" or
+    //   "password" (1 line of the cargo registry).
+    Rule {
+        id: "secret-assignment",
+        pattern: concat!(
+            r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"#,
+            r#"|(?:(?-i:(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*_PASS=)"#,
+            r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
+            r#"|(?:^|[^A-Za-z0-9_-])--(?:[a-z0-9]+-)*passw(?:or)?d[ \t]+)"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
+            r#"|\bpassword[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
+            r#"|\bidentified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)")"#,
+        ),
+    },
     // The module's own rule, not a vendor format (F-51.12): a name of
     // letters, digits, `_`, `.` and `-` that ends in `_key` or `-key`, in any
     // letter case, in the assignment forms of `secret-assignment`, then a
@@ -254,6 +302,72 @@ const RULES: &[Rule] = &[
             r#"(?:"(?P<s>"#, key_value!(), r#"\.*)""#,
             r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
             r#"|(?P<u>"#, key_value!(), r#"))"#,
+        ),
+    },
+    // F-B11a: curl's `-u`, `--user`, `-U` and `--proxy-user <user:password>`
+    // (curl man page, curl 8.25.0, https://curl.se/docs/manpage.html, read
+    // live 2026-12-23: "The username and passwords are split up on the first
+    // colon"; a short option's value may follow with or without a space, a
+    // long one's after a space or, since 8.16.0, `=`), anywhere after the
+    // word `curl` on the same line or on lines joined by a backslash; only
+    // the password goes. The word is needed: `-u` is a user id elsewhere
+    // (`docker run -u 1000:1000`). A rule of its own, not a branch of
+    // `url-password`: its match runs from `curl`, and a rule searches again
+    // from the secret on (F-51.3b), so a URL's password between `curl` and
+    // `-u` would be skipped. A bare password cannot start with `-`, `=`, `<`,
+    // `[`, `{`, `$`, `\` or a backtick (a flag, a placeholder, a variable).
+    // Missed: a second `-u` in the same command (the first match hides it),
+    // `-u` in a bundle (`-su`), and an argument list (`["curl", "-u", …]`).
+    // Cost: a `-u` with a colon after `curl` on the same line, for any
+    // command (`curl … | docker run -u 1000:1000`).
+    Rule {
+        id: "curl-user-password",
+        pattern: concat!(
+            r#"(?i)\bcurl\b(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
+            r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|[^\s'":]*:(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
+        ),
+    },
+    // F-B11a: `-p` and a password with no space after `mysql…` or
+    // `mariadb…` (MySQL 8.4 manual, https://dev.mysql.com/doc/refman/8.4/en/connection-options.html,
+    // and the MariaDB client page, https://mariadb.com/docs/server/clients-and-utilities/mariadb-client/mariadb-command-line-client,
+    // both read live 2026-12-23: "there must be no space" / "you cannot have
+    // a space"; `-p` with a space prompts, and the next word is the
+    // database), on the same line or on lines joined by a backslash; only
+    // the password goes. `-P` is the port, so `-p` is matched in lower case
+    // only, and the program name is needed, as `-p` is a port or a path flag
+    // elsewhere (`ssh -p 22`, `mkdir -p`). A rule of its own, for the reason
+    // `curl-user-password` gives: a `secret-assignment` value between the
+    // program and `-p` (`mysql -e "… IDENTIFIED BY '…'" -p…`) would be
+    // skipped. A bare password cannot start as `curl-user-password`'s. Missed:
+    // a second `-p` in the same command, and an argument list. Cost: a glued
+    // `-p` of another command after `mysql` on the same line (`mysql …;
+    // ssh -p2222 host`).
+    Rule {
+        id: "mysql-password",
+        pattern: concat!(
+            r#"(?-i:\b(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)\b(?:[^\n]|\\\r?\n)*?[ \t]-p)"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
+        ),
+    },
+    // F-B11a: a `.netrc` entry's `password` token, after `machine <name>`, or
+    // after `default` and a `login`, `account` or `port` token, with any of
+    // those tokens between, across spaces, tabs or line breaks (FreeBSD
+    // ftp(1), https://man.freebsd.org/cgi/man.cgi?query=ftp&sektion=1, and
+    // https://everything.curl.dev/usingcurl/netrc.html, both read live
+    // 2026-12-23: tokens are separated by spaces, tabs or new lines; curl
+    // reads a value in double quotes, which may hold spaces); only the
+    // password goes. The keywords are matched in lower case only, and
+    // `default` needs a token first, so "the default password is" stays. A
+    // rule of its own, for the reason `curl-user-password` gives: a token
+    // that is itself a `secret-assignment` (`login api_key=…`) would be
+    // skipped. A bare password cannot start as `curl-user-password`'s.
+    // Missed: a value holding `\"`, and a `macdef` body.
+    Rule {
+        id: "netrc-password",
+        pattern: concat!(
+            r#"(?-i:\b(?:machine[ \t\r\n]+[^ \t\r\n]+(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)*"#,
+            r#"|default(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)+)[ \t\r\n]+password[ \t\r\n]+)"#,
+            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
         ),
     },
 ];
@@ -308,10 +422,7 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
         let mut counted_to = 0;
         while let Some(caps) = regex.captures_at(&text, at) {
             let whole = caps.get(0).expect("group 0 is the match");
-            let secret = ["s", "t", "u"]
-                .iter()
-                .find_map(|name| caps.name(name))
-                .unwrap_or(whole);
+            let secret = regex.capture_names().flatten().find_map(|name| caps.name(name)).unwrap_or(whole);
             spans.push((secret.start(), secret.end()));
             // Count each secret once: a match whose secret ends at or before
             // the end of one already counted is not counted.
@@ -330,7 +441,9 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // or none, and searching from each byte of a long name or scheme
             // costs a search to the end of it per byte. A new rule with a
             // named group must keep that property; add its shapes to the
-            // test `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`.
+            // test `f51_3b_starting_at_the_secret_finds_what_starting_before_it_finds`,
+            // or, that test being locked, to a new one as F-B11a's
+            // `f_b11a_starting_at_the_secret_finds_what_starting_before_it_finds`.
             // A start inside a character is safe: a match never starts there.
             reach = reach.max(whole.end());
             at = (whole.start() + 1).max(secret.start()).max(reach.saturating_sub(RESCAN_BYTES));
