@@ -353,7 +353,8 @@ const RULES: &[Rule] = &[
     // only, and the name must be the command's program, as `-p` is a port
     // or a path flag elsewhere (`ssh -p 22`, `mkdir -p`, `docker run --name
     // mysql -p3306:3306`; attack round, 2026-12-24): at a line's start or
-    // after a `$ ` prompt, `;`, `&`, `|`, `(`, a backtick or `-c '`, then
+    // after a prompt or `set -x` trace mark (`$`, `%`, `#`, `>` or `+`, then
+    // a space), `;`, `&`, `|`, `(`, a backtick or `-c '`, then
     // after any of `sudo`, `exec`, `env`, `nohup` or `time` with their `-`
     // flags, `NAME=value`, and `docker`, `podman` or `kubectl exec …`, and
     // as a path's last part; the search for `-p` ends at `;`, `&` or `|`
@@ -366,7 +367,7 @@ const RULES: &[Rule] = &[
     Rule {
         id: "mysql-password",
         pattern: concat!(
-            r#"(?-i:(?:(?m:^)|[;&|`(]|\$[ \t]|[ \t]-c[ \t]+['"])[ \t]*"#,
+            r#"(?-i:(?:(?m:^)|[;&|`(]|[$%#>+][ \t]|[ \t]-c[ \t]+['"])[ \t]*"#,
             r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+"#,
             r#"|(?:docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+)*"#,
             r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
