@@ -1584,13 +1584,14 @@ mod tests {
     }
 
     #[test]
-    fn f_b8_accepted_leak_until_f_b16_an_edit_below_a_tag_never_closed_stores_its_new_text() {
-        // F-B8's accepted leak, pinned as it is today; a fix of bug F-B16
-        // flips this test on purpose. A file holds a `<private>` tag that is
+    fn f_b16_an_edit_below_a_tag_never_closed_stores_no_new_text() {
+        // F-B8's accepted leak, flipped on purpose by bug F-B16's
+        // `test-change` commit. A file holds a `<private>` tag that is
         // never closed, and an Edit 4 or more lines below it: the patch does
         // not hold the tag's line, so no other string holds a sign that the
-        // block goes on. `originalFile` keeps none of the block, but the
-        // Edit's new word is stored. `main` before F-B8 stored `redacted`.
+        // block goes on. `originalFile` keeps none of the block, and since
+        // F-B16 the Edit's new word is not stored either. `main` before F-B8
+        // stored `redacted`.
         for tag_line in ["<!-- <private> -->", "<private>"] {
             let response = json!({"filePath": "/w/notes.md", "oldString": "wifi password hiddenold",
                 "newString": "wifi password hiddennew",
@@ -1599,7 +1600,7 @@ mod tests {
                     "lines": [" line beta", " line gamma", " line delta", "-wifi password hiddenold", "+wifi password hiddennew", " line omega"]}],
                 "userModified": false, "replaceAll": false});
             let (body, counts) = stored(response);
-            assert_eq!(body, "hiddennew intro md notes w", "{tag_line}");
+            assert_eq!(body, "intro md notes w", "{tag_line}");
             assert_eq!(counts, json!({"private-tag": 1}), "{tag_line}");
         }
     }
