@@ -544,7 +544,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 38] = [
+    const EXPECTED: [&str; 41] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -552,7 +552,8 @@ mod tests {
         "sendgrid-key", "anthropic-key", "openai-key", "supabase-secret-key", "digitalocean-token",
         "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
         "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "bearer-token",
-        "url-password", "secret-assignment", "key-assignment",
+        "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
+        "netrc-password",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -707,6 +708,53 @@ mod tests {
                 };
                 (line, secret)
             }
+            "curl-user-password" | "mysql-password" | "netrc-password" => {
+                // After `$ `, so the glued letter of `contexts` stays outside
+                // the program's name and the netrc keywords.
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let quoted = match g.below(3) {
+                    0 => secret.clone(),
+                    1 => format!("'{secret}'"),
+                    _ => format!("\"{secret}\""),
+                };
+                let line = match rule {
+                    "curl-user-password" => {
+                        let opt = pick(g, &["-u ", "-u", "--user ", "--user=", "-U ", "--proxy-user "]);
+                        let cred = format!("u{}:{secret}", g.text(LOWER_HEX, 5));
+                        let cred = match g.below(3) {
+                            0 => cred,
+                            1 => format!("'{cred}'"),
+                            _ => format!("\"{cred}\""),
+                        };
+                        match g.below(3) {
+                            0 => format!("$ curl -s {opt}{cred} https://api.example.test/v1"),
+                            1 => format!("$ curl https://api.example.test/v1 -X POST {opt}{cred}"),
+                            _ => format!("$ curl -s \\\n  {opt}{cred} \\\n  https://api.example.test/v1"),
+                        }
+                    }
+                    "mysql-password" => {
+                        let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump"]);
+                        match g.below(3) {
+                            0 => format!("$ {prog} -u root -p{quoted} app_db"),
+                            1 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{quoted} -e 'select 1'"),
+                            _ => format!("$ {prog} -u root \\\n  -p{quoted} app_db"),
+                        }
+                    }
+                    _ => {
+                        // A netrc value is bare or in double quotes.
+                        let pw = if quoted.starts_with('\'') { secret.clone() } else { quoted };
+                        let host = format!("h{}.example.test", g.text(LOWER_HEX, 4));
+                        let entry = match g.below(4) {
+                            0 => format!("machine {host} login someone password {pw}"),
+                            1 => format!("machine {host}\nlogin someone\npassword {pw}"),
+                            2 => format!("machine {host}\n\tlogin someone\n\taccount acct\n\tpassword {pw}\n"),
+                            _ => format!("default login anonymous password {pw}"),
+                        };
+                        format!("$ cat .netrc\n{entry}")
+                    }
+                };
+                (line, secret)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -760,7 +808,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 38 rules, 8 contexts, 40 generated secrets each.
+        // 41 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -881,8 +929,9 @@ mod tests {
     #[test]
     fn redact_is_idempotent_and_returns_unmatched_text_unchanged() {
         // Property tests: redact(redact(x)) == redact(x); text with no
-        // `:`, `=`, `_`, `-`, digit, or capital letter, and no word `bearer`
-        // before a run of 20 or more letters, comes back unchanged.
+        // `:`, `=`, `_`, `-`, digit, or capital letter, no word `bearer`
+        // before a run of 20 or more letters, and no `password '…'`,
+        // `identified by '…'` or `.netrc` entry, comes back unchanged.
         for seed in 0..300u64 {
             let g = Gen::new(seed + 900_000);
             let mut input = String::new();
@@ -956,7 +1005,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (12_160, 12_160));
+        assert_eq!((caught, planted_n), (13_120, 13_120));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
