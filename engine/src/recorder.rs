@@ -13,6 +13,7 @@ use crate::stored_form::{cut_text, word_set};
 use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 /// The most bytes of hook input the program reads. A longer input is not
 /// parsed and nothing is stored.
@@ -121,17 +122,18 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
             if id.is_empty() {
                 return Err("tool_use_id: empty");
             }
-            let (mut leaves, mut names) = (Vec::new(), Vec::new());
+            let (mut leaves, mut names, mut pieces) = (Vec::new(), Vec::new(), Pieces::default());
             if source == Hook::ToolFailure {
                 leaves.push((Under::Plain, field("error").ok_or("error: missing")?));
             } else {
                 let response = hook.get("tool_response").unwrap_or(&Value::Null);
                 collect_strings(response, Under::Plain, &mut leaves);
                 collect_names(response, &mut names);
+                find_pieces(response, false, &mut pieces);
             }
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
-            let redacted = redact_response(&leaves, &names);
+            let redacted = redact_response(&leaves, &names, &pieces);
             (format!("cc-tool-{id}"), text_bytes, redacted, json!({ "hook": expected, "tool": tool_label(tool) }))
         }
     };
@@ -291,6 +293,72 @@ fn collect_names<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
     }
 }
 
+/// The members of a tool result whose strings are pieces of a file, shown
+/// without the tags or key lines around them (bug F-B16): an Edit's old and
+/// new text, its patch and its `gitDiff`, a NotebookEdit's old and new cell,
+/// and a list of edits.
+const PIECE_MEMBERS: [&str; 9] =
+    ["oldString", "newString", "old_string", "new_string", "structuredPatch", "gitDiff", "old_source", "new_source", "edits"];
+
+/// The members whose string is a whole file (bug F-B16): an Edit's file
+/// before the edit, a Write's content, a NotebookEdit's notebook before and
+/// after the edit.
+const WHOLE_FILE_MEMBERS: [&str; 4] = ["originalFile", "content", "original_file", "updated_file"];
+
+/// The strings of a tool result that are pieces of a file (bug F-B16), by
+/// the address of their text. Each string of a parsed `Value` has a buffer of
+/// its own, so a leaf that is not empty is a piece when its text starts where
+/// a piece's does; a set keeps the look-up one step for each string.
+#[derive(Default)]
+struct Pieces {
+    /// Every string under a piece member, at any depth.
+    all: HashSet<*const u8>,
+    /// The strings under a piece member of an object that has no whole-file
+    /// member whose value is a string (an Edit whose `originalFile` is null
+    /// or missing; also each item of a list of edits).
+    without_file: HashSet<*const u8>,
+}
+
+/// Add the pieces of `value` to `pieces`; `in_piece` says that a piece
+/// member is above `value`.
+fn find_pieces(value: &Value, in_piece: bool, pieces: &mut Pieces) {
+    match value {
+        Value::String(text) if in_piece => {
+            pieces.all.insert(text.as_ptr());
+        }
+        Value::Array(items) => items.iter().for_each(|item| find_pieces(item, in_piece, pieces)),
+        Value::Object(map) => {
+            let whole = WHOLE_FILE_MEMBERS.iter().any(|name| map.get(*name).is_some_and(Value::is_string));
+            for (name, item) in map {
+                let piece = PIECE_MEMBERS.contains(&name.as_str());
+                if piece && !whole {
+                    every_string(item, &mut pieces.without_file);
+                }
+                find_pieces(item, in_piece || piece, pieces);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Add the address of every string in `value` to `out`.
+fn every_string(value: &Value, out: &mut HashSet<*const u8>) {
+    match value {
+        Value::String(text) => {
+            out.insert(text.as_ptr());
+        }
+        Value::Array(items) => items.iter().for_each(|item| every_string(item, out)),
+        Value::Object(map) => map.values().for_each(|item| every_string(item, out)),
+        _ => {}
+    }
+}
+
+/// `mark` says its text holds a `<private>`, a `</private>`, or a private
+/// key's BEGIN or END line, closed or not (bug F-B16).
+fn holds_block_mark(mark: BlockMarks) -> bool {
+    mark.private_open || mark.key_open || mark.begin || mark.closing
+}
+
 /// Redact a tool's response twice (reviews of PR #140 and PR #404):
 /// - pass B, which runs first, redacts all the strings joined by line breaks,
 ///   each followed by the closing marks of the blocks it ends inside
@@ -338,10 +406,20 @@ fn collect_names<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
 /// took it out of no string altogether; the marker's word `redacted` is kept
 /// when pass A kept it.
 ///
+/// Pieces of a file (bug F-B16, `Pieces`): a piece's words are not stored
+/// when any string or object key of the response holds a block mark
+/// (`holds_block_mark`), or when the piece's object has no whole file as a
+/// string. A piece is still read for all the rest: pass B, rules (i) to
+/// (iv), the words pass A takes out, and the counts. Cost, accepted by the
+/// owner (2026-12-23): an Edit of a file that holds any mark, even far from
+/// the edit, stores none of the Edit's new words. A piece shown with no whole
+/// file and no mark at all (a Read of some lines, a Grep line, a shell
+/// command's output) cannot be told from other text and is stored.
+///
 /// The returned text is meant for `word_set` only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
 /// once.
-fn redact_response(leaves: &[(Under, &str)], names: &[&str]) -> Redacted {
+fn redact_response(leaves: &[(Under, &str)], names: &[&str], pieces: &Pieces) -> Redacted {
     let marks: Vec<BlockMarks> = leaves.iter().map(|(_, value)| block_marks(value)).collect();
     let joined: Vec<String> = leaves.iter().zip(&marks).map(|((_, value), mark)| format!("{value}{}", mark.closer())).collect();
     let (whole, whole_counts) = match redact(&joined.join("\n")) {
@@ -364,6 +442,8 @@ fn redact_response(leaves: &[(Under, &str)], names: &[&str]) -> Redacted {
                     || (mark.bare && fills > usize::from(filled[i]))
                     || (mark.begin && key_lines > usize::from(key_line[i])))
         });
+    let marked = marks.iter().copied().chain(names.iter().map(|name| block_marks(name))).any(holds_block_mark);
+    let unstored = if marked { &pieces.all } else { &pieces.without_file };
     let mut parts = Vec::with_capacity(leaves.len());
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
     let mut removed_words = std::collections::BTreeSet::new();
@@ -381,7 +461,9 @@ fn redact_response(leaves: &[(Under, &str)], names: &[&str]) -> Redacted {
             let kept = crate::event_words(&part);
             removed_words.extend(crate::event_words(value).into_iter().filter(|word| !kept.contains(word)));
         }
-        parts.push(part);
+        if !unstored.contains(&value.as_ptr()) {
+            parts.push(part);
+        }
         for (id, n) in found {
             match counts.iter_mut().find(|(seen, _)| *seen == id) {
                 Some(entry) => entry.1 += n,
