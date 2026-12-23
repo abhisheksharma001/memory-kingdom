@@ -1499,4 +1499,64 @@ mod tests {
         }
         assert!(checked >= 300 && accepted >= 10, "{checked} checked, {accepted} in the accepted leak");
     }
+
+    /// Not a test. An object with one member, whose key is `name`.
+    fn keyed(name: &str, value: serde_json::Value) -> serde_json::Value {
+        serde_json::Value::Object([(name.to_string(), value)].into_iter().collect())
+    }
+
+    #[test]
+    fn f_b8_a_closing_mark_or_key_line_in_an_object_key_counts() {
+        // The F-B8 attack (L1): a `</private>`, an END line, or 64 base64
+        // characters in a row in an object's key is a sign that a block goes
+        // on past its string, as it is in another string. serde_json sorts
+        // the keys, so a key can come after strings the block holds.
+        let g = Gen::new(89);
+        let (begin, end) = key_marks("");
+        let (one, two) = (g.text(ALNUM, 20), g.text(ALNUM, 20));
+        let run = g.text(KEY_ALPHABET, 64);
+        for response in [
+            json!({"a": format!("deploy <private>{one}"), "b": two, "c": keyed("</private>", json!("staging"))}),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": two, "c": keyed(&end, json!("staging"))}),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": two, "c": keyed(&run, json!("staging"))}),
+            json!({"a": format!("deploy <private>{one}"), "b": two, "c": [keyed(&format!("x {end} y"), json!(1))]}),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": two, "c": keyed(&format!("staging {run}"), json!(null))}),
+            json!([format!("deploy <private>{one}"), two, keyed("</private>", json!({}))]),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "redacted", "{shown}");
+        }
+        // A key is read for those marks only: it is never stored, and a run
+        // of 63 is not a key line there either.
+        assert_eq!(stored(json!({"a": "deploy", "b": keyed("</private> keyword", json!("staging"))})).0, "deploy staging");
+        let short = g.text(ALNUM, 63);
+        let (body, _) = stored(json!({"a": format!("deploy {begin}\n{one}"), "b": two, "c": keyed(&short, json!("staging"))}));
+        assert!(holds_part(&body, &two) && !holds_part(&body, &one) && !holds_part(&body, &short), "{body:?}");
+    }
+
+    #[test]
+    fn f_b8_a_string_with_no_letter_or_digit_after_its_mark_keeps_only_the_marker() {
+        // The F-B8 attack on rule (iii): an HTML comment's end, a zero-width
+        // space, a byte order mark, or a NUL after a tag or a BEGIN line left
+        // it not bare, so the block's text in another string was kept.
+        let (begin, _) = key_marks("");
+        for after in [" -->", "\u{200b}", "\u{feff}", "\u{0}", " \u{a0}", "\r\n", " -->\n\u{200b}", "--- ;"] {
+            for mark in ["<private>", begin.as_str()] {
+                let response = json!({"stdout": format!("notes {mark}{after}"), "stderr": "hiddenword staging"});
+                let shown = response.to_string();
+                assert_eq!(stored(response).0, "redacted", "{shown}");
+            }
+        }
+        // An Edit of a file whose HTML comment holds the tag: one line of
+        // the patch is ` <!-- <private> -->`.
+        let response = json!({"filePath": "/w/notes.md", "oldString": "wifi password hiddenone",
+            "newString": "wifi password hiddentwo", "originalFile": "intro\n<!-- <private> -->\nwifi password hiddenone\n",
+            "structuredPatch": [{"oldStart": 1, "oldLines": 3, "newStart": 1, "newLines": 3,
+                "lines": [" intro", " <!-- <private> -->", "-wifi password hiddenone", "+wifi password hiddentwo"]}],
+            "userModified": false, "replaceAll": false});
+        assert_eq!(stored(response).0, "redacted");
+        // A backslash and `n` written out is a letter after the mark: the
+        // accepted leak, so the other string is kept.
+        assert_eq!(stored(json!({"stdout": "notes <private>\\n", "stderr": "laterword staging"})).0, "laterword notes staging");
+    }
 }

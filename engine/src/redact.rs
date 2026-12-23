@@ -1660,4 +1660,53 @@ mod tests {
         }
         assert!(open.iter().all(|n| *n >= 100), "{open:?}");
     }
+
+    #[test]
+    fn f_b8_a_mark_is_bare_with_no_letter_or_digit_after_it() {
+        // The F-B8 attack on rule (iii): `bare` read only whitespace as
+        // nothing, so ` -->`, a zero-width space, a byte order mark, or a NUL
+        // after the mark left it not bare. A letter or digit in any script
+        // (`char::is_alphanumeric`) is text of the block.
+        use super::block_marks;
+        let begin = key_line("BEGIN", "");
+        for mark in ["<private>", begin.as_str()] {
+            for (after, bare) in [
+                (" -->", true), ("\u{200b}", true), ("\u{feff}", true), ("\u{0}", true), (" \u{a0}\r\n", true),
+                ("--- ; _ .", true), ("\\n", false), (" -->x", false), (" é", false), (" \u{663}", false), ("\u{200b}7", false),
+            ] {
+                let marks = block_marks(&format!("deploy {mark}{after}"));
+                assert_eq!(marks.bare, bare, "{mark:?} {after:?}");
+                assert!(marks.private_open || marks.key_open, "{mark:?} {after:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b8_block_marks_agree_with_redact_with_no_letters_after_a_mark() {
+        // Property test: any text, then a tag or a BEGIN line, then only
+        // characters that are not letters or digits. The text ends inside a
+        // block and its mark is bare; the closer ends the block, and `redact`
+        // of the text with it returns what `redact` of the text returns.
+        use super::block_marks;
+        let fragments = [
+            "<private>".to_string(), "</private>".to_string(), key_line("BEGIN", ""), key_line("BEGIN", "RSA "),
+            key_line("END", ""), "-".repeat(5), "deploy".to_string(), " ".to_string(), "\n".to_string(), "x".to_string(),
+        ];
+        let marks_list = ["<private>".to_string(), key_line("BEGIN", ""), key_line("BEGIN", "EC ")];
+        let after = [" -->", "\u{200b}", "\u{feff}", "\u{0}", "\u{a0}", "\r", "-", ">", ";", " "];
+        for seed in 0..1000u64 {
+            let g = Gen::new(seed + 9000);
+            let head: String = (0..g.below(6)).map(|_| fragments[g.below(fragments.len())].as_str()).collect();
+            let tail: String = (0..g.below(4)).map(|_| after[g.below(after.len())]).collect();
+            let text = format!("{head}{}{tail}", marks_list[g.below(marks_list.len())]);
+            let marks = block_marks(&text);
+            assert!(marks.bare && (marks.private_open || marks.key_open), "{text:?}");
+            let probe = match redact(&format!("{text}{}\n.", marks.closer())) {
+                Redacted::Text { text, .. } => text,
+                Redacted::Withheld(reason) => panic!("{reason:?}"),
+            };
+            assert!(probe.ends_with("\n."), "{text:?}");
+            assert_eq!(redact(&format!("{text}{}", marks.closer())), redact(&text), "{text:?}");
+        }
+    }
 }
