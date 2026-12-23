@@ -1,6 +1,7 @@
 //! The delete's receipt block (P13 feature 6, step IP-19): a fixed-format
 //! text that `fieldjay-coding delete` prints last, after the scan. Unsigned
-//! in this version; IP-20 signs exactly the bytes `render` returns.
+//! in this version. Which bytes a later signature covers, and where its line
+//! goes, is open until IP-18 and IP-20 settle it (P13 section 9, IP-20).
 //!
 //! No deleted text can reach it, by type: `Receipt` holds numbers, enums,
 //! 16 random bytes, a time made of numbers, and one `&'static str` (what the
@@ -17,17 +18,17 @@
 //! tab, no carriage return, no other control character); no empty line; no
 //! trailing space. ASCII because every value is a number, a fixed word or a
 //! constant written in ASCII, and so no Unicode normalization or terminal
-//! escape can change what is signed. It stores nothing (memo D-088): `render`
+//! escape can change the printed bytes. It stores nothing (memo D-088): `render`
 //! returns a `String` and writes nowhere.
 
 use crate::delete::{Scrub, ScrubFailure};
 use crate::scan::{Failure, Stats, Verdict};
 
-/// The block's first line: the format and its version. IP-20 signs from here.
+/// The block's first line: the format and its version.
 pub const FIRST_LINE: &str = "fieldjay-coding delete receipt v1";
 /// The block's last line. Nothing after it belongs to the block.
 pub const LAST_LINE: &str = "end of delete receipt v1";
-/// The key line's value until IP-20 signs the block.
+/// The key line's value: no key signs this block (signing is IP-20, not built).
 pub const UNSIGNED: &str = "unsigned";
 /// The limit FR-23 asks every receipt text to state.
 pub const LIMIT_LINE: &str = "limit: redaction before storing removes only the secret formats on its rule list; a secret in a form that is not on the list may persist (FR-23).";
@@ -210,7 +211,7 @@ pub struct Receipt {
 
 const FILE_NAMES: [&str; 3] = ["coding.db", "coding.db-wal", "coding.db-shm"];
 
-/// The block's text, byte for byte as printed (and, from IP-20, signed).
+/// The block's text, byte for byte as printed.
 pub fn render(receipt: &Receipt) -> String {
     let mut lines: Vec<String> = vec![String::from(FIRST_LINE)];
     lines.push(format!("id: {}", receipt.id.iter().map(|byte| format!("{byte:02x}")).collect::<String>()));

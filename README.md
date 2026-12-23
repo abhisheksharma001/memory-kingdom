@@ -50,7 +50,7 @@ The program is `engine/target/release/fieldjay-coding`. Add `--features mcp` to 
 
 A deleted text under 16 bytes, or a piece that a kept row also holds, is not searched for, and the command prints how many. When it searched for no piece of the deleted prompts and tool results themselves, it says so instead of saying the text is gone. The deletion-canary repo, linked below, does it in Docker.
 
-Last, it prints a fixed-format receipt block, from the line `fieldjay-coding delete receipt v1` to the line `end of delete receipt v1`, in every form and also when nothing was left to delete. The block holds a random id, the time, the counts deleted, each file's size and what the search found, the result, the program version and the file layout number, the redaction limit, and what the command cannot reach. It holds none of the deleted text, no deleted event id, and no run of 16 or more hex digits but its own random id.
+Last, it prints a fixed-format receipt block, from the line `fieldjay-coding delete receipt v1` to the line `end of delete receipt v1`, in every form and also when nothing was left to delete. The block holds a random id, the time the run started, the counts deleted, each file's size and what the search found (or that the file was not scanned), the result, the program version and the file layout number, the redaction limit, and what the command cannot reach. It holds none of the deleted text, no deleted event id, and no run of 16 or more hex digits but its own random id.
 
 Limits, stated plainly:
 
