@@ -1701,7 +1701,7 @@ mod tests {
         assert!(shown.contains("Row leftovers (trace, session and task values of the deleted events): 0 window(s) found in coding.db, 0 in coding.db-wal, 0 in coding.db-shm.\n"), "{shown:?}");
         assert!(shown.contains("Controls: the SQLite header was found in coding.db; a window of a kept text was found in coding.db; a never-written window was found nowhere; the probe held.\n"), "{shown:?}");
         assert!(!shown.contains("Not clean") && !shown.contains(NOTHING), "{shown:?}");
-        assert!(shown.ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
+        assert!(before_receipt(&shown).ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
         assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
         assert_no_leak(&shown, &["cc-prompt-p1", "cc-tool-t1"]);
         drop(other);
@@ -1858,6 +1858,28 @@ mod tests {
     const NOT_RUN: &str = "scan: not run, deleted text is no longer known\n";
     /// The rerun's first line when nothing recorded is left.
     const NONE_LEFT: &str = "No recorded prompt or tool result of this coding agent is left to delete.\n";
+    /// The receipt block's fixed first and last lines (P13 IP-19).
+    const RECEIPT_FIRST: &str = "fieldjay-coding delete receipt v1\n";
+    const RECEIPT_LAST: &str = "end of delete receipt v1\n";
+
+    /// What a delete printed before its receipt block, which a run that reaches
+    /// the file prints last (P13 IP-19, owner decision of 2026-12-23). Panics
+    /// unless exactly one block is there, it runs from its first line to its last
+    /// line with nothing after it, and it keeps the byte rules: ASCII, `\n` line
+    /// ends, no tab, no carriage return, no empty line, no trailing space.
+    fn before_receipt(shown: &str) -> &str {
+        let start = shown.find(RECEIPT_FIRST).unwrap_or_else(|| panic!("no receipt block: {shown:?}"));
+        assert!(start == 0 || shown[..start].ends_with('\n'), "the block starts mid-line: {shown:?}");
+        let block = &shown[start..];
+        assert_eq!(block.matches(RECEIPT_FIRST).count(), 1, "{shown:?}");
+        assert_eq!(block.matches(RECEIPT_LAST).count(), 1, "{shown:?}");
+        assert!(block.ends_with(&format!("\n{RECEIPT_LAST}")), "something after the block: {shown:?}");
+        assert!(block.is_ascii() && !block.contains('\t') && !block.contains('\r'), "{block:?}");
+        for line in block.split_terminator('\n') {
+            assert!(!line.is_empty() && !line.ends_with(' '), "{line:?} in {block:?}");
+        }
+        &shown[..start]
+    }
 
     /// Not a test. `delete_with_pause` with `what` typed again; `pause` runs
     /// where the program would wait between the scrub's tries.
@@ -1940,7 +1962,7 @@ mod tests {
         let (done, shown) = delete_pausing(&mut run, "recorded", &mut || pauses += 1);
         assert!(!done, "{shown:?}");
         assert_eq!(pauses, super::SCRUB_TRIES - 1, "{shown:?}");
-        assert_eq!(shown, format!("{NONE_LEFT}{LEFT}{NOT_RUN}{}", super::NOT_REACHED));
+        assert_eq!(before_receipt(&shown), format!("{NONE_LEFT}{LEFT}{NOT_RUN}{}", super::NOT_REACHED));
         assert!(hits(&path, IN_PROMPT)[0] > 0);
         // Again, and the read ends between tries: compacted, exit 0 (D-3),
         // still no scan and no clean line, although the text is now gone.
@@ -1953,14 +1975,14 @@ mod tests {
         });
         assert!(done, "{shown:?}");
         assert_eq!(pauses, 1, "{shown:?}");
-        assert_eq!(shown, format!("{NONE_LEFT}{COMPACTED}{NOT_RUN}{}", super::NOT_REACHED));
+        assert_eq!(before_receipt(&shown), format!("{NONE_LEFT}{COMPACTED}{NOT_RUN}{}", super::NOT_REACHED));
         assert!(!shown.contains(CLEAN) && !shown.contains("Scan of"), "{shown:?}");
         assert_eq!(hits(&path, IN_PROMPT), [0, 0, 0]);
         // An unknown id takes the same path.
         let (done, shown) = delete_pausing(&mut run, "cc-tool-none", &mut || {});
         assert!(done, "{shown:?}");
         assert_eq!(
-            shown,
+            before_receipt(&shown),
             format!("No recorded event cc-tool-none in this audience. Nothing was deleted.\n{COMPACTED}{NOT_RUN}{}", super::NOT_REACHED)
         );
         drop(other);
@@ -2257,7 +2279,7 @@ mod tests {
         // Compaction completed; the scan did not run and the clean line is not printed.
         assert!(done, "{shown:?}");
         assert_eq!(
-            shown,
+            before_receipt(&shown),
             format!(
                 "No recorded prompt or tool result of this coding agent stored more than 30 day(s) ago is left to delete; 1 older one(s) are kept because they fired a reminder that is still open.\n{COMPACTED}{}\n{}",
                 super::NOT_RUN,
