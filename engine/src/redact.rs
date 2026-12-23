@@ -48,11 +48,13 @@ const RESCAN_BYTES: usize = 1024;
 /// pass, which may then also replace the `[REDACTED]` together with kept
 /// text next to it and, for a user name, the password after it, up to that
 /// rule's own stop characters (for a bare value: whitespace, a quote, `,` or
-/// `;`). Also (F-B11a): a second `-u` or `-p` in one command, which the first
-/// pass of `curl-user-password` or `mysql-password` leaves, is removed by a
-/// second pass, which reads on past the first value once it is
-/// `[REDACTED]`. The class is described from observed cases, not proved for
-/// every input. It never brings back anything the first pass removed.
+/// `;`). Also (F-B11a): a second `-u` or `-p` in one command, which
+/// `curl-user-password` or `mysql-password` leaves, is removed only if
+/// `redact` runs again on its own output, as that run reads on past the
+/// first value once it is `[REDACTED]`; the recorder redacts once, so the
+/// stored text keeps it. The class is described from observed cases, not
+/// proved for every input. It never brings back anything the first pass
+/// removed.
 pub const REDACTED: &str = "[REDACTED]";
 
 /// Why `redact` returned no text.
@@ -259,10 +261,16 @@ const RULES: &[Rule] = &[
     //   value (argparse: a long option's value is the next argument, or
     //   after `=`, https://docs.python.org/3/library/argparse.html; Docker's
     //   `login -p, --password`, https://docs.docker.com/reference/cli/docker/login/);
-    //   `--password-stdin` and `--password=` are not this form; cost: a help
-    //   line's placeholder word (`--password string`), and MySQL's
-    //   `--password dbname`, where the next word is the database;
-    // in these three, a bare value cannot start with `-`, `=`, `<`, `[`,
+    //   `--password-stdin` and `--password=` are not this form, nor is a
+    //   first word `no` (PostgreSQL's `-w, --no-password`: "Never issue a
+    //   password prompt", https://www.postgresql.org/docs/current/app-pgdump.html,
+    //   read live 2026-12-24); cost: a help line's placeholder word
+    //   (`--password string`), and MySQL's `--password dbname`, where the
+    //   next word is the database;
+    // - `-p` and a space after `docker login` and only a user name flag or a
+    //   registry (the same Docker page, read live 2026-12-24: "-p,
+    //   --password … or `-` to read from stdin");
+    // in these four, a bare value cannot start with `-`, `=`, `<`, `[`,
     // `{`, `$`, `\` or a backtick (another flag, `==`, a placeholder, a
     // variable);
     // - SQL `PASSWORD '…'` (PostgreSQL CREATE ROLE, `[ ENCRYPTED ] PASSWORD
@@ -281,10 +289,11 @@ const RULES: &[Rule] = &[
             r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"#,
             r#"|(?:(?-i:(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*_PASS=)"#,
             r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
-            r#"|(?:^|[^A-Za-z0-9_-])--(?:[a-z0-9]+-)*passw(?:or)?d[ \t]+)"#,
+            r#"|(?:^|[^A-Za-z0-9_-])--(?:(?:[a-mo-z0-9][a-z0-9]*|n(?:[a-np-z0-9][a-z0-9]*)?|no[a-z0-9]+)-(?:[a-z0-9]+-)*)?passw(?:or)?d[ \t]+"#,
+            r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+)"#,
             r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
-            r#"|\bpassword[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
-            r#"|\bidentified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)")"#,
+            r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
+            r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)")"#,
         ),
     },
     // The module's own rule, not a vendor format (F-51.12): a name of
@@ -318,8 +327,10 @@ const RULES: &[Rule] = &[
     // (`docker run -u 1000:1000`). A rule of its own, not a branch of
     // `url-password`: its match runs from `curl`, and a rule searches again
     // from the secret on (F-51.3b), so a URL's password between `curl` and
-    // `-u` would be skipped. A bare password cannot start with `-`, `=`, `<`,
-    // `[`, `{`, `$`, `\` or a backtick (a flag, a placeholder, a variable).
+    // `-u` would be skipped. The user and the password may be quoted together
+    // or apart (`admin:'…'`, `'admin':'…'`; attack round, 2026-12-24). A bare
+    // password cannot start with `-`, `=`, `<`, `[`, `{`, `$`, `\` or a
+    // backtick (a flag, a placeholder, a variable).
     // Missed: a second `-u` in the same command (the first match hides it),
     // `-u` in a bundle (`-su`), and an argument list (`["curl", "-u", …]`).
     // Cost: a `-u` with a colon after `curl` on the same line, for any
@@ -327,8 +338,9 @@ const RULES: &[Rule] = &[
     Rule {
         id: "curl-user-password",
         pattern: concat!(
-            r#"(?i)\bcurl\b(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
-            r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|[^\s'":]*:(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
+            r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
+            r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|(?:'[^'\n]*'|"[^"\n]*"|[^\s'":]*):"#,
+            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*)))"#,
         ),
     },
     // F-B11a: `-p` and a password with no space after `mysql…` or
@@ -338,18 +350,27 @@ const RULES: &[Rule] = &[
     // a space"; `-p` with a space prompts, and the next word is the
     // database), on the same line or on lines joined by a backslash; only
     // the password goes. `-P` is the port, so `-p` is matched in lower case
-    // only, and the program name is needed, as `-p` is a port or a path flag
-    // elsewhere (`ssh -p 22`, `mkdir -p`). A rule of its own, for the reason
+    // only, and the name must be the command's program, as `-p` is a port
+    // or a path flag elsewhere (`ssh -p 22`, `mkdir -p`, `docker run --name
+    // mysql -p3306:3306`; attack round, 2026-12-24): at a line's start or
+    // after a `$ ` prompt, `;`, `&`, `|`, `(`, a backtick or `-c '`, then
+    // after any of `sudo`, `exec`, `env`, `nohup` or `time` with their `-`
+    // flags, `NAME=value`, and `docker`, `podman` or `kubectl exec …`, and
+    // as a path's last part; the search for `-p` ends at `;`, `&` or `|`
+    // outside quotes. A rule of its own, for the reason
     // `curl-user-password` gives: a `secret-assignment` value between the
     // program and `-p` (`mysql -e "… IDENTIFIED BY '…'" -p…`) would be
     // skipped. A bare password cannot start as `curl-user-password`'s. Missed:
-    // a second `-p` in the same command, and an argument list. Cost: a glued
-    // `-p` of another command after `mysql` on the same line (`mysql …;
-    // ssh -p2222 host`).
+    // a second `-p` in the same command, an argument list, a flag's value
+    // before the name (`sudo -u admin mysql`), and a name in capitals.
     Rule {
         id: "mysql-password",
         pattern: concat!(
-            r#"(?-i:\b(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)\b(?:[^\n]|\\\r?\n)*?[ \t]-p)"#,
+            r#"(?-i:(?:(?m:^)|[;&|`(]|\$[ \t]|[ \t]-c[ \t]+['"])[ \t]*"#,
+            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+"#,
+            r#"|(?:docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+)*"#,
+            r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
             r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
         ),
     },
@@ -360,18 +381,26 @@ const RULES: &[Rule] = &[
     // https://everything.curl.dev/usingcurl/netrc.html, both read live
     // 2026-12-23: tokens are separated by spaces, tabs or new lines; curl
     // reads a value in double quotes, which may hold spaces); only the
-    // password goes. The keywords are matched in lower case only, and
-    // `default` needs a token first, so "the default password is" stays. A
-    // rule of its own, for the reason `curl-user-password` gives: a token
-    // that is itself a `secret-assignment` (`login api_key=…`) would be
-    // skipped. A bare password cannot start as `curl-user-password`'s.
-    // Missed: a value holding `\"`, and a `macdef` body.
+    // password goes. The keywords are matched in lower case only, `machine`
+    // or `default` must start a line (after spaces or tabs) or follow a
+    // quote, so prose stays ("my machine login password expired"; attack
+    // round, 2026-12-24), and `default` needs a token first, so "the default
+    // password is" stays. A rule of its own, for the reason
+    // `curl-user-password` gives: a token that is itself a
+    // `secret-assignment` (`login api_key=…`) would be skipped. A bare value
+    // is any run of characters (curl's page above), so it may start with a
+    // symbol (attack round), except `$` and a name in capitals or `${`,
+    // taken for a shell variable a script writes in, and `[R`, so
+    // `[REDACTED]` is not matched again; a lone `$`, `[` or `\` is not a
+    // value. Missed: a value holding `\"`, a `macdef` body, and a second
+    // entry on the same line.
     Rule {
         id: "netrc-password",
         pattern: concat!(
-            r#"(?-i:\b(?:machine[ \t\r\n]+[^ \t\r\n]+(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)*"#,
+            r#"(?-i:(?:(?m:^)[ \t]*|["'])(?:machine[ \t\r\n]+[^ \t\r\n]+(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)*"#,
             r#"|default(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)+)[ \t\r\n]+password[ \t\r\n]+)"#,
-            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
+            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>(?:[^\s'"$\[\\]|\\[^\s'"]|\[[^R\s'"]|\$[^\s'"{A-Z_]"#,
+            r#"|\$[A-Z_][A-Z0-9_]*[^A-Z0-9_\s'"])[^\s'"]*))"#,
         ),
     },
 ];
