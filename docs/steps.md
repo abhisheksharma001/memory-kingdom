@@ -133,7 +133,7 @@ What the bound guards: `event()` in that test starts a clock, runs the program o
 
 **Source.** The whole-project review of 2026-12-23 (at `102768f`), write-path part, verified by a senior reviewer on a release build with fake secrets and scratch homes. Its findings 1 to 5, 8 and 9 are below, and the cue half of finding 7 is in F-B9; finding 6, the rest of 7, and 10 to 15 are not logged here. Code lines below are at `a806f68`. `recorder.rs`, `redact.rs`, `stored_form.rs`, `fact.rs`, `bin/fieldjay-file/` and the install script are byte-identical between the two; only `bin/fieldjay-coding/main.rs` changed, and its lines were found again.
 
-**Build order (the owner approved it on 2026-12-23):** F-B7, F-B8, F-B9, F-B10, F-B11a, F-B11b, F-B11c, F-B11d, F-B12a, F-B12b, F-B13. One bug, one PR, each with its own senior review. F-B14 and F-B15 are logged, not scheduled. Steps that share a file run one after another, never at once:
+**Build order:** F-B7, F-B8, F-B9, F-B11a, F-B11b, F-B11c, F-B11d, F-B10, F-B12a, F-B12b, F-B13. The owner approved the fixes and an order on 2026-12-23; F-B10 moved after F-B11d on 2026-12-23 (the main session's choice, on the register writer's advice), so commands are never stored before their secret shapes are caught. One bug, one PR, each with its own senior review. F-B14 and F-B15 are logged, not scheduled. Steps that share a file run one after another, never at once:
 - `../engine/src/recorder.rs`: F-B7, F-B8, F-B9, F-B10 (and F-B15 if scheduled).
 - `../engine/src/redact.rs`: F-B8 (if its builder needs a helper there), F-B11a to F-B11d (and F-B14 if scheduled).
 - `../engine/src/bin/fieldjay-coding/main.rs`: F-B7, F-B9, F-B12a, F-B12b, and open PR #477.
@@ -236,7 +236,7 @@ What the bound guards: `event()` in that test starts a clock, runs the program o
 **Where the word set is built:** in `prepare`, which reads no file (`recorder.rs:60`); `record_input` (`../engine/src/bin/fieldjay-coding/main.rs:210-227`) calls `prepare` before it opens the file, then `record`, which calls `append_source_event`, which opens the transaction. So the body exists before any connection does.
 **Requirement:** spec §5 (an event fires every dormant word reminder whose words all appear in it) and §11.
 **Needs first:** F-B8 merged (same file).
-**Blocks:** F-B10 (it adds words to the same set).
+**Blocks:** F-B11a by order (F-B10 still uses its cue text).
 **Files:** `../engine/src/lib.rs` (a cue-text variant of `append_source_event`; `fire_word_cues` keeps its signature, which locked tests call); `../engine/src/recorder.rs` (a variant of `prepare` and of `record` that carry the cue text); `../engine/src/bin/fieldjay-coding/main.rs` (`record_input` uses the variants); `../docs/intentions-v1.md` §11 and `../.claude/CLAUDE.md` (the F-51.8a and F-47 bullets), one line each.
 **Locked tests:** the base list. Note: `recorder.rs:441` destructures `Prepared::Event` with all six fields and no `..`, so `Prepared::Event` must not gain a field; `lib.rs`' tests call `fire_word_cues(&conn, &event)`, so its signature stays.
 **Research:** none — read in the code; the review ran the losses.
@@ -275,8 +275,8 @@ The body's own drop order (#284) is left open; this step does not change `word_s
 **Status:** planned, not built. Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
 **Evidence:** `prepare` collects strings only from `tool_response` (`../engine/src/recorder.rs:97-98`); `tool_input` is read only to skip FAUNA's own commands (`recorder.rs:89-91`). The review stored a pytest failure as `1 12 200 2026 23 339 500 assertionerror expected failed flow got on payment py refund retrying test tests v2 version warning`: the word `pytest` is gone because the command is not stored. A reminder cued on a command word, a file name or a search pattern never fires from the call that used it. The hooks page (read live 2026-12-23) shows `tool_input` for Bash as `command`, `description`, `timeout` and `run_in_background`; F-B7's `PostToolUseFailure` input carries the same `tool_input`.
 **Requirement:** spec §11.
-**Needs first:** F-B9 merged (same code: the words join the cue text and the body); F-B7 merged (so the failure path gets `tool_input` too). **The owner's answer** to the question below.
-**Blocks:** nothing by order.
+**Needs first:** F-B11d merged (and with it F-B7 and F-B9): the words join F-B9's cue text and the body, the failure path of F-B7 gets `tool_input` too, and every F-B11 part catches its secret shapes before any command is stored.
+**Blocks:** F-B12a by order.
 **Files:** `../engine/src/recorder.rs` (`prepare`); `../docs/intentions-v1.md` §11 (it says only `tool_response` is read) and `../.claude/CLAUDE.md` (the F-51.8b bullet).
 **Locked tests:** the base list.
 **Research:** none beyond F-B7's — every string of `tool_input` is taken, so no per-tool field list must be kept current.
@@ -284,7 +284,7 @@ The body's own drop order (#284) is left open; this step does not change `word_s
 **Model:** opus — secret handling: commands carry secrets (`curl -u`, `mysql -p`, `export DB_PASS=`).
 **Senior review:** required — secret handling (a new kind of text reaches the file) and the shape of what is stored. Plus a fresh attack agent (shared lines).
 **Confidence:** 0.8 — the path is the existing one with more leaves; not higher until the attack agent has run on command shapes.
-**Owner question (Needs first):** F-B11a (command-line secret shapes: `curl -u`, `mysql -p`, `--password VALUE`, `export DB_PASS=`) is ordered after this step, so from F-B10's merge until F-B11a's, a command written in one of those shapes stores its secret as a word. Recommended: build F-B11a before F-B10. If the owner keeps the order, F-B10's PR names that window in its body and F-B11a follows next.
+**Order (settled 2026-12-23):** F-B10 runs after F-B11d (the build order above), so no command-line secret shape that F-B11a catches is ever stored by this step.
 **Today:** a call's command, path and pattern are not stored and never cue.
 **Change:** in `prepare`, for `Channel::Tool` and F-B7's `Channel::ToolFailure`: `collect_strings(hook.get("tool_input").unwrap_or(&Value::Null), Under::Plain, &mut leaves)` first, then the response (or `error`) as today. Nothing else changes: the skips, the ids, the trace fields.
 **Acceptance:**
@@ -309,7 +309,7 @@ The body's own drop order (#284) is left open; this step does not change `word_s
 **Evidence (shared by the four parts):** the review tried 28 shapes and lists 27; each leaked in both prompts and tool results, and in a tool result the secret was kept as a lowercase word (for example `fakepassw0rdxyz`). Repro, with a scratch `HOME` (`T`): `printf '%s' '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"/w","prompt_id":"p1","prompt":"curl -u admin:FakePassw0rdXYZ https://x.test"}' | HOME=$T fieldjay-coding event prompt`, then `sqlite3 $T/.fieldjay/coding.db 'select body,trace_ids from source_event'` shows the body unchanged and `"redactions":{}`. The controls were caught: `password=`, JSON `"password"`, and a postgres URL. The rules are `../engine/src/redact.rs:128-259` (`RULES`); `secret-assignment` is at 237 and `key-assignment` at 250-258. False comfort: a YAML block `password: |` stores `password: [REDACTED]` and the real value on the next line, while the trace counts it as redacted. Related: issues #420 and #252, and F-B2's "Still open" list above.
 **Why four parts:** 27 shapes and the YAML case in one PR would be several rule changes with different false-hit costs; one part is one family whose rules share a shape. All four edit `redact.rs` and its tests, so they run one after another, in this order: **a** (command lines: the commands F-B10 stores carry them), **b** (secret-named assignments in other syntaxes), **c** (values in cloud and config formats), **d** (two token prefixes).
 **Shared by the four parts:**
-- **Needs first:** the previous part merged (F-B11a: F-B10 merged, or before it if the owner answers yes to F-B10's question). The 27th and 28th shapes: the one the review tried and did not name is not logged; its PR may add it if the reviewer names it.
+- **Needs first:** the previous part merged; F-B11a: F-B9 merged (by order: the steps run one at a time). The 27th and 28th shapes: the one the review tried and did not name is not logged; its PR may add it if the reviewer names it.
 - **Files:** `../engine/src/redact.rs` (`RULES`, the module doc's "what it does not promise" list, and the test list `EXPECTED` if a rule id is added; a new id changes `EXPECTED`'s length, which is in the locked block: adding an id is a `test-change` commit of its own in the same PR, with the reason); `../docs/intentions-v1.md` §11 (the cost list of each rule) and `../.claude/CLAUDE.md` (the F-51.3 bullet's rule count).
 - **Locked tests:** the base list, except the one `test-change` commit above when an id is added.
 - **Research:** lookup, by the builder, per shape: the format's primary page read live on the day (vendor or standard), cited with URL and date in the rule's comment, as F-51.3 and F-51.12 did. Options first (rule 18) per shape: a new rule, a branch of an existing rule, or a named limit; each with its false-hit cost.
@@ -365,7 +365,7 @@ The body's own drop order (#284) is left open; this step does not change `word_s
 
 **Status:** planned, not built (as above).
 **Requirement:** F-51.13 (`growth` is the owner's view of what is stored); the review's finding 5.
-**Needs first:** F-B9 merged (so the line can say the cut words still cued).
+**Needs first:** F-B9 merged (so the line can say the cut words still cued); F-B10 merged (by order).
 **Blocks:** F-B12b (same file).
 **Files:** `../engine/src/bin/fieldjay-coding/main.rs` (`growth_text` and its doc); a new test file `../engine/tests/fieldjay_coding_growth_cuts.rs` (proposed); `../.claude/CLAUDE.md` (the F-51.13 bullet), one line.
 **Locked tests:** the base list (it includes `../engine/tests/fieldjay_coding_growth.rs`; its exact-output checks must still pass, so new lines go after the existing ones).
