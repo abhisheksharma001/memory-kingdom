@@ -129,7 +129,7 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
                 let response = hook.get("tool_response").unwrap_or(&Value::Null);
                 collect_strings(response, Under::Plain, &mut leaves);
                 collect_names(response, &mut names);
-                find_pieces(response, false, &mut pieces);
+                find_pieces(response, false, false, &mut pieces);
             }
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
@@ -327,40 +327,27 @@ thread_local! {
     static PIECE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Add the pieces of `value` to `pieces`; `in_piece` says that a piece
-/// member is above `value`.
-fn find_pieces(value: &Value, in_piece: bool, pieces: &mut Pieces) {
+/// Add the pieces of `value` to `pieces`, visiting each value once:
+/// `in_piece` says that a piece member is above `value`, and `without_file`
+/// that one of them is a member of an object with no whole file.
+fn find_pieces(value: &Value, in_piece: bool, without_file: bool, pieces: &mut Pieces) {
     #[cfg(test)]
     PIECE_VISITS.with(|visits| visits.set(visits.get() + 1));
     match value {
         Value::String(text) if in_piece => {
             pieces.all.insert(text.as_ptr());
+            if without_file {
+                pieces.without_file.insert(text.as_ptr());
+            }
         }
-        Value::Array(items) => items.iter().for_each(|item| find_pieces(item, in_piece, pieces)),
+        Value::Array(items) => items.iter().for_each(|item| find_pieces(item, in_piece, without_file, pieces)),
         Value::Object(map) => {
             let whole = WHOLE_FILE_MEMBERS.iter().any(|name| map.get(*name).is_some_and(Value::is_string));
             for (name, item) in map {
                 let piece = PIECE_MEMBERS.contains(&name.as_str());
-                if piece && !whole {
-                    every_string(item, &mut pieces.without_file);
-                }
-                find_pieces(item, in_piece || piece, pieces);
+                find_pieces(item, in_piece || piece, without_file || (piece && !whole), pieces);
             }
         }
-        _ => {}
-    }
-}
-
-/// Add the address of every string in `value` to `out`.
-fn every_string(value: &Value, out: &mut HashSet<*const u8>) {
-    #[cfg(test)]
-    PIECE_VISITS.with(|visits| visits.set(visits.get() + 1));
-    match value {
-        Value::String(text) => {
-            out.insert(text.as_ptr());
-        }
-        Value::Array(items) => items.iter().for_each(|item| every_string(item, out)),
-        Value::Object(map) => map.values().for_each(|item| every_string(item, out)),
         _ => {}
     }
 }
