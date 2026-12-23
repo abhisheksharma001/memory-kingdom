@@ -1761,4 +1761,163 @@ mod tests {
         drop(run);
         remove_scan_file(&path);
     }
+
+    // ---- IP-8: kept reminders and facts that hold a piece of the deleted text ----
+
+    /// The line when no kept reminder or fact holds a window of the deleted text.
+    const NO_KEPT_COPY: &str = "No kept reminder or fact holds a 16-byte piece of the deleted text. A copy that is reworded, under 16 bytes, or made of too few different characters is not found.\n";
+    /// A prompt of made-up words, stored as typed. Bytes 16 to 40 hold its
+    /// window at 16 (and 24); bytes 32 to 56 its window at 32 (and 40).
+    const COPIED: &str = "zqxjledgerexport moves to the night batch before friday, after the audit";
+
+    /// Not a test. A word reminder `id` made by the agent (`untrusted`), as
+    /// the MCP `create` stores one.
+    fn agent_reminder(conn: &rusqlite::Connection, id: &str, text: &str, word: &str) {
+        let create = NewSourceEvent {
+            event_id: id,
+            body: text,
+            occurred_at: "2026-12-01T11:00:00Z",
+            session_id: "",
+            task_id: "",
+            trace_ids: "",
+            contract_version: "fieldjay-coding-test",
+            kind: "intention.create",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Untrusted,
+        };
+        let cue = IntentionCue::Words { words: &[word], task_scope: None, expires_at: None };
+        assert_eq!(intend(conn, &create, &cue).expect("intend"), IntendReport::Created);
+    }
+
+    /// Not a test. The owner adopts reminder `id`.
+    fn adopt(conn: &rusqlite::Connection, id: &str) {
+        let request = NewSourceEvent {
+            event_id: "evt_kc_adopt",
+            body: "",
+            occurred_at: "2026-12-01T12:00:00Z",
+            session_id: "terminal",
+            task_id: "",
+            trace_ids: "[]",
+            contract_version: "fieldjay-coding-test",
+            kind: "intention.adopt",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Verified,
+        };
+        fieldjay_engine::adopt_intention(conn, &request, id).expect("adopt");
+        assert!(intention_adopted(conn, PRINCIPAL, AUDIENCE, id).expect("adopted"));
+    }
+
+    /// Not a test. A fact of the coding pair, written through the library:
+    /// no command writes one into this file.
+    fn kept_fact(conn: &rusqlite::Connection, id: &str, subject: &str, value: &str) {
+        use fieldjay_engine::fact::{record_fact, FactReport, NewFact};
+        let event = NewSourceEvent {
+            event_id: id,
+            body: value,
+            occurred_at: "2026-12-01T11:00:00Z",
+            session_id: "",
+            task_id: "",
+            trace_ids: "",
+            contract_version: "fieldjay-coding-test",
+            kind: "fact.record",
+            principal_id: PRINCIPAL,
+            audience: AUDIENCE,
+            source_trust: SourceTrust::Verified,
+        };
+        let fact = NewFact { event: &event, subject, as_of: "2026-12-01T08:00:00Z" };
+        assert_eq!(record_fact(conn, &fact).expect("record_fact"), FactReport::Recorded);
+    }
+
+    #[test]
+    fn a_reminder_made_from_a_deleted_prompts_words_is_named_by_id_and_its_text_is_not_printed() {
+        let (path, mut run, other) = scan_file("kept-reminder");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", COPIED, "ses_fake");
+        let text = format!("remember:{} please", &COPIED[16..40]);
+        agent_reminder(&other, "evt_kc_1", &text, "ledger");
+        let (done, shown) = delete(&mut run, "recorded");
+        // Information, not residue: the exit code and the clean line are as
+        // they would be without the copy.
+        assert!(done, "{shown:?}");
+        assert!(shown.contains(CLEAN), "{shown:?}");
+        let line = "Kept reminder evt_kc_1 still holds a piece of the deleted text: dormant, created untrusted, not adopted.\n";
+        assert!(shown.contains(&format!("{line}{}", super::NOT_REACHED)), "{shown:?}");
+        // The reminder that holds none of it is not listed, and the none line is not printed.
+        assert!(!shown.contains("evt_sc_1") && !shown.contains(NO_KEPT_COPY), "{shown:?}");
+        // Never the reminder's text, its cue word or the deleted text.
+        for value in [text.as_str(), &COPIED[16..32], "ledger", "zqxjledger"] {
+            assert!(!shown.contains(value), "{value} printed: {shown:?}");
+        }
+        assert_no_leak(&shown, &["cc-prompt-p1"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_kept_fact_is_named_as_current_or_replaced_and_its_subject_and_value_are_not_printed() {
+        let (path, mut run, other) = scan_file("kept-fact");
+        recorded(&other, false, "p1", COPIED, "ses_fake");
+        let old_value = format!("plan:{}", &COPIED[16..40]);
+        let subject = format!("when{}", &COPIED[32..56]);
+        kept_fact(&other, "fct_kc_old", "ledger export plan", &old_value);
+        kept_fact(&other, "fct_kc_new", "ledger export plan", "ship after the freeze ends");
+        kept_fact(&other, "fct_kc_subj", &subject, "yes it does");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        assert!(shown.contains("Kept fact fct_kc_old still holds a piece of the deleted text: replaced.\nKept fact fct_kc_subj still holds a piece of the deleted text: current.\n"), "{shown:?}");
+        assert!(!shown.contains("fct_kc_new") && !shown.contains(NO_KEPT_COPY), "{shown:?}");
+        for value in [old_value.as_str(), subject.as_str(), "ledger export plan", "ship after the freeze ends", "yes it does", &COPIED[32..48]] {
+            assert!(!shown.contains(value), "{value} printed: {shown:?}");
+        }
+        assert_no_leak(&shown, &["cc-prompt-p1"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn every_kept_copy_of_one_window_is_named_not_only_the_first() {
+        // Two reminders and a fact hold the same window. The drop of kept
+        // windows removes it at the first value that holds it, so naming the
+        // copies from the drop would name only one of them.
+        let (path, mut run, other) = scan_file("kept-shared");
+        recorded(&other, false, "p1", COPIED, "ses_fake");
+        let piece = &COPIED[16..32];
+        agent_reminder(&other, "evt_kc_a", &format!("first {piece}"), "first");
+        agent_reminder(&other, "evt_kc_b", &format!("second {piece}"), "second");
+        adopt(&other, "evt_kc_b");
+        kept_fact(&other, "fct_kc_c", "night batch", &format!("third {piece}"));
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        assert!(
+            shown.contains(concat!(
+                "Kept reminder evt_kc_a still holds a piece of the deleted text: dormant, created untrusted, not adopted.\n",
+                "Kept reminder evt_kc_b still holds a piece of the deleted text: dormant, created untrusted, adopted.\n",
+                "Kept fact fct_kc_c still holds a piece of the deleted text: current.\n",
+            )),
+            "{shown:?}"
+        );
+        assert_no_leak(&shown, &["cc-prompt-p1"]);
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
+
+    #[test]
+    fn a_delete_with_no_kept_copy_says_so_in_one_line() {
+        let (path, mut run, other) = scan_file("kept-none");
+        kept_reminder(&other);
+        kept_fact(&other, "fct_kc_1", "release day", "the second tuesday of the month");
+        recorded(&other, false, "p1", COPIED, "ses_fake");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        assert!(shown.contains(&format!("{NO_KEPT_COPY}{}", super::NOT_REACHED)), "{shown:?}");
+        assert!(!shown.contains("Kept reminder") && !shown.contains("Kept fact"), "{shown:?}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
 }
