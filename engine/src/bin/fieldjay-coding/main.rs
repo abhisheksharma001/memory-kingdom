@@ -106,7 +106,7 @@ use fieldjay_engine::delete::{
     delete_and_index, delete_older_and_index, older_counts, recorded_counts, scrub_file_retrying, DeleteError,
     DeleteReport, KeptCopy, Scrub, ScrubFailure,
 };
-use fieldjay_engine::receipt::{Compaction, Form, Receipt, Scan, ScanFigures, UtcTime};
+use fieldjay_engine::receipt::{Compaction, Form, Receipt, Scan, ScanFigures, UtcTime, WindowFigures};
 use fieldjay_engine::scan::{verify_index, Files, Verdict, WindowIndex};
 use fieldjay_engine::RebuildError;
 use fieldjay_engine::{
@@ -890,6 +890,9 @@ fn scrub_scan_and_report(
     let scrub = scrub_file_retrying(conn, SCRUB_TRIES, pause)
         .map_err(|error| format!("the file could not be compacted: {}; run the same command again", sql_reason(&error)))?;
     let verdict = scan_three(conn, &mut run.scan_files, &index, scrub.clean());
+    // The windows made are known even when the files cannot be read; the
+    // receipt block counts them (IP-19, review round 1).
+    let windows = WindowFigures::of(index.stats());
     drop(index);
     let passed = match &verdict {
         Ok(verdict) => verdict.passed(),
@@ -922,7 +925,7 @@ fn scrub_scan_and_report(
     write!(out, "{NOT_REACHED}").map_err(shown)?;
     let scan = match &verdict {
         Ok(verdict) => Scan::Ran(ScanFigures::of(verdict)),
-        Err(_) => Scan::Unreadable,
+        Err(_) => Scan::Unreadable(windows),
     };
     let deleted = (report.prompts, report.tool_results, report.kept_for_open_reminders);
     write!(out, "{}", receipt_block(start, deleted, &scrub, scan)).map_err(shown)?;

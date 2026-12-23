@@ -21,7 +21,7 @@
 //! returns a `String` and writes nowhere.
 
 use crate::delete::{Scrub, ScrubFailure};
-use crate::scan::{Failure, Verdict};
+use crate::scan::{Failure, Stats, Verdict};
 
 /// The block's first line: the format and its version. IP-20 signs from here.
 pub const FIRST_LINE: &str = "fieldjay-coding delete receipt v1";
@@ -120,16 +120,35 @@ pub struct FileFigures {
     pub metadata_finds: u64,
 }
 
-/// The scan's figures: counts, control results and failures. No bytes.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct ScanFigures {
-    /// `coding.db`, `coding.db-wal`, `coding.db-shm`, in that order.
-    pub files: [FileFigures; 3],
+/// The windows made from the deleted text, from the index: known whether or
+/// not the files could then be read. No bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WindowFigures {
     pub windows_made: u64,
     pub low_variety: u64,
     pub dropped: u64,
     pub too_short_texts: u64,
     pub live_body_windows: u64,
+}
+
+impl WindowFigures {
+    pub fn of(stats: Stats) -> WindowFigures {
+        WindowFigures {
+            windows_made: stats.windows_made,
+            low_variety: stats.low_variety,
+            dropped: stats.dropped,
+            too_short_texts: stats.too_short_texts,
+            live_body_windows: stats.live_body_windows,
+        }
+    }
+}
+
+/// The scan's figures: counts, control results and failures. No bytes.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ScanFigures {
+    /// `coding.db`, `coding.db-wal`, `coding.db-shm`, in that order.
+    pub files: [FileFigures; 3],
+    pub windows: WindowFigures,
     pub header_held: bool,
     /// `None` when there was no kept text to check.
     pub kept_held: Option<bool>,
@@ -141,18 +160,13 @@ pub struct ScanFigures {
 
 impl ScanFigures {
     pub fn of(verdict: &Verdict) -> ScanFigures {
-        let stats = verdict.stats();
         ScanFigures {
             files: verdict.files().map(|file| FileFigures {
                 size: file.size,
                 body_finds: file.body_finds,
                 metadata_finds: file.metadata_finds,
             }),
-            windows_made: stats.windows_made,
-            low_variety: stats.low_variety,
-            dropped: stats.dropped,
-            too_short_texts: stats.too_short_texts,
-            live_body_windows: stats.live_body_windows,
+            windows: WindowFigures::of(verdict.stats()),
             header_held: verdict.header_control_held(),
             kept_held: verdict.kept_control_held(),
             negative_held: verdict.negative_control_held(),
@@ -167,8 +181,8 @@ impl ScanFigures {
 pub enum Scan {
     /// Nothing was deleted in this run, so no deleted text is known.
     NotRun,
-    /// The files could not be read.
-    Unreadable,
+    /// The files could not be read; the windows had been made.
+    Unreadable(WindowFigures),
     Ran(ScanFigures),
 }
 
@@ -200,7 +214,7 @@ const FILE_NAMES: [&str; 3] = ["coding.db", "coding.db-wal", "coding.db-shm"];
 pub fn render(receipt: &Receipt) -> String {
     let mut lines: Vec<String> = vec![String::from(FIRST_LINE)];
     lines.push(format!("id: {}", receipt.id.iter().map(|byte| format!("{byte:02x}")).collect::<String>()));
-    lines.push(format!("time: {}", receipt.time));
+    lines.push(format!("time (run start): {}", receipt.time));
     lines.push(match receipt.form {
         Form::Recorded => String::from("form: delete recorded"),
         Form::OneEvent => String::from("form: delete one event, its id not shown"),
@@ -216,12 +230,17 @@ pub fn render(receipt: &Receipt) -> String {
     }));
     let figures = match &receipt.scan {
         Scan::Ran(figures) => Some(figures),
-        Scan::NotRun | Scan::Unreadable => None,
+        Scan::NotRun | Scan::Unreadable(_) => None,
+    };
+    let windows = match &receipt.scan {
+        Scan::Ran(figures) => Some(figures.windows),
+        Scan::Unreadable(windows) => Some(*windows),
+        Scan::NotRun => None,
     };
     lines.push(String::from(match receipt.scan {
         Scan::Ran(_) => "scan: ran",
         Scan::NotRun => "scan: not run, no deleted text is known to this run",
-        Scan::Unreadable => "scan: could not read the files",
+        Scan::Unreadable(_) => "scan: could not read the files",
     }));
     for (index, name) in FILE_NAMES.iter().enumerate() {
         lines.push(match figures {
@@ -235,10 +254,10 @@ pub fn render(receipt: &Receipt) -> String {
             None => format!("{name}: not scanned"),
         });
     }
-    lines.push(match figures {
-        Some(f) => format!(
+    lines.push(match windows {
+        Some(w) => format!(
             "windows: {} made, {} low-variety, {} dropped, {} text(s) under 16 bytes, {} searched for",
-            f.windows_made, f.low_variety, f.dropped, f.too_short_texts, f.live_body_windows
+            w.windows_made, w.low_variety, w.dropped, w.too_short_texts, w.live_body_windows
         ),
         None => String::from("windows: none made"),
     });
@@ -258,12 +277,12 @@ pub fn render(receipt: &Receipt) -> String {
     });
     lines.push(match &receipt.scan {
         Scan::NotRun => String::from("result: not verified, the scan did not run"),
-        Scan::Unreadable => String::from("result: not clean, the scan could not read the files"),
+        Scan::Unreadable(_) => String::from("result: not clean, the scan could not read the files"),
         Scan::Ran(f) if !f.failures.is_empty() => format!(
             "result: not clean, {}",
             f.failures.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
         ),
-        Scan::Ran(f) if f.live_body_windows == 0 => String::from("result: nothing of the deleted text to search for"),
+        Scan::Ran(f) if f.windows.live_body_windows == 0 => String::from("result: nothing of the deleted text to search for"),
         Scan::Ran(_) => String::from("result: clean"),
     });
     lines.push(format!("program: fieldjay-coding {}", env!("CARGO_PKG_VERSION")));
@@ -299,11 +318,7 @@ mod tests {
                 FileFigures { size: 0, body_finds: 0, metadata_finds: 0 },
                 FileFigures { size: 32768, body_finds: 0, metadata_finds: 0 },
             ],
-            windows_made: 14,
-            low_variety: 1,
-            dropped: 3,
-            too_short_texts: 2,
-            live_body_windows: 9,
+            windows: WindowFigures { windows_made: 14, low_variety: 1, dropped: 3, too_short_texts: 2, live_body_windows: 9 },
             header_held: true,
             kept_held: Some(true),
             negative_held: true,
@@ -386,10 +401,10 @@ end of delete receipt v1
         failing.negative_held = false;
         failing.probe_held = false;
         let mut nothing = figures();
-        nothing.live_body_windows = 0;
+        nothing.windows.live_body_windows = 0;
         for form in [Form::Recorded, Form::OneEvent, Form::OlderThan { days: 30 }] {
             for compaction in [Compaction::Completed, Compaction::Busy, Compaction::DiskFull, Compaction::Failed] {
-                for scan in [Scan::NotRun, Scan::Unreadable, Scan::Ran(figures()), Scan::Ran(failing.clone()), Scan::Ran(nothing.clone())] {
+                for scan in [Scan::NotRun, Scan::Unreadable(figures().windows), Scan::Ran(figures()), Scan::Ran(failing.clone()), Scan::Ran(nothing.clone())] {
                     let text = render(&Receipt { form, compaction, scan, ..receipt(Scan::NotRun) });
                     assert_byte_rules(&text);
                     assert_eq!(keys(&text), base, "{text}");
@@ -403,15 +418,25 @@ end of delete receipt v1
         let result = |scan: Scan| render(&receipt(scan)).lines().find(|line| line.starts_with("result: ")).expect("result").to_string();
         assert_eq!(result(Scan::Ran(figures())), "result: clean");
         let mut nothing = figures();
-        nothing.live_body_windows = 0;
+        nothing.windows.live_body_windows = 0;
         assert_eq!(result(Scan::Ran(nothing)), "result: nothing of the deleted text to search for");
         let mut failing = figures();
         failing.failures = vec![Failure::BodyFound, Failure::MetadataFound];
         assert_eq!(result(Scan::Ran(failing)), "result: not clean, deleted body windows found; row leftovers found");
         assert_eq!(result(Scan::NotRun), "result: not verified, the scan did not run");
-        assert_eq!(result(Scan::Unreadable), "result: not clean, the scan could not read the files");
+        assert_eq!(result(Scan::Unreadable(figures().windows)), "result: not clean, the scan could not read the files");
         let text = render(&receipt(Scan::NotRun));
         assert!(text.contains("\nscan: not run, no deleted text is known to this run\ncoding.db: not scanned\ncoding.db-wal: not scanned\ncoding.db-shm: not scanned\nwindows: none made\ncontrols: not run\n"), "{text}");
+    }
+
+    /// Review round 1: a scan that could not read the files still made its
+    /// windows, and the block counts them; the files and controls were not
+    /// scanned.
+    #[test]
+    fn an_unreadable_scan_counts_the_windows_it_made_and_no_file_or_control() {
+        let text = render(&receipt(Scan::Unreadable(figures().windows)));
+        assert!(text.contains("\nscan: could not read the files\ncoding.db: not scanned\ncoding.db-wal: not scanned\ncoding.db-shm: not scanned\nwindows: 14 made, 1 low-variety, 3 dropped, 2 text(s) under 16 bytes, 9 searched for\ncontrols: not run\nresult: not clean, the scan could not read the files\n"), "{text}");
+        assert_byte_rules(&text);
     }
 
     /// A failure outranks "nothing to search for": a scan that failed is not
@@ -419,7 +444,7 @@ end of delete receipt v1
     #[test]
     fn a_scan_that_failed_with_nothing_of_the_text_to_search_for_is_not_clean() {
         let mut failing = figures();
-        failing.live_body_windows = 0;
+        failing.windows.live_body_windows = 0;
         failing.failures = vec![Failure::CompactionIncomplete, Failure::MetadataFound];
         let text = render(&receipt(Scan::Ran(failing)));
         let result = text.lines().find(|line| line.starts_with("result: ")).expect("result");
