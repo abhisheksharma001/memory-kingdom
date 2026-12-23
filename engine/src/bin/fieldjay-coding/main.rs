@@ -118,7 +118,9 @@ use fieldjay_engine::{
     DUE_DEFAULT_MAX_ITEMS, DUE_DEFAULT_PREVIEW_BYTES,
 };
 use rusqlite::{Connection, ErrorCode, OpenFlags};
-use fieldjay_engine::recorder::{prepare, prepare_tool_failure, record, Channel, Prepared, HOOK_INPUT_MAX_BYTES};
+use fieldjay_engine::recorder::{
+    prepare_cued, prepare_tool_failure_cued, record_cued, Channel, Prepared, HOOK_INPUT_MAX_BYTES,
+};
 use std::io::{BufRead, IsTerminal, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::process::ExitCode;
@@ -145,9 +147,9 @@ fn main() -> ExitCode {
         ["due"] => due(),
         #[cfg(feature = "mcp")]
         ["mcp"] => mcp::run(),
-        ["event", "prompt"] => event(|input| prepare(input, Channel::Prompt)),
-        ["event", "tool"] => event(|input| prepare(input, Channel::Tool)),
-        ["event", "tool-failure"] => event(prepare_tool_failure),
+        ["event", "prompt"] => event(|input| prepare_cued(input, Channel::Prompt)),
+        ["event", "tool"] => event(|input| prepare_cued(input, Channel::Tool)),
+        ["event", "tool-failure"] => event(prepare_tool_failure_cued),
         ["event", ..] => {
             // Never exit 2 here: on `UserPromptSubmit`, exit 2 blocks the prompt.
             // Not `eprintln!`: it panics when stderr is closed.
@@ -186,7 +188,7 @@ fn due() -> ExitCode {
 }
 
 /// How one hook's input is read.
-type Reader = fn(&[u8]) -> Result<Prepared, &'static str>;
+type Reader = fn(&[u8]) -> Result<(Prepared, String), &'static str>;
 
 /// `fieldjay-coding event prompt|tool`: read one hook input on stdin and store
 /// at most one event. Prints nothing on stdout (on `UserPromptSubmit`,
@@ -217,7 +219,7 @@ fn record_input(prepare: Reader) -> Result<(), &'static str> {
     let mut input = Vec::new();
     let limit = HOOK_INPUT_MAX_BYTES as u64 + 1;
     std::io::stdin().take(limit).read_to_end(&mut input).map_err(|_| "could not read the hook input")?;
-    let prepared = prepare(&input)?;
+    let (prepared, cue_text) = prepare(&input)?;
     if matches!(prepared, Prepared::Skip(_)) {
         return Ok(());
     }
@@ -225,7 +227,7 @@ fn record_input(prepare: Reader) -> Result<(), &'static str> {
     let now: String = conn
         .query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [], |row| row.get(0))
         .map_err(|error| sql_reason(&error))?;
-    match record(&conn, &prepared, PRINCIPAL, AUDIENCE, &now) {
+    match record_cued(&conn, &prepared, &cue_text, PRINCIPAL, AUDIENCE, &now) {
         Ok(_) => Ok(()),
         Err(AppendError::Invalid(reason)) => Err(reason),
         Err(AppendError::Sql(error)) => Err(sql_reason(&error)),

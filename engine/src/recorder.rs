@@ -6,11 +6,12 @@
 //! cut to `EVENT_BODY_MAX_BYTES` (`cut_text`) and tool output becomes its
 //! word set (`word_set`), both after redaction; the event is labelled
 //! `untrusted` and appended. `prepare` reads no clock and no file; `record`
-//! only appends.
+//! only appends. The `_cued` forms also hand the engine the whole redacted
+//! text, so a word the stored body leaves out still cues a reminder (F-B9).
 
 use crate::redact::{block_marks, redact, BlockMarks, Redacted, REDACTED};
 use crate::stored_form::{cut_text, word_set};
-use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
+use crate::{append_source_event_cued, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -71,6 +72,15 @@ pub enum Prepared {
 /// Decide what one hook input stores (F-51.8b). `Err` names what is wrong
 /// with the input; nothing is stored then.
 pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str> {
+    prepare_cued(input, channel).map(|(prepared, _)| prepared)
+}
+
+/// `prepare`, with the cue text (F-B9): the redacted text the body was made
+/// from, before it was cut or capped. It holds nothing `redact` removed and no
+/// piece of a file that F-B16 keeps out. It is empty for a `Skip` and when
+/// redaction was withheld. It is for `record_cued` only: never store, print,
+/// or trace it.
+pub fn prepare_cued(input: &[u8], channel: Channel) -> Result<(Prepared, String), &'static str> {
     match channel {
         Channel::Prompt => prepare_hook(input, Hook::Prompt),
         Channel::Tool => prepare_hook(input, Hook::Tool),
@@ -81,28 +91,15 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
 /// `error` string is redacted and stored as a tool's result is, under the same
 /// kind and the same ids.
 pub fn prepare_tool_failure(input: &[u8]) -> Result<Prepared, &'static str> {
+    prepare_tool_failure_cued(input).map(|(prepared, _)| prepared)
+}
+
+/// `prepare_tool_failure`, with the cue text, as `prepare_cued` gives it.
+pub fn prepare_tool_failure_cued(input: &[u8]) -> Result<(Prepared, String), &'static str> {
     prepare_hook(input, Hook::ToolFailure)
 }
 
-/// Stub for F-B9: the cue text is the body.
-pub fn prepare_cued(input: &[u8], channel: Channel) -> Result<(Prepared, String), &'static str> {
-    prepare(input, channel).map(with_body)
-}
-
-/// Stub for F-B9, as `prepare_cued`.
-pub fn prepare_tool_failure_cued(input: &[u8]) -> Result<(Prepared, String), &'static str> {
-    prepare_tool_failure(input).map(with_body)
-}
-
-fn with_body(prepared: Prepared) -> (Prepared, String) {
-    let body = match &prepared {
-        Prepared::Event { body, .. } => body.clone(),
-        Prepared::Skip(_) => String::new(),
-    };
-    (prepared, body)
-}
-
-fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
+fn prepare_hook(input: &[u8], source: Hook) -> Result<(Prepared, String), &'static str> {
     if input.len() > HOOK_INPUT_MAX_BYTES {
         return Err("input: over 4 MiB");
     }
@@ -130,11 +127,11 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
         Hook::Tool | Hook::ToolFailure => {
             let tool = field("tool_name").ok_or("tool_name: missing")?;
             if tool.starts_with(OWN_MCP_PREFIX) {
-                return Ok(Prepared::Skip("own_tool"));
+                return Ok((Prepared::Skip("own_tool"), String::new()));
             }
             let command = hook.pointer("/tool_input/command").and_then(Value::as_str);
             if command.is_some_and(|command| command.contains(OWN_PROGRAM)) {
-                return Ok(Prepared::Skip("own_command"));
+                return Ok((Prepared::Skip("own_command"), String::new()));
             }
             let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
             if id.is_empty() {
@@ -156,16 +153,16 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
         }
     };
     trace["text_bytes"] = json!(text_bytes);
-    let body = match redacted {
+    let (body, cue_text) = match redacted {
         Redacted::Withheld(reason) => {
             trace["withheld"] = json!(reason.as_text());
-            String::new()
+            (String::new(), String::new())
         }
         Redacted::Text { text: redacted, counts } => {
             let counts: serde_json::Map<String, Value> =
                 counts.into_iter().map(|(id, n)| (id.to_string(), json!(n))).collect();
             trace["redactions"] = Value::Object(counts);
-            match source {
+            let body = match source {
                 Hook::Prompt => {
                     let (body, omitted) = cut_text(&redacted, EVENT_BODY_MAX_BYTES);
                     trace["omitted_bytes"] = json!(omitted);
@@ -178,10 +175,11 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
                     trace["dropped"] = json!(set.dropped);
                     set.body
                 }
-            }
+            };
+            (body, redacted)
         }
     };
-    Ok(Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() })
+    Ok((Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() }, cue_text))
 }
 
 /// Why `serde_json` refused the input, as one of four fixed reasons. A lone
@@ -446,7 +444,7 @@ fn holds_block_mark(mark: BlockMarks) -> bool {
 /// stored. Only the member names listed here are known: a piece under any
 /// other name is stored.
 ///
-/// The returned text is meant for `word_set` only. Each rule's count is the
+/// The returned text is meant for `word_set` and as the cue text (F-B9) only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
 /// once.
 fn redact_response(leaves: &[(Under, &str)], names: &[&str], pieces: &Pieces) -> Redacted {
@@ -557,10 +555,27 @@ pub fn record(
     audience: &str,
     occurred_at: &str,
 ) -> Result<Option<AppendReport>, AppendError> {
+    let cue_text = match prepared {
+        Prepared::Event { body, .. } => body,
+        Prepared::Skip(_) => "",
+    };
+    record_cued(conn, prepared, cue_text, principal_id, audience, occurred_at)
+}
+
+/// `record`, firing word reminders on `cue_text` (F-B9), which `prepare_cued`
+/// gives beside `prepared`. It is not stored.
+pub fn record_cued(
+    conn: &rusqlite::Connection,
+    prepared: &Prepared,
+    cue_text: &str,
+    principal_id: &str,
+    audience: &str,
+    occurred_at: &str,
+) -> Result<Option<AppendReport>, AppendError> {
     let Prepared::Event { event_id, kind, body, session_id, task_id, trace } = prepared else {
         return Ok(None);
     };
-    append_source_event(
+    append_source_event_cued(
         conn,
         &NewSourceEvent {
             event_id,
@@ -575,20 +590,9 @@ pub fn record(
             audience,
             source_trust: SourceTrust::Untrusted,
         },
+        cue_text,
     )
     .map(Some)
-}
-
-/// Stub for F-B9: the cue text is not read yet.
-pub fn record_cued(
-    conn: &rusqlite::Connection,
-    prepared: &Prepared,
-    _cue_text: &str,
-    principal_id: &str,
-    audience: &str,
-    occurred_at: &str,
-) -> Result<Option<AppendReport>, AppendError> {
-    record(conn, prepared, principal_id, audience, occurred_at)
 }
 
 #[cfg(test)]
