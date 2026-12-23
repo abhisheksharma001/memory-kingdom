@@ -8,7 +8,7 @@
 //! `untrusted` and appended. `prepare` reads no clock and no file; `record`
 //! only appends.
 
-use crate::redact::{redact, Redacted, REDACTED};
+use crate::redact::{block_marks, redact, BlockMarks, Redacted, REDACTED};
 use crate::stored_form::{cut_text, word_set};
 use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
@@ -121,15 +121,17 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
             if id.is_empty() {
                 return Err("tool_use_id: empty");
             }
-            let mut leaves = Vec::new();
+            let (mut leaves, mut names) = (Vec::new(), Vec::new());
             if source == Hook::ToolFailure {
                 leaves.push((Under::Plain, field("error").ok_or("error: missing")?));
             } else {
-                collect_strings(hook.get("tool_response").unwrap_or(&Value::Null), Under::Plain, &mut leaves);
+                let response = hook.get("tool_response").unwrap_or(&Value::Null);
+                collect_strings(response, Under::Plain, &mut leaves);
+                collect_names(response, &mut names);
             }
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
-            let redacted = redact_response(&leaves);
+            let redacted = redact_response(&leaves, &names);
             (format!("cc-tool-{id}"), text_bytes, redacted, json!({ "hook": expected, "tool": tool_label(tool) }))
         }
     };
@@ -276,47 +278,101 @@ fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a
     }
 }
 
+/// Every object key in `value`, at any depth. They are read for `redact_response`'s
+/// block signs only, never stored (the F-B8 attack, L1).
+fn collect_names<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
+    match value {
+        Value::Array(items) => items.iter().for_each(|item| collect_names(item, out)),
+        Value::Object(map) => map.iter().for_each(|(name, item)| {
+            out.push(name);
+            collect_names(item, out);
+        }),
+        _ => {}
+    }
+}
+
 /// Redact a tool's response twice (reviews of PR #140 and PR #404):
-/// - pass B, which runs first, redacts all the strings joined by line breaks
-///   and withholds a response whose strings, joined, are over
-///   `REDACT_SCAN_MAX_BYTES`;
+/// - pass B, which runs first, redacts all the strings joined by line breaks,
+///   each followed by the closing marks of the blocks it ends inside
+///   (`BlockMarks::closer`), and withholds a response whose strings, joined
+///   with those marks, are over `REDACT_SCAN_MAX_BYTES`;
 /// - pass A redacts each string alone, with `Authorization: ` in front under
 ///   such a key, and a string under a secret's name is removed whole. What
-///   it adds to a string (the name in front, two bytes after) counts toward
-///   that limit, so a string a few bytes under it is withheld as well.
+///   it adds to a string (the name in front) counts toward that limit, so a
+///   string a few bytes under it is withheld as well.
 ///
-/// Nothing but the marker is kept when a `<private>` block or a private key
-/// is still open at the end of a string and another string is not empty
-/// (which string comes next is not known, since an object's keys were
-/// sorted), or when a key holds a `<private>` tag or a private key's first
-/// line, or is too long to scan. Otherwise a word is kept when each pass
-/// keeps it in some place and pass A took it out of no string altogether;
-/// the marker's word `redacted` is kept when pass A kept it.
+/// The rule for a `<private>` block or a private key (bug F-B8). A block that
+/// a string leaves open ends at the end of that string, in both passes. A
+/// string "ends inside a block" when `redact` would remove the text's end
+/// (`BlockMarks::private_open` or `key_open`). Nothing but the marker is kept
+/// when:
+/// - (i) a key holds a `<private>` tag or a private key's first line, or is
+///   too long to scan;
+/// - (ii) a string ends inside a block and another string or an object key
+///   (`names`) holds a closing mark (`BlockMarks::closing`: a `</private>`
+///   or a private key's END line, whether or not a block of its own ends
+///   there): a block that crosses strings;
+/// - (iii) a string ends inside a block with no letter or digit after its
+///   last opening mark (`BlockMarks::bare`: a bare tag or header, whose block
+///   is in another string), and another string is not empty;
+/// - (iv) a string ends inside a block and holds a BEGIN line
+///   (`BlockMarks::begin`), and another string or an object key holds
+///   `KEY_LINE_RUN` (64) or more base64 characters in a row (one line of a
+///   key's body).
+///
+/// An object key is never stored, so it is read for (ii) and (iv) only: a
+/// key that is not empty is not "another string" for (iii), since nothing of
+/// a block a key holds is kept.
+///
+/// Which string comes next is not known, since an object's keys were sorted.
+/// Accepted leak, named for the owner (F-B8): when a string ends inside a
+/// block and none of (i) to (iv) holds, every other string is kept, though
+/// the block may go on in it. That is a block whose opening mark has a letter
+/// or digit after it in its own string, continued in another string, where
+/// no other string and no object key holds a closing mark and, when the
+/// opening string holds a BEGIN line, none holds 64 base64 characters in a
+/// row. A block split over two hook calls is the same class, and is not
+/// handled either.
+///
+/// Otherwise a word is kept when each pass keeps it in some place and pass A
+/// took it out of no string altogether; the marker's word `redacted` is kept
+/// when pass A kept it.
 ///
 /// The returned text is meant for `word_set` only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
 /// once.
-fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
-    // On a line of its own after each string: it stays unless a block that
-    // the string opened was still open at its end.
-    const STILL_OPEN_PROBE: &str = "\n.";
-    let joined: Vec<&str> = leaves.iter().map(|(_, value)| *value).collect();
+fn redact_response(leaves: &[(Under, &str)], names: &[&str]) -> Redacted {
+    let marks: Vec<BlockMarks> = leaves.iter().map(|(_, value)| block_marks(value)).collect();
+    let joined: Vec<String> = leaves.iter().zip(&marks).map(|((_, value), mark)| format!("{value}{}", mark.closer())).collect();
     let (whole, whole_counts) = match redact(&joined.join("\n")) {
         Redacted::Withheld(reason) => return Redacted::Withheld(reason),
         Redacted::Text { text, counts } => (text, counts),
     };
+    // How many strings have each property, so "another string has it" is
+    // one comparison: the count less the string's own.
+    let closing: Vec<bool> = marks.iter().map(|mark| mark.closing).collect();
+    let filled: Vec<bool> = leaves.iter().map(|(_, value)| !value.is_empty()).collect();
+    let key_line: Vec<bool> = leaves.iter().map(|(_, value)| holds_key_line(value)).collect();
+    let total = |flags: &[bool]| flags.iter().filter(|flag| **flag).count();
+    let named = |sign: fn(&str) -> bool| names.iter().filter(|name| sign(name)).count();
+    let closings = total(&closing) + named(|name| block_marks(name).closing);
+    let (fills, key_lines) = (total(&filled), total(&key_line) + named(holds_key_line));
+    let split = leaves.iter().any(|(above, _)| *above == Under::Block)
+        || marks.iter().enumerate().any(|(i, mark)| {
+            (mark.private_open || mark.key_open)
+                && (closings > usize::from(closing[i])
+                    || (mark.bare && fills > usize::from(filled[i]))
+                    || (mark.begin && key_lines > usize::from(key_line[i])))
+        });
     let mut parts = Vec::with_capacity(leaves.len());
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
     let mut removed_words = std::collections::BTreeSet::new();
-    let several = leaves.iter().filter(|(_, value)| !value.is_empty()).count() > 1;
-    let mut split = leaves.iter().any(|(above, _)| *above == Under::Block);
     for (above, value) in leaves {
         let prefix = if *above == Under::Authorization { "Authorization: " } else { "" };
-        let (mut part, mut found) = match redact(&format!("{prefix}{value}{STILL_OPEN_PROBE}")) {
+        let (mut part, mut found) = match redact(&format!("{prefix}{value}")) {
             Redacted::Withheld(reason) => return Redacted::Withheld(reason),
             Redacted::Text { text, counts } => (text, counts),
         };
-        split |= several && !part.ends_with(STILL_OPEN_PROBE);
         if *above == Under::Secret && !value.is_empty() {
             part = REDACTED.to_string();
             found = vec![("secret-assignment", 1)];
@@ -350,6 +406,22 @@ fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
         .map(str::to_string)
         .collect();
     Redacted::Text { text: both.join(" "), counts }
+}
+
+/// How many base64 characters in a row are one line of a private key's body:
+/// RFC 7468 section 2 has generators wrap it at exactly 64 characters, all
+/// but the last line (read live on 2026-12-23).
+const KEY_LINE_RUN: usize = 64;
+
+/// `text` holds `KEY_LINE_RUN` or more characters of the base64 alphabet
+/// (`A-Z`, `a-z`, `0-9`, `+`, `/`, `=`) in a row (F-B8, rule (iv) of
+/// `redact_response`).
+fn holds_key_line(text: &str) -> bool {
+    let mut run = 0;
+    text.bytes().any(|byte| {
+        run = if byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=') { run + 1 } else { 0 };
+        run >= KEY_LINE_RUN
+    })
 }
 
 /// Each rule's count becomes the larger of `counts` and `found`; a rule only
@@ -1156,6 +1228,379 @@ mod tests {
             let lower = secret.to_lowercase();
             let leaks = (0..=lower.len() - 8).any(|i| body.contains(&lower[i..i + 8]));
             assert!(counts.get(rule).is_some() && body.split(' ').any(|w| w == "deploy") && !leaks, "{rule}: {body:?} {counts}");
+        }
+    }
+
+    /// Not a test. A private key's first and last lines, with `label` (such
+    /// as `RSA `) before the name, built here.
+    fn key_marks(label: &str) -> (String, String) {
+        let dashes = "-".repeat(5);
+        let name = ["PRIVATE", "KEY"].join(" ");
+        (format!("{dashes}BEGIN {label}{name}{dashes}"), format!("{dashes}END {label}{name}{dashes}"))
+    }
+
+    /// The base64 alphabet of a private key's body.
+    const KEY_ALPHABET: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+
+    /// Not a test. True when `text` holds 8 characters in a row of `secret`
+    /// (letters and digits only), in any letter case.
+    fn holds_part(text: &str, secret: &str) -> bool {
+        let (text, secret) = (text.to_lowercase(), secret.to_lowercase());
+        secret.len() >= 8 && (0..=secret.len() - 8).any(|i| text.contains(&secret[i..i + 8]))
+    }
+
+    /// Not a test. The stored body and trace of a `Read` call of the file
+    /// `path` holding `content`, in the shape Claude Code's `Read` returns.
+    fn read_of(path: &str, content: &str) -> (String, serde_json::Value) {
+        let input = json!({"session_id": "s", "tool_use_id": "t-read", "cwd": "/w", "hook_event_name": "PostToolUse",
+            "tool_name": "Read", "tool_input": {"file_path": path},
+            "tool_response": {"type": "text", "file": {"filePath": path, "content": content,
+                                                        "numLines": 1, "startLine": 1, "totalLines": 1}}});
+        let prepared = prepare(input.to_string().as_bytes(), Channel::Tool).expect("prepare");
+        let Prepared::Event { body, trace, .. } = prepared else { panic!("skipped") };
+        (body, serde_json::from_str(&trace).expect("trace"))
+    }
+
+    #[test]
+    fn f_b8_a_read_of_a_file_that_mentions_the_tag_keeps_its_other_words() {
+        // Bug F-B8: a file that mentions `<private>` with no closing tag after
+        // it stored only the marker, since the file's path is another string.
+        let (body, trace) = read_of("/w/notes.md", "deploy zebra; the <private> tag hides text; rollback");
+        let words: Vec<&str> = body.split(' ').collect();
+        assert!(["deploy", "zebra", "notes"].iter().all(|word| words.contains(word)), "{body:?}");
+        assert!(!words.contains(&"rollback") && body != "redacted", "{body:?}");
+        // `text` is the response's `type`, but pass A took it out of the block.
+        assert_eq!(body, "deploy md notes the w zebra");
+        assert_eq!(trace["redactions"], json!({"private-tag": 1}));
+    }
+
+    #[test]
+    fn f_b8_a_key_with_no_end_line_hides_only_its_own_string() {
+        let g = Gen::new(81);
+        for label in ["", "RSA ", "OPENSSH ", "ENCRYPTED "] {
+            let (begin, _) = key_marks(label);
+            let lines: Vec<String> = (0..6).map(|_| g.text(ALNUM, 64)).collect();
+            let key = format!("{begin}\n{}", lines.join("\n"));
+            for response in [json!({"key": key, "note": "deploy zebra"}), json!(["deploy zebra", key.as_str()])] {
+                let shown = response.to_string();
+                let (body, counts) = stored(response);
+                assert_eq!(body, "deploy redacted zebra", "{label}");
+                assert!(lines.iter().all(|line| !holds_part(&body, line)), "{shown}");
+                assert_eq!(counts, json!({"pem-private-key": 1}), "{label}");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b8_a_block_that_closes_in_another_string_keeps_only_the_marker() {
+        // One string ends inside a block, another holds its closing mark.
+        let g = Gen::new(82);
+        let (begin, end) = key_marks("");
+        let (one, two) = (g.text(ALNUM, 20), g.text(ALNUM, 20));
+        for response in [
+            json!({"a": "deploy <private>hiddenone", "b": "hiddentwo</private> staging"}),
+            json!({"b": "deploy <private>hiddenone", "a": "hiddentwo</private> staging"}),
+            json!(["deploy <private>hiddenone", "hiddenthree", "hiddentwo</private> staging"]),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": format!("{two}\n{end} staging")}),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "redacted", "{shown}");
+        }
+    }
+
+    #[test]
+    fn f_b8_a_string_that_ends_at_a_bare_tag_or_header_keeps_only_the_marker() {
+        // A tag or a header with only whitespace after it: its block's text
+        // is in another string.
+        let (begin, _) = key_marks("RSA ");
+        for response in [
+            json!({"a": "deploy <private>", "b": "hiddenword staging"}),
+            json!({"a": "deploy <private> \n\t", "b": "hiddenword"}),
+            json!(["hiddenword", "deploy <private>"]),
+            json!({"a": format!("deploy {begin}"), "b": "hiddenword staging"}),
+            json!({"a": format!("deploy {begin}\n"), "b": "hiddenword"}),
+            json!({"a": format!("deploy <private>x</private> {begin} \n"), "b": "hiddenword"}),
+            json!({"a": format!("deploy {begin}\n<private>"), "b": "hiddenword"}),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "redacted", "{shown}");
+        }
+        // With every other string empty, nothing else is there to hide.
+        assert_eq!(stored(json!({"a": "deploy <private>", "b": ""})).0, "deploy");
+    }
+
+    #[test]
+    fn f_b8_a_key_line_in_another_string_keeps_only_the_marker() {
+        // A key's header and first line in one string, the rest of its body,
+        // with no END line, in another.
+        let g = Gen::new(84);
+        let (begin, _) = key_marks("");
+        let first = g.text(ALNUM, 64);
+        let rest: Vec<String> = (0..3).map(|_| g.text(KEY_ALPHABET, 64)).collect();
+        for response in [
+            json!({"a": format!("{begin}\n{first}"), "b": format!("{}\ndeploy", rest.join("\n"))}),
+            json!({"a": format!("deploy {begin}\n{}", &first[..10]), "b": rest[0]}),
+            // A key inside an open `<private>` block counts too.
+            json!({"a": format!("deploy <private>{begin}\n{first}"), "b": rest[1]}),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "redacted", "{shown}");
+        }
+    }
+
+    #[test]
+    fn f_b8_a_key_line_is_64_base64_characters_in_a_row() {
+        // RFC 7468 section 2 wraps a key's body at exactly 64 characters.
+        let g = Gen::new(85);
+        let (begin, _) = key_marks("");
+        for (run, hidden) in [
+            (g.text(ALNUM, 64), true),
+            (g.text(ALNUM, 63), false),
+            (format!("{}+{}", g.text(ALNUM, 31), g.text(ALNUM, 32)), true),
+            (format!("{}/{}", g.text(ALNUM, 31), g.text(ALNUM, 32)), true),
+            (format!("{}={}", g.text(ALNUM, 31), g.text(ALNUM, 32)), true),
+            (format!("{}-{}", g.text(ALNUM, 32), g.text(ALNUM, 32)), false),
+            (format!("{} {}", g.text(ALNUM, 40), g.text(ALNUM, 40)), false),
+        ] {
+            let (body, _) = stored(json!({"a": format!("deploy {begin}\n{}", g.text(ALNUM, 12)), "b": format!("staging {run}")}));
+            if hidden {
+                assert_eq!(body, "redacted", "{run}");
+            } else {
+                let kept = run.split(|c: char| !c.is_alphanumeric()).all(|piece| body.split(' ').any(|word| word == piece.to_lowercase()));
+                assert!(kept && body.contains("staging") && body.contains("deploy"), "{run}: {body:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b8_any_closing_mark_in_another_string_counts() {
+        let g = Gen::new(86);
+        let (begin, end) = key_marks("");
+        let (one, two) = (g.text(ALNUM, 20), g.text(ALNUM, 20));
+        for response in [
+            // Another rule takes `-----END` out of pass A's copy of this
+            // string; the raw string is what is read.
+            json!({"a": format!("deploy {begin}\n{one}"), "b": format!("{two}\nprivate_key={end}")}),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": format!("{two}\napi_key={end} staging")}),
+            // A closing mark at which a block of its own string ends counts.
+            json!({"a": "deploy <private>hiddenone", "b": "hiddentwo <private>x</private> staging"}),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": format!("{two}\n{begin}\nx\n{end}")}),
+            json!({"a": "deploy <private>hiddenone", "b": format!("hiddentwo {begin}\n</private>\n{end}")}),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "redacted", "{shown}");
+        }
+    }
+
+    #[test]
+    fn f_b8_the_accepted_leak_a_block_open_in_one_string_keeps_the_others() {
+        // F-B8's accepted leak, pinned so a reviewer sees it: a block opened
+        // in one string, with text after its opening mark, keeps every other
+        // string when no other string holds a closing mark (and, for a key,
+        // no 64 base64 characters in a row). The opening string keeps none
+        // of its block.
+        assert_eq!(stored(json!({"a": "deploy <private>hiddenstart", "b": "laterword staging"})).0, "deploy laterword staging");
+        assert_eq!(stored(json!({"a": "deploy <private> x", "b": "staging"})).0, "deploy staging");
+        let g = Gen::new(87);
+        let (begin, _) = key_marks("");
+        let (first, rest) = (g.text(ALNUM, 20), g.text(ALNUM, 63));
+        let (body, _) = stored(json!({"a": format!("deploy {begin}\n{first}"), "b": rest}));
+        assert!(holds_part(&body, &rest) && !holds_part(&body, &first), "{body:?}");
+    }
+
+    #[test]
+    fn f_b8_a_failed_call_s_error_keeps_the_words_before_an_open_block() {
+        // F-B7's single `error` string goes through the same redaction.
+        let g = Gen::new(88);
+        let (begin, _) = key_marks("");
+        let line = g.text(ALNUM, 64);
+        for (error, kept) in [
+            ("Exit code 1\ndeploy <private>hiddenword".to_string(), "1 code deploy exit"),
+            (format!("Exit code 1\ndeploy {begin}\n{line}"), "1 code deploy exit redacted"),
+        ] {
+            let input = json!({"session_id": "s", "tool_use_id": "t", "hook_event_name": "PostToolUseFailure",
+                "tool_name": "Bash", "tool_input": {"command": "make"}, "error": error});
+            let prepared = super::prepare_tool_failure(input.to_string().as_bytes()).expect("prepare");
+            assert_eq!(body_of(&prepared), kept);
+        }
+    }
+
+    #[test]
+    fn f_b8_fr23_no_word_only_inside_a_block_is_stored_but_the_accepted_leak() {
+        // Property test (FR-23, F-B8): a `<private>` block or a private key,
+        // closed or not, with its tag or header bare or not, cut into 1 to 4
+        // strings at the spaces between its parts and put in an array or an
+        // object. A block left open runs to the end of the text. No word that
+        // appears only inside the block is stored, except in the accepted
+        // leak: there, only the opening string's part of the block is checked.
+        use std::collections::BTreeSet;
+        let run64 = |text: &str| {
+            let mut run = 0;
+            text.chars().any(|c| {
+                run = if c.is_ascii_alphanumeric() || "+/=".contains(c) { run + 1 } else { 0 };
+                run >= 64
+            })
+        };
+        let (mut checked, mut accepted) = (0, 0);
+        for seed in 0..400u64 {
+            let g = Gen::new(seed + 900);
+            let key = g.below(2) == 0;
+            let (open, close) = if key {
+                key_marks(["", "RSA ", "OPENSSH ", "EC "][g.below(4)])
+            } else {
+                ("<private>".to_string(), "</private>".to_string())
+            };
+            let closed = g.below(2) == 0;
+            let outer = |g: &Gen| format!("w{}", g.text("abcdefghijklmnopqrstuvwxyz", 7));
+            let inner = |g: &Gen| {
+                if key {
+                    g.text(KEY_ALPHABET, [8, 40, 63, 64, 70][g.below(5)])
+                } else {
+                    format!("h{}", g.text("abcdefghijklmnopqrstuvwxyz", 7))
+                }
+            };
+            // The parts in order, each with whether it is inside the block.
+            let mut parts: Vec<(String, bool)> = (0..g.below(3)).map(|_| (outer(&g), false)).collect();
+            parts.push((open.clone(), true));
+            parts.extend((0..g.below(4)).map(|_| (inner(&g), true)));
+            if closed {
+                parts.push((close.clone(), true));
+                parts.extend((0..g.below(3)).map(|_| (outer(&g), false)));
+            }
+            let cuts: BTreeSet<usize> = (0..g.below(4)).map(|_| 1 + g.below(parts.len())).filter(|at| *at < parts.len()).collect();
+            let mut pieces: Vec<Vec<(String, bool)>> = vec![Vec::new()];
+            for (at, part) in parts.into_iter().enumerate() {
+                if cuts.contains(&at) {
+                    pieces.push(Vec::new());
+                }
+                pieces.last_mut().expect("a piece").push(part);
+            }
+            let texts: Vec<String> = pieces
+                .iter()
+                .map(|piece| piece.iter().map(|(text, _)| text.as_str()).collect::<Vec<_>>().join(["\n", " "][g.below(2)]))
+                .collect();
+            let words = |inside: bool, piece: Option<usize>| -> BTreeSet<String> {
+                pieces
+                    .iter()
+                    .enumerate()
+                    .filter(|(at, _)| piece.is_none_or(|only| only == *at))
+                    .flat_map(|(_, piece)| piece.iter())
+                    .filter(|(_, is_inside)| *is_inside == inside)
+                    .flat_map(|(text, _)| crate::event_words(text))
+                    .collect()
+            };
+            let marks: BTreeSet<String> = crate::event_words(&format!("{open} {close}"));
+            let only_inside = |piece: Option<usize>| -> BTreeSet<String> {
+                let outside = words(false, None);
+                words(true, piece).into_iter().filter(|word| !outside.contains(word) && !marks.contains(word)).collect()
+            };
+            let at_open = pieces.iter().position(|piece| piece.iter().any(|(text, _)| *text == open)).expect("open");
+            let at_close = pieces.iter().position(|piece| piece.iter().any(|(text, _)| *text == close));
+            let bare = pieces[at_open].last().is_some_and(|(text, _)| *text == open);
+            let key_line_elsewhere = texts.iter().enumerate().any(|(at, text)| at != at_open && run64(text));
+            let runs_on = at_close.is_none() && at_open + 1 < pieces.len();
+            let leak = runs_on && !bare && !(key && key_line_elsewhere);
+            let response = if g.below(2) == 0 {
+                json!(texts)
+            } else {
+                let keys = texts.iter().enumerate().map(|(at, text)| (format!("{}{at}", g.text("abcdefghijklmnopqrstuvwxyz", 2)), json!(text)));
+                serde_json::Value::Object(keys.collect())
+            };
+            let (body, counts) = stored(response);
+            let kept: BTreeSet<&str> = body.split(' ').collect();
+            let hidden = only_inside(if leak { Some(at_open) } else { None });
+            let shown: Vec<&String> = hidden.iter().filter(|word| kept.contains(word.as_str())).collect();
+            assert!(shown.is_empty(), "seed {seed}: {shown:?} stored from {texts:?}: {body:?}");
+            // The counts hold rule ids and numbers; a short piece of a key
+            // (`1`) can be part of them by chance.
+            assert!(hidden.iter().filter(|word| word.len() >= 8).all(|word| !counts.to_string().contains(word.as_str())), "seed {seed}");
+            if leak {
+                accepted += 1;
+            } else {
+                checked += 1;
+            }
+        }
+        assert!(checked >= 300 && accepted >= 10, "{checked} checked, {accepted} in the accepted leak");
+    }
+
+    /// Not a test. An object with one member, whose key is `name`.
+    fn keyed(name: &str, value: serde_json::Value) -> serde_json::Value {
+        serde_json::Value::Object([(name.to_string(), value)].into_iter().collect())
+    }
+
+    #[test]
+    fn f_b8_a_closing_mark_or_key_line_in_an_object_key_counts() {
+        // The F-B8 attack (L1): a `</private>`, an END line, or 64 base64
+        // characters in a row in an object's key is a sign that a block goes
+        // on past its string, as it is in another string. serde_json sorts
+        // the keys, so a key can come after strings the block holds.
+        let g = Gen::new(89);
+        let (begin, end) = key_marks("");
+        let (one, two) = (g.text(ALNUM, 20), g.text(ALNUM, 20));
+        let run = g.text(KEY_ALPHABET, 64);
+        for response in [
+            json!({"a": format!("deploy <private>{one}"), "b": two, "c": keyed("</private>", json!("staging"))}),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": two, "c": keyed(&end, json!("staging"))}),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": two, "c": keyed(&run, json!("staging"))}),
+            json!({"a": format!("deploy <private>{one}"), "b": two, "c": [keyed(&format!("x {end} y"), json!(1))]}),
+            json!({"a": format!("deploy {begin}\n{one}"), "b": two, "c": keyed(&format!("staging {run}"), json!(null))}),
+            json!([format!("deploy <private>{one}"), two, keyed("</private>", json!({}))]),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "redacted", "{shown}");
+        }
+        // A key is read for those marks only: it is never stored, and a run
+        // of 63 is not a key line there either.
+        assert_eq!(stored(json!({"a": "deploy", "b": keyed("</private> keyword", json!("staging"))})).0, "deploy staging");
+        let short = g.text(ALNUM, 63);
+        let (body, _) = stored(json!({"a": format!("deploy {begin}\n{one}"), "b": two, "c": keyed(&short, json!("staging"))}));
+        assert!(holds_part(&body, &two) && !holds_part(&body, &one) && !holds_part(&body, &short), "{body:?}");
+    }
+
+    #[test]
+    fn f_b8_a_string_with_no_letter_or_digit_after_its_mark_keeps_only_the_marker() {
+        // The F-B8 attack on rule (iii): an HTML comment's end, a zero-width
+        // space, a byte order mark, or a NUL after a tag or a BEGIN line left
+        // it not bare, so the block's text in another string was kept.
+        let (begin, _) = key_marks("");
+        for after in [" -->", "\u{200b}", "\u{feff}", "\u{0}", " \u{a0}", "\r\n", " -->\n\u{200b}", "--- ;"] {
+            for mark in ["<private>", begin.as_str()] {
+                let response = json!({"stdout": format!("notes {mark}{after}"), "stderr": "hiddenword staging"});
+                let shown = response.to_string();
+                assert_eq!(stored(response).0, "redacted", "{shown}");
+            }
+        }
+        // An Edit of a file whose HTML comment holds the tag: one line of
+        // the patch is ` <!-- <private> -->`.
+        let response = json!({"filePath": "/w/notes.md", "oldString": "wifi password hiddenone",
+            "newString": "wifi password hiddentwo", "originalFile": "intro\n<!-- <private> -->\nwifi password hiddenone\n",
+            "structuredPatch": [{"oldStart": 1, "oldLines": 3, "newStart": 1, "newLines": 3,
+                "lines": [" intro", " <!-- <private> -->", "-wifi password hiddenone", "+wifi password hiddentwo"]}],
+            "userModified": false, "replaceAll": false});
+        assert_eq!(stored(response).0, "redacted");
+        // A backslash and `n` written out is a letter after the mark: the
+        // accepted leak, so the other string is kept.
+        assert_eq!(stored(json!({"stdout": "notes <private>\\n", "stderr": "laterword staging"})).0, "laterword notes staging");
+    }
+
+    #[test]
+    fn f_b8_accepted_leak_until_f_b16_an_edit_below_a_tag_never_closed_stores_its_new_text() {
+        // F-B8's accepted leak, pinned as it is today; a fix of bug F-B16
+        // flips this test on purpose. A file holds a `<private>` tag that is
+        // never closed, and an Edit 4 or more lines below it: the patch does
+        // not hold the tag's line, so no other string holds a sign that the
+        // block goes on. `originalFile` keeps none of the block, but the
+        // Edit's new word is stored. `main` before F-B8 stored `redacted`.
+        for tag_line in ["<!-- <private> -->", "<private>"] {
+            let response = json!({"filePath": "/w/notes.md", "oldString": "wifi password hiddenold",
+                "newString": "wifi password hiddennew",
+                "originalFile": format!("intro\n{tag_line}\nline alpha\nline beta\nline gamma\nline delta\nwifi password hiddenold\nline omega\n"),
+                "structuredPatch": [{"oldStart": 5, "oldLines": 5, "newStart": 5, "newLines": 5,
+                    "lines": [" line beta", " line gamma", " line delta", "-wifi password hiddenold", "+wifi password hiddennew", " line omega"]}],
+                "userModified": false, "replaceAll": false});
+            let (body, counts) = stored(response);
+            assert_eq!(body, "hiddennew intro md notes w", "{tag_line}");
+            assert_eq!(counts, json!({"private-tag": 1}), "{tag_line}");
         }
     }
 }
