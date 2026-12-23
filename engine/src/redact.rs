@@ -8,14 +8,18 @@
 //! in any other form are returned unchanged: a password written in prose, a
 //! key in a vendor format not on the list, a secret that is base64-, hex-, or
 //! URL-encoded, split across two texts, or wrapped across lines outside a PEM
-//! block, the assignment forms the `secret-assignment` rule names as
-//! missed, and a secret glued inside an earlier match of the same rule that
+//! block, the forms the comments of `secret-assignment`,
+//! `curl-user-password`, `mysql-password` and `netrc-password` name as
+//! missed (among them a second `-u` or `-p` in one command, an argument
+//! list, Oracle's unquoted `IDENTIFIED BY`, and a `_pass` name in lower
+//! case), and a secret glued inside an earlier match of the same rule that
 //! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
 //! Personal data (names, email addresses) is not touched at all.
 //!
 //! Every rule was written from the format the vendor or standard publishes
-//! (the F-51.3 and F-51.12 tickets give each source and the date it was
-//! read), except as follows. `secret-assignment` and `key-assignment` are
+//! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a
+//! added or widened, give each source and the date it was read), except as
+//! follows. `secret-assignment` and `key-assignment` are
 //! this module's own rules, not formats anyone publishes. `openai-key`'s
 //! `sk-proj-` and `sk-svcacct-` are on no OpenAI page: they come from
 //! secondary sources (an OpenAI community forum post, the maskflare.com
