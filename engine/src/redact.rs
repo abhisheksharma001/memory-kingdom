@@ -2294,4 +2294,135 @@ mod tests {
             assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit:?}: {:?}", started.elapsed());
         }
     }
+
+    #[test]
+    fn f_b11a_no_rule_but_bearer_token_holds_a_unicode_word_boundary() {
+        // F-B11a attack round (SPEED): a Unicode `\b` makes the `regex`
+        // crate's lazy DFA give up at the first non-ASCII byte, so a rule
+        // that holds one scans such text in a slower engine, several times
+        // slower on CJK text. Every rule but `bearer-token` (as on `main`,
+        // where its literal word keeps the scan short) uses the ASCII form
+        // `(?-u:\b)`.
+        for rule in RULES.iter().filter(|rule| rule.id != "bearer-token") {
+            let rest = rule.pattern.replace(r"(?-u:\b)", "");
+            assert!(!rest.contains(r"\b") && !rest.contains(r"\B"), "{}", rule.id);
+        }
+    }
+
+    #[test]
+    fn f_b11a_mysql_counts_only_as_the_program_of_a_command() {
+        // Attack round R1: `mysql…` or `mariadb…` as an argument, a path, a
+        // service or a package is not the program, and a `-p` after `;`,
+        // `&` or `|` belongs to another command. All of these stayed on
+        // `main`.
+        for near in [
+            "docker run -d --name mysql -p3306:3306 mysql:8",
+            "docker run -v /var/lib/mysql:/data -p8080:80 nginx",
+            "gcc -I/usr/include/mysql main.c -pthread -o app",
+            "systemctl restart mysql && mkdir -pv /var/log/app",
+            "pgrep mysqld; ps -p1234 -o pid,cmd",
+            "Install mariadb-server; then run python app.py -p8000",
+            "mysql app; ssh -p2222 host",
+            "mysql -u root app | grep -p1",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        // The program at a command's start: a line, `$ `, `;`, `&&`, `|`,
+        // `$(`, a backtick, `sudo`, `env`, `exec`, `docker exec`, variable
+        // settings, or a path ending in the name.
+        let v = made_up(119);
+        for (input, output) in [
+            (format!("sudo mysql -u root -p{v} app"), "sudo mysql -u root -p[REDACTED] app".to_string()),
+            (format!("cd /srv && mysql -u root -p{v} app"), "cd /srv && mysql -u root -p[REDACTED] app".to_string()),
+            (format!("echo 'select 1' | mariadb -p{v} app"), "echo 'select 1' | mariadb -p[REDACTED] app".to_string()),
+            (format!("/usr/local/bin/mysqldump -p'{v}' app"), "/usr/local/bin/mysqldump -p'[REDACTED]' app".to_string()),
+            (format!("out=$(mysqldump -p{v} app)"), "out=$(mysqldump -p[REDACTED] app)".to_string()),
+            (format!("env -i HOST=db mysql -p{v} app"), "env -i HOST=db mysql -p[REDACTED] app".to_string()),
+            (format!("docker exec -it db mysql -uroot -p\"{v}\""), "docker exec -it db mysql -uroot -p\"[REDACTED]\"".to_string()),
+            (format!("x; MYSQL_HOST=db exec mysql -h db -p{v}"), "x; MYSQL_HOST=db exec mysql -h db -p[REDACTED]".to_string()),
+            (format!("run `mysql -e 'select 1; select 2' -p{v} app`"), "run `mysql -e 'select 1; select 2' -p[REDACTED] app`".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (output, vec![("mysql-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_a_no_password_switch_is_not_a_password_flag() {
+        // Attack round R2: PostgreSQL's `-w, --no-password` takes no value.
+        for near in ["pg_dump --no-password appdb > backup.sql", "psql -w --no-password appdb", "app --no-db-password now"] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        let v = made_up(120);
+        assert_eq!(text_of(&format!("app --new-password {v}")).0, "app --new-password [REDACTED]");
+        assert_eq!(text_of(&format!("app --nopassword {v}")).0, "app --nopassword [REDACTED]");
+    }
+
+    #[test]
+    fn f_b11a_netrc_words_count_only_at_a_line_start_or_after_a_quote() {
+        // Attack round R3: prose that says "machine … password" is not a
+        // `.netrc` entry.
+        for near in ["My machine login password expired yesterday, so I reset it.", "Each build machine root password must rotate monthly."] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        let v = made_up(121);
+        for (input, output) in [
+            (format!("  machine h.test login u password {v}"), "  machine h.test login u password [REDACTED]".to_string()),
+            (format!("{{\"netrc\": \"machine h.test login u password {v}\"}}"), "{\"netrc\": \"machine h.test login u password [REDACTED]\"}".to_string()),
+            (format!("f.write('default login u password {v}')"), "f.write('default login u password [REDACTED]')".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (output, vec![("netrc-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_a_quoted_curl_password_alone_goes() {
+        // Attack round L1: the password alone in quotes, or the user and
+        // the password quoted apart.
+        let v = made_up(122);
+        for (input, output) in [
+            (format!("curl -u admin:'{v}!x' https://x.test"), "curl -u admin:'[REDACTED]' https://x.test"),
+            (format!("curl -u admin:\"{v} x\" https://x.test"), "curl -u admin:\"[REDACTED]\" https://x.test"),
+            (format!("curl -u 'admin':'{v}' https://x.test"), "curl -u 'admin':'[REDACTED]' https://x.test"),
+            (format!("curl --user \"admin\":{v} https://x.test"), "curl --user \"admin\":[REDACTED] https://x.test"),
+        ] {
+            assert_eq!(text_of(&input), (output.to_string(), vec![("curl-user-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_a_netrc_password_may_start_with_a_symbol() {
+        // Attack round L5: a `.netrc` value is any run of characters (curl's
+        // netrc page), so it may start with a symbol. `$` and a name in
+        // capitals, or `${`, is taken for a shell variable a script writes
+        // into the file, and stays.
+        let v = made_up(123);
+        for start in ["$q", "$Zq", "$1", "-", "{", "[", "<", "\\", "`", "="] {
+            let input = format!("machine api.x.test login someone password {start}{v}");
+            assert_eq!(text_of(&input).0, "machine api.x.test login someone password [REDACTED]", "{start:?}");
+        }
+        for near in ["machine api.x.test login someone password $TOKEN", "machine api.x.test login someone password ${GH_TOKEN}"] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_docker_login_dash_p_goes() {
+        // Attack round L7: Docker's short form of `--password` (docker
+        // login reference: "-p, --password").
+        let v = made_up(124);
+        for (input, output) in [
+            (format!("docker login -u someone -p {v} registry.example.test"), "docker login -u someone -p [REDACTED] registry.example.test"),
+            (format!("docker login registry.example.test --username someone -p '{v} x'"), "docker login registry.example.test --username someone -p '[REDACTED]'"),
+        ] {
+            assert_eq!(text_of(&input), (output.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for near in [
+            "docker login -u someone --password-stdin registry.example.test",
+            "docker login -u someone -p - registry.example.test",
+            "docker login -u someone -p $TOKEN registry.example.test",
+            "docker run -p 8080:80 app",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
 }

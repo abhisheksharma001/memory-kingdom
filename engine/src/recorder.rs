@@ -2293,4 +2293,21 @@ mod tests {
         let (body, counts) = stored(json!({"env": {"MYSQL_PWD": format!("{v} x"), "PWD": "/deploy"}}));
         assert_eq!((body.as_str(), counts), ("deploy redacted", json!({"secret-assignment": 1})));
     }
+
+    #[test]
+    fn f_b11a_the_attack_round_shapes_are_not_stored() {
+        // F-B11a attack round: a quoted curl password alone (L1), a mysql
+        // program after `&&` (R1), a `.netrc` password that starts with a
+        // symbol (L5) and Docker's `-p` (L7), each with a near miss from
+        // the same round that must stay.
+        let v = Gen::new(1109).text(ALNUM, 24);
+        let curl = [format!("curl -u admin:'{v}' https://x.test")];
+        f_b11a_stored_through_both_channels(&curl, &v, "curl-user-password", "curl -s https://x.test/health && date -u +%H:%M:%S");
+        let mysql = [format!("cd /srv && mysql -u root -p{v} app")];
+        f_b11a_stored_through_both_channels(&mysql, &v, "mysql-password", "gcc -I/usr/include/mysql main.c -pthread -o app");
+        let netrc = [format!("machine api.example.test login someone password ${v}")];
+        f_b11a_stored_through_both_channels(&netrc, &v, "netrc-password", "My machine login password expired yesterday, so I reset it.");
+        let docker = [format!("docker login -u someone -p {v} registry.example.test")];
+        f_b11a_stored_through_both_channels(&docker, &v, "secret-assignment", "pg_dump --no-password appdb > backup.sql");
+    }
 }
