@@ -253,8 +253,8 @@ fn delete_recorded_on_a_terminal_deletes_both_events_and_their_text_after_the_wo
         "{shown:?}"
     );
     assert!(shown.contains(&format!("Deleted 1 recorded prompt(s) and 1 recorded tool result(s).\nReminder evt_dl_1: was fired by cc-tool-t1, now dormant.\n{CLEAN}")), "{shown:?}");
-    assert!(shown.contains("the copy Claude Code already sent to the model provider"), "{shown:?}");
-    assert!(shown.contains("kept in plain text under ~/.claude/projects for 30 days by default"), "{shown:?}");
+    assert!(before_receipt(&shown).contains("the copy Claude Code already sent to the model provider"), "{shown:?}");
+    assert!(before_receipt(&shown).contains("kept in plain text under ~/.claude/projects for 30 days by default"), "{shown:?}");
     assert!(before_receipt(&shown).ends_with("Recording goes on: events recorded after this are kept.\n"), "{shown:?}");
     assert!(!shown.contains(IN_PROMPT) && !shown.contains(IN_TOOL), "{shown:?}");
     assert_eq!(event_ids(&conn), ["evt_dl_1"]);

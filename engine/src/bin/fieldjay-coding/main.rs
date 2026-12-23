@@ -2146,7 +2146,7 @@ mod tests {
         let line = "Kept reminder evt_kc_1 holds its own copy of a piece of the deleted text: dormant, created untrusted, not adopted.\n";
         assert!(shown.contains(&format!("{line}{}", super::NOT_REACHED)), "{shown:?}");
         // What the command does not reach names the facts too.
-        assert!(shown.contains("and the text of reminders and facts.\n"), "{shown:?}");
+        assert!(before_receipt(&shown).contains("and the text of reminders and facts.\n"), "{shown:?}");
         // The reminder that holds none of it is not listed, and the none line is not printed.
         assert!(!shown.contains("evt_sc_1") && !shown.contains(NO_KEPT_COPY), "{shown:?}");
         // Never the reminder's text, its cue word or the deleted text.
