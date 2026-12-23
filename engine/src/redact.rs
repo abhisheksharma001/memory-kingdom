@@ -2455,4 +2455,23 @@ mod tests {
             assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
         }
     }
+
+    #[test]
+    fn f_b11a_a_netrc_entry_s_marker_is_not_matched_again() {
+        // A bare `.netrc` value may start with `[`, but not `[R`, so a
+        // redacted entry matches nothing on a second pass.
+        for done in ["machine h.test login u password [REDACTED]", "$ cat .netrc\ndefault login u password [REDACTED]\n"] {
+            assert_eq!(text_of(done), (done.to_string(), vec![]), "{done:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11a_docker_login_s_dash_p_hides_no_password_flag_before_it() {
+        // Between `docker login` and `-p` only a user name flag or a
+        // registry may stand, so a `--passwd` value there is its own match
+        // and is not skipped (F-51.3b).
+        let v = made_up(125);
+        let input = format!("docker login --passwd {v} -p {v}x registry.example.test");
+        assert!(!text_of(&input).0.contains(&format!("{v} ")), "{input:?}");
+    }
 }
