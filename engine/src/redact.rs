@@ -2061,8 +2061,9 @@ mod tests {
             // A `secret-assignment` value between the program and `-p` goes
             // too: the reason this is a rule of its own.
             (format!("mysql -e \"CREATE USER 'a'@'%' IDENTIFIED BY '{v}'\" -u root -p{v}x"), "mysql -e \"CREATE USER 'a'@'%' IDENTIFIED BY '[REDACTED]'\" -u root -p[REDACTED]".to_string()),
-            // Cost, pinned: a glued `-p` of another command on the same line.
-            ("mysql app; ssh -p2222 host".to_string(), "mysql app; ssh -p[REDACTED] host".to_string()),
+            // A glued `-p` of another command on the same line: a cost until
+            // the attack round, which ends the search at `;`, `&` or `|`.
+            ("mysql app; ssh -p2222 host".to_string(), "mysql app; ssh -p2222 host".to_string()),
         ];
         let near = owned(&[
             "mysql -u root -p app_db",
