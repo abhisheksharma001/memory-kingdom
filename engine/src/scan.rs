@@ -441,6 +441,19 @@ impl WindowIndex {
         newly
     }
 
+    /// Whether `value` holds at least one live window of a deleted body, byte
+    /// for byte. Metadata windows and the controls do not count. It changes
+    /// nothing, so it can be asked of many kept values in turn and each gets
+    /// the same answer; `drop_kept` cannot be used for that, because a window
+    /// it drops for one value is no longer matched for the next.
+    pub fn holds_body_window(&self, value: &[u8]) -> bool {
+        let mut held = false;
+        each_window(value, self.base, self.weight, |h, window| {
+            held = held || self.matches(h, window).any(|i| self.class_of(i) == Class::Body);
+        });
+        held
+    }
+
     fn scan_chunked(&self, reader: &mut dyn Read, chunk: usize) -> io::Result<Counts> {
         let mut counts = Counts::default();
         // `buf` holds the carried overlap, then the new bytes. Every window in it ends in
@@ -1728,5 +1741,33 @@ mod tests {
             started.elapsed(),
             counts.body
         );
+    }
+
+    // ---- IP-8: which kept value holds a window (no drop) ----
+
+    #[test]
+    fn holds_body_window_answers_for_every_kept_value_and_drops_nothing() {
+        let body = fake(51, 24); // windows at 0 and 8
+        let session = fake(52, 20);
+        let mut idx = index(BASE, &[(TextKind::Body, &body), (TextKind::Metadata, &session)]);
+        let quote = [&b"see "[..], &body[4..20], b" again"].concat(); // holds no stride window
+        let first = [&b"a "[..], &body[..WINDOW]].concat();
+        let second = [&body[..WINDOW], &b" b"[..]].concat();
+        // Two kept values that hold the same window both get a yes, asked in turn.
+        assert!(idx.holds_body_window(&first));
+        assert!(idx.holds_body_window(&second));
+        assert!(idx.holds_body_window(&first), "asking again changes nothing");
+        assert_eq!(idx.stats().dropped, 0);
+        assert_eq!(idx.stats().live_body_windows, 2);
+        // A piece of the body that is not one of its windows, a metadata
+        // window, a control, and a value under 16 bytes: no.
+        assert!(!idx.holds_body_window(&quote));
+        assert!(!idx.holds_body_window(&session));
+        assert!(!idx.holds_body_window(&SQLITE_HEADER));
+        assert!(!idx.holds_body_window(&body[..15]));
+        // After the drop, the window is no longer live, so no.
+        idx.drop_kept(&first);
+        assert!(!idx.holds_body_window(&second));
+        assert!(idx.holds_body_window(&body[8..]));
     }
 }

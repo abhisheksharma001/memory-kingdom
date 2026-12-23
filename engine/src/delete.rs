@@ -7,10 +7,10 @@
 //! derived record, by the rebuild's own replay, in the same transaction.
 
 use crate::scan::{IndexBuilder, ScanError, TextKind, WindowIndex, MIN_BASE, WINDOW};
-use crate::{replay_log, RebuildError};
+use crate::{intention_adopted, replay_log, RebuildError};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The kinds the recorder writes (F-51.8b): a typed prompt and a tool's
 /// result. Only these are ever deleted here.
@@ -25,6 +25,32 @@ pub struct DeleteReport {
     pub tool_results: usize,
     /// Every reminder whose state or trigger is not what it was, in id order.
     pub changed: Vec<ReminderChange>,
+    /// Every kept reminder, then every kept fact, of the pair whose own rows
+    /// hold at least one window of a deleted body, each in id order (P13
+    /// feature 2, step 1).
+    pub kept_copies: Vec<KeptCopy>,
+}
+
+/// A kept reminder or fact that holds at least one 16-byte window of a
+/// deleted body (P13 feature 2, step 1). Ids and states only: it carries no
+/// text, cue word, subject or value, and no id of a deleted event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeptCopy {
+    Reminder {
+        intention_id: String,
+        /// The reminder's state after the replay.
+        state: String,
+        /// The trust its create request was stored with: `verified`,
+        /// `observed` or `untrusted` (the agent's).
+        created_trust: String,
+        /// `intention_adopted` for it.
+        adopted: bool,
+    },
+    Fact {
+        fact_id: String,
+        /// No newer fact replaced it (`replaced_by` is empty).
+        current: bool,
+    },
 }
 
 /// One reminder whose `(state, fired_by_event_id)` changed. `None` is a
@@ -153,7 +179,9 @@ fn text_or_blob(value: ValueRef<'_>) -> Option<&[u8]> {
 /// - after the replay, just before the commit: every TEXT and BLOB value of
 ///   every table, and every column of `sqlite_master`, through
 ///   `WindowIndex::drop_kept`, so a window a kept row also holds cannot count
-///   as a find.
+///   as a find; and, just before that drop, the texts of the pair's kept
+///   reminders and facts, to name each one that holds a window of a deleted
+///   body (`DeleteReport::kept_copies`, P13 feature 2, step 1).
 ///
 /// When nothing was deleted the index holds no window of deleted text.
 pub fn delete_and_index(
@@ -224,10 +252,13 @@ pub fn delete_and_index(
     }
     let mut index = builder.build();
     if removed == [0, 0] {
-        return Ok((DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new() }, index));
+        return Ok((DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new(), kept_copies: Vec::new() }, index));
     }
     replay_log(&tx).map_err(DeleteError::Rebuild)?;
     let after = reminder_states(&tx)?;
+    // Before the drop: it removes a window at the first kept value that holds
+    // it, so asked after it, no kept copy would be named.
+    let kept_copies = kept_copies(&tx, principal_id, audience, &index)?;
     drop_kept_values(&tx, &mut index)?;
     tx.commit()?;
     let mut ids: Vec<&String> = before.keys().chain(after.keys()).collect();
@@ -242,7 +273,7 @@ pub fn delete_and_index(
             after: after.get(id).cloned(),
         })
         .collect();
-    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed }, index))
+    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed, kept_copies }, index))
 }
 
 /// A builder with this run's hash base and its negative control, both drawn
@@ -283,6 +314,80 @@ fn drop_kept_values(tx: &Transaction<'_>, index: &mut WindowIndex) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// Every text a reminder of the pair keeps in its own rows, as `(id, text)`:
+/// the create body and its projection copy, the cue words (as given, as
+/// stored, and each indexed word), the `task_scope` copies, and the bodies of
+/// the requests of its own pair that name it (the owner's notes). Another
+/// pair's request can name it too (refused, but stored with its reference);
+/// that note is not the reminder's copy, and is only in the dropped count.
+const REMINDER_TEXTS: &str = "SELECT i.intention_id, v.text FROM intention i JOIN (
+         SELECT intention_id AS id, text FROM intention
+         UNION ALL SELECT intention_id, words FROM intention
+         UNION ALL SELECT intention_id, task_scope FROM intention
+         UNION ALL SELECT event_id, body FROM source_event WHERE kind = 'intention.create'
+         UNION ALL SELECT event_id, words FROM intention_spec
+         UNION ALL SELECT event_id, task_scope FROM intention_spec
+         UNION ALL SELECT event_id, words FROM intention_words_given
+         UNION ALL SELECT intention_id, word FROM intention_word
+         UNION ALL SELECT r.intention_id, e.body FROM intention_ref r
+             JOIN source_event e ON e.event_id = r.event_id
+             JOIN intention j ON j.intention_id = r.intention_id
+                 AND j.principal_id = e.principal_id AND j.audience = e.audience
+     ) v ON v.id = i.intention_id
+     WHERE i.principal_id = ?1 AND i.audience = ?2";
+
+/// Every text a fact of the pair keeps in its own rows, as `(id, text)`: its
+/// subject (in the projection and the log) and its subject words, and its
+/// value (in the projection and the event body).
+const FACT_TEXTS: &str = "SELECT f.fact_id, v.text FROM fact f JOIN (
+         SELECT fact_id AS id, subject AS text FROM fact
+         UNION ALL SELECT fact_id, value FROM fact
+         UNION ALL SELECT event_id, subject FROM fact_spec
+         UNION ALL SELECT fact_id, word FROM fact_cue
+         UNION ALL SELECT event_id, body FROM source_event WHERE kind = 'fact.record'
+     ) v ON v.id = f.fact_id
+     WHERE f.principal_id = ?1 AND f.audience = ?2";
+
+/// The kept reminders and facts of the pair whose own rows hold at least one
+/// window of a deleted body (P13 feature 2, step 1): reminders, then facts,
+/// each in id order. Asked with `holds_body_window`, which drops nothing, so
+/// every kept value that holds a window is found, not only the first. A
+/// metadata window (a session, folder or trace value) does not name one. It
+/// reads the texts inside the transaction and keeps none of them.
+fn kept_copies(
+    tx: &Transaction<'_>,
+    principal_id: &str,
+    audience: &str,
+    index: &WindowIndex,
+) -> Result<Vec<KeptCopy>, rusqlite::Error> {
+    let holding = |sql: &str| -> Result<BTreeSet<String>, rusqlite::Error> {
+        let mut statement = tx.prepare(sql)?;
+        let mut rows = statement.query((principal_id, audience))?;
+        let mut ids = BTreeSet::new();
+        while let Some(row) = rows.next()? {
+            if text_or_blob(row.get_ref(1)?).is_some_and(|text| index.holds_body_window(text)) {
+                ids.insert(row.get(0)?);
+            }
+        }
+        Ok(ids)
+    };
+    let mut copies = Vec::new();
+    for intention_id in holding(REMINDER_TEXTS)? {
+        let (state, created_trust) = tx.query_row(
+            "SELECT state, created_trust FROM intention WHERE intention_id = ?1",
+            [&intention_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let adopted = intention_adopted(tx, principal_id, audience, &intention_id)?;
+        copies.push(KeptCopy::Reminder { intention_id, state, created_trust, adopted });
+    }
+    for fact_id in holding(FACT_TEXTS)? {
+        let current = tx.query_row("SELECT replaced_by IS NULL FROM fact WHERE fact_id = ?1", [&fact_id], |row| row.get(0))?;
+        copies.push(KeptCopy::Fact { fact_id, current });
+    }
+    Ok(copies)
 }
 
 /// Why `VACUUM` did not rebuild the file.
@@ -1081,5 +1186,156 @@ mod tests {
             let scrub = Scrub { vacuum_failed, wal_emptied };
             assert_eq!(worth_another_try(&scrub), again, "{scrub:?}");
         }
+    }
+
+    // ---- IP-8: kept reminders and facts that hold a window of the deleted text ----
+
+    /// The deleted prompt of the IP-8 tests: made-up words, every byte of it
+    /// stored as typed. Its first 16 bytes are one long word, so a cue word
+    /// can be exactly its first window.
+    const COPIED: &str = "zqxjledgerexport moves to the night batch before friday, after the audit";
+
+    /// Not a test. A word reminder `id` of `principal`, created with `trust`.
+    fn remind_as(conn: &rusqlite::Connection, id: &str, text: &str, words: &[&str], trust: SourceTrust, principal: &str) {
+        let cue = IntentionCue::Words { words, task_scope: None, expires_at: None };
+        let event = NewSourceEvent { principal_id: principal, ..request(id, "intention.create", text, trust) };
+        assert_eq!(intend(conn, &event, &cue).expect("intend"), IntendReport::Created);
+    }
+
+    /// Not a test. A fact `id` of the pair with `subject` and `value`.
+    fn fact(conn: &rusqlite::Connection, id: &str, subject: &str, value: &str) {
+        fact_as(conn, id, subject, value, P);
+    }
+
+    /// Not a test. A fact `id` of `principal` and the coding audience.
+    fn fact_as(conn: &rusqlite::Connection, id: &str, subject: &str, value: &str, principal: &str) {
+        use crate::fact::{record_fact, FactReport, NewFact};
+        let event = NewSourceEvent { principal_id: principal, ..request(id, "fact.record", value, SourceTrust::Verified) };
+        let fact = NewFact { event: &event, subject, as_of: "2026-12-01T08:00:00Z" };
+        assert_eq!(record_fact(conn, &fact).expect("record_fact"), FactReport::Recorded);
+    }
+
+    #[test]
+    fn the_report_names_each_kept_reminder_and_fact_that_holds_a_window_of_a_deleted_body_and_no_other() {
+        use super::KeptCopy;
+        let path = path("kept-copies");
+        let conn = open(&path).expect("open");
+        recorded(&conn, Channel::Prompt, "p1", COPIED, P);
+        // Bytes 16 to 40 hold the window at 16; bytes 32 to 56 the one at 32.
+        let (piece, other_piece) = (&COPIED[16..40], &COPIED[32..56]);
+        // Two agent reminders quote the same window; the owner adopts the second.
+        remind_as(&conn, "evt_copy_1", &format!("remember:{piece} please"), &["ledger"], SourceTrust::Untrusted, P);
+        remind_as(&conn, "evt_copy_2", &format!("also{piece}"), &["audit"], SourceTrust::Untrusted, P);
+        let adopt = request("evt_adopt_2", "intention.adopt", "ok", SourceTrust::Verified);
+        crate::adopt_intention(&conn, &adopt, "evt_copy_2").expect("adopt");
+        // An owner reminder whose only copy is a cue word: the first window.
+        remind_as(&conn, "evt_cue", "check the run", &[&COPIED[..16], "nightly"], SourceTrust::Verified, P);
+        // Not listed: a reminder with none of the text, one with a piece that
+        // is not a window, and one of another principal.
+        remind_as(&conn, "evt_other", "rotate the staging keys", &["rotate"], SourceTrust::Verified, P);
+        remind_as(&conn, "evt_offset", &COPIED[4..20], &["offset"], SourceTrust::Untrusted, P);
+        remind_as(&conn, "evt_elsewhere", &format!("x{piece}"), &["elsewhere"], SourceTrust::Untrusted, "another_owner");
+        // A fact whose value holds the window, replaced by one whose value does
+        // not; and a current fact whose subject holds another window.
+        fact(&conn, "fct_old", "ledger export plan", &format!("plan:{piece}"));
+        fact(&conn, "fct_new", "ledger export plan", "ship after the freeze ends");
+        fact(&conn, "fct_subj", &format!("when{other_piece}"), "yes");
+        // Another principal's facts holding the text, current and replaced: not listed.
+        fact_as(&conn, "fct_away_1", "away plan", &format!("plan:{piece}"), "another_owner");
+        fact_as(&conn, "fct_away_2", "away plan", &format!("again:{piece}"), "another_owner");
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        assert_eq!(report.prompts, 1);
+        let reminder = |id: &str, trust: &str, adopted: bool| KeptCopy::Reminder {
+            intention_id: id.to_string(),
+            state: "dormant".to_string(),
+            created_trust: trust.to_string(),
+            adopted,
+        };
+        assert_eq!(
+            report.kept_copies,
+            vec![
+                reminder("evt_copy_1", "untrusted", false),
+                reminder("evt_copy_2", "untrusted", true),
+                reminder("evt_cue", "verified", false),
+                KeptCopy::Fact { fact_id: "fct_old".to_string(), current: false },
+                KeptCopy::Fact { fact_id: "fct_subj".to_string(), current: true },
+            ]
+        );
+        drop(conn);
+        remove(&path);
+    }
+
+    #[test]
+    fn nothing_deleted_lists_no_kept_copy() {
+        let path = path("kept-none");
+        let conn = open(&path).expect("open");
+        remind_as(&conn, "evt_copy_1", COPIED, &["ledger"], SourceTrust::Untrusted, P);
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        assert_eq!((report.prompts, report.kept_copies.len()), (0, 0));
+        drop(conn);
+        remove(&path);
+    }
+
+    #[test]
+    fn every_verbatim_copy_of_23_bytes_of_a_stored_body_is_named_at_any_offset() {
+        // Windows start every 8 bytes (and one ends at the last byte), so a
+        // copy of 23 bytes holds a whole window wherever it starts; a copy of
+        // 22 bytes that starts one byte after a window does not.
+        use super::KeptCopy;
+        let path = path("kept-23");
+        let conn = open(&path).expect("open");
+        recorded(&conn, Channel::Prompt, "p1", COPIED, P);
+        let mut expected = Vec::new();
+        for offset in 0..=COPIED.len() - 23 {
+            let id = format!("evt_g_{offset:02}");
+            remind_as(&conn, &id, &format!("<{}>", &COPIED[offset..offset + 23]), &["slice"], SourceTrust::Untrusted, P);
+            expected.push(id);
+        }
+        remind_as(&conn, "evt_short", &format!("<{}>", &COPIED[1..23]), &["short"], SourceTrust::Untrusted, P);
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        let named: Vec<String> = report
+            .kept_copies
+            .iter()
+            .map(|copy| match copy {
+                KeptCopy::Reminder { intention_id, .. } => intention_id.clone(),
+                KeptCopy::Fact { fact_id, .. } => fact_id.clone(),
+            })
+            .collect();
+        assert_eq!(named, expected);
+        drop(conn);
+        remove(&path);
+    }
+
+    #[test]
+    fn a_request_note_names_its_reminder_only_when_the_request_is_of_the_reminders_own_pair() {
+        use super::KeptCopy;
+        let path = path("kept-notes");
+        let conn = open(&path).expect("open");
+        recorded(&conn, Channel::Prompt, "p1", COPIED, P);
+        let piece = &COPIED[16..40];
+        remind(&conn, "evt_note_own", "check the night run", &["night"]);
+        remind(&conn, "evt_note_away", "check the day run", &["day"]);
+        // The owner's own note on a request quotes the text: the reminder holds a copy.
+        let adopt = request("evt_note_adopt", "intention.adopt", piece, SourceTrust::Verified);
+        crate::adopt_intention(&conn, &adopt, "evt_note_own").expect("adopt");
+        // Another principal's ack names our reminder and quotes the text: it is
+        // refused, but stored with its reference; it is not our reminder's copy.
+        let ack = NewSourceEvent { principal_id: "another_owner", ..request("evt_note_ack", "intention.ack", piece, SourceTrust::Verified) };
+        assert!(matches!(
+            ack_intention(&conn, &ack, "evt_note_away").expect("ack"),
+            crate::RequestReport::Refused(crate::RequestRefusal::NotFound)
+        ));
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        assert_eq!(
+            report.kept_copies,
+            vec![KeptCopy::Reminder {
+                intention_id: "evt_note_own".to_string(),
+                state: "dormant".to_string(),
+                created_trust: "verified".to_string(),
+                adopted: true,
+            }]
+        );
+        drop(conn);
+        remove(&path);
     }
 }
