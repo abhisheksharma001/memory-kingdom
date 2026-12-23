@@ -53,7 +53,10 @@
 //! compacts, so running the same command again finishes an earlier run that
 //! could not. After a delete it scans `coding.db`, `coding.db-wal` and
 //! `coding.db-shm` for windows of the deleted text (P13 feature 1, IP-5) and
-//! prints counts and file names only. Exit 0 when compaction completed, the
+//! prints counts and file names only. It then names, by id and state only,
+//! each kept reminder and fact that still holds a window of the deleted text
+//! (P13 feature 2, IP-8); that list changes neither the exit code nor the
+//! clean line. Exit 0 when compaction completed, the
 //! scan found no window of the deleted text or of its row's trace, session
 //! and task values, and its controls held; 1 otherwise. The clean line is
 //! printed only over such a scan that searched for at least one window of a
@@ -90,7 +93,7 @@
 //! calls it.
 
 use fieldjay_engine::delete::{
-    delete_and_index, recorded_counts, scrub_file_retrying, DeleteError, Scrub, ScrubFailure,
+    delete_and_index, recorded_counts, scrub_file_retrying, DeleteError, KeptCopy, Scrub, ScrubFailure,
 };
 use fieldjay_engine::scan::{verify_index, Files, Verdict, WindowIndex};
 use fieldjay_engine::RebuildError;
@@ -694,6 +697,33 @@ fn scan_lines(verdict: &Verdict) -> String {
     text
 }
 
+/// One line per kept reminder and fact that still holds a window of the
+/// deleted text, or one line saying none does (P13 feature 2, step 1). Ids
+/// and states only: never a text, cue word, subject or value (P13 rule 3).
+fn kept_copy_lines(copies: &[KeptCopy]) -> String {
+    if copies.is_empty() {
+        return String::from("No kept reminder or fact holds a 16-byte piece of the deleted text. A copy that is reworded, under 16 bytes, or made of too few different characters is not found.\n");
+    }
+    let mut text = String::new();
+    for copy in copies {
+        text += &match copy {
+            KeptCopy::Reminder { intention_id, state, created_trust, adopted } => format!(
+                "Kept reminder {} still holds a piece of the deleted text: {}, created {}, {}.\n",
+                intention_id.escape_debug(),
+                state.escape_debug(),
+                created_trust.escape_debug(),
+                if *adopted { "adopted" } else { "not adopted" }
+            ),
+            KeptCopy::Fact { fact_id, current } => format!(
+                "Kept fact {} still holds a piece of the deleted text: {}.\n",
+                fact_id.escape_debug(),
+                if *current { "current" } else { "replaced" }
+            ),
+        };
+    }
+    text
+}
+
 /// Show how many recorded events `what` (`recorded`, or one event id) names,
 /// ask for `what` again on `input`, then delete, scrub, scan, and print the
 /// receipt. `Ok(true)` when compaction completed and the scan passed. When
@@ -791,6 +821,9 @@ fn delete_with_pause(
             }
             Err(_) => writeln!(out, "Not clean: the scan could not read the files, so it cannot show that the deleted text is gone.").map_err(shown)?,
         }
+        // Information only: a kept copy is not residue of what was deleted,
+        // so it changes neither the exit code nor the clean line.
+        write!(out, "{}", kept_copy_lines(&report.kept_copies)).map_err(shown)?;
         write!(out, "{NOT_REACHED}").map_err(shown)?;
         return Ok(passed);
     }

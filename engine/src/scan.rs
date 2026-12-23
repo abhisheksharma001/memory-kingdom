@@ -447,8 +447,11 @@ impl WindowIndex {
     /// the same answer; `drop_kept` cannot be used for that, because a window
     /// it drops for one value is no longer matched for the next.
     pub fn holds_body_window(&self, value: &[u8]) -> bool {
-        let _ = value;
-        false
+        let mut held = false;
+        each_window(value, self.base, self.weight, |h, window| {
+            held = held || self.matches(h, window).any(|i| self.class_of(i) == Class::Body);
+        });
+        held
     }
 
     fn scan_chunked(&self, reader: &mut dyn Read, chunk: usize) -> io::Result<Counts> {

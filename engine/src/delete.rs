@@ -7,10 +7,10 @@
 //! derived record, by the rebuild's own replay, in the same transaction.
 
 use crate::scan::{IndexBuilder, ScanError, TextKind, WindowIndex, MIN_BASE, WINDOW};
-use crate::{replay_log, RebuildError};
+use crate::{intention_adopted, replay_log, RebuildError};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The kinds the recorder writes (F-51.8b): a typed prompt and a tool's
 /// result. Only these are ever deleted here.
@@ -179,7 +179,9 @@ fn text_or_blob(value: ValueRef<'_>) -> Option<&[u8]> {
 /// - after the replay, just before the commit: every TEXT and BLOB value of
 ///   every table, and every column of `sqlite_master`, through
 ///   `WindowIndex::drop_kept`, so a window a kept row also holds cannot count
-///   as a find.
+///   as a find; and, just before that drop, the texts of the pair's kept
+///   reminders and facts, to name each one that holds a window of a deleted
+///   body (`DeleteReport::kept_copies`, P13 feature 2, step 1).
 ///
 /// When nothing was deleted the index holds no window of deleted text.
 pub fn delete_and_index(
@@ -254,6 +256,9 @@ pub fn delete_and_index(
     }
     replay_log(&tx).map_err(DeleteError::Rebuild)?;
     let after = reminder_states(&tx)?;
+    // Before the drop: it removes a window at the first kept value that holds
+    // it, so asked after it, no kept copy would be named.
+    let kept_copies = kept_copies(&tx, principal_id, audience, &index)?;
     drop_kept_values(&tx, &mut index)?;
     tx.commit()?;
     let mut ids: Vec<&String> = before.keys().chain(after.keys()).collect();
@@ -268,7 +273,7 @@ pub fn delete_and_index(
             after: after.get(id).cloned(),
         })
         .collect();
-    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed, kept_copies: Vec::new() }, index))
+    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed, kept_copies }, index))
 }
 
 /// A builder with this run's hash base and its negative control, both drawn
@@ -309,6 +314,75 @@ fn drop_kept_values(tx: &Transaction<'_>, index: &mut WindowIndex) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// Every text a reminder of the pair keeps in its own rows, as `(id, text)`:
+/// the create body and its projection copy, the cue words (as given, as
+/// stored, and each indexed word), the `task_scope` copies, and the bodies of
+/// the requests that name it (the owner's notes).
+const REMINDER_TEXTS: &str = "SELECT i.intention_id, v.text FROM intention i JOIN (
+         SELECT intention_id AS id, text FROM intention
+         UNION ALL SELECT intention_id, words FROM intention
+         UNION ALL SELECT intention_id, task_scope FROM intention
+         UNION ALL SELECT event_id, body FROM source_event WHERE kind = 'intention.create'
+         UNION ALL SELECT event_id, words FROM intention_spec
+         UNION ALL SELECT event_id, task_scope FROM intention_spec
+         UNION ALL SELECT event_id, words FROM intention_words_given
+         UNION ALL SELECT intention_id, word FROM intention_word
+         UNION ALL SELECT r.intention_id, e.body FROM intention_ref r JOIN source_event e ON e.event_id = r.event_id
+     ) v ON v.id = i.intention_id
+     WHERE i.principal_id = ?1 AND i.audience = ?2";
+
+/// Every text a fact of the pair keeps in its own rows, as `(id, text)`: its
+/// subject (in the projection and the log) and its subject words, and its
+/// value (in the projection and the event body).
+const FACT_TEXTS: &str = "SELECT f.fact_id, v.text FROM fact f JOIN (
+         SELECT fact_id AS id, subject AS text FROM fact
+         UNION ALL SELECT fact_id, value FROM fact
+         UNION ALL SELECT event_id, subject FROM fact_spec
+         UNION ALL SELECT fact_id, word FROM fact_cue
+         UNION ALL SELECT event_id, body FROM source_event WHERE kind = 'fact.record'
+     ) v ON v.id = f.fact_id
+     WHERE f.principal_id = ?1 AND f.audience = ?2";
+
+/// The kept reminders and facts of the pair whose own rows hold at least one
+/// window of a deleted body (P13 feature 2, step 1): reminders, then facts,
+/// each in id order. Asked with `holds_body_window`, which drops nothing, so
+/// every kept value that holds a window is found, not only the first. A
+/// metadata window (a session, folder or trace value) does not name one. It
+/// reads the texts inside the transaction and keeps none of them.
+fn kept_copies(
+    tx: &Transaction<'_>,
+    principal_id: &str,
+    audience: &str,
+    index: &WindowIndex,
+) -> Result<Vec<KeptCopy>, rusqlite::Error> {
+    let holding = |sql: &str| -> Result<BTreeSet<String>, rusqlite::Error> {
+        let mut statement = tx.prepare(sql)?;
+        let mut rows = statement.query((principal_id, audience))?;
+        let mut ids = BTreeSet::new();
+        while let Some(row) = rows.next()? {
+            if text_or_blob(row.get_ref(1)?).is_some_and(|text| index.holds_body_window(text)) {
+                ids.insert(row.get(0)?);
+            }
+        }
+        Ok(ids)
+    };
+    let mut copies = Vec::new();
+    for intention_id in holding(REMINDER_TEXTS)? {
+        let (state, created_trust) = tx.query_row(
+            "SELECT state, created_trust FROM intention WHERE intention_id = ?1",
+            [&intention_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let adopted = intention_adopted(tx, principal_id, audience, &intention_id)?;
+        copies.push(KeptCopy::Reminder { intention_id, state, created_trust, adopted });
+    }
+    for fact_id in holding(FACT_TEXTS)? {
+        let current = tx.query_row("SELECT replaced_by IS NULL FROM fact WHERE fact_id = ?1", [&fact_id], |row| row.get(0))?;
+        copies.push(KeptCopy::Fact { fact_id, current });
+    }
+    Ok(copies)
 }
 
 /// Why `VACUUM` did not rebuild the file.
