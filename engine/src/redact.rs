@@ -2474,4 +2474,22 @@ mod tests {
         let input = format!("docker login --passwd {v} -p {v}x registry.example.test");
         assert!(!text_of(&input).0.contains(&format!("{v} ")), "{input:?}");
     }
+
+    #[test]
+    fn f_b11a_mysql_after_a_trace_or_prompt_mark_goes() {
+        // The replay of the attack round's cases found `set -x` output in a
+        // tool's stderr (`+ mysql -uroot -p…`) stored after the R1 fix: a
+        // shell's trace mark and its prompts (`$`, `%`, `#`, `>`) start a
+        // command too.
+        let v = made_up(126);
+        for (input, output) in [
+            (format!("mysql: [Warning] Using a password on the command line interface can be insecure.\n+ mysql -uroot -p{v} app"), "mysql: [Warning] Using a password on the command line interface can be insecure.\n+ mysql -uroot -p[REDACTED] app".to_string()),
+            (format!("++ mysqldump -p{v} app"), "++ mysqldump -p[REDACTED] app".to_string()),
+            (format!("% mariadb -p{v} app"), "% mariadb -p[REDACTED] app".to_string()),
+            (format!("# mysql -u root -p{v}"), "# mysql -u root -p[REDACTED]".to_string()),
+            (format!("> mysql -u root -p{v}"), "> mysql -u root -p[REDACTED]".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (output, vec![("mysql-password", 1)]), "{input:?}");
+        }
+    }
 }
