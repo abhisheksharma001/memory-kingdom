@@ -29,6 +29,10 @@ pub struct DeleteReport {
     /// hold at least one window of a deleted body, each in id order (P13
     /// feature 2, step 1).
     pub kept_copies: Vec<KeptCopy>,
+    /// Recorded events the age limit of `delete_older_and_index` reached but
+    /// kept, because a reminder still `fired` has a fire row of them (P13
+    /// feature 3); 0 for a delete with no age limit.
+    pub kept_for_open_reminders: usize,
 }
 
 /// A kept reminder or fact that holds at least one 16-byte window of a
@@ -75,6 +79,9 @@ pub enum DeleteError {
     /// The deleted text could not be indexed for the scan (a text over 4 GiB,
     /// or more than 2^32 texts); nothing was deleted.
     Scan(ScanError),
+    /// The age limit is not a UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`;
+    /// nothing was deleted.
+    BadCutoff,
     Sql(rusqlite::Error),
 }
 
@@ -93,17 +100,118 @@ pub fn recorded_counts(
     audience: &str,
     only: Option<&str>,
 ) -> Result<(usize, usize), rusqlite::Error> {
+    taken_counts(conn, principal_id, audience, only, None)
+}
+
+/// The events of a reminder still `fired` that has a fire row of them: the
+/// age-limited delete keeps these (P13 feature 3). Every such event, the
+/// first fire of a reminder re-armed and fired again included.
+const OPEN_FIRES: &str = "SELECT f.event_id FROM intention_fire f
+     JOIN intention i ON i.intention_id = f.intention_id WHERE i.state = 'fired'";
+
+/// The rows of `source_event` a delete takes: of the pair (?1, ?2), of kind
+/// ?3 or ?4, and every one, or the one ?5 names, or with ?6 those stored
+/// (`recorded_at`) before ?6 that `OPEN_FIRES` does not hold. The count, the
+/// read of the text and the delete all use it, so they take the same rows.
+fn taken() -> String {
+    format!(
+        "principal_id = ?1 AND audience = ?2 AND kind IN (?3, ?4)
+           AND (?5 IS NULL OR event_id = ?5)
+           AND (?6 IS NULL OR (recorded_at < ?6 AND event_id NOT IN ({OPEN_FIRES})))"
+    )
+}
+
+/// `(prompts, tool_results)` the rows `taken` names.
+fn taken_counts(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    only: Option<&str>,
+    before: Option<&str>,
+) -> Result<(usize, usize), rusqlite::Error> {
+    let sql = format!("SELECT COUNT(*) FROM source_event WHERE {}", taken());
     let count = |kind: &str| {
-        conn.query_row(
-            "SELECT COUNT(*) FROM source_event
-             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
-               AND (?4 IS NULL OR event_id = ?4)",
-            (principal_id, audience, kind, only),
-            |row| row.get::<_, i64>(0),
-        )
-        .map(|n| n as usize)
+        conn.query_row(&sql, (principal_id, audience, kind, kind, only, before), |row| row.get::<_, i64>(0))
+            .map(|n| n as usize)
     };
     Ok((count(RECORDED_KINDS[0])?, count(RECORDED_KINDS[1])?))
+}
+
+/// Recorded events of the pair stored before `before` that `OPEN_FIRES`
+/// holds: the ones the age-limited delete keeps.
+fn kept_for_open(conn: &Connection, principal_id: &str, audience: &str, before: &str) -> Result<usize, rusqlite::Error> {
+    conn.query_row(
+        &format!(
+            "SELECT COUNT(*) FROM source_event
+             WHERE principal_id = ?1 AND audience = ?2 AND kind IN (?3, ?4)
+               AND recorded_at < ?5 AND event_id IN ({OPEN_FIRES})"
+        ),
+        (principal_id, audience, RECORDED_KINDS[0], RECORDED_KINDS[1], before),
+        |row| row.get::<_, i64>(0),
+    )
+    .map(|n| n as usize)
+}
+
+/// `before` is a UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`: SQLite's
+/// `strftime` gives back the same text, the form `recorded_at` is stored in,
+/// so the text comparison of `taken` orders by time.
+fn check_before(conn: &Connection, before: &str) -> Result<(), DeleteError> {
+    let normal: Option<String> =
+        conn.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1)", [before], |row| row.get(0))?;
+    if normal.as_deref() == Some(before) {
+        Ok(())
+    } else {
+        Err(DeleteError::BadCutoff)
+    }
+}
+
+/// What `delete_older_and_index` with the same `before` would do now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OlderCounts {
+    /// `coding.prompt` events it would remove.
+    pub prompts: usize,
+    /// `coding.tool_output` events it would remove.
+    pub tool_results: usize,
+    /// Events stored before `before` that it would keep, because a reminder
+    /// still `fired` has a fire row of them.
+    pub kept_for_open_reminders: usize,
+}
+
+/// How many recorded events of the pair `delete_older_and_index` with the
+/// same `before` would remove now, and how many stored before it it would
+/// keep. `before` must be a UTC time in the form `YYYY-MM-DDTHH:MM:SSZ`, or
+/// `BadCutoff`. Writes nothing; reads no clock.
+pub fn older_counts(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    before: &str,
+) -> Result<OlderCounts, DeleteError> {
+    check_before(conn, before)?;
+    let (prompts, tool_results) = taken_counts(conn, principal_id, audience, None, Some(before))?;
+    let kept_for_open_reminders = kept_for_open(conn, principal_id, audience, before)?;
+    Ok(OlderCounts { prompts, tool_results, kept_for_open_reminders })
+}
+
+/// `delete_and_index` for the recorded events of the pair stored
+/// (`recorded_at`) before `before`, a UTC time in the form
+/// `YYYY-MM-DDTHH:MM:SSZ` the caller reads from the clock (P13 feature 3).
+/// An event that fired a reminder still `fired` (one that has a fire row of
+/// it) is kept, so that reminder keeps its fire and stays due, and the kept
+/// ones are counted in `DeleteReport::kept_for_open_reminders`. Every other
+/// step is `delete_and_index`'s, in the same one transaction: an event that
+/// fired a reminder now acknowledged, cancelled or re-armed goes, and the
+/// reminder keeps its state; a kept event's text is a kept value, so a
+/// window it holds is dropped, not searched for. Not a time in that form is
+/// `BadCutoff`, and nothing is deleted.
+pub fn delete_older_and_index(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    before: &str,
+) -> Result<(DeleteReport, WindowIndex), DeleteError> {
+    check_before(conn, before)?;
+    delete_taken(conn, principal_id, audience, None, Some(before))
 }
 
 /// Each reminder's `(state, fired_by_event_id)`, by id.
@@ -190,6 +298,17 @@ pub fn delete_and_index(
     audience: &str,
     only: Option<&str>,
 ) -> Result<(DeleteReport, WindowIndex), DeleteError> {
+    delete_taken(conn, principal_id, audience, only, None)
+}
+
+/// `delete_and_index` of the rows `taken` names, with `limit` as its ?6.
+fn delete_taken(
+    conn: &Connection,
+    principal_id: &str,
+    audience: &str,
+    only: Option<&str>,
+    limit: Option<&str>,
+) -> Result<(DeleteReport, WindowIndex), DeleteError> {
     conn.execute_batch("PRAGMA secure_delete = ON")?;
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     if let Some(event_id) = only {
@@ -209,12 +328,9 @@ pub fn delete_and_index(
     let before = reminder_states(&tx)?;
     let mut builder = index_builder(&tx)?;
     {
-        let mut statement = tx.prepare(
-            "SELECT body, trace_ids, session_id, task_id FROM source_event
-             WHERE principal_id = ?1 AND audience = ?2 AND kind IN (?3, ?4)
-               AND (?5 IS NULL OR event_id = ?5)",
-        )?;
-        let mut rows = statement.query((principal_id, audience, RECORDED_KINDS[0], RECORDED_KINDS[1], only))?;
+        let mut statement =
+            tx.prepare(&format!("SELECT body, trace_ids, session_id, task_id FROM source_event WHERE {}", taken()))?;
+        let mut rows = statement.query((principal_id, audience, RECORDED_KINDS[0], RECORDED_KINDS[1], only, limit))?;
         while let Some(row) = rows.next()? {
             for (column, kind) in [(0, TextKind::Body), (1, TextKind::Metadata), (2, TextKind::Metadata), (3, TextKind::Metadata)] {
                 if let Some(bytes) = text_or_blob(row.get_ref(column)?) {
@@ -223,20 +339,23 @@ pub fn delete_and_index(
             }
         }
     }
+    // Read before the delete; the delete changes no reminder's state, so the
+    // same rows stay out of `taken` until the replay.
+    let kept_for_open_reminders = match limit {
+        Some(limit) => kept_for_open(&tx, principal_id, audience, limit)?,
+        None => 0,
+    };
     let mut removed = [0usize; 2];
     for (n, kind) in RECORDED_KINDS.iter().enumerate() {
+        // An event `taken` names has no fire row of a reminder still `fired`,
+        // so removing its fire rows changes which rows `taken` names for none.
         tx.execute(
-            "DELETE FROM intention_fire WHERE event_id IN (
-                 SELECT event_id FROM source_event
-                 WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
-                   AND (?4 IS NULL OR event_id = ?4))",
-            (principal_id, audience, kind, only),
+            &format!("DELETE FROM intention_fire WHERE event_id IN (SELECT event_id FROM source_event WHERE {})", taken()),
+            (principal_id, audience, kind, kind, only, limit),
         )?;
         removed[n] = tx.execute(
-            "DELETE FROM source_event
-             WHERE principal_id = ?1 AND audience = ?2 AND kind = ?3
-               AND (?4 IS NULL OR event_id = ?4)",
-            (principal_id, audience, kind, only),
+            &format!("DELETE FROM source_event WHERE {}", taken()),
+            (principal_id, audience, kind, kind, only, limit),
         )?;
     }
     let kept: Option<Vec<u8>> = tx
@@ -252,7 +371,10 @@ pub fn delete_and_index(
     }
     let mut index = builder.build();
     if removed == [0, 0] {
-        return Ok((DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new(), kept_copies: Vec::new() }, index));
+        return Ok((
+            DeleteReport { prompts: 0, tool_results: 0, changed: Vec::new(), kept_copies: Vec::new(), kept_for_open_reminders },
+            index,
+        ));
     }
     replay_log(&tx).map_err(DeleteError::Rebuild)?;
     let after = reminder_states(&tx)?;
@@ -273,7 +395,7 @@ pub fn delete_and_index(
             after: after.get(id).cloned(),
         })
         .collect();
-    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed, kept_copies }, index))
+    Ok((DeleteReport { prompts: removed[0], tool_results: removed[1], changed, kept_copies, kept_for_open_reminders }, index))
 }
 
 /// A builder with this run's hash base and its negative control, both drawn
@@ -1337,5 +1459,226 @@ mod tests {
         );
         drop(conn);
         remove(&path);
+    }
+
+    // ---- IP-12: delete recorded events older than a limit, never one an open reminder needs ----
+
+    /// The age limit of the IP-12 tests, and a store time well before it.
+    const LIMIT: &str = "2026-06-01T00:00:00Z";
+    const OLD: &str = "2026-01-01T00:00:00Z";
+
+    /// Not a test. Sets the store time of event `id`, as if SQLite had stored it then.
+    fn stored_at(conn: &rusqlite::Connection, id: &str, at: &str) {
+        let changed = conn.execute("UPDATE source_event SET recorded_at = ?1 WHERE event_id = ?2", (at, id)).expect("update");
+        assert_eq!(changed, 1, "{id}");
+    }
+
+    /// Not a test. A verified request of `kind` on reminder `target`.
+    fn requested(conn: &rusqlite::Connection, id: &str, kind: &str, target: &str) {
+        let event = request(id, kind, "", SourceTrust::Verified);
+        let call = match kind {
+            "intention.ack" => crate::ack_intention,
+            "intention.cancel" => crate::cancel_intention,
+            _ => crate::rearm_intention,
+        };
+        assert_eq!(call(conn, &event, target).expect(kind), crate::RequestReport::Accepted, "{kind} {target}");
+    }
+
+    #[test]
+    fn an_old_event_that_fired_an_open_reminder_is_kept_and_the_reminder_stays_due() {
+        use super::{delete_older_and_index, older_counts, OlderCounts};
+        let path = path("older-open");
+        let conn = open(&path).expect("open");
+        remind(&conn, "evt_open", "check the migration", &["deploy", "staging"]);
+        remind(&conn, "evt_acked", "renew the cert", &["renew"]);
+        remind(&conn, "evt_cancelled", "rotate the keys", &["rotate"]);
+        recorded(&conn, Channel::Prompt, "p_open", "deploy staging now", P);
+        recorded(&conn, Channel::Prompt, "p_ack", "renew it", P);
+        requested(&conn, "evt_ack", "intention.ack", "evt_acked");
+        recorded(&conn, Channel::Tool, "t_cancel", "rotate them", P);
+        requested(&conn, "evt_cancel", "intention.cancel", "evt_cancelled");
+        recorded(&conn, Channel::Tool, "t_plain", "nothing here", P);
+        recorded(&conn, Channel::Prompt, "p_edge", "stored at the limit", P);
+        recorded(&conn, Channel::Prompt, "p_young", "stored after the limit", P);
+        for id in ["cc-prompt-p_open", "cc-prompt-p_ack", "cc-tool-t_cancel", "cc-tool-t_plain"] {
+            stored_at(&conn, id, OLD);
+        }
+        // "Older than" is strict: an event stored at the limit stays.
+        stored_at(&conn, "cc-prompt-p_edge", LIMIT);
+        stored_at(&conn, "cc-prompt-p_young", "2026-06-01T00:00:01Z");
+        assert_eq!(state(&conn, "evt_open"), ("fired".to_string(), Some("cc-prompt-p_open".to_string())));
+        let counts = older_counts(&conn, P, A, LIMIT).expect("counts");
+        assert_eq!(counts, OlderCounts { prompts: 1, tool_results: 2, kept_for_open_reminders: 1 });
+        let (report, _index) = delete_older_and_index(&conn, P, A, LIMIT).expect("delete");
+        assert_eq!((report.prompts, report.tool_results, report.kept_for_open_reminders), (1, 2, 1));
+        assert_eq!(
+            ids(&conn),
+            ["evt_open", "evt_acked", "evt_cancelled", "cc-prompt-p_open", "evt_ack", "evt_cancel", "cc-prompt-p_edge", "cc-prompt-p_young"]
+        );
+        // The open reminder keeps its fire and stays on the due list.
+        assert_eq!(state(&conn, "evt_open"), ("fired".to_string(), Some("cc-prompt-p_open".to_string())));
+        assert_eq!(fires(&conn), [("cc-prompt-p_open".to_string(), "evt_open".to_string())]);
+        let due = crate::list_due_intentions(&conn, P, A, "2026-12-23T00:00:00Z", 10, 100).expect("due");
+        let open: Vec<_> = due.items.iter().map(|item| (item.intention_id.as_str(), item.reason)).collect();
+        assert_eq!(open, [("evt_open", crate::DueReason::Fired)]);
+        // The closed ones stay closed; only their trigger is gone.
+        assert_eq!(state(&conn, "evt_acked"), ("acked".to_string(), None));
+        assert_eq!(state(&conn, "evt_cancelled"), ("cancelled".to_string(), None));
+        assert_eq!(report.changed.len(), 2);
+        let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live);
+        // Nothing older is left but the one the open reminder needs.
+        assert_eq!(older_counts(&conn, P, A, LIMIT).expect("counts"), OlderCounts { prompts: 0, tool_results: 0, kept_for_open_reminders: 1 });
+        remove(&path);
+    }
+
+    #[test]
+    fn an_old_event_of_a_rearmed_reminder_goes_unless_the_reminder_fired_again() {
+        use super::delete_older_and_index;
+        let path = path("older-rearm");
+        let conn = open(&path).expect("open");
+        // Fired, then re-armed: dormant, so its old trigger can go.
+        remind(&conn, "evt_quiet", "check the migration", &["deploy"]);
+        recorded(&conn, Channel::Prompt, "p1", "deploy one", P);
+        requested(&conn, "evt_rearm_1", "intention.rearm", "evt_quiet");
+        // Fired, re-armed and fired again: every event with a fire row of it
+        // stays while it is fired, the first one too.
+        remind(&conn, "evt_again", "renew the cert", &["renew"]);
+        recorded(&conn, Channel::Prompt, "p2", "renew one", P);
+        requested(&conn, "evt_rearm_2", "intention.rearm", "evt_again");
+        recorded(&conn, Channel::Tool, "t3", "renew two", P);
+        for id in ["cc-prompt-p1", "cc-prompt-p2", "cc-tool-t3"] {
+            stored_at(&conn, id, OLD);
+        }
+        let (report, _index) = delete_older_and_index(&conn, P, A, LIMIT).expect("delete");
+        assert_eq!((report.prompts, report.tool_results, report.kept_for_open_reminders), (1, 0, 2));
+        assert!(!ids(&conn).contains(&"cc-prompt-p1".to_string()));
+        assert_eq!(state(&conn, "evt_quiet"), ("dormant".to_string(), None));
+        assert_eq!(state(&conn, "evt_again"), ("fired".to_string(), Some("cc-tool-t3".to_string())));
+        assert!(report.changed.is_empty(), "{:?}", report.changed);
+        remove(&path);
+    }
+
+    #[test]
+    fn an_age_limit_deletes_only_the_pairs_own_old_events() {
+        use super::{delete_older_and_index, older_counts, OlderCounts};
+        let path = path("older-pair");
+        let conn = open(&path).expect("open");
+        recorded(&conn, Channel::Prompt, "p_mine", "old and mine", P);
+        // Same audience, another principal; same principal, another audience.
+        recorded(&conn, Channel::Prompt, "p_principal", "old of another principal", "another_owner");
+        recorded_in(&conn, Channel::Tool, "t_audience", "old of another audience", P, "light-harness");
+        // Another principal's open reminder, fired by its own old event: not
+        // counted as kept for this pair.
+        let other = NewSourceEvent { principal_id: "another_owner", ..request("evt_ro", "intention.create", "elsewhere", SourceTrust::Verified) };
+        let cue = IntentionCue::Words { words: &["principal"], task_scope: None, expires_at: None };
+        assert_eq!(intend(&conn, &other, &cue).expect("intend"), IntendReport::Created);
+        recorded(&conn, Channel::Tool, "t_principal", "a principal note", "another_owner");
+        for id in ["cc-prompt-p_mine", "cc-prompt-p_principal", "cc-tool-t_audience", "cc-tool-t_principal"] {
+            stored_at(&conn, id, OLD);
+        }
+        assert_eq!(older_counts(&conn, P, A, LIMIT).expect("counts"), OlderCounts { prompts: 1, tool_results: 0, kept_for_open_reminders: 0 });
+        let (report, _index) = delete_older_and_index(&conn, P, A, LIMIT).expect("delete");
+        assert_eq!((report.prompts, report.tool_results, report.kept_for_open_reminders), (1, 0, 0));
+        assert_eq!(ids(&conn), ["cc-prompt-p_principal", "cc-tool-t_audience", "evt_ro", "cc-tool-t_principal"]);
+        remove(&path);
+    }
+
+    #[test]
+    fn an_age_limit_that_is_not_a_utc_time_deletes_nothing() {
+        use super::{delete_older_and_index, older_counts};
+        let path = path("older-bad");
+        let conn = open(&path).expect("open");
+        recorded(&conn, Channel::Prompt, "p1", "old enough", P);
+        stored_at(&conn, "cc-prompt-p1", OLD);
+        for bad in ["", "yesterday", "2026-13-01T00:00:00Z", "2026-02-30T00:00:00Z", "2026-06-01 00:00:00Z", "2026-06-01T00:00:00"] {
+            assert!(matches!(older_counts(&conn, P, A, bad), Err(DeleteError::BadCutoff)), "{bad:?}");
+            assert!(matches!(delete_older_and_index(&conn, P, A, bad), Err(DeleteError::BadCutoff)), "{bad:?}");
+        }
+        assert_eq!(ids(&conn), ["cc-prompt-p1"]);
+        remove(&path);
+    }
+
+    #[test]
+    fn the_counts_before_an_age_limited_delete_are_what_it_deletes_and_no_open_reminder_loses_its_fire() {
+        use super::{delete_older_and_index, older_counts};
+        const WORDS: [&str; 4] = ["deploy", "staging", "renew", "cert"];
+        for seed in 1..=40u64 {
+            let path = path(&format!("older-prop-{seed}"));
+            let conn = open(&path).expect("open");
+            let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+            let mut reminders = Vec::new();
+            let mut recorded_ids = Vec::new();
+            for step in 0..30 {
+                match rng.below(6) {
+                    0 => {
+                        let word = WORDS[rng.below(4) as usize];
+                        let cue = IntentionCue::Words { words: &[word], task_scope: None, expires_at: None };
+                        let rid = format!("evt_r{step}");
+                        let event = request(&rid, "intention.create", &rid, SourceTrust::Verified);
+                        if intend(&conn, &event, &cue).expect("intend") == IntendReport::Created {
+                            reminders.push(rid);
+                        }
+                    }
+                    1 if !reminders.is_empty() => {
+                        let target = reminders[rng.below(reminders.len() as u64) as usize].clone();
+                        let rid = format!("evt_q{step}");
+                        let kind = ["intention.ack", "intention.cancel", "intention.rearm"][rng.below(3) as usize];
+                        let event = request(&rid, kind, "", SourceTrust::Verified);
+                        let call = match kind {
+                            "intention.ack" => crate::ack_intention,
+                            "intention.cancel" => crate::cancel_intention,
+                            _ => crate::rearm_intention,
+                        };
+                        call(&conn, &event, &target).expect(kind);
+                    }
+                    _ => {
+                        let id = format!("x{step}");
+                        let text = format!("{} {}", WORDS[rng.below(4) as usize], WORDS[rng.below(4) as usize]);
+                        let channel = if rng.below(2) == 0 { Channel::Prompt } else { Channel::Tool };
+                        recorded(&conn, channel, &id, &text, P);
+                        let event_id = match channel {
+                            Channel::Prompt => format!("cc-prompt-{id}"),
+                            Channel::Tool => format!("cc-tool-{id}"),
+                        };
+                        stored_at(&conn, &event_id, if rng.below(3) == 0 { "2026-09-01T00:00:00Z" } else { OLD });
+                        recorded_ids.push(event_id);
+                    }
+                }
+            }
+            let open_reminders = || -> Vec<(String, Option<String>)> {
+                let mut statement = conn
+                    .prepare("SELECT intention_id, fired_by_event_id FROM intention WHERE state = 'fired' ORDER BY intention_id")
+                    .expect("prepare");
+                statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?))).expect("query").collect::<Result<_, _>>().expect("rows")
+            };
+            let fired_before = open_reminders();
+            let counts = older_counts(&conn, P, A, LIMIT).expect("counts");
+            let (report, _index) = delete_older_and_index(&conn, P, A, LIMIT).expect("delete");
+            assert_eq!(
+                (report.prompts, report.tool_results, report.kept_for_open_reminders),
+                (counts.prompts, counts.tool_results, counts.kept_for_open_reminders),
+                "seed {seed}"
+            );
+            // Every open reminder is as it was: same state, same trigger.
+            let fired_after = open_reminders();
+            assert_eq!(fired_after, fired_before, "seed {seed}");
+            // What is left older than the limit is exactly what an open reminder needs.
+            let old_left: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM source_event WHERE kind IN ('coding.prompt', 'coding.tool_output') AND recorded_at < ?1",
+                    [LIMIT],
+                    |row| row.get(0),
+                )
+                .expect("old left");
+            assert_eq!(old_left as usize, report.kept_for_open_reminders, "seed {seed}");
+            let removed = recorded_ids.iter().filter(|id| !ids(&conn).contains(id)).count();
+            assert_eq!(removed, report.prompts + report.tool_results, "seed {seed}");
+            let live = [rows(&conn, "intention"), rows(&conn, "intention_word")];
+            rebuild_intentions(&conn).expect("rebuild");
+            assert_eq!([rows(&conn, "intention"), rows(&conn, "intention_word")], live, "seed {seed}");
+            remove(&path);
+        }
     }
 }
