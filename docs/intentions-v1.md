@@ -250,7 +250,7 @@ Reading the due list writes nothing, so it has no label. Each item shows its own
    - The rule exists because PRD §0 says "no session-transcript store". Typed prompts are still stored as text, which is close to one.
    - A word set cannot show a person why a reminder fired, beyond the words.
    - Sorting hides order, not content: a secret that is one unbroken run of letters and digits survives as one word. Redaction must run first, and the word set is not a secret control.
-   - A word set over 8192 bytes has to drop words, so a cue can be missed. The ticket must say which words are dropped and how the event records it. *(F-51.8a, done; the trace is F-51.8b's)* Words no reminder can match (common words, contraction pieces, words over 64 characters) are dropped first, then the rest is kept in sorted order while it fits; the event's trace records `words`, `unmatchable_dropped`, and `dropped`.
+   - A word set over 8192 bytes has to drop words, so the stored body may hold fewer words than the text. Since bug F-B9 (2026-12-23) cues read the whole redacted text, so a dropped word still cues. The ticket must say which words are dropped and how the event records it. *(F-51.8a, done; the trace is F-51.8b's)* Words no reminder can match (common words, contraction pieces, words over 64 characters) are dropped first, then the rest is kept in sorted order while it fits; the event's trace records `words`, `unmatchable_dropped`, and `dropped`.
 
 **Proposed steps.** F-51 is split as below. The ids are proposed sub-numbers; the planner allocates the final ids, and each step still needs a full ticket in [`steps.md`](steps.md). P10 requires a senior review of every PR ([`prd/index.md`](prd/index.md)). "Owner's go" means a go beyond D-060.
 
