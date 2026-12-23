@@ -305,13 +305,21 @@ const PIECE_MEMBERS: [&str; 9] =
 /// after the edit.
 const WHOLE_FILE_MEMBERS: [&str; 4] = ["originalFile", "content", "original_file", "updated_file"];
 
+/// The member in which a shell command's result shows the files it changed
+/// and their diffs (Claude Code's hooks page, read 2026-12-23; "The field
+/// shape may change"). Its strings are pieces too, but it never has a whole
+/// file beside it, so they are kept out only when the result holds a mark
+/// (attack round on F-B16).
+const SHELL_DIFF_MEMBER: &str = "bashEditDiff";
+
 /// The strings of a tool result that are pieces of a file (bug F-B16), by
 /// the address of their text. Each string of a parsed `Value` has a buffer of
 /// its own, so a leaf that is not empty is a piece when its text starts where
 /// a piece's does; a set keeps the look-up one step for each string.
 #[derive(Default)]
 struct Pieces {
-    /// Every string under a piece member, at any depth.
+    /// Every string under a piece member or the shell diff member, at any
+    /// depth.
     all: HashSet<*const u8>,
     /// The strings under a piece member of an object that has no whole-file
     /// member whose value is a string (an Edit whose `originalFile` is null
@@ -345,7 +353,8 @@ fn find_pieces(value: &Value, in_piece: bool, without_file: bool, pieces: &mut P
             let whole = WHOLE_FILE_MEMBERS.iter().any(|name| map.get(*name).is_some_and(Value::is_string));
             for (name, item) in map {
                 let piece = PIECE_MEMBERS.contains(&name.as_str());
-                find_pieces(item, in_piece || piece, without_file || (piece && !whole), pieces);
+                let shell = name == SHELL_DIFF_MEMBER;
+                find_pieces(item, in_piece || piece || shell, without_file || (piece && !whole), pieces);
             }
         }
         _ => {}
@@ -408,12 +417,15 @@ fn holds_block_mark(mark: BlockMarks) -> bool {
 /// Pieces of a file (bug F-B16, `Pieces`): a piece's words are not stored
 /// when any string or object key of the response holds a block mark
 /// (`holds_block_mark`), or when the piece's object has no whole file as a
-/// string. A piece is still read for all the rest: pass B, rules (i) to
+/// string. A shell command's diff (`SHELL_DIFF_MEMBER`) is kept out only
+/// for a mark. A piece is still read for all the rest: pass B, rules (i) to
 /// (iv), the words pass A takes out, and the counts. Cost, accepted by the
 /// owner (2026-12-23): an Edit of a file that holds any mark, even far from
 /// the edit, stores none of the Edit's new words. A piece shown with no whole
 /// file and no mark at all (a Read of some lines, a Grep line, a shell
-/// command's output) cannot be told from other text and is stored.
+/// command's output or diff) cannot be told from other text and is stored.
+/// Only the member names listed here are known: a piece under any other name
+/// is stored.
 ///
 /// The returned text is meant for `word_set` only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
