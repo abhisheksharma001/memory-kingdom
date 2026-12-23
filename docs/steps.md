@@ -127,6 +127,346 @@ What the bound guards: `event()` in that test starts a clock, runs the program o
 **New check:** (1) `home_folder_is_removed_after_panic` in each of the 8 files: it calls the file's `home("drop-check")` inside `catch_unwind`, writes a file in the folder, checks that the folder is there, panics, and asserts the folder is gone, with the left-behind path in the message. Fails before the fix: yes, in all 8 (each went in its own commit before the fix and failed there; it passes after). (2) After a run in which a test fails on purpose, `$TMPDIR` holds no new folder with these prefixes: 1,723 before and 1,723 after, names identical (a temporary wrong assert in one delete test, not committed); the same run on the file before the fix leaves one folder for each test that ended early.
 **Patch or fix:** fix of the tests: the folder is removed by a `Drop` and not by a call at the end of the body, as F-B4 does for one file; no production line changes. Not fixed by F-B4's PR.
 
+### The whole-project review's fixes (F-B7 to F-B15): build order and shared lines
+
+**F-B6** is taken by open PR #477 (skip a `UserPromptSubmit` input with no `prompt_id`), from another session; it is not on `main`, so its entry is not here. That PR also edits `../engine/src/bin/fieldjay-coding/main.rs` (`record_input`) and adds its entry after F-B5 in this file, so whichever merges second resolves a conflict here and in `main.rs`.
+
+**Source.** The whole-project review of 2026-12-23 (at `102768f`), write-path part, verified by a senior reviewer on a release build with fake secrets and scratch homes. Its findings 1 to 5, 8 and 9 are below, and the cue half of finding 7 is in F-B9; finding 6, the rest of 7, and 10 to 15 are not logged here. Code lines below are at `a806f68`. `recorder.rs`, `redact.rs`, `stored_form.rs`, `fact.rs`, `bin/fieldjay-file/` and the install script are byte-identical between the two; only `bin/fieldjay-coding/main.rs` changed, and its lines were found again.
+
+**Build order (the owner approved it on 2026-12-23):** F-B7, F-B8, F-B9, F-B10, F-B11a, F-B11b, F-B11c, F-B11d, F-B12a, F-B12b, F-B13. One bug, one PR, each with its own senior review. F-B14 and F-B15 are logged, not scheduled. Steps that share a file run one after another, never at once:
+- `../engine/src/recorder.rs`: F-B7, F-B8, F-B9, F-B10 (and F-B15 if scheduled).
+- `../engine/src/redact.rs`: F-B8 (if its builder needs a helper there), F-B11a to F-B11d (and F-B14 if scheduled).
+- `../engine/src/bin/fieldjay-coding/main.rs`: F-B7, F-B9, F-B12a, F-B12b, and open PR #477.
+- `../engine/src/lib.rs`: F-B9.
+- `runbooks/f51-8c/scripts/`: F-B7 only.
+- `../engine/src/bin/fieldjay-file/main.rs`: F-B13 only; it could run beside the others, but the order keeps it last.
+
+**Shared lines for every entry below** (each entry names only what it adds):
+- **Verify (base):** from the repo root, `cargo test --manifest-path engine/Cargo.toml --no-fail-fast -- --test-threads=1` and the same with `--features mcp`; `cargo clippy --manifest-path engine/Cargo.toml --all-targets -- -D warnings` and the same with `--features mcp`; `python3 scripts/check_prd.py` and `python3 scripts/check_claims.py`. A pass: every test passes, the count is `main`'s count plus the new tests and no fewer, clippy prints nothing, both scripts print `ok`.
+- **Locked tests (base):** every file under `../engine/tests/` that exists on `main`, and the `mod tests` block of every source file the step changes (`recorder.rs` from line 368, `redact.rs` from 404, `stored_form.rs` from 144, `lib.rs` from 2449, `bin/fieldjay-coding/main.rs` from 1273, `bin/fieldjay-file/main.rs` from 230, all at `a806f68`). A step may add tests (a new file, or new tests at the end of a block); it may not edit, skip or loosen one. Two checks before the PR: `git diff --name-only --diff-filter=MD origin/main -- engine/tests` prints nothing, and the working standard's block check (section 19 of `mystandard`) prints `locked-ok` for each changed source file.
+- **Mutation testing:** `git diff origin/main.. > git.diff && cargo mutants --in-diff git.diff` on the changed files; every surviving mutant on a changed line gets a test that kills it, or the PR names it as equivalent with one line why.
+- **Secret entries** (F-B8, F-B10, F-B11a to F-B11d) also need a fresh attack agent before the PR: a session that did not build the step tries, with fake values only, to store a planted secret or private block past the new rule. Every leak it finds becomes a test that fails first, or a limit the PR names for the owner.
+- **Fake values only.** Every secret in a test or a PR is built at test time from a prefix and generated characters, as `recorder.rs`' `fake_token` does; no real token, and no whole token written in the source.
+
+### F-B7 — A failed tool call is never recorded: only `PostToolUse` is hooked
+
+**Status:** planned, not built. Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
+**Evidence:** `runbooks/f51-8c/scripts/install.sh:28-34` adds only `UserPromptSubmit` (`event prompt`) and `PostToolUse` (`event tool`). The recorder accepts only those two names: `prepare` refuses any other `hook_event_name` (`../engine/src/recorder.rs:66-72`, `hook_event_name: not the hook this command records`), and `main.rs:146-147` has only the arms `event prompt` and `event tool`. Claude Code's hooks page (https://code.claude.com/docs/en/hooks, page dated 2026-12-22, read live 2026-12-23) says `PostToolUse` "Runs immediately after a tool completes successfully" and `PostToolUseFailure` "Runs when a tool that started executing fails: the tool threw an error, or an MCP tool returned an error result." So failing tests, broken builds, stack traces and MCP error results never reach the recorder, and a reminder cued on a word in them never fires. A count of recent local transcripts found errors are common (about 4% of Bash results). Related: issue #417 ("Check whether a failed tool call's output reaches the recorder"; it answers no, by the hooks page). F-51.8b's planner choice 4 chose not to hook `PostToolUseFailure`.
+**Research (done, latest):** the same page, read live 2026-12-23 (Keenable, `max_age_hours` 0), says, as of 2026-12-23:
+- Input: the same `tool_name` and `tool_input` as `PostToolUse`, plus the top-level fields `error` ("String describing what went wrong. The format depends on the tool that failed"), `is_interrupt` ("Optional boolean"), and `duration_ms` ("Optional"); also `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name` (`"PostToolUseFailure"`), `tool_use_id`, and for an MCP tool an `mcp_server` object. There is no `tool_response`. Example `error`: `"Exit code 1\nError: Cannot find module 'express'"`. For Bash the first line is `Exit code N`, then stdout and stderr interleaved; long strings are cut in the middle around `... [N characters truncated] ...`.
+- Matcher: "Matches on tool name, same values as PreToolUse." It does not fire for calls refused before they run (unknown tool, invalid input, permission denial), nor when a running tool is cancelled.
+- It cannot block: the exit code 2 table says `PostToolUseFailure` | No | "Shows stderr to Claude; the tool already failed". Its only own output field is `additionalContext`; the recorder prints nothing on stdout, so it adds nothing.
+- Also on the page: "In the main conversation, `PostToolUse` hooks from managed settings also run after some failed calls". The owner's hooks are user settings, so this does not apply; if both ever fire for one call they share `tool_use_id`, and the second is already stored.
+**Requirement:** spec section 11 of `intentions-v1.md` (tool output is a coding-agent event); the review's finding 1.
+**Needs first:** nothing.
+**Blocks:** F-B8 (same file, next in the order). F-B10 builds on the same code and reads `tool_input` for this event too.
+**Files:** `../engine/src/recorder.rs` (`Channel`, `prepare`); `../engine/src/bin/fieldjay-coding/main.rs` (the `event` arms at 146-147, the usage lines at 150 and 156, the module doc); `runbooks/f51-8c/scripts/install.sh`, `rollback.sh`, `check8c.py` (new checks only) and `runbooks/f51-8c/RUNBOOK.md`; a new test file `../engine/tests/fieldjay_coding_event_failure.rs` (proposed); `../docs/intentions-v1.md` §11 and `../.claude/CLAUDE.md` (the F-51.8b bullet), one line each. PR #477 also edits `main.rs`.
+**Locked tests:** the base list, and `runbooks/f51-8c/scripts/check8c.py` up to its `print("FAILED:"` line (new checks go just before that line; no existing line changes).
+**Model:** sonnet — the new path reuses the tool path with one string; no new rule. Opus if the builder finds the tool path must change.
+**Senior review:** required — it changes what gets stored (a new hook's text reaches the file) and the owner's settings script.
+**Confidence:** 0.85 — the fields were read live today and the code path is the existing one; not higher because no real `PostToolUseFailure` input has been seen on this machine (the owner's live check does that).
+**Today:** a failed Bash call, a failed Read or an MCP error result stores nothing and leaves no count.
+**Change:**
+1. `recorder.rs`: add `Channel::ToolFailure`. `prepare` expects `hook_event_name` `PostToolUseFailure` for it, kind `coding.tool_output` (not a new kind: `../engine/src/delete.rs:17` `RECORDED_KINDS` lists only `coding.prompt` and `coding.tool_output`, so a new kind would escape `delete recorded`, and `growth` reads `coding.tool_output` for its newest-tool line), event id `cc-tool-<tool_use_id>` (one id space with `PostToolUse`), trace `{"hook":"PostToolUseFailure","tool":<label>,...}`. The skips stay the same (own MCP tool, a command holding `fieldjay-coding`). The one string stored is `error`, read as the only leaf (`Under::Plain`) and passed through `redact_response` and `word_set` exactly as a tool result is. A missing or non-string `error` is refused: `Err("error: missing")`. `is_interrupt` and `duration_ms` are not stored.
+2. `main.rs`: a new arm `["event", "tool-failure"] => event(Channel::ToolFailure)`, and the usage lines name it. Never exit 2.
+3. `install.sh`: `CMD` and the pre-check loop gain `tool-failure`; the pre-check also refuses when the direct run's stderr starts with `usage:` (an older program answers `event tool-failure` with the usage line and exit 1, which passes the current `(1, 1)` check); a third entry `PostToolUseFailure` with `matcher: "*"`, the same handler fields (`timeout` 5, `onFailure` `continue`); the "already installed" check covers all three events. `rollback.sh`: `mine` and the event loop cover `tool-failure` and `PostToolUseFailure`. `check8c.py`: new checks that install adds one `PostToolUseFailure` entry beside the owner's empty one and that rollback restores the original (the existing `base` settings already hold a `PostToolUseFailure` entry). `RUNBOOK.md`: the counts, a failing command in the live check (step 4: `Run python3 -c "import sys; print('zebra failure'); sys.exit(1)"`, expect one `coding.tool_output` row whose body holds `zebra`), and the upgrade path below.
+4. The owner step, after merge (the builder never touches the owner's settings): rebuild and reinstall the program (`cargo install --path engine --bin fieldjay-coding --locked --root ~/.fieldjay`), run the dry run `check8c.py`, then the new `rollback.sh` (which removes the old two hooks), then the new `install.sh` (which adds three), then the live check.
+**Acceptance:**
+- WHEN `fieldjay-coding event tool-failure` reads a `PostToolUseFailure` input for Bash whose `error` is `Exit code 1\nError: Cannot find module 'zebrafish'` THEN it SHALL exit 0 with nothing on stdout and store one `coding.tool_output` event `cc-tool-<tool_use_id>`, labelled `untrusted`, whose body holds `zebrafish` and whose trace holds `"hook":"PostToolUseFailure"`.
+- WHEN the `error` holds a fake GitHub token THEN the stored body and trace SHALL hold no 8 characters in a row of it.
+- WHEN a dormant word reminder of the coding pair waits on `zebrafish` THEN that event SHALL fire it.
+- WHEN `event tool-failure` reads a `PostToolUse` input, or `event tool` reads a `PostToolUseFailure` input THEN it SHALL exit 1 with `hook_event_name: not the hook this command records` and store nothing.
+- WHEN the failed command holds `fieldjay-coding` THEN nothing SHALL be stored and the exit SHALL be 0.
+- WHEN `check8c.py` runs THEN it SHALL print only `ok` lines and `FAILED: none`.
+**Verify:** the base commands; `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_event_failure -- --test-threads=1` passes; `cargo build --release --bin fieldjay-coding` and `python3 docs/runbooks/f51-8c/scripts/check8c.py "$(mktemp -d)" engine/target/release/fieldjay-coding docs/runbooks/f51-8c/scripts/install.sh docs/runbooks/f51-8c/scripts/rollback.sh` prints `FAILED: none`.
+**Break test:** remove the `["event", "tool-failure"]` arm from `main.rs`: the new test that stores `zebrafish` fails (exit 1, usage line). Restore with `git checkout`.
+**Must not:** touch the owner's `~/.claude/settings.json` or `~/.fieldjay`; add an event kind; exit 2 on any path; store `tool_input` (that is F-B10).
+**Serves:** spec §11; the review's finding 1; issue #417.
+**Introduced by:** PR #404, `99b842a` (F-51.8b, planner choice 4: `PostToolUseFailure` not hooked, by design); the install script came with F-51.8c (saved in PR #448, `c1203a0`).
+**Escaped past:** the spec. F-51.8b listed "what not hooking `PostToolUseFailure` costs" as a research question and issue #417 was filed as a nit; no step measured how often calls fail.
+**New check:** `fieldjay_coding_event_failure.rs` (the zebrafish store, the token, the fire, the wrong-hook refusals) and the new `check8c.py` checks. Fails on the introducing sha: yes (the arm does not exist; the input is refused).
+**Patch or fix:** fix — the missing hook and arm are the cause; adding them removes it.
+
+### F-B8 — An unclosed `<private>` tag or a private-key header with no end wipes a whole tool result
+
+**Status:** planned, not built. Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
+**Evidence:** `redact` treats an unclosed `<private>` as running to the end of the text (`../engine/src/redact.rs:383-400`, `strip_private`) and a PEM header with no END line as running to the end (`redact.rs:133`, `pem-private-key`, `|\z`). In a tool result, `redact_response` (`../engine/src/recorder.rs:268-322`) then makes the whole body `[REDACTED]` when any string ends inside a block and another string is not empty (`several` at 280, `split` at 281 and 288, the return at 306-308). Seen by the review (release build, Read-shaped inputs): a Read of `../engine/src/redact.rs` stores the body `redacted` (trace words 1, `private-tag` 2); Reads of `intentions-v1.md` at 200, 500, 1,000 and 2,000 lines store `redacted`; a 5-line note that mentions `<private>` once stores `redacted` (a `cat` of the same note keeps only the words before the tag); a doc that names `-----BEGIN PRIVATE KEY-----` stores `redacted`. 9 files in this repo set it off, among them `redact.rs`, `recorder.rs`, `intentions-v1.md`, this file and `../.claude/CLAUDE.md`. In prompts the text after the tag is dropped: a prompt asking what the `<private>` tag does, followed by "deploy staging … zebra migration", was stored as `What does the `.
+**Requirement:** spec §11 (tool output is stored as its word set); FR-23 (no listed secret format and no `<private>` block is stored) must keep holding.
+**Needs first:** F-B7 merged (same file).
+**Blocks:** F-B9 and F-B10 (same file).
+**Files:** `../engine/src/recorder.rs` (`redact_response`); `../engine/src/redact.rs` only if the builder needs a small `pub(crate)` helper that says which block a text ends inside; `../docs/intentions-v1.md` §11 and `../.claude/CLAUDE.md` (the F-51.8b bullet), one line each.
+**Locked tests:** the base list.
+**Research:** none — the cause is read in the code; the review ran it.
+**Options (rule 18), from the code and the review's runs:**
+- (a) Keep it (fail closed). No leak path; a whole Read of a doc or code file that mentions the tag is lost, in this repo 9 files.
+- (b) **Chosen.** Per-string scope, with a fallback only on evidence. A block that a string leaves open ends at the end of that string, in both passes; the whole body becomes the marker only when one string ends inside a block and another non-empty string holds a closing mark with no opening before it in that string (`</private>`, or a PEM `END ... PRIVATE KEY` line), which is a block that really crosses strings, or when a key holds a tag or header (`Under::Block`, as today). Cost: low. Risk: a block opened in one string and continued in another with no closing mark anywhere keeps the later string; that is the same class as a block split across two hook calls, which F-51.8b already names as not handled.
+- (c) A closing tag must come within N bytes. A user's unclosed note longer than N, or a key body past N, leaks. Rejected.
+- (d) A tag or header wrapped in backticks or quotes is a mention, not a block. It would fix prompts and most docs, but a key written as `"-----BEGIN PRIVATE KEY-----" + "\n" + body` keeps its body, and a user who writes a real tag in backticks leaks. Rejected for PEM; for `<private>` in prompts it is the owner's call (question below), not built here.
+- (e) A PEM header counts only when base64 body lines follow. Keys with RFC 1421 headers (`Proc-Type:`), a key on one line with escaped `\n`, or an odd wrap could fail the shape test and leak. Rejected for now.
+- (f) A PEM block ends at the end of its line or paragraph. A real key body is many lines. Rejected.
+**Model:** opus — secret handling.
+**Senior review:** required — secret handling (what a `<private>` block and a private key may leave behind). Plus a fresh attack agent (shared lines).
+**Confidence:** 0.75 — the rule is read against the code and the risk is named; not run. Not higher because (b) accepts one leak class on purpose; the senior review must say whether that is acceptable, and if not, the step stops and asks the owner.
+**Today:** any tool result with two non-empty strings, one of which mentions `<private>` without a later `</private>` or names a PEM header without an END line, is stored as the one word `redacted`.
+**Change:** in `redact_response`:
+1. Pass A already removes, per string, from the opening of a block left open to the end of that string (`STILL_OPEN_PROBE` shows it). Keep that.
+2. Pass B (all strings joined) must not carry such a block past the end of the string that opened it. One way: before joining, end each string that pass A found open at its end with the matching closing mark (`</private>`, or a line `-----END PRIVATE KEY-----`), so pass B removes the same span and the strings after it stay. The builder settles the way and shows pass B removes exactly that span.
+3. `split` becomes: a key holds a block's start (`Under::Block`), or (some string ends inside a block and some other non-empty string holds a closing mark with no opening mark before it in that string). Only then the body is the marker.
+4. Prompts do not change (one string; an unclosed tag still removes the rest, which fails safe).
+**Acceptance:**
+- WHEN a Read-shaped tool response (`{"type":"text","file":{"filePath":"/w/notes.md","content":...}}`) holds content `deploy zebra; the <private> tag hides text; rollback` THEN the body SHALL hold `deploy`, `zebra` and `notes`, SHALL NOT hold `rollback`, and SHALL NOT be only `redacted`.
+- WHEN one string ends inside a `<private>` block and another non-empty string holds `</private>` with no `<private>` before it THEN the body SHALL be only `redacted`.
+- WHEN one string holds `-----BEGIN PRIVATE KEY-----`, a newline and a fake base64 body with no END line, and another string holds `zebra` THEN the body SHALL hold `zebra` and no 8 characters in a row of the fake body.
+- Property (one `proptest`-style test with the seeded generator `recorder.rs` already has): for every response made by placing a `<private>` block or a PEM block, closed or not, across 1 to 4 strings, the stored body SHALL hold no word that appears only inside a block.
+- WHEN any existing recorder test runs THEN it SHALL pass unchanged.
+**Verify:** the base commands; the new tests fail on their own commit before the fix and pass after; the attack agent's report is in the PR.
+**Break test:** put the old `split` line back (`split |= several && !part.ends_with(STILL_OPEN_PROBE)`): the Read-shaped test fails (body `redacted`). Drop step 2 (pass B not closed per string): the same test fails on `notes`, because `serde_json` sorts keys, so `content` comes before `filePath` in the joined text and pass B's open block swallows the path.
+**Must not:** change `redact`'s public behaviour on a single text; change the prompt path; store any word that is inside a block; relax `Under::Block`.
+**Owner question (not blocking):** should a `<private>` written in backticks in a prompt (a mention, option (d)) stop cutting the rest of the prompt? Today the prompt keeps only the text before it. A yes is its own step.
+**Serves:** spec §11; FR-23; the review's finding 3.
+**Introduced by:** PR #229, `f03a8e8` (F-51.3: an unclosed block runs to the end of the text) and PR #404, `99b842a` (F-51.8b: a block open at a string's end makes the whole body the marker).
+**Escaped past:** the step's review. F-51.8b's tests hold blocks split across strings on purpose; none holds a real document that only mentions the tag, and no step measured the cost on real files.
+**New check:** the Read-shaped test, the crossing-block test, the PEM test and the property test above, in `recorder.rs`' `mod tests` (at the end). Fails on the introducing sha: yes for the Read-shaped and PEM tests (the body is `redacted`); the crossing-block and property tests pass there and guard the fix.
+**Patch or fix:** fix — the cause is the all-or-nothing `split` rule and pass B's block running past its string; both change.
+
+### F-B9 — A big tool output keeps its words A to Z until 8,192 bytes, so late words never cue a reminder
+
+**Status:** planned, not built. Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
+**Evidence:** when a tool output's word set is over `EVENT_BODY_MAX_BYTES` (8,192), `word_set` drops the words no reminder can match, then keeps words in sorted order while they fit (`../engine/src/stored_form.rs:53-89`, the loop at 77-87); the recorder calls it at `../engine/src/recorder.rs:122`. The word fire reads only the stored body: `append_source_event` calls `fire_word_cues` (`../engine/src/lib.rs:563-566`), which matches `event_words(event.body)` (`lib.rs:656`). So a reminder cued on a word late in the alphabet never fires from a long document. The review's runs on Read-shaped inputs (release build): `../PRD.md`'s first 2,000 lines (70.6 KB, 2,016 words) dropped 813 words that could cue (about 43%), last word kept `mvp`; a research file (`research.md`, 2,559 words) dropped 1,269 (about 52%), last kept `info`; `../DECISIONS.md` 264, `../TECH-PRD.md` 348, this file 904. Code files (`lib.rs` up to 2,000 lines) and a 400-line git log dropped none. The loss shows only in each row's trace (`dropped`). Prompts have the same gap: `cut_text` keeps a head and a tail (`stored_form.rs:116-141`), and a cue word only in the middle never fires (the review's finding 7: a 21,990-byte prompt stored 8,180 bytes, `omitted_bytes` 13,817). Related: issue #284 (the drop order), still open.
+**Where the word set is built:** in `prepare`, which reads no file (`recorder.rs:60`); `record_input` (`../engine/src/bin/fieldjay-coding/main.rs:210-227`) calls `prepare` before it opens the file, then `record`, which calls `append_source_event`, which opens the transaction. So the body exists before any connection does.
+**Requirement:** spec §5 (an event fires every dormant word reminder whose words all appear in it) and §11.
+**Needs first:** F-B8 merged (same file).
+**Blocks:** F-B10 (it adds words to the same set).
+**Files:** `../engine/src/lib.rs` (a cue-text variant of `append_source_event`; `fire_word_cues` keeps its signature, which locked tests call); `../engine/src/recorder.rs` (a variant of `prepare` and of `record` that carry the cue text); `../engine/src/bin/fieldjay-coding/main.rs` (`record_input` uses the variants); `../docs/intentions-v1.md` §11 and `../.claude/CLAUDE.md` (the F-51.8a and F-47 bullets), one line each.
+**Locked tests:** the base list. Note: `recorder.rs:441` destructures `Prepared::Event` with all six fields and no `..`, so `Prepared::Event` must not gain a field; `lib.rs`' tests call `fire_word_cues(&conn, &event)`, so its signature stays.
+**Research:** none — read in the code; the review ran the losses.
+**Options (rule 18):**
+- (a) **Chosen.** Fire on the words of the whole redacted text; store the capped body as today. The recorder hands the engine the redacted text (the same text `word_set` or `cut_text` gets) as the cue text; the fire uses its words; the body stays as it is. Rebuild and delete replay recorded fires from `intention_fire` and never match words again (F-64, ADR-016 addendum), so a fire decided on words the body does not hold replays the same. No read of the file in `prepare`, no race. Cost: a stored body may lack the word that fired its reminder; the property F-51.8a states ("the stored body cues exactly what the text cues") becomes "a recorded event fires on its whole redacted text; its stored body may hold fewer words". Risk: a builder passing unredacted text; guarded below.
+- (b) Keep the cue words of open reminders first in the body. Needs `intention_word` read before the body is built: either inside the write transaction (the body would then be built after the open, changing `prepare`) or before it (a reminder made in between is missed). Fires the same reminders as (a), with more moving parts.
+- (c) Sample evenly across the alphabet, keep by frequency, shortest first, digit-only words last. Each still drops cue words, only in other places; #284 says no measured basis exists yet.
+- (d) Raise the 8,192 cap. It is the engine's refusal limit for every kind (F-51.2, the owner's decision); still a cap; bigger rows.
+- (e) Split a big output into several events. More rows, new ids, `delete`, `growth` and the receipt count rows; much more change.
+The body's own drop order (#284) is left open; this step does not change `word_set` or `cut_text`.
+**Model:** sonnet — two thin variants and one call site; the rule is set here.
+**Senior review:** required — it changes how stored fires are decided (rows in `intention_fire` no longer follow from the stored body) and the order a record is read in.
+**Confidence:** 0.8 — the replay path was read (F-64 replays recorded fires); not run. Not higher because it relaxes a property F-51.8a wrote down, which the senior review must accept.
+**Today:** a reminder cued on `zebra` does not fire when `zebra` is dropped from a long tool output's body or sits in the middle of a long prompt.
+**Change:**
+1. `lib.rs`: a new `pub fn append_source_event_cued(conn, event, cue_text: &str) -> Result<AppendReport, AppendError>`; `append_source_event(conn, event)` becomes a call to it with `event.body`. Inside, `fire_word_cues` works on `event_words(cue_text)` (a private helper takes the word set; `fire_word_cues(conn, event)` keeps its signature and calls the helper with `event_words(event.body)`). Before anything is written, it refuses with `Invalid("cue text: the body holds a word the cue text does not")` when `event_words(event.body)` is not a subset of `event_words(cue_text)`, so a body can never be cued from unrelated text.
+2. `recorder.rs`: `pub fn prepare_cued(input, channel) -> Result<(Prepared, String), &'static str>` returns, with the `Prepared`, the redacted text the body was made from (empty for a `Skip` and when redaction was withheld); `prepare` returns its first part. `pub fn record_cued(conn, prepared, cue_text, principal_id, audience, occurred_at)` calls `append_source_event_cued`; `record` calls it with the body. The cue text is never stored, never put in the trace, and never printed.
+3. `main.rs` `record_input` uses `prepare_cued` and `record_cued`.
+**Acceptance:**
+- WHEN a dormant word reminder of the coding pair waits on `zebra`, and a tool output whose redacted word set is over 8,192 bytes holds `zebra` among words that sort before it, so that `word_set` drops `zebra` THEN the event SHALL be stored with a body of at most 8,192 bytes that does not hold `zebra`, the reminder SHALL be `fired` by it, and `intention_fire` SHALL hold that pair.
+- WHEN a prompt over 8,192 bytes holds `zebra` only in the part `cut_text` leaves out THEN the reminder SHALL fire.
+- WHEN `rebuild_intentions` runs after either event THEN every `intention` and `intention_word` row SHALL equal the live one.
+- WHEN `append_source_event_cued` gets a body that holds a word its cue text does not THEN it SHALL return that `Invalid` error and store nothing.
+- WHEN a redacted secret was in the output THEN the cue text SHALL hold only the marker in its place (it is `redact`'s output), and no row or trace SHALL hold any part of the cue text that the body does not.
+**Verify:** the base commands; the new tests fail on their own commit before the fix and pass after.
+**Break test:** make `record_input` call `record` instead of `record_cued`: the long tool output test fails (the reminder stays `dormant`).
+**Must not:** change `word_set`, `cut_text`, `EVENT_BODY_MAX_BYTES`, the `Prepared` enum's fields, or `fire_word_cues`' signature; store or print the cue text; match on text that `redact` has not returned.
+**Serves:** spec §5 and §11; the review's findings 2 and 7 (the cue half only); issue #284 (the cue harm; the drop order stays open).
+**Introduced by:** PR #283, `bfa6a71` (F-51.8a: the sorted keep order past the limit) and PR #404, `99b842a` (F-51.8b: the fire reads the capped body).
+**Escaped past:** the review. Issue #284 was filed from the senior review of PR #283 and deferred to a first-week measurement that has not run; no test cues a reminder on a word that `word_set` drops.
+**New check:** the two fire tests and the rebuild test above, `recorder.rs`' `mod tests` and `lib.rs`' `mod tests` (at the end). Fails on the introducing sha: yes (the reminder stays dormant).
+**Patch or fix:** fix — the cause is that the fire reads the capped body; the fire now reads the whole redacted text.
+
+### F-B10 — `tool_input` (the Bash command, the file path, the search pattern) is never stored or matched
+
+**Status:** planned, not built. Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
+**Evidence:** `prepare` collects strings only from `tool_response` (`../engine/src/recorder.rs:97-98`); `tool_input` is read only to skip FAUNA's own commands (`recorder.rs:89-91`). The review stored a pytest failure as `1 12 200 2026 23 339 500 assertionerror expected failed flow got on payment py refund retrying test tests v2 version warning`: the word `pytest` is gone because the command is not stored. A reminder cued on a command word, a file name or a search pattern never fires from the call that used it. The hooks page (read live 2026-12-23) shows `tool_input` for Bash as `command`, `description`, `timeout` and `run_in_background`; F-B7's `PostToolUseFailure` input carries the same `tool_input`.
+**Requirement:** spec §11.
+**Needs first:** F-B9 merged (same code: the words join the cue text and the body); F-B7 merged (so the failure path gets `tool_input` too). **The owner's answer** to the question below.
+**Blocks:** nothing by order.
+**Files:** `../engine/src/recorder.rs` (`prepare`); `../docs/intentions-v1.md` §11 (it says only `tool_response` is read) and `../.claude/CLAUDE.md` (the F-51.8b bullet).
+**Locked tests:** the base list.
+**Research:** none beyond F-B7's — every string of `tool_input` is taken, so no per-tool field list must be kept current.
+**Decision:** every string value of `tool_input`, at any depth (Bash `command` and `description`, Read `file_path`, Edit `file_path`, `old_string` and `new_string`, Write `content`, Grep `pattern`, `path` and `glob`, WebFetch `url` and `prompt`, an MCP tool's arguments), is collected by `collect_strings` before the `tool_response` strings (or before F-B7's `error`), into the same `leaves` list, so one `redact_response` call redacts both, and a string under a secret-named key of `tool_input` is removed whole, as it is in a response. The words join the one word set (and F-B9's cue text); `text_bytes` counts both. Numbers and booleans are not stored, as today. Rejected: a fixed list of fields per tool (it goes stale; MCP tools have any names); `command` only (file paths and patterns are good cues too).
+**Model:** opus — secret handling: commands carry secrets (`curl -u`, `mysql -p`, `export DB_PASS=`).
+**Senior review:** required — secret handling (a new kind of text reaches the file) and the shape of what is stored. Plus a fresh attack agent (shared lines).
+**Confidence:** 0.8 — the path is the existing one with more leaves; not higher until the attack agent has run on command shapes.
+**Owner question (Needs first):** F-B11a (command-line secret shapes: `curl -u`, `mysql -p`, `--password VALUE`, `export DB_PASS=`) is ordered after this step, so from F-B10's merge until F-B11a's, a command written in one of those shapes stores its secret as a word. Recommended: build F-B11a before F-B10. If the owner keeps the order, F-B10's PR names that window in its body and F-B11a follows next.
+**Today:** a call's command, path and pattern are not stored and never cue.
+**Change:** in `prepare`, for `Channel::Tool` and F-B7's `Channel::ToolFailure`: `collect_strings(hook.get("tool_input").unwrap_or(&Value::Null), Under::Plain, &mut leaves)` first, then the response (or `error`) as today. Nothing else changes: the skips, the ids, the trace fields.
+**Acceptance:**
+- WHEN a Bash `PostToolUse` input has command `pytest tests/test_zebra.py` and a stdout that does not hold `pytest` THEN the stored body SHALL hold `pytest` and `zebra`.
+- WHEN a Read input has `file_path` `/w/proj/zebra_notes.md` THEN the body SHALL hold `zebra` and `notes`.
+- WHEN the command is `curl -H "Authorization: Bearer <a fake 32-character token>" https://x.test` THEN the body and trace SHALL hold no 8 characters in a row of the token.
+- WHEN `tool_input` holds `{"password": "<a fake value>"}` THEN the value SHALL be removed whole.
+- WHEN a dormant reminder waits on `pytest` THEN the pytest event SHALL fire it.
+- WHEN the command holds `fieldjay-coding` THEN nothing SHALL be stored (unchanged).
+**Verify:** the base commands; the new tests fail first, pass after; the attack agent's report is in the PR.
+**Break test:** remove the `tool_input` collect line: the pytest and Read tests fail.
+**Must not:** store numbers, booleans or JSON keys; change the skip rules (F-B15 is separate); redact `tool_input` in a separate call (the two must be one `redact_response`, so a secret split between the command and the output is seen joined).
+**Serves:** spec §11; the review's "what is stored" note.
+**Introduced by:** PR #404, `99b842a` (F-51.8b, planner choice 4: only `tool_response` is read, by design).
+**Escaped past:** the spec. The choice was deliberate and written down; no step asked what a word set without the command loses.
+**New check:** the pytest, Read, Authorization and secret-key tests above, in `recorder.rs`' `mod tests` (at the end). Fails on the introducing sha: yes (no `pytest` in the body).
+**Patch or fix:** fix.
+
+### F-B11 — Redaction misses common secret shapes (split into F-B11a to F-B11d)
+
+**Status:** planned, not built. Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
+**Evidence (shared by the four parts):** the review tried 28 shapes and lists 27; each leaked in both prompts and tool results, and in a tool result the secret was kept as a lowercase word (for example `fakepassw0rdxyz`). Repro, with a scratch `HOME` (`T`): `printf '%s' '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"/w","prompt_id":"p1","prompt":"curl -u admin:FakePassw0rdXYZ https://x.test"}' | HOME=$T fieldjay-coding event prompt`, then `sqlite3 $T/.fieldjay/coding.db 'select body,trace_ids from source_event'` shows the body unchanged and `"redactions":{}`. The controls were caught: `password=`, JSON `"password"`, and a postgres URL. The rules are `../engine/src/redact.rs:128-259` (`RULES`); `secret-assignment` is at 237 and `key-assignment` at 250-258. False comfort: a YAML block `password: |` stores `password: [REDACTED]` and the real value on the next line, while the trace counts it as redacted. Related: issues #420 and #252, and F-B2's "Still open" list above.
+**Why four parts:** 27 shapes and the YAML case in one PR would be several rule changes with different false-hit costs; one part is one family whose rules share a shape. All four edit `redact.rs` and its tests, so they run one after another, in this order: **a** (command lines: the commands F-B10 stores carry them), **b** (secret-named assignments in other syntaxes), **c** (values in cloud and config formats), **d** (two token prefixes).
+**Shared by the four parts:**
+- **Needs first:** the previous part merged (F-B11a: F-B10 merged, or before it if the owner answers yes to F-B10's question). The 27th and 28th shapes: the one the review tried and did not name is not logged; its PR may add it if the reviewer names it.
+- **Files:** `../engine/src/redact.rs` (`RULES`, the module doc's "what it does not promise" list, and the test list `EXPECTED` if a rule id is added; a new id changes `EXPECTED`'s length, which is in the locked block: adding an id is a `test-change` commit of its own in the same PR, with the reason); `../docs/intentions-v1.md` §11 (the cost list of each rule) and `../.claude/CLAUDE.md` (the F-51.3 bullet's rule count).
+- **Locked tests:** the base list, except the one `test-change` commit above when an id is added.
+- **Research:** lookup, by the builder, per shape: the format's primary page read live on the day (vendor or standard), cited with URL and date in the rule's comment, as F-51.3 and F-51.12 did. Options first (rule 18) per shape: a new rule, a branch of an existing rule, or a named limit; each with its false-hit cost.
+- **Model:** opus — secret handling.
+- **Senior review:** required — secret handling (the rule list). Plus a fresh attack agent (shared lines).
+- **Change (method):** for each shape: a fake value built at test time, a test that stores it through the real `prepare` for both channels and asserts no 8 characters in a row of it in the body or trace; a near miss that must stay (the cost the rule must not pay); a break (remove the new branch, the test fails). Measure false hits before and after as F-51.3c did: the lines `redact` changes on the cargo registry corpus and on this repo; the PR writes both counts and every new false hit it accepts.
+- **Acceptance (each part):** WHEN a prompt or a tool output holds one of the part's shapes with a fake value THEN the stored body and trace SHALL hold no 8 characters in a row of the value, and the trace SHALL count the rule. WHEN a near miss of the part runs THEN it SHALL come back byte for byte.
+- **Verify:** the base commands; each new test fails on its own commit before the rule and passes after; the corpus counts in the PR.
+- **Break test:** remove the part's new rule or branch: only that part's tests fail.
+- **Must not:** remove or weaken an existing rule; change the replacement marker; add over-redaction to any F-B14 near miss (`task_test_RunnerHarness`, `token:refresh_success`, `password: string;`) beyond today's.
+- **Introduced by:** PR #229, `f03a8e8` (F-51.3, the first rule list; FR-23 as reworded 2026-11-13 says other forms pass, so most shapes were a stated limit, not a defect), and PR #455, `bc4c7a7` (F-51.12) for `_key` names in camel case.
+- **Escaped past:** the spec: FR-23 names the limit, but no step listed which everyday shapes the limit covers, so none was weighed.
+- **New check:** each part's shape tests and near misses in `redact.rs`' `mod tests` (at the end), plus one recorder test per part that stores the shapes through `prepare` on both channels. Fails on the introducing sha: yes (each shape is stored today).
+- **Patch or fix:** fix — a missing rule is the cause.
+
+#### F-B11a — command-line and shell-assignment forms
+
+**Shapes (8):** `curl -u admin:<value>` (and `--user`); `mysql -p<value>` (no space); `--password <value>` (space form; `--password=<value>` is already caught); `.netrc` `password <value>`; SQL `PASSWORD '<value>'` and `IDENTIFIED BY '<value>'`; `export DB_PASS=<value>`; `MYSQL_PWD=<value>`.
+**Known costs to weigh:** `PWD=/some/dir` (the shell's working folder) must stay; `-p` is also a port or a path flag in many tools (`ssh -p 22`, `mkdir -p`), so a `-p` rule needs the program name (`mysql`, `mysqldump`, `mariadb`) in front; `pass` alone as a secret word is too broad (`bypass`, `compass`).
+**Confidence:** 0.75 — the shapes are verified leaks; not higher because each `-p`/`-u` rule's false hits are unmeasured.
+
+#### F-B11b — secret-named assignments in other syntaxes
+
+**Shapes (10):** escaped JSON `{\"password\":\"<value>\"}`; PHP `'password' => '<value>'`; Ruby `:password => "<value>"`; XML `<password><value></password>`; `<add key="DbPassword" value="<value>"/>`; `"authKey": "<value>"`; `signingKey = "<value>"`; Laravel `APP_KEY=base64:<value>`; Python `auth=("user", "<value>")`; and the YAML block `password: |` with the value on the next lines (today it stores the value and counts a redaction).
+**Known costs to weigh:** `=>` is excluded on purpose today (`Token => 1` must stay, `redact.rs:229-231`); camel-case `Key` names (`authKey`, `signingKey`) widen `key-assignment`'s name rule, which already costs UUIDs and dated paths (F-51.12); a YAML block value runs to the next line with less indent.
+**Confidence:** 0.75 — verified leaks; false-hit cost unmeasured.
+
+#### F-B11c — values in cloud and config formats
+
+**Shapes (8):** kubeconfig `client-key-data: <base64>`; a Kubernetes Secret's `tls.key: <base64>`; an Azure Storage connection string's `AccountKey=<value>`; a SAS URL's `sig=<value>`; a Docker `config.json` `"auth": "<base64>"`; `Cookie: sessionid=<value>`; a JWK's private `"d": "<value>"`; a bare AWS secret access key in a credentials CSV (the `AKIA` id beside it is caught; the secret is not).
+**Known costs to weigh:** `"d":` is a common JSON key (a rule needs the JWK context: `"kty"` in the same object); a bare 40-character AWS secret has no prefix (a rule needs the CSV header or the `AKIA` id on the same line); `sig=` appears in non-secret URLs.
+**Confidence:** 0.72 — verified leaks; two shapes (the AWS secret, the JWK `d`) need context rules whose false hits are hard to bound.
+
+#### F-B11d — two token prefixes
+
+**Shapes (2):** Atlassian API tokens starting `ATATT3x`; legacy OpenAI keys `sk-` with `T3BlbkFJ` inside.
+**Known costs to weigh:** the vendor's own description of each format must be found live (the legacy OpenAI form may be on secondary sources only, as `sk-proj-` was in F-51.12: then the rule's comment says so and the confidence drops).
+**Confidence:** 0.8 — two prefix rules of the kind F-51.3 already has.
+
+### F-B12 — Nothing counts what the recorder lost (split into F-B12a and F-B12b)
+
+**Status:** planned, not built. Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
+**Evidence:** when an event cannot be stored, `event` prints one stderr line and exits 1 (`../engine/src/bin/fieldjay-coding/main.rs:190-201`); no row and no count is left. The review saw, with nothing left behind: the file busy for more than 2 s (`BUSY_MS` at `main.rs:133`; a lock held 4 s and 9 s gave exit 1 after 2.17 s with `the file is busy; nothing stored`, held 1.5 s was stored), during `delete` too (14 of 69 hook runs lost); a full disk (10 of 10 exited 1 with `the disk is full; nothing stored`); an input over 4 MiB; a missing `prompt_id`; and a recorder killed by the hook timeout. What is stored but cut leaves a count only inside each row's trace (`dropped`, `omitted_bytes`), and `growth` reads only whether a trace holds `withheld` (`main.rs:1130-1192`, the query at 1143-1150, the line at 1186). On a scratch file whose rows had dropped 3,598 words, `growth` said nothing about it; on one with a prompt that lost 13,817 bytes, it showed only "bodies the recorder withheld: 2". The only signal is Claude Code's hook-failed notice in the terminal, and `coding-agent-setup.md` rows B2 and B3 say VS Code and Desktop show none. Related: issue #408 (closed: fixed reasons per failure; it did not add a count).
+**Options (rule 18):**
+- (a) A counts table in `coding.db`, written in the same transaction as the event. Works for an input refused before the file is opened only through a second write, and cannot work at all when SQLite itself failed: a busy file or a full disk cannot take the row that says so.
+- (b) **Chosen for refusals and failures (F-B12b).** An append-only counts file outside SQLite, `~/.fieldjay/recorder-losses`: one line per lost event, the Unix time and a fixed reason id, no text from the input. A busy SQLite file does not lock it. A full disk usually fails this write too; then the loss stays uncounted, which the step says.
+- (c) **Chosen for cuts (F-B12a).** `growth` sums what each row's trace already holds (`dropped`, `unmatchable_dropped`, `omitted_bytes`), in SQL, as numbers only. No new storage.
+- (d) A fixed-size counter file updated in place. Two hooks at once lose an update unless they lock; append-only lines need no lock.
+- (e) A "started" marker cleared at the end, to count timeouts. A kill leaves the marker, but a crash, a panic and a refusal leave it too unless each path clears it; more moving parts for one rare case. Not chosen: a run killed by the hook timeout stays uncounted, and the step says so.
+**Why two parts:** (c) is a read-only change to `growth`; (b) writes a new file from the hook's error path. Different risk, different review. Both edit `main.rs`, so a then b.
+
+#### F-B12a — `growth` shows the words and bytes the recorder cut
+
+**Status:** planned, not built (as above).
+**Requirement:** F-51.13 (`growth` is the owner's view of what is stored); the review's finding 5.
+**Needs first:** F-B9 merged (so the line can say the cut words still cued).
+**Blocks:** F-B12b (same file).
+**Files:** `../engine/src/bin/fieldjay-coding/main.rs` (`growth_text` and its doc); a new test file `../engine/tests/fieldjay_coding_growth_cuts.rs` (proposed); `../.claude/CLAUDE.md` (the F-51.13 bullet), one line.
+**Locked tests:** the base list (it includes `../engine/tests/fieldjay_coding_growth.rs`; its exact-output checks must still pass, so new lines go after the existing ones).
+**Research:** none.
+**Model:** sonnet — one SQL query and four printed lines.
+**Senior review:** not required — read-only, no stored data changes, and the new test compares the printed lines exactly; the break test shows it can fail.
+**Confidence:** 0.9 — the trace fields exist today (`recorder.rs:118`, `123-125`); not run.
+**Today:** `growth` prints counts of withheld bodies only.
+**Change:** extend the one statement (so every number comes from one snapshot) with, for the coding pair, when `json_valid(trace_ids)`: the number of tool results with `$.dropped` above 0 and the sum of `$.dropped`; the number of prompts with `$.omitted_bytes` above 0 and the sum of `$.omitted_bytes`. Print, after the existing lines: `tool results with words left out of the stored body: N (W words; since F-B9 they still cued reminders)` and `prompts cut in the middle: N (B bytes left out)`. Of a trace, only those numbers are read, and only as sums and counts.
+**Acceptance:** WHEN the file holds a tool result whose trace says `"dropped":3598` and a prompt whose trace says `"omitted_bytes":13817` THEN `growth` SHALL print `... 1 (3598 words; ...)` and `prompts cut in the middle: 1 (13817 bytes left out)`, SHALL print every existing line unchanged, and SHALL print no body, trace, cue word, `cwd`, session or id. WHEN no row was cut THEN both counts SHALL be 0.
+**Verify:** the base commands.
+**Break test:** read `$.unmatchable_dropped` in place of `$.dropped`: the 3598 test fails.
+**Must not:** open the file other than read-only; read any trace field but these numbers; change an existing line.
+**Serves:** F-51.13; finding 5.
+**Introduced by:** PR #458, `4634be3` (F-51.13: `growth` counts only `withheld`).
+**Escaped past:** the step's spec: F-51.13 listed what `growth` prints and cuts were not on it.
+**New check:** `fieldjay_coding_growth_cuts.rs`. Fails on the introducing sha: yes (no such line).
+**Patch or fix:** fix.
+
+#### F-B12b — the recorder counts every event it could not store, in a file outside SQLite
+
+**Status:** planned, not built (as above).
+**Requirement:** the review's finding 5; the PRD does not cover a loss count.
+**Needs first:** F-B12a merged (same file). If PR #477 has merged, a missing `prompt_id` is a skip by design and is not counted.
+**Blocks:** nothing.
+**Files:** `../engine/src/bin/fieldjay-coding/main.rs` (`event`'s error arm, a small `count_loss(reason)` function, `growth_text`); a new test file `../engine/tests/fieldjay_coding_losses.rs` (proposed); `../docs/coding-agent-setup.md` (one line: where losses are counted); `../.claude/CLAUDE.md` (the F-51.8b and F-51.13 bullets).
+**Locked tests:** the base list.
+**Research:** lookup, by the builder: the POSIX `write()` page on `O_APPEND` (each write sets the offset to the end with no change in between), read live and cited in the PR, and a test with 50 programs failing at once that finds 50 whole lines.
+**Model:** sonnet — a short append on one error path; the format is set here.
+**Senior review:** required — it adds a stored file (the shape of stored data) on the hook's error path, which must never block a prompt.
+**Confidence:** 0.75 — the design is read against the code; not run. Not higher because a full disk usually fails this write too, and a timeout kill is never counted.
+**Today:** a lost event leaves only a terminal notice, and none in VS Code or Desktop.
+**Change:**
+1. In `event`'s error arm (`main.rs:195-199`), after the stderr line, append one line to `$HOME/.fieldjay/recorder-losses`: the Unix time in whole seconds (`std::time::SystemTime`; SQLite may be the thing that failed), a space, a reason id, a newline. The reason id is one fixed word per reason the program can print (`busy`, `disk_full`, `read_only`, `cannot_open`, `io`, `not_a_database`, `refused`, `home_unset`, `folder`, `not_shared`, `input_over_4mib`, `input_not_json`, `input_surrogate`, `input_number`, `input_nested`, `hook_name`, `session_missing`, `prompt_id_missing`, `prompt_id_empty`, `prompt_missing`, `tool_name_missing`, `tool_use_id_missing`, `tool_use_id_empty`, `error_missing` (F-B7), `body_over_limit`, `read_failed`, `recorder_failed`), and `other` for a reason the list misses. One `write_all` of the whole line on a file opened with append and create, mode 0600; the folder is made 0700 as `coding_file` does. Any error here is ignored: the exit stays 1, nothing more is printed, and it never exits 2.
+2. `growth` reads the file if it exists and prints `events the recorder could not store: N` and one line per reason id with its count, plus the newest time, as UTC. It prints no other part of the file. A line it cannot read is counted as `unreadable`.
+3. No cap on the file (about 20 bytes a line); `growth` prints its size.
+**Acceptance:**
+- WHEN `event tool` gets an input while another connection holds the write lock for 3 s THEN it SHALL exit 1 and `recorder-losses` SHALL gain exactly one line `<time> busy`, mode 0600.
+- WHEN `event prompt` gets an input that is not JSON THEN one line `<time> input_not_json` SHALL be added and no `coding.db` row.
+- WHEN 50 programs fail at once THEN the file SHALL hold 50 whole lines.
+- WHEN the file cannot be written (a read-only folder) THEN the exit SHALL still be 1 with the same one stderr line, and never 2.
+- WHEN `growth` runs THEN it SHALL print the total and each reason's count, and no input text.
+- The file SHALL never hold any byte of a hook input (a test plants a unique word in each refused input and searches the file for it).
+**Verify:** the base commands; `cargo test --manifest-path engine/Cargo.toml --test fieldjay_coding_losses -- --test-threads=1` passes.
+**Break test:** remove the `count_loss` call: the busy and not-JSON tests fail.
+**Must not:** write any input text; change an exit code or a stderr line; open `coding.db` to count; exit 2.
+**Serves:** finding 5.
+**Introduced by:** PR #404, `99b842a` (F-51.8b: a lost event is exit 1 and stderr only), kept by PR #427, `4dc3882` (F-51.8d: fixed reasons, no count).
+**Escaped past:** the spec: F-51.8b and F-51.8d made each loss loud in the terminal, and no step asked how the owner sees a loss in a client that shows no notice.
+**New check:** `fieldjay_coding_losses.rs`. Fails on the introducing sha: yes (no file is written).
+**Patch or fix:** fix for every loss the program sees; a timeout kill and a write that fails on a full disk stay uncounted, and the PR says so.
+
+### F-B13 — `fieldjay-file` refuses the coding-agent database by its name only, so another spelling or a link writes facts into it
+
+**Status:** planned, not built. Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
+**Evidence:** `open_file` refuses a `--db` path only when `coding_agent_db` says its last two normal parts are `.fieldjay` and `coding.db` (`../engine/src/bin/fieldjay-file/main.rs:68-77`, `:179-185`). So `~/.FIELDJAY/CODING.DB` on a case-insensitive disk (macOS APFS by default), a symbolic link or a hard link to `~/.fieldjay/coding.db`, a path with a decomposed accent or other Unicode form APFS treats as the same name, and `~/.fieldjay/coding.db-wal` all pass, and `open` then writes fact tables and rows into the coding file (or its WAL). `ask` and `open` use the same guard and `open` creates tables, so they write too.
+**Requirement:** F-67's acceptance (the command refuses the coding-agent database and does not open it).
+**Needs first:** nothing.
+**Blocks:** nothing.
+**Files:** `../engine/src/bin/fieldjay-file/main.rs` (`open_file`, a new check beside `coding_agent_db`, which stays); a new test file `../engine/tests/fieldjay_file_guard.rs` (proposed) (every test sets `HOME` to its own scratch folder, never the real one); `../.claude/CLAUDE.md` (the F-67 bullet).
+**Locked tests:** the base list (it includes `../engine/tests/fieldjay_file_record.rs` and the `mod tests` of `fieldjay-file/main.rs`).
+**Research (lookup, done):** `std::fs::canonicalize` "Returns the canonical, absolute form of a path with all intermediate components normalized and symbolic links resolved", fails when the path does not exist, and "currently corresponds to the `realpath` function on Unix" (https://doc.rust-lang.org/std/fs/fn.canonicalize.html, read live 2026-12-23). `std::os::unix::fs::MetadataExt` (stable since 1.1.0): `dev` "Returns the ID of the device containing the file", `ino` "Returns the inode number" (https://doc.rust-lang.org/std/os/unix/fs/trait.MetadataExt.html, read live 2026-12-23).
+**Options (rule 18):**
+- (a) Compare canonical paths as text. A hard link has another path; case and Unicode forms on APFS can come back as typed. Not enough alone.
+- (b) **Chosen.** Compare by device and inode: refuse when the folder the path would be opened in is the same folder as `$HOME/.fieldjay` (`dev` and `ino` of the parent, after `canonicalize` of the parent), so every name inside it (any case, any Unicode form, `coding.db-wal`) is refused, also before `coding.db` exists; and refuse when the path itself exists and is the same file as `$HOME/.fieldjay/coding.db` (`dev` and `ino`, which follows a symbolic link and catches a hard link elsewhere); and refuse a symbolic link whose target does not exist (SQLite would create the target). Cost: no fact file may live in `~/.fieldjay`; facts go elsewhere, as F-67's tests already put them.
+- (c) A case-blind name compare. Misses links and Unicode forms.
+**Model:** opus — an access rule (what a command may write into).
+**Senior review:** required — access: which file a command may open and write.
+**Confidence:** 0.8 — the std behaviour was read live; not run here. Not higher because the parent check depends on the folder existing; when `~/.fieldjay` does not exist, no coding file exists either, and the path's own parent is checked against nothing (the test covers it).
+**Today:** `--db ~/.FIELDJAY/CODING.DB` on the owner's Mac writes a fact into the coding file.
+**Change:** in `open_file`, before `open`: keep the name check; then read `HOME` (unset or empty: refuse with `HOME is not set: cannot check the path`); if `$HOME/.fieldjay` exists, refuse when the path's parent (canonicalized; a parent that does not exist is refused, as SQLite could not create the file there anyway) has the same `dev` and `ino`; if the path exists, refuse when its `metadata` (following links) has the same `dev` and `ino` as `$HOME/.fieldjay/coding.db`; if the path is a symbolic link (`symlink_metadata`) whose target does not exist, refuse. One fixed message for all: `refusing the coding-agent database`.
+**Acceptance:**
+- WHEN `--db` is `$HOME/.FIELDJAY/CODING.DB` and the disk ignores case THEN the command SHALL exit 1 with `refusing the coding-agent database`, and `coding.db`'s bytes SHALL be unchanged. (On a case-sensitive disk the test checks that the folder `.FIELDJAY` is not the same folder and skips with a printed reason.)
+- WHEN `--db` is a symbolic link, or a hard link outside `~/.fieldjay`, to `coding.db` THEN it SHALL refuse and change no byte of it.
+- WHEN `coding.db` does not exist and `--db` names any file in `$HOME/.fieldjay` THEN it SHALL refuse and create no file.
+- WHEN `--db` is a dangling symbolic link to `$HOME/.fieldjay/coding.db` THEN it SHALL refuse and create no file.
+- WHEN `--db` is a new file in another folder THEN `record` SHALL work as today.
+**Verify:** the base commands; `cargo test --manifest-path engine/Cargo.toml --test fieldjay_file_guard -- --test-threads=1` passes.
+**Break test:** remove the parent-folder check: the upper-case and missing-`coding.db` tests fail. Remove the inode check: the hard-link test fails.
+**Must not:** touch the real `~/.fieldjay`; open the file before every check passed; change `coding_agent_db` or its test.
+**Serves:** F-67's acceptance.
+**Introduced by:** PR #469, `831d2a6` (F-67: the guard compares names).
+**Escaped past:** the step's tests: they hold only the exact lower-case path; no test tried another spelling or a link, and the macOS disk ignores case by default.
+**New check:** `fieldjay_file_guard.rs`. Fails on the introducing sha: yes for the upper-case, link and missing-file tests.
+**Patch or fix:** fix — the cause is a name compare where a same-file compare is needed.
+
+### F-B14 — Redaction removes ordinary text (over-redaction)
+
+**Status:** logged, not scheduled: the owner's order. Logged 2026-12-23 from the whole-project review at `102768f`.
+**Evidence:** (the review's finding 8, verified) `task_test_RunnerHarness` and `task_org_assignments2026` become `ta[REDACTED]` (`stripe-key`, no left edge, `../engine/src/redact.rs:172`); "The secret: nobody reads…" becomes "The secret: [REDACTED] reads" and TypeScript `password: string; token: string; apiKey: ConfigValue` loses all three types (`secret-assignment`, `redact.rs:237`); `sort_key: <uuid>` is removed (`key-assignment`, `redact.rs:250-258`); `1734912345:<40-hex git sha>` is removed (`telegram-bot-token`, `redact.rs:196`); `token:refresh_success` becomes `token:[REDACTED]`. F-B2's Status lists one more over-redaction case (a value after a string ending in `authorization`).
+**Files:** `../engine/src/redact.rs`, `../engine/src/recorder.rs`.
+**Introduced by:** PR #229, `f03a8e8` (F-51.3: `stripe-key`, `telegram-bot-token`, `secret-assignment`); PR #455, `bc4c7a7` (F-51.12: `key-assignment`).
+**Note:** F-B11a to F-B11d must not add to these (their **Must not**).
+
+### F-B15 — The recorder's skip of its own commands drops any command that names the program
+
+**Status:** logged, not scheduled: the owner's order. Logged 2026-12-23 from the whole-project review at `102768f`.
+**Evidence:** (the review's finding 9, verified) `prepare` skips any Bash command whose text holds `fieldjay-coding` (`../engine/src/recorder.rs:89-91`, `OWN_PROGRAM` at 22). The outputs of `cargo build --release --bin fieldjay-coding` and `grep -rn 'fieldjay-coding' .` exited 0 with no row stored; in this repo that covers many real commands. Related: issue #415 (the skip misses three spellings of the program's own calls: the opposite edge of the same rule).
+**Files:** `../engine/src/recorder.rs`.
+**Introduced by:** PR #404, `99b842a` (F-51.8b).
+
 ## Steps
 
 ### F-01 — Remove confidence from MVP ranking and prove the guard
