@@ -1224,7 +1224,7 @@ mod tests {
         // is not a window, and one of another principal.
         remind_as(&conn, "evt_other", "rotate the staging keys", &["rotate"], SourceTrust::Verified, P);
         remind_as(&conn, "evt_offset", &COPIED[4..20], &["offset"], SourceTrust::Untrusted, P);
-        remind_as(&conn, "evt_elsewhere", &format!("x{piece}"), &["elsewhere"], SourceTrust::Untrusted, "prn_other");
+        remind_as(&conn, "evt_elsewhere", &format!("x{piece}"), &["elsewhere"], SourceTrust::Untrusted, "another_owner");
         // A fact whose value holds the window, replaced by one whose value does
         // not; and a current fact whose subject holds another window.
         fact(&conn, "fct_old", "ledger export plan", &format!("plan:{piece}"));
