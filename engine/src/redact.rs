@@ -400,6 +400,106 @@ fn strip_private(text: &str) -> (String, usize) {
     (kept, blocks)
 }
 
+/// The tags of a `<private>` block, as `strip_private` reads them.
+const PRIVATE_OPEN: &str = "<private>";
+const PRIVATE_CLOSE: &str = "</private>";
+/// A private key's first and last lines, as the `pem-private-key` rule reads
+/// them.
+const KEY_BEGIN: &str = r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----";
+const KEY_END: &str = r"-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----";
+
+/// What one text's `<private>` tags and private-key lines say about a block
+/// that may go on in another text (F-B8). `private_open` and `key_open` are
+/// read as `redact` reads the text: `<private>` blocks first, then keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BlockMarks {
+    /// The text ends inside a `<private>` block: its last `<private>` has no
+    /// `</private>` after it.
+    pub(crate) private_open: bool,
+    /// The text ends inside a private key: the `pem-private-key` rule,
+    /// reading the text with its `<private>` blocks removed, removes its end.
+    pub(crate) key_open: bool,
+    /// Only whitespace comes after the last `<private>` or BEGIN line, in the
+    /// text or in the text with its `<private>` blocks removed.
+    pub(crate) bare: bool,
+    /// The text holds a BEGIN line, or does once its `<private>` blocks are
+    /// removed.
+    pub(crate) begin: bool,
+    /// The text holds a `</private>` or an END line, or an END line once its
+    /// `<private>` blocks are removed, whether or not a block of the same
+    /// text ends there.
+    pub(crate) closing: bool,
+}
+
+impl BlockMarks {
+    /// What, put after the text, ends the blocks it ends inside, so that
+    /// `redact` of the text with it returns what `redact` of the text alone
+    /// returns: a `</private>`, then a line break and an END line.
+    pub(crate) fn closer(self) -> &'static str {
+        match (self.private_open, self.key_open) {
+            (false, false) => "",
+            (true, false) => "</private>",
+            (false, true) => "\n-----END PRIVATE KEY-----",
+            (true, true) => "</private>\n-----END PRIVATE KEY-----",
+        }
+    }
+}
+
+/// Read one text's `BlockMarks` (F-B8).
+pub(crate) fn block_marks(text: &str) -> BlockMarks {
+    static READERS: OnceLock<Option<Readers>> = OnceLock::new();
+    let readers = READERS.get_or_init(|| {
+        Some(Readers { begin: Regex::new(KEY_BEGIN).ok()?, end: Regex::new(KEY_END).ok()?, key: compile(&RULES[..1])? })
+    });
+    block_marks_with(text, readers.as_ref())
+}
+
+/// What `block_marks` reads with: a key's first and last lines, and the
+/// `pem-private-key` rule alone.
+struct Readers {
+    begin: Regex,
+    end: Regex,
+    key: Vec<(&'static str, Regex)>,
+}
+
+/// `block_marks` with the readers passed in, so a test can pass none. With
+/// none every field is true, so the caller keeps only the marker.
+///
+/// The key's lines are read both in the text and in the text with its
+/// `<private>` blocks removed, which is what the rules read: a removed block
+/// leaves one space, which can join a line. A BEGIN line is found even when
+/// it shares its dashes with the line before, as the rule finds it when it
+/// searches again from inside a match (F-51.3b).
+fn block_marks_with(text: &str, readers: Option<&Readers>) -> BlockMarks {
+    let Some(Readers { begin, end, key }) = readers else {
+        return BlockMarks { private_open: true, key_open: true, bare: true, begin: true, closing: true };
+    };
+    let (kept, _) = strip_private(text);
+    let last_begin = |text: &str| {
+        let (mut last, mut at) = (None, 0);
+        while let Some(line) = begin.find_at(text, at) {
+            (last, at) = (Some(line.end()), line.start() + 1);
+        }
+        last
+    };
+    let bare = |text: &str, mark: Option<usize>| mark.is_some_and(|at| text[at..].trim().is_empty());
+    let last_tag = text.rfind(PRIVATE_OPEN).map(|at| at + PRIVATE_OPEN.len());
+    let (text_begin, kept_begin) = (last_begin(text), last_begin(&kept));
+    // The rule removes a line break and a dot put after the text only when
+    // a key it reads runs to the end.
+    let key_open = match redact_with(&format!("{kept}\n."), Some(key)) {
+        Redacted::Text { text, .. } => !text.ends_with("\n."),
+        Redacted::Withheld(_) => true,
+    };
+    BlockMarks {
+        private_open: last_tag.is_some_and(|at| !text[at..].contains(PRIVATE_CLOSE)),
+        key_open,
+        bare: bare(text, last_tag.max(text_begin)) || bare(&kept, kept_begin),
+        begin: text_begin.is_some() || kept_begin.is_some(),
+        closing: text.contains(PRIVATE_CLOSE) || end.is_match(text) || end.is_match(&kept),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1465,5 +1565,99 @@ mod tests {
             assert_eq!(twice, "postgres://user:[REDACTED]@host");
             assert_eq!(text_of(&twice).0, twice);
         }
+    }
+
+    /// Not a test. A private key's first or last line with `label` (such as
+    /// `RSA `) before the name, built here.
+    fn key_line(word: &str, label: &str) -> String {
+        let dashes = "-".repeat(5);
+        format!("{dashes}{word} {label}{}{dashes}", ["PRIVATE", "KEY"].join(" "))
+    }
+
+    #[test]
+    fn f_b8_block_marks_reads_each_mark() {
+        use super::{block_marks, BlockMarks};
+        let (begin, end) = (key_line("BEGIN", ""), key_line("END", "RSA "));
+        let marks = |private_open, key_open, bare, begin, closing| BlockMarks { private_open, key_open, bare, begin, closing };
+        for (text, want) in [
+            ("deploy".to_string(), marks(false, false, false, false, false)),
+            ("<private>".to_string(), marks(true, false, true, false, false)),
+            ("a <private> b".to_string(), marks(true, false, false, false, false)),
+            ("<private>x</private>".to_string(), marks(false, false, false, false, true)),
+            ("x </private> y".to_string(), marks(false, false, false, false, true)),
+            ("<private>a</private> <private> \n\t".to_string(), marks(true, false, true, false, true)),
+            (begin.clone(), marks(false, true, true, true, false)),
+            (format!("{begin}\nAbc123"), marks(false, true, false, true, false)),
+            (format!("{begin}\nAbc123\n{end}"), marks(false, false, false, true, true)),
+            (end.clone(), marks(false, false, false, false, true)),
+            // Bare once the `<private>` block after the header is removed.
+            (format!("{begin} <private>x"), marks(true, true, true, true, false)),
+            (format!("{begin}\nAbc <private>x"), marks(true, true, false, true, false)),
+            (format!("<private>{begin}"), marks(true, false, true, true, false)),
+            (format!("{begin}<private>{end}</private>"), marks(false, true, true, true, true)),
+            (format!("{begin}\nAbc<private>{end}</private>"), marks(false, true, false, true, true)),
+            (format!("<private>{end}"), marks(true, false, false, false, true)),
+            ("<PRIVATE> x".to_string(), marks(false, false, false, false, false)),
+            (begin.to_lowercase(), marks(false, false, false, false, false)),
+            // A removed block leaves one space, which joins a first line.
+            (format!("{}BEGIN<private>x</private>{}{}\nAbc", "-".repeat(5), ["PRIVATE", "KEY"].join(" "), "-".repeat(5)), marks(false, true, false, true, true)),
+            // A BEGIN line that shares its dashes with the line before it.
+            (format!("{end}{begin}BEGIN {}{end}", ["PRIVATE", "KEY"].join(" ")), marks(false, true, false, true, true)),
+            (format!("{begin}BEGIN {}{}", ["PRIVATE", "KEY"].join(" "), "-".repeat(5)), marks(false, true, true, true, false)),
+        ] {
+            assert_eq!(block_marks(&text), want, "{text:?}");
+        }
+        // Rules that could not be compiled read as every mark, so the caller
+        // keeps only the marker.
+        assert_eq!(super::block_marks_with("deploy", None), marks(true, true, true, true, true));
+        assert_eq!(super::block_marks_with("deploy", None).closer(), "</private>\n-----END PRIVATE KEY-----");
+    }
+
+    #[test]
+    fn f_b8_the_key_lines_are_the_pem_rule_s() {
+        assert_eq!(RULES[0].id, "pem-private-key");
+        assert_eq!(RULES[0].pattern, format!(r"{}(?s:.*?)(?:{}|\z)", super::KEY_BEGIN, super::KEY_END));
+    }
+
+    #[test]
+    fn f_b8_block_marks_agree_with_redact_and_the_closer_ends_the_block() {
+        // Property test: texts made of tags, key lines, their pieces, and
+        // words. `private_open` and `key_open` are what `redact` reads; the
+        // closer ends every block the text ends inside, and `redact` of the
+        // text with it returns exactly what `redact` of the text returns.
+        use super::{block_marks, strip_private};
+        let pem = compile(&RULES[..1]).expect("compiles");
+        let fragments = [
+            "<private>".to_string(), "</private>".to_string(), "<private".to_string(), ">".to_string(),
+            key_line("BEGIN", ""), key_line("BEGIN", "RSA "), key_line("BEGIN", "PGP "), key_line("END", ""),
+            key_line("END", "EC "), "-".repeat(5), "BEGIN ".to_string(), ["PRIVATE", "KEY"].join(" "),
+            " ".to_string(), "\n".to_string(), "\t".to_string(), "deploy".to_string(), "api_key=".to_string(),
+            "BEGIN".to_string(), "x".to_string(),
+        ];
+        let ends_with_probe = |text: &str| match redact(text) {
+            Redacted::Text { text, .. } => text.ends_with("\n."),
+            Redacted::Withheld(reason) => panic!("{reason:?}"),
+        };
+        let mut open = [0; 4];
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 7000);
+            let text: String = (0..g.below(9)).map(|_| fragments[g.below(fragments.len())].as_str()).collect();
+            let marks = block_marks(&text);
+            let (stripped, _) = strip_private(&format!("{text}\n."));
+            assert_eq!(marks.private_open, !stripped.ends_with("\n."), "{text:?}");
+            let (stripped, _) = strip_private(&text);
+            let key_open = match redact_with(&format!("{stripped}\n."), Some(&pem)) {
+                Redacted::Text { text, .. } => !text.ends_with("\n."),
+                Redacted::Withheld(reason) => panic!("{reason:?}"),
+            };
+            assert_eq!(marks.key_open, key_open, "{text:?}");
+            let either = marks.private_open || marks.key_open;
+            assert_eq!(ends_with_probe(&format!("{text}\n.")), !either, "{text:?}");
+            assert!(ends_with_probe(&format!("{text}{}\n.", marks.closer())), "{text:?}");
+            assert_eq!(redact(&format!("{text}{}", marks.closer())), redact(&text), "{text:?}");
+            assert!(!marks.bare || either, "{text:?}");
+            open[usize::from(marks.private_open) * 2 + usize::from(marks.key_open)] += 1;
+        }
+        assert!(open.iter().all(|n| *n >= 100), "{open:?}");
     }
 }

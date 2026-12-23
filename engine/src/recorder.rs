@@ -8,7 +8,7 @@
 //! `untrusted` and appended. `prepare` reads no clock and no file; `record`
 //! only appends.
 
-use crate::redact::{redact, Redacted, REDACTED};
+use crate::redact::{block_marks, redact, BlockMarks, Redacted, REDACTED};
 use crate::stored_form::{cut_text, word_set};
 use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
@@ -277,46 +277,79 @@ fn collect_strings<'a>(value: &'a Value, above: Under, out: &mut Vec<(Under, &'a
 }
 
 /// Redact a tool's response twice (reviews of PR #140 and PR #404):
-/// - pass B, which runs first, redacts all the strings joined by line breaks
-///   and withholds a response whose strings, joined, are over
-///   `REDACT_SCAN_MAX_BYTES`;
+/// - pass B, which runs first, redacts all the strings joined by line breaks,
+///   each followed by the closing marks of the blocks it ends inside
+///   (`BlockMarks::closer`), and withholds a response whose strings, joined
+///   with those marks, are over `REDACT_SCAN_MAX_BYTES`;
 /// - pass A redacts each string alone, with `Authorization: ` in front under
 ///   such a key, and a string under a secret's name is removed whole. What
-///   it adds to a string (the name in front, two bytes after) counts toward
-///   that limit, so a string a few bytes under it is withheld as well.
+///   it adds to a string (the name in front) counts toward that limit, so a
+///   string a few bytes under it is withheld as well.
 ///
-/// Nothing but the marker is kept when a `<private>` block or a private key
-/// is still open at the end of a string and another string is not empty
-/// (which string comes next is not known, since an object's keys were
-/// sorted), or when a key holds a `<private>` tag or a private key's first
-/// line, or is too long to scan. Otherwise a word is kept when each pass
-/// keeps it in some place and pass A took it out of no string altogether;
-/// the marker's word `redacted` is kept when pass A kept it.
+/// The rule for a `<private>` block or a private key (bug F-B8). A block that
+/// a string leaves open ends at the end of that string, in both passes. A
+/// string "ends inside a block" when `redact` would remove the text's end
+/// (`BlockMarks::private_open` or `key_open`). Nothing but the marker is kept
+/// when:
+/// - (i) a key holds a `<private>` tag or a private key's first line, or is
+///   too long to scan;
+/// - (ii) a string ends inside a block and another string holds a closing
+///   mark (`BlockMarks::closing`: a `</private>` or a private key's END line,
+///   whether or not a block of its own ends there): a block that crosses
+///   strings;
+/// - (iii) a string ends inside a block with only whitespace after its last
+///   opening mark (`BlockMarks::bare`: a bare tag or header, whose block is
+///   in another string), and another string is not empty;
+/// - (iv) a string ends inside a block and holds a BEGIN line
+///   (`BlockMarks::begin`), and another string holds `KEY_LINE_RUN` (64) or
+///   more base64 characters in a row (one line of a key's body).
+///
+/// Which string comes next is not known, since an object's keys were sorted.
+/// Accepted leak, named for the owner (F-B8): when a string ends inside a
+/// block and none of (i) to (iv) holds, every other string is kept, though
+/// the block may go on in it. That is a block whose opening mark has text
+/// after it in its own string, continued in another string, where no other
+/// string holds a closing mark and, when the opening string holds a BEGIN
+/// line, no other string holds 64 base64 characters in a row. A block split
+/// over two hook calls is the same class, and is not handled either.
+///
+/// Otherwise a word is kept when each pass keeps it in some place and pass A
+/// took it out of no string altogether; the marker's word `redacted` is kept
+/// when pass A kept it.
 ///
 /// The returned text is meant for `word_set` only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
 /// once.
 fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
-    // On a line of its own after each string: it stays unless a block that
-    // the string opened was still open at its end.
-    const STILL_OPEN_PROBE: &str = "\n.";
-    let joined: Vec<&str> = leaves.iter().map(|(_, value)| *value).collect();
+    let marks: Vec<BlockMarks> = leaves.iter().map(|(_, value)| block_marks(value)).collect();
+    let joined: Vec<String> = leaves.iter().zip(&marks).map(|((_, value), mark)| format!("{value}{}", mark.closer())).collect();
     let (whole, whole_counts) = match redact(&joined.join("\n")) {
         Redacted::Withheld(reason) => return Redacted::Withheld(reason),
         Redacted::Text { text, counts } => (text, counts),
     };
+    // How many strings have each property, so "another string has it" is
+    // one comparison: the count less the string's own.
+    let closing: Vec<bool> = marks.iter().map(|mark| mark.closing).collect();
+    let filled: Vec<bool> = leaves.iter().map(|(_, value)| !value.is_empty()).collect();
+    let key_line: Vec<bool> = leaves.iter().map(|(_, value)| holds_key_line(value)).collect();
+    let total = |flags: &[bool]| flags.iter().filter(|flag| **flag).count();
+    let (closings, fills, key_lines) = (total(&closing), total(&filled), total(&key_line));
+    let split = leaves.iter().any(|(above, _)| *above == Under::Block)
+        || marks.iter().enumerate().any(|(i, mark)| {
+            (mark.private_open || mark.key_open)
+                && (closings > usize::from(closing[i])
+                    || (mark.bare && fills > usize::from(filled[i]))
+                    || (mark.begin && key_lines > usize::from(key_line[i])))
+        });
     let mut parts = Vec::with_capacity(leaves.len());
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
     let mut removed_words = std::collections::BTreeSet::new();
-    let several = leaves.iter().filter(|(_, value)| !value.is_empty()).count() > 1;
-    let mut split = leaves.iter().any(|(above, _)| *above == Under::Block);
     for (above, value) in leaves {
         let prefix = if *above == Under::Authorization { "Authorization: " } else { "" };
-        let (mut part, mut found) = match redact(&format!("{prefix}{value}{STILL_OPEN_PROBE}")) {
+        let (mut part, mut found) = match redact(&format!("{prefix}{value}")) {
             Redacted::Withheld(reason) => return Redacted::Withheld(reason),
             Redacted::Text { text, counts } => (text, counts),
         };
-        split |= several && !part.ends_with(STILL_OPEN_PROBE);
         if *above == Under::Secret && !value.is_empty() {
             part = REDACTED.to_string();
             found = vec![("secret-assignment", 1)];
@@ -350,6 +383,22 @@ fn redact_response(leaves: &[(Under, &str)]) -> Redacted {
         .map(str::to_string)
         .collect();
     Redacted::Text { text: both.join(" "), counts }
+}
+
+/// How many base64 characters in a row are one line of a private key's body:
+/// RFC 7468 section 2 has generators wrap it at exactly 64 characters, all
+/// but the last line (read live on 2026-12-23).
+const KEY_LINE_RUN: usize = 64;
+
+/// `text` holds `KEY_LINE_RUN` or more characters of the base64 alphabet
+/// (`A-Z`, `a-z`, `0-9`, `+`, `/`, `=`) in a row (F-B8, rule (iv) of
+/// `redact_response`).
+fn holds_key_line(text: &str) -> bool {
+    let mut run = 0;
+    text.bytes().any(|byte| {
+        run = if byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=') { run + 1 } else { 0 };
+        run >= KEY_LINE_RUN
+    })
 }
 
 /// Each rule's count becomes the larger of `counts` and `found`; a rule only
