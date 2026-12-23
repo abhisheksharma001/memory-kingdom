@@ -103,7 +103,16 @@ fn script(line: &str) -> Command {
 /// `$PROGRAM`, types `typed` once `again: ` is on the terminal, and returns
 /// the exit code and what the terminal showed, without carriage returns.
 fn on_terminal(home: &Path, line: &str, typed: Option<&str>) -> (Option<i32>, String) {
-    let mut child = script(line)
+    on_terminal_with(home, line, typed, &[])
+}
+
+/// `on_terminal` with more variables in the program's environment.
+fn on_terminal_with(home: &Path, line: &str, typed: Option<&str>, envs: &[(&str, &Path)]) -> (Option<i32>, String) {
+    let mut command = script(line);
+    for (name, value) in envs {
+        command.env(name, value);
+    }
+    let mut child = command
         .env("HOME", home)
         .env("SHELL", "/bin/sh")
         .env("PROGRAM", env!("CARGO_BIN_EXE_fieldjay-coding"))
@@ -151,12 +160,22 @@ fn on_terminal(home: &Path, line: &str, typed: Option<&str>) -> (Option<i32>, St
 /// How often `value` is in `coding.db`, its `-wal`, and its `-shm`, counted
 /// by a child process (this process opens no descriptor on them).
 fn hits(home: &Path, value: &str) -> [usize; 3] {
+    hits_with(home, value, "-o")
+}
+
+/// `hits` in any letter case.
+fn hits_any_case(home: &Path, value: &str) -> [usize; 3] {
+    hits_with(home, value, "-oi")
+}
+
+fn hits_with(home: &Path, value: &str, flags: &str) -> [usize; 3] {
     ["", "-wal", "-shm"].map(|suffix| {
         let file = home.join(format!(".fieldjay/coding.db{suffix}"));
         let out = Command::new("sh")
-            .args(["-c", r#"if [ -f "$1" ]; then grep -a -o -- "$2" "$1" | wc -l; else echo 0; fi"#, "sh"])
+            .args(["-c", r#"if [ -f "$1" ]; then grep -a "$3" -- "$2" "$1" | wc -l; else echo 0; fi"#, "sh"])
             .arg(&file)
             .arg(value)
+            .arg(flags)
             .output()
             .expect("run sh");
         String::from_utf8_lossy(&out.stdout).trim().parse().expect("a count")
@@ -245,6 +264,9 @@ fn the_receipt_of_each_delete_form_holds_no_canary_string_no_deleted_id_and_no_h
 #[test]
 fn a_delete_stores_no_receipt_no_file_and_no_row() {
     let (home, conn) = home_with_canaries("stores-nothing");
+    // The program's temporary folder, set to an empty folder of this test's
+    // own, so a copy written there is seen (review round 1).
+    let tmp = self::home("stores-nothing-tmpdir");
     let paths = |dir: &Path| -> Vec<PathBuf> {
         let mut found = Vec::new();
         let mut todo = vec![dir.to_path_buf()];
@@ -264,19 +286,50 @@ fn a_delete_stores_no_receipt_no_file_and_no_row() {
         let mut statement = conn.prepare("SELECT type || ' ' || name FROM sqlite_master ORDER BY 1").expect("prepare");
         statement.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("rows")
     };
+    // The rows of every table, by name.
+    let rows = |conn: &rusqlite::Connection| -> Vec<(String, i64)> {
+        let mut statement = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").expect("prepare");
+        let names: Vec<String> = statement.query_map([], |row| row.get(0)).expect("query").collect::<Result<_, _>>().expect("names");
+        names
+            .into_iter()
+            .map(|name| {
+                let count = conn.query_row(&format!("SELECT COUNT(*) FROM \"{name}\""), [], |row| row.get(0)).expect("count");
+                (name, count)
+            })
+            .collect()
+    };
+    let recorded = "SELECT event_id FROM source_event WHERE kind IN ('coding.prompt', 'coding.tool_output')";
+    let removed_events: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM ({recorded})"), [], |row| row.get(0)).expect("count");
+    let removed_fires: i64 = conn
+        .query_row(&format!("SELECT COUNT(*) FROM intention_fire WHERE event_id IN ({recorded})"), [], |row| row.get(0))
+        .expect("count");
+    assert_eq!(removed_events, 3);
     let before = paths(&home);
     let tables = schema(&conn);
-    let (code, shown) = on_terminal(&home, r#"exec "$PROGRAM" delete recorded"#, Some("recorded"));
+    // What the delete itself removes, and nothing else changes.
+    let expected: Vec<(String, i64)> = rows(&conn)
+        .into_iter()
+        .map(|(name, count)| match name.as_str() {
+            "source_event" => (name, count - removed_events),
+            "intention_fire" => (name, count - removed_fires),
+            _ => (name, count),
+        })
+        .collect();
+    let (code, shown) = on_terminal_with(&home, r#"exec "$PROGRAM" delete recorded"#, Some("recorded"), &[("TMPDIR", &*tmp)]);
     assert_eq!(code, Some(0), "{shown:?}");
     let id = field(block(&shown), "id").to_string();
-    // No new file or folder anywhere under HOME, the .fieldjay folder included.
+    // No new file or folder anywhere under HOME, the .fieldjay folder
+    // included, and nothing in the temporary folder.
     let after = paths(&home);
     let new: Vec<_> = after.iter().filter(|path| !before.contains(path)).collect();
     assert!(new.is_empty(), "new: {new:?}");
-    // No new table, and the receipt's id is in none of the three files.
+    assert_eq!(paths(&tmp), Vec::<PathBuf>::new());
+    // No new table, no row but what the delete removed, and the receipt's id
+    // in none of the three files, in any letter case.
     assert_eq!(schema(&conn), tables);
-    assert_eq!(hits(&home, &id), [0, 0, 0]);
-    let out = Command::new("grep").args(["-r", "-l", "-a", "--", &id]).arg(&*home).output().expect("grep");
+    assert_eq!(rows(&conn), expected);
+    assert_eq!(hits_any_case(&home, &id), [0, 0, 0]);
+    let out = Command::new("grep").args(["-r", "-l", "-a", "-i", "--", &id]).arg(&*home).arg(&*tmp).output().expect("grep");
     assert!(out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stdout));
     drop(conn);
 }
@@ -303,7 +356,7 @@ fn a_rerun_with_nothing_left_prints_a_receipt_that_says_the_scan_did_not_run_wit
         assert_eq!(field(block, "result"), "not verified, the scan did not run");
         // The one clock read, through SQLite: within a minute of SQLite's now.
         let seconds: i64 = conn
-            .query_row("SELECT abs(unixepoch('now') - unixepoch(?1))", [field(block, "time")], |row| row.get(0))
+            .query_row("SELECT abs(unixepoch('now') - unixepoch(?1))", [field(block, "time (run start)")], |row| row.get(0))
             .expect("time");
         assert!(seconds < 60, "{seconds} s: {block}");
         ids.push(field(block, "id").to_string());

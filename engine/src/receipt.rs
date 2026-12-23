@@ -345,7 +345,7 @@ mod tests {
         let expected = format!(
             "fieldjay-coding delete receipt v1
 id: a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7
-time: 2026-12-23T02:10:05Z
+time (run start): 2026-12-23T02:10:05Z
 form: delete recorded
 deleted: 2 prompt(s), 1 tool result(s)
 kept because they fired an open reminder: 0
@@ -412,6 +412,18 @@ end of delete receipt v1
         assert_eq!(result(Scan::Unreadable), "result: not clean, the scan could not read the files");
         let text = render(&receipt(Scan::NotRun));
         assert!(text.contains("\nscan: not run, no deleted text is known to this run\ncoding.db: not scanned\ncoding.db-wal: not scanned\ncoding.db-shm: not scanned\nwindows: none made\ncontrols: not run\n"), "{text}");
+    }
+
+    /// A failure outranks "nothing to search for": a scan that failed is not
+    /// clean even when no window of a deleted body was live (review round 1).
+    #[test]
+    fn a_scan_that_failed_with_nothing_of_the_text_to_search_for_is_not_clean() {
+        let mut failing = figures();
+        failing.live_body_windows = 0;
+        failing.failures = vec![Failure::CompactionIncomplete, Failure::MetadataFound];
+        let text = render(&receipt(Scan::Ran(failing)));
+        let result = text.lines().find(|line| line.starts_with("result: ")).expect("result");
+        assert_eq!(result, "result: not clean, compaction did not complete; row leftovers found", "{text}");
     }
 
     #[test]

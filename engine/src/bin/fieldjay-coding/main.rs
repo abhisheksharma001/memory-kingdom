@@ -2587,4 +2587,73 @@ mod tests {
         drop(run);
         remove_scan_file(&path);
     }
+
+    /// Review round 1: a scan that cannot read the files still made its
+    /// windows, so the receipt block counts them as a readable run of the
+    /// same records does; only the files and the controls are "not scanned"
+    /// and "not run".
+    #[test]
+    fn a_receipt_of_a_scan_that_cannot_read_the_files_still_counts_the_windows_it_made() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut blocks = Vec::new();
+        for unreadable in [false, true] {
+            let (path, mut run, other) = scan_file(if unreadable { "receipt-unreadable" } else { "receipt-readable" });
+            recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+            recorded(&other, true, "t1", &format!("deploy staging {IN_TOOL}"), "ses_fake");
+            // The program's connection reads once, so it holds its own handle
+            // on the log before the file's mode is taken away (as in
+            // `a_file_the_scan_cannot_open_is_not_clean_and_a_missing_one_is_read_as_empty`).
+            let rows: i64 = run.conn.query_row("SELECT COUNT(*) FROM source_event", [], |row| row.get(0)).expect("read");
+            assert_eq!(rows, 2);
+            let wal = format!("{}-wal", path.display());
+            if unreadable {
+                std::fs::set_permissions(&wal, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+            }
+            let (done, shown) = delete(&mut run, "recorded");
+            if unreadable {
+                std::fs::set_permissions(&wal, std::fs::Permissions::from_mode(0o600)).expect("chmod back");
+            }
+            assert_eq!(done, !unreadable, "{shown:?}");
+            blocks.push(receipt_of(&shown).to_string());
+            drop(other);
+            drop(run);
+            remove_scan_file(&path);
+        }
+        let (readable, unreadable) = (&blocks[0], &blocks[1]);
+        assert_eq!(receipt_field(readable, "result"), "clean", "{readable}");
+        assert_eq!(receipt_field(unreadable, "scan"), "could not read the files", "{unreadable}");
+        for file in ["coding.db", "coding.db-wal", "coding.db-shm"] {
+            assert_eq!(receipt_field(unreadable, file), "not scanned", "{unreadable}");
+        }
+        assert_eq!(receipt_field(unreadable, "controls"), "not run", "{unreadable}");
+        assert_eq!(receipt_field(unreadable, "result"), "not clean, the scan could not read the files", "{unreadable}");
+        // The same records make the same windows, whether or not the files
+        // could then be read.
+        let windows = receipt_field(unreadable, "windows");
+        assert_eq!(windows, receipt_field(readable, "windows"), "{unreadable}");
+        assert!(numbers(windows)[0] > 0 && numbers(windows)[5] > 0, "{unreadable}");
+    }
+
+    /// Review round 1: a run that deleted nothing kept nothing for an open
+    /// reminder; only `--older-than` passes a count of what it kept.
+    #[test]
+    fn a_rerun_or_an_unknown_id_receipt_says_it_kept_nothing() {
+        let (path, mut run, other) = scan_file("receipt-kept-none");
+        kept_reminder(&other);
+        recorded(&other, false, "p1", &format!("note {IN_PROMPT} for later"), "ses_fake");
+        let (done, shown) = delete(&mut run, "cc-tool-none");
+        assert!(done, "{shown:?}");
+        assert_eq!(receipt_field(receipt_of(&shown), "kept because they fired an open reminder"), "0", "{shown}");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        assert_eq!(receipt_field(receipt_of(&shown), "kept because they fired an open reminder"), "0", "{shown}");
+        let (done, shown) = delete(&mut run, "recorded");
+        assert!(done, "{shown:?}");
+        let block = receipt_of(&shown);
+        assert_eq!(receipt_field(block, "deleted"), "0 prompt(s), 0 tool result(s)", "{block}");
+        assert_eq!(receipt_field(block, "kept because they fired an open reminder"), "0", "{block}");
+        drop(other);
+        drop(run);
+        remove_scan_file(&path);
+    }
 }
