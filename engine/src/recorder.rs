@@ -6,11 +6,12 @@
 //! cut to `EVENT_BODY_MAX_BYTES` (`cut_text`) and tool output becomes its
 //! word set (`word_set`), both after redaction; the event is labelled
 //! `untrusted` and appended. `prepare` reads no clock and no file; `record`
-//! only appends.
+//! only appends. The `_cued` forms also hand the engine the whole redacted
+//! text, so a word the stored body leaves out still cues a reminder (F-B9).
 
 use crate::redact::{block_marks, redact, BlockMarks, Redacted, REDACTED};
 use crate::stored_form::{cut_text, word_set};
-use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
+use crate::{append_source_event_cued, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -71,6 +72,15 @@ pub enum Prepared {
 /// Decide what one hook input stores (F-51.8b). `Err` names what is wrong
 /// with the input; nothing is stored then.
 pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str> {
+    prepare_cued(input, channel).map(|(prepared, _)| prepared)
+}
+
+/// `prepare`, with the cue text (F-B9): the redacted text the body was made
+/// from, before it was cut or capped. It holds nothing `redact` removed and no
+/// piece of a file that F-B16 keeps out. It is empty for a `Skip` and when
+/// redaction was withheld. It is for `record_cued` only: never store, print,
+/// or trace it.
+pub fn prepare_cued(input: &[u8], channel: Channel) -> Result<(Prepared, String), &'static str> {
     match channel {
         Channel::Prompt => prepare_hook(input, Hook::Prompt),
         Channel::Tool => prepare_hook(input, Hook::Tool),
@@ -81,10 +91,15 @@ pub fn prepare(input: &[u8], channel: Channel) -> Result<Prepared, &'static str>
 /// `error` string is redacted and stored as a tool's result is, under the same
 /// kind and the same ids.
 pub fn prepare_tool_failure(input: &[u8]) -> Result<Prepared, &'static str> {
+    prepare_tool_failure_cued(input).map(|(prepared, _)| prepared)
+}
+
+/// `prepare_tool_failure`, with the cue text, as `prepare_cued` gives it.
+pub fn prepare_tool_failure_cued(input: &[u8]) -> Result<(Prepared, String), &'static str> {
     prepare_hook(input, Hook::ToolFailure)
 }
 
-fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
+fn prepare_hook(input: &[u8], source: Hook) -> Result<(Prepared, String), &'static str> {
     if input.len() > HOOK_INPUT_MAX_BYTES {
         return Err("input: over 4 MiB");
     }
@@ -112,11 +127,11 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
         Hook::Tool | Hook::ToolFailure => {
             let tool = field("tool_name").ok_or("tool_name: missing")?;
             if tool.starts_with(OWN_MCP_PREFIX) {
-                return Ok(Prepared::Skip("own_tool"));
+                return Ok((Prepared::Skip("own_tool"), String::new()));
             }
             let command = hook.pointer("/tool_input/command").and_then(Value::as_str);
             if command.is_some_and(|command| command.contains(OWN_PROGRAM)) {
-                return Ok(Prepared::Skip("own_command"));
+                return Ok((Prepared::Skip("own_command"), String::new()));
             }
             let id = field("tool_use_id").ok_or("tool_use_id: missing")?;
             if id.is_empty() {
@@ -138,16 +153,16 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
         }
     };
     trace["text_bytes"] = json!(text_bytes);
-    let body = match redacted {
+    let (body, cue_text) = match redacted {
         Redacted::Withheld(reason) => {
             trace["withheld"] = json!(reason.as_text());
-            String::new()
+            (String::new(), String::new())
         }
         Redacted::Text { text: redacted, counts } => {
             let counts: serde_json::Map<String, Value> =
                 counts.into_iter().map(|(id, n)| (id.to_string(), json!(n))).collect();
             trace["redactions"] = Value::Object(counts);
-            match source {
+            let body = match source {
                 Hook::Prompt => {
                     let (body, omitted) = cut_text(&redacted, EVENT_BODY_MAX_BYTES);
                     trace["omitted_bytes"] = json!(omitted);
@@ -160,10 +175,11 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
                     trace["dropped"] = json!(set.dropped);
                     set.body
                 }
-            }
+            };
+            (body, redacted)
         }
     };
-    Ok(Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() })
+    Ok((Prepared::Event { event_id, kind, body, session_id, task_id, trace: trace.to_string() }, cue_text))
 }
 
 /// Why `serde_json` refused the input, as one of four fixed reasons. A lone
@@ -428,7 +444,7 @@ fn holds_block_mark(mark: BlockMarks) -> bool {
 /// stored. Only the member names listed here are known: a piece under any
 /// other name is stored.
 ///
-/// The returned text is meant for `word_set` only. Each rule's count is the
+/// The returned text is meant for `word_set` and as the cue text (F-B9) only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
 /// once.
 fn redact_response(leaves: &[(Under, &str)], names: &[&str], pieces: &Pieces) -> Redacted {
@@ -539,10 +555,27 @@ pub fn record(
     audience: &str,
     occurred_at: &str,
 ) -> Result<Option<AppendReport>, AppendError> {
+    let cue_text = match prepared {
+        Prepared::Event { body, .. } => body,
+        Prepared::Skip(_) => "",
+    };
+    record_cued(conn, prepared, cue_text, principal_id, audience, occurred_at)
+}
+
+/// `record`, firing word reminders on `cue_text` (F-B9), which `prepare_cued`
+/// gives beside `prepared`. It is not stored.
+pub fn record_cued(
+    conn: &rusqlite::Connection,
+    prepared: &Prepared,
+    cue_text: &str,
+    principal_id: &str,
+    audience: &str,
+    occurred_at: &str,
+) -> Result<Option<AppendReport>, AppendError> {
     let Prepared::Event { event_id, kind, body, session_id, task_id, trace } = prepared else {
         return Ok(None);
     };
-    append_source_event(
+    append_source_event_cued(
         conn,
         &NewSourceEvent {
             event_id,
@@ -557,6 +590,7 @@ pub fn record(
             audience,
             source_trust: SourceTrust::Untrusted,
         },
+        cue_text,
     )
     .map(Some)
 }
@@ -2010,5 +2044,157 @@ mod tests {
         let response = shell_edit(json!([{"oldStart": 1, "oldLines": 3, "newStart": 1, "newLines": 3,
             "lines": [" intro", "-zebra old", "+zebra newword", " outro"]}]));
         assert_eq!(stored(response).0, "intro md newword notes old outro w zebra");
+    }
+
+    use super::{prepare_cued, prepare_tool_failure, prepare_tool_failure_cued, record_cued};
+    use crate::rebuild_intentions;
+
+    /// Not a test. A word reminder of the pair `p_o`, `coding` that waits on
+    /// `word`.
+    fn waiting_on(conn: &rusqlite::Connection, id: &str, word: &str) {
+        let create = NewSourceEvent {
+            event_id: id,
+            body: "check the herd",
+            occurred_at: "2026-01-01T00:00:00Z",
+            session_id: "ses_0",
+            task_id: "",
+            trace_ids: "[]",
+            contract_version: "test",
+            kind: "intention.create",
+            principal_id: "p_o",
+            audience: "coding",
+            source_trust: SourceTrust::Untrusted,
+        };
+        let cue = IntentionCue::Words { words: &[word], task_scope: None, expires_at: None };
+        assert_eq!(intend(conn, &create, &cue).expect("intend"), IntendReport::Created);
+    }
+
+    /// Not a test. The id of the event that fired reminder `id`.
+    fn fired_by(conn: &rusqlite::Connection, id: &str) -> Option<String> {
+        get_intention(conn, "p_o", "coding", id).expect("get").expect("reminder").fired_by_event_id
+    }
+
+    /// Not a test. Words that sort before `zebra` and fill more than a body.
+    fn long_words() -> String {
+        (0..1500).map(|n| format!("alpha{n} ")).collect()
+    }
+
+    /// Not a test. Stores `cued` for the pair `p_o`, `coding`, with a reminder
+    /// waiting on `zebra`; checks that the reminder fired although the body does
+    /// not hold the word, and that a rebuild keeps every row.
+    fn assert_fires_past_the_body(name: &str, cued: (Prepared, String), event_id: &str) {
+        let path = rec_path(name);
+        let conn = open(&path).expect("open");
+        waiting_on(&conn, "create-zebra", "zebra");
+        let (prepared, cue_text) = cued;
+        assert!(body_of(&prepared).len() <= EVENT_BODY_MAX_BYTES);
+        assert!(!body_of(&prepared).contains("zebra"));
+        let report = record_cued(&conn, &prepared, &cue_text, "p_o", "coding", "2026-11-13T10:00:00Z").expect("record");
+        assert_eq!(report, Some(AppendReport::Stored));
+        assert_eq!(fired_by(&conn, "create-zebra").as_deref(), Some(event_id));
+        let pairs: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM intention_fire WHERE event_id = ?1 AND intention_id = 'create-zebra'",
+                [event_id],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(pairs, 1);
+        let live = projection(&conn);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(projection(&conn), live);
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Not a test. Every column of every `intention` and `intention_word` row.
+    fn projection(conn: &rusqlite::Connection) -> Vec<Vec<rusqlite::types::Value>> {
+        ["SELECT * FROM intention ORDER BY intention_id", "SELECT * FROM intention_word ORDER BY 1, 2, 3, 4"]
+            .iter()
+            .flat_map(|sql| {
+                let mut statement = conn.prepare(sql).expect("prepare");
+                let columns = statement.column_count();
+                let rows: Vec<Vec<rusqlite::types::Value>> = statement
+                    .query_map([], |row| (0..columns).map(|n| row.get(n)).collect())
+                    .expect("query")
+                    .collect::<Result<_, _>>()
+                    .expect("rows");
+                rows
+            })
+            .collect()
+    }
+
+    #[test]
+    fn f_b9_a_word_that_a_long_tool_output_drops_still_fires() {
+        let input = tool_input("t-long", "Bash", "cat notes", &format!("{}zebra", long_words()));
+        let cued = prepare_cued(&input, Channel::Tool).expect("prepare");
+        assert_eq!(cued.0, prepare(&input, Channel::Tool).expect("prepare"));
+        assert_fires_past_the_body("f-b9-tool", cued, "cc-tool-t-long");
+    }
+
+    #[test]
+    fn f_b9_a_word_in_the_cut_middle_of_a_long_prompt_still_fires() {
+        let filler = "word ".repeat(2000);
+        let input = prompt_input("p-long", &format!("{filler}zebra {filler}"));
+        let cued = prepare_cued(&input, Channel::Prompt).expect("prepare");
+        assert_eq!(cued.0, prepare(&input, Channel::Prompt).expect("prepare"));
+        assert_fires_past_the_body("f-b9-prompt", cued, "cc-prompt-p-long");
+    }
+
+    #[test]
+    fn f_b9_a_word_that_a_long_error_drops_still_fires() {
+        let input = json!({"session_id": "s", "tool_use_id": "t-failed", "hook_event_name": "PostToolUseFailure",
+            "tool_name": "Bash", "tool_input": {}, "error": format!("{}zebra", long_words())})
+        .to_string();
+        let cued = prepare_tool_failure_cued(input.as_bytes()).expect("prepare");
+        assert_eq!(cued.0, prepare_tool_failure(input.as_bytes()).expect("prepare"));
+        assert_fires_past_the_body("f-b9-failure", cued, "cc-tool-t-failed");
+    }
+
+    #[test]
+    fn f_b9_the_cue_text_holds_only_the_marker_where_a_secret_was() {
+        let token = fake_token(&Gen::new(91));
+        let stdout = format!("{}{token} zebra", long_words());
+        let (prepared, cue_text) = prepare_cued(&tool_input("t", "Bash", "env", &stdout), Channel::Tool).expect("prepare");
+        let Prepared::Event { body, trace, .. } = &prepared else { panic!("{prepared:?}") };
+        let words: Vec<&str> = cue_text.split(' ').collect();
+        assert!(words.contains(&"zebra") && words.contains(&"redacted"), "the cue text is the redacted text");
+        let secret = token[4..].to_lowercase();
+        for start in 0..=secret.len() - 8 {
+            let window = &secret[start..start + 8];
+            assert!(![&cue_text, body, trace].iter().any(|text| text.to_lowercase().contains(window)), "{start}");
+        }
+    }
+
+    #[test]
+    fn f_b9_a_skipped_or_withheld_input_has_an_empty_cue_text() {
+        let own = tool_input("t", "Bash", "fieldjay-coding due", "zebra");
+        assert_eq!(prepare_cued(&own, Channel::Tool), Ok((Prepared::Skip("own_command"), String::new())));
+        let huge = prompt_input("p", &"zebra ".repeat(200_000));
+        let (prepared, cue_text) = prepare_cued(&huge, Channel::Prompt).expect("prepare");
+        assert_eq!((body_of(&prepared), cue_text.as_str()), ("", ""));
+    }
+
+    #[test]
+    fn f_b9_a_word_that_f_b16_keeps_out_of_an_edit_fires_nothing() {
+        // The Edit's new word is in `newString` only, beside a file that holds
+        // a block, so F-B16 does not store it. It must not cue either: a fire
+        // row would show that the word was there.
+        let path = rec_path("f-b9-pieces");
+        let conn = open(&path).expect("open");
+        waiting_on(&conn, "create-zebra", "zebra");
+        waiting_on(&conn, "create-meadow", "meadow");
+        let input = json!({"session_id": "s", "tool_use_id": "t-edit", "hook_event_name": "PostToolUse",
+            "tool_name": "Edit", "tool_input": {},
+            "tool_response": {"filePath": "/w/notes.md", "oldString": "pw qxold", "newString": "pw zebra",
+                              "originalFile": "meadow\n<private>\npw qxold\n</private>\n"}})
+        .to_string();
+        let (prepared, cue_text) = prepare_cued(input.as_bytes(), Channel::Tool).expect("prepare");
+        assert!(!cue_text.contains("zebra") && !body_of(&prepared).contains("zebra"), "{cue_text}");
+        record_cued(&conn, &prepared, &cue_text, "p_o", "coding", "2026-11-13T10:00:00Z").expect("record");
+        assert_eq!(fired_by(&conn, "create-zebra"), None);
+        assert_eq!(fired_by(&conn, "create-meadow").as_deref(), Some("cc-tool-t-edit"));
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
     }
 }

@@ -538,7 +538,8 @@ impl From<rusqlite::Error> for AppendError {
 /// that does nothing changes zero rows, so the caller hears `AlreadyStored`.
 ///
 /// When this call stores the event, it also fires every dormant word
-/// intention the event cues (`fire_word_cues`), in the same transaction, so
+/// intention the body cues (`append_source_event_cued` with the body as its
+/// cue text), in the same transaction, so
 /// the event and its fires are written together or not at all. A repeat
 /// fires nothing. The transaction comes from
 /// `Connection::unchecked_transaction`, as in `intend`, so this fails with
@@ -546,6 +547,24 @@ impl From<rusqlite::Error> for AppendError {
 pub fn append_source_event(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
+) -> Result<AppendReport, AppendError> {
+    append_source_event_cued(conn, event, event.body)
+}
+
+/// `append_source_event`, with the word reminders fired by the words of
+/// `cue_text` instead of the body's (F-B9). The body is stored as given and
+/// `cue_text` is not stored. It may hold words the body does not: the recorder
+/// passes the whole redacted text its capped body was made from, so it must
+/// never be a text that `redact` did not return. The rebuild replays the
+/// recorded fires, so it needs no cue text.
+///
+/// A body that holds a word `cue_text` does not is refused with `Invalid` and
+/// nothing is written, so a body is never cued from unrelated text. The kind
+/// and the body's length are checked first, as `append_source_event` says.
+pub fn append_source_event_cued(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+    cue_text: &str,
 ) -> Result<AppendReport, AppendError> {
     if event.kind.starts_with("intention.") {
         return Err(AppendError::Invalid(
@@ -560,10 +579,16 @@ pub fn append_source_event(
     if event.body.len() > EVENT_BODY_MAX_BYTES {
         return Err(AppendError::Invalid("body: must be at most 8192 bytes"));
     }
+    let cue_words = event_words(cue_text);
+    if !event_words(event.body).is_subset(&cue_words) {
+        return Err(AppendError::Invalid(
+            "cue text: the body holds a word the cue text does not",
+        ));
+    }
     let tx = conn.unchecked_transaction()?;
     let report = insert_source_event(&tx, event)?;
     if report == AppendReport::Stored {
-        fire_word_cues(&tx, event)?;
+        fire_cues(&tx, event, &cue_words)?;
     }
     tx.commit()?;
     Ok(report)
@@ -617,8 +642,18 @@ pub(crate) fn event_words(body: &str) -> BTreeSet<String> {
 const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
      WHERE principal_id = ?1 AND audience = ?2 AND word = ?3";
 
-/// Fire every dormant word intention that the stored `event` cues, inside the
-/// caller's open transaction (spec section 5). An intention is cued when all
+/// `fire_cues` with the words of the event's own body. Only tests call it:
+/// the store path passes the cue text's words.
+#[cfg(test)]
+fn fire_word_cues(
+    conn: &Connection,
+    event: &NewSourceEvent<'_>,
+) -> Result<usize, rusqlite::Error> {
+    fire_cues(conn, event, &event_words(event.body))
+}
+
+/// Fire every dormant word intention that the stored `event` cues with the
+/// words `pieces`, inside the caller's open transaction (spec section 5). An intention is cued when all
 /// of these hold:
 ///
 /// 1. the event is not an `intention.` kind: this function does not check it.
@@ -637,7 +672,7 @@ const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
 ///    text); in any other form the event cannot be shown to be before the
 ///    expiry, so it fires nothing that expires;
 ///
-/// and every word of the intention is among `event_words(event.body)`. A
+/// and every word of the intention is among `pieces`. A
 /// fired intention gets state `fired` and `fired_by_event_id`, and its rows
 /// leave the word index, which holds dormant intentions only. The trigger's
 /// trust is the event's own `source_trust`, kept in the log under
@@ -649,15 +684,15 @@ const WORD_LOOKUP_SQL: &str = "SELECT intention_id FROM intention_word
 ///
 /// Returns how many word-index rows it read, so a test can check that the
 /// cost follows the event's words, not how many intentions are held.
-fn fire_word_cues(
+fn fire_cues(
     conn: &Connection,
     event: &NewSourceEvent<'_>,
+    pieces: &BTreeSet<String>,
 ) -> Result<usize, rusqlite::Error> {
-    let pieces = event_words(event.body);
     let mut candidates: BTreeSet<String> = BTreeSet::new();
     let mut index_rows_read = 0;
     let mut lookup = conn.prepare(WORD_LOOKUP_SQL)?;
-    for piece in &pieces {
+    for piece in pieces {
         let mut rows = lookup.query((event.principal_id, event.audience, piece.as_str()))?;
         while let Some(row) = rows.next()? {
             index_rows_read += 1;
@@ -2058,7 +2093,7 @@ pub fn cancel_intention(
 /// Re-arm intention `intention_id` with an `intention.rearm` request
 /// (spec section 8, decision A). Accepted from `fired` only; the intention
 /// becomes `dormant` again, with no `fired_by_event_id`, and only an event
-/// appended after this request can fire it (`fire_word_cues`, condition 4).
+/// appended after this request can fire it (`fire_cues`, condition 4).
 /// Needs a `verified` or `observed` request. See `request_intention`.
 pub fn rearm_intention(
     conn: &Connection,
@@ -2292,7 +2327,7 @@ fn replay_request(
 /// Replay the fires recorded for one stored event that is not an
 /// `intention.` kind (ADR-016 addendum): each `intention_fire` row of the
 /// event names an intention, which gets `fired` and `fired_by_event_id` and
-/// leaves the word index, as `fire_word_cues` did when the event was stored.
+/// leaves the word index, as `fire_cues` did when the event was stored.
 /// No word match runs, so a later change to the text rules cannot change a
 /// fire that happened. A recorded fire must name a dormant word intention of
 /// the event's own principal and audience; otherwise the rebuild stops.
@@ -11179,6 +11214,52 @@ mod tests {
             assert_eq!(words_given(&conn, &event_id), None);
         }
         assert_eq!(given_rows(&conn), 0);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn f_b9_a_word_only_in_the_cue_text_fires_and_rebuilds_the_same() {
+        use super::{append_source_event_cued, rebuild_intentions};
+        let path = intention_path("f-b9-cued");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_b9_r", "check the herd", &word_cue(&["zebra"]));
+        let event = cue_event("evt_b9_e", "alpha");
+        let report = append_source_event_cued(&conn, &event, "alpha zebra").expect("append");
+        assert_eq!(report, AppendReport::Stored);
+        let fired = ("fired".to_string(), Some("evt_b9_e".to_string()));
+        assert_eq!(fire_state(&conn, "evt_b9_r"), fired);
+        assert_eq!(read_source_event(&conn, "evt_b9_e").expect("read"), Some("alpha".to_string()));
+        let fires: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM intention_fire WHERE event_id = 'evt_b9_e' AND intention_id = 'evt_b9_r'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(fires, 1);
+        rebuild_intentions(&conn).expect("rebuild");
+        assert_eq!(fire_state(&conn, "evt_b9_r"), fired);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn f_b9_a_body_with_a_word_the_cue_text_lacks_is_refused_and_stores_nothing() {
+        use super::{append_source_event_cued, AppendError};
+        let path = intention_path("f-b9-refused");
+        let conn = open(&path).expect("open");
+        create_words(&conn, "evt_b9_r", "check the herd", &word_cue(&["zebra"]));
+        for (body, cue_text) in [("alpha zebra", "zebra"), ("alpha", ""), ("Alpha beta", "alpha")] {
+            let refused = append_source_event_cued(&conn, &cue_event("evt_b9_e", body), cue_text);
+            assert!(
+                matches!(
+                    refused,
+                    Err(AppendError::Invalid("cue text: the body holds a word the cue text does not"))
+                ),
+                "{body:?} {cue_text:?}: {refused:?}"
+            );
+            assert_eq!(read_source_event(&conn, "evt_b9_e").expect("read"), None);
+            assert_eq!(fire_state(&conn, "evt_b9_r"), dormant());
+        }
         let _ = std::fs::remove_file(&path);
     }
 }
