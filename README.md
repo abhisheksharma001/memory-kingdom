@@ -40,11 +40,13 @@ The program is `engine/target/release/fieldjay-coding`. Add `--features mcp` to 
 - `event prompt|tool`: the recorder. Reads one Claude Code hook input on standard input and stores at most one event.
 - `growth`: read-only report of how many events are stored and how big the files are.
 - `mcp`: the MCP server with three tools, `create`, `list` and `get`. It cannot close a reminder. Only in a `--features mcp` build.
-- `delete recorded|<event-id>`: see the next section.
+- `delete recorded|<event-id>` and `delete recorded --older-than <days>`: see the next section.
 
 ## Deleting data
 
 `delete recorded` removes the prompts and tool results that `fieldjay-coding` recorded. `delete <event-id>` removes one. It needs a terminal and asks you to type the argument again. In one transaction it turns on SQLite's `secure_delete`, deletes the events, and works out the reminders again from what is left. Then it runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`. Then it reads `coding.db`, `coding.db-wal` and `coding.db-shm` back and searches them for 16-byte pieces of the deleted events' stored text and of their session, folder and trace values. It prints counts per file, never the text, and exits 0 only if both steps finished, nothing was found and the search's own checks held.
+
+`delete recorded --older-than <days>` removes only the recorded prompts and tool results stored more than that many days ago, and asks you to type the number again. It refuses a missing number, and anything but a whole number from 1 to 36500: there is no default. It keeps an old prompt or tool result that fired a reminder that is still open, so that reminder stays due, and prints how many it kept.
 
 A deleted text under 16 bytes, or a piece that a kept row also holds, is not searched for, and the command prints how many. When it searched for no piece of the deleted prompts and tool results themselves, it says so instead of saying the text is gone. The deletion-canary repo, linked below, does it in Docker.
 
