@@ -13,6 +13,7 @@ use crate::stored_form::{cut_text, word_set};
 use crate::{append_source_event, AppendError, AppendReport, NewSourceEvent, SourceTrust};
 use crate::EVENT_BODY_MAX_BYTES;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 /// The most bytes of hook input the program reads. A longer input is not
 /// parsed and nothing is stored.
@@ -121,17 +122,18 @@ fn prepare_hook(input: &[u8], source: Hook) -> Result<Prepared, &'static str> {
             if id.is_empty() {
                 return Err("tool_use_id: empty");
             }
-            let (mut leaves, mut names) = (Vec::new(), Vec::new());
+            let (mut leaves, mut names, mut pieces) = (Vec::new(), Vec::new(), Pieces::default());
             if source == Hook::ToolFailure {
                 leaves.push((Under::Plain, field("error").ok_or("error: missing")?));
             } else {
                 let response = hook.get("tool_response").unwrap_or(&Value::Null);
                 collect_strings(response, Under::Plain, &mut leaves);
                 collect_names(response, &mut names);
+                find_pieces(response, false, false, &mut pieces);
             }
             // The strings joined by line breaks: what the size limit counts.
             let text_bytes = leaves.iter().map(|(_, text)| text.len() + 1).sum::<usize>().saturating_sub(1);
-            let redacted = redact_response(&leaves, &names);
+            let redacted = redact_response(&leaves, &names, &pieces);
             (format!("cc-tool-{id}"), text_bytes, redacted, json!({ "hook": expected, "tool": tool_label(tool) }))
         }
     };
@@ -291,6 +293,81 @@ fn collect_names<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
     }
 }
 
+/// The members of a tool result whose strings are pieces of a file, shown
+/// without the tags or key lines around them (bug F-B16): an Edit's old and
+/// new text, its patch and its `gitDiff`, a NotebookEdit's old and new cell,
+/// and a list of edits.
+const PIECE_MEMBERS: [&str; 9] =
+    ["oldString", "newString", "old_string", "new_string", "structuredPatch", "gitDiff", "old_source", "new_source", "edits"];
+
+/// The members whose string is a whole file (bug F-B16): an Edit's file
+/// before the edit, a Write's content, a NotebookEdit's notebook before and
+/// after the edit.
+const WHOLE_FILE_MEMBERS: [&str; 4] = ["originalFile", "content", "original_file", "updated_file"];
+
+/// The member in which a shell command's result shows the files it changed
+/// and their diffs (Claude Code's hooks page, read 2026-12-23; "The field
+/// shape may change"). Its strings are pieces too, but it never has a whole
+/// file beside it, so they are kept out only when the result holds a mark
+/// (attack round on F-B16).
+const SHELL_DIFF_MEMBER: &str = "bashEditDiff";
+
+/// The strings of a tool result that are pieces of a file (bug F-B16), by
+/// the address of their text. Each string of a parsed `Value` has a buffer of
+/// its own, so a leaf that is not empty is a piece when its text starts where
+/// a piece's does; a set keeps the look-up one step for each string.
+#[derive(Default)]
+struct Pieces {
+    /// Every string under a piece member or the shell diff member, at any
+    /// depth.
+    all: HashSet<*const u8>,
+    /// The strings under a piece member of an object that has no whole-file
+    /// member whose value is a string (an Edit whose `originalFile` is null
+    /// or missing; also each item of a list of edits).
+    without_file: HashSet<*const u8>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The values the piece walk has visited on this thread, so a test can
+    /// check that its work grows with the size of a result, not with its
+    /// depth times its size (attack round on F-B16).
+    static PIECE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Add the pieces of `value` to `pieces`, visiting each value once:
+/// `in_piece` says that a piece member or `SHELL_DIFF_MEMBER` is above
+/// `value`, and `without_file` that a piece member above it is a member of
+/// an object with no whole file.
+fn find_pieces(value: &Value, in_piece: bool, without_file: bool, pieces: &mut Pieces) {
+    #[cfg(test)]
+    PIECE_VISITS.with(|visits| visits.set(visits.get() + 1));
+    match value {
+        Value::String(text) if in_piece => {
+            pieces.all.insert(text.as_ptr());
+            if without_file {
+                pieces.without_file.insert(text.as_ptr());
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| find_pieces(item, in_piece, without_file, pieces)),
+        Value::Object(map) => {
+            let whole = WHOLE_FILE_MEMBERS.iter().any(|name| map.get(*name).is_some_and(Value::is_string));
+            for (name, item) in map {
+                let piece = PIECE_MEMBERS.contains(&name.as_str());
+                let shell = name == SHELL_DIFF_MEMBER;
+                find_pieces(item, in_piece || piece || shell, without_file || (piece && !whole), pieces);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `mark` says its text holds a `<private>`, a `</private>`, or a private
+/// key's BEGIN or END line, closed or not (bug F-B16).
+fn holds_block_mark(mark: BlockMarks) -> bool {
+    mark.private_open || mark.key_open || mark.begin || mark.closing
+}
+
 /// Redact a tool's response twice (reviews of PR #140 and PR #404):
 /// - pass B, which runs first, redacts all the strings joined by line breaks,
 ///   each followed by the closing marks of the blocks it ends inside
@@ -338,10 +415,23 @@ fn collect_names<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
 /// took it out of no string altogether; the marker's word `redacted` is kept
 /// when pass A kept it.
 ///
+/// Pieces of a file (bug F-B16, `Pieces`): a piece's words are not stored
+/// when any string or object key of the response holds a block mark
+/// (`holds_block_mark`), or when the object that holds its piece member has
+/// no whole file as a string. A shell command's diff (`SHELL_DIFF_MEMBER`) is
+/// kept out only for a mark. A piece is still read for all the rest: pass B,
+/// rules (i) to (iv), the words pass A takes out, and the counts. Cost,
+/// accepted by the owner (2026-12-23): an Edit of a file that holds any mark,
+/// even far from the edit, stores none of the Edit's new words. A piece shown
+/// with no whole file and no mark at all (a Read of some lines, a Grep line,
+/// a shell command's output or diff) cannot be told from other text and is
+/// stored. Only the member names listed here are known: a piece under any
+/// other name is stored.
+///
 /// The returned text is meant for `word_set` only. Each rule's count is the
 /// larger of the two passes'; pass A counts a string under a secret's name
 /// once.
-fn redact_response(leaves: &[(Under, &str)], names: &[&str]) -> Redacted {
+fn redact_response(leaves: &[(Under, &str)], names: &[&str], pieces: &Pieces) -> Redacted {
     let marks: Vec<BlockMarks> = leaves.iter().map(|(_, value)| block_marks(value)).collect();
     let joined: Vec<String> = leaves.iter().zip(&marks).map(|((_, value), mark)| format!("{value}{}", mark.closer())).collect();
     let (whole, whole_counts) = match redact(&joined.join("\n")) {
@@ -364,6 +454,8 @@ fn redact_response(leaves: &[(Under, &str)], names: &[&str]) -> Redacted {
                     || (mark.bare && fills > usize::from(filled[i]))
                     || (mark.begin && key_lines > usize::from(key_line[i])))
         });
+    let marked = marks.iter().copied().chain(names.iter().map(|name| block_marks(name))).any(holds_block_mark);
+    let unstored = if marked { &pieces.all } else { &pieces.without_file };
     let mut parts = Vec::with_capacity(leaves.len());
     let mut counts: Vec<(&'static str, usize)> = Vec::new();
     let mut removed_words = std::collections::BTreeSet::new();
@@ -381,7 +473,9 @@ fn redact_response(leaves: &[(Under, &str)], names: &[&str]) -> Redacted {
             let kept = crate::event_words(&part);
             removed_words.extend(crate::event_words(value).into_iter().filter(|word| !kept.contains(word)));
         }
-        parts.push(part);
+        if !unstored.contains(&value.as_ptr()) {
+            parts.push(part);
+        }
         for (id, n) in found {
             match counts.iter_mut().find(|(seen, _)| *seen == id) {
                 Some(entry) => entry.1 += n,
@@ -1584,13 +1678,14 @@ mod tests {
     }
 
     #[test]
-    fn f_b8_accepted_leak_until_f_b16_an_edit_below_a_tag_never_closed_stores_its_new_text() {
-        // F-B8's accepted leak, pinned as it is today; a fix of bug F-B16
-        // flips this test on purpose. A file holds a `<private>` tag that is
+    fn f_b16_an_edit_below_a_tag_never_closed_stores_no_new_text() {
+        // F-B8's accepted leak, flipped on purpose by bug F-B16's
+        // `test-change` commit. A file holds a `<private>` tag that is
         // never closed, and an Edit 4 or more lines below it: the patch does
         // not hold the tag's line, so no other string holds a sign that the
-        // block goes on. `originalFile` keeps none of the block, but the
-        // Edit's new word is stored. `main` before F-B8 stored `redacted`.
+        // block goes on. `originalFile` keeps none of the block, and since
+        // F-B16 the Edit's new word is not stored either. `main` before F-B8
+        // stored `redacted`.
         for tag_line in ["<!-- <private> -->", "<private>"] {
             let response = json!({"filePath": "/w/notes.md", "oldString": "wifi password hiddenold",
                 "newString": "wifi password hiddennew",
@@ -1599,8 +1694,321 @@ mod tests {
                     "lines": [" line beta", " line gamma", " line delta", "-wifi password hiddenold", "+wifi password hiddennew", " line omega"]}],
                 "userModified": false, "replaceAll": false});
             let (body, counts) = stored(response);
-            assert_eq!(body, "hiddennew intro md notes w", "{tag_line}");
+            assert_eq!(body, "intro md notes w", "{tag_line}");
             assert_eq!(counts, json!({"private-tag": 1}), "{tag_line}");
         }
+    }
+
+    /// The lines of the flipped test's file between its tag and its edit.
+    const FILLER: &str = "line alpha\nline beta\nline gamma\nline delta\n";
+
+    /// Not a test. An Edit's result for `/w/notes.md`: the file before the
+    /// edit (null when `None`), the old and new text, and one patch item
+    /// whose lines are `lines`, from line `start`.
+    fn edit_result(original: Option<&str>, old: &str, new: &str, start: usize, lines: &[&str]) -> serde_json::Value {
+        json!({"filePath": "/w/notes.md", "oldString": old, "newString": new, "originalFile": original,
+            "structuredPatch": [{"oldStart": start, "oldLines": lines.len(), "newStart": start, "newLines": lines.len(), "lines": lines}],
+            "userModified": false, "replaceAll": false})
+    }
+
+    #[test]
+    fn f_b16_an_edit_inside_a_block_stores_no_new_text() {
+        // Bug F-B16: only `originalFile` holds a block's tags, so an Edit's
+        // new text, in `newString`, the patch and `gitDiff`, was stored.
+        // Shape (2), the F-B8 attack agent's case: the tag shares its line
+        // with words, so the patch's tag line is not bare.
+        let shape_two = edit_result(Some("intro\nnotes <private> wifi\npassword qxhunterone\n"), "password qxhunterone",
+            "password qxhuntertwo", 1, &[" intro", " notes <private> wifi", "-password qxhunterone", "+password qxhuntertwo"]);
+        assert_eq!(stored(shape_two).0, "intro md notes w");
+        // A block the file closes, the edit inside it, both tags outside the
+        // patch; then the same with a `gitDiff`.
+        let closed = format!("intro\n<private>\n{FILLER}wifi qxold\nline omega\nline psi\nline chi\nline phi\n</private>\noutro\n");
+        let lines = [" line beta", " line gamma", " line delta", "-wifi qxold", "+wifi qxnew", " line omega", " line psi", " line chi"];
+        let plain = edit_result(Some(&closed), "wifi qxold", "wifi qxnew", 4, &lines);
+        let mut with_git = plain.clone();
+        with_git["gitDiff"] = json!({"filename": "notes.md", "status": "modified", "additions": 1, "deletions": 1,
+            "changes": 2, "patch": format!("@@ -4,7 +4,7 @@\n{}\n", lines.join("\n")), "repository": null});
+        assert_eq!(stored(plain).0, "intro md notes outro w");
+        assert_eq!(stored(with_git).0, "intro md notes outro w");
+        // A whole block and the new text, nothing else.
+        let short = json!({"originalFile": "<private>pw qxhunterone</private>", "newString": "pw qxhuntertwo"});
+        assert_eq!(stored(short), (String::new(), json!({"private-tag": 1})));
+        // A list of edits, as a MultiEdit tool would return one.
+        let listed = json!({"filePath": "/w/notes.md", "originalFile": format!("intro\n<private>\n{FILLER}wifi qxold\nline omega\n"),
+            "edits": [{"old_string": "wifi qxold", "new_string": "wifi qxnew", "replace_all": false}],
+            "structuredPatch": [{"oldStart": 5, "oldLines": 3, "newStart": 5, "newLines": 3,
+                "lines": [" line delta", "-wifi qxold", "+wifi qxnew", " line omega"]}]});
+        assert_eq!(stored(listed).0, "intro md notes w");
+    }
+
+    #[test]
+    fn f_b16_an_edit_of_a_key_s_body_stores_no_part_of_the_new_line() {
+        // A key's BEGIN and END lines are in `originalFile` only: the patch
+        // holds body lines 2 to 8, with line 5 replaced.
+        let g = Gen::new(160);
+        let (begin, end) = key_marks("");
+        let body: Vec<String> = (0..8).map(|_| g.text(ALNUM, 64)).collect();
+        let new = g.text(ALNUM, 64);
+        let mut lines: Vec<String> = body[1..4].iter().map(|line| format!(" {line}")).collect();
+        lines.extend([format!("-{}", body[4]), format!("+{new}")]);
+        lines.extend(body[5..].iter().map(|line| format!(" {line}")));
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let original = format!("{begin}\n{}\n{end}\n", body.join("\n"));
+        let (stored_body, counts) = stored(edit_result(Some(&original), &body[4], &new, 3, &lines));
+        assert_eq!(stored_body, "md notes redacted w");
+        assert_eq!(counts, json!({"pem-private-key": 1}));
+        assert!(!body.iter().chain([&new]).any(|line| holds_part(&stored_body, line)), "{stored_body:?}");
+    }
+
+    #[test]
+    fn f_b16_an_edit_with_no_original_file_stores_only_its_path() {
+        // With no whole file beside them, the pieces cannot be checked for a
+        // block, so none of them is stored.
+        let null = edit_result(None, "wifi qxold", "wifi qxnew", 4,
+            &[" line beta", " line gamma", "-wifi qxold", "+wifi qxnew", " line omega"]);
+        let mut missing = null.clone();
+        missing.as_object_mut().expect("an object").remove("originalFile");
+        // A key's last body lines and its END line as the patch's context.
+        let g = Gen::new(161);
+        let (_, end) = key_marks("");
+        let (one, two) = (format!(" {}", g.text(ALNUM, 64)), format!(" {}", g.text(ALNUM, 64)));
+        let near_key = edit_result(None, "level=1", "level=2", 9, &[&one, &two, &format!(" {end}"), "-level=1", "+level=2"]);
+        for response in [null, missing, near_key] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, "md notes w", "{shown}");
+        }
+    }
+
+    #[test]
+    fn f_b16_an_edit_of_a_file_with_no_mark_keeps_its_new_words() {
+        // F-B16 keeps pieces out only when a mark or the whole file says to.
+        let response = edit_result(Some("intro\nzebra old\noutro\n"), "zebra old", "zebra newword", 1,
+            &[" intro", "-zebra old", "+zebra newword", " outro"]);
+        assert_eq!(stored(response).0, "intro md newword notes old outro w zebra");
+    }
+
+    #[test]
+    fn f_b16_the_cost_an_edit_to_a_file_that_mentions_the_tag_stores_no_new_word() {
+        // The cost the owner accepted (2026-12-23, memo D-099): a mark
+        // anywhere in the result keeps every piece out, also an edit far
+        // from the block. The file's other words are still stored.
+        let response = edit_result(
+            Some("the <private> tag hides text up to </private>\nline a\nline b\nline c\nline d\nzebra old\n"),
+            "zebra old", "zebra newword", 3, &[" line b", " line c", " line d", "-zebra old", "+zebra newword"]);
+        assert_eq!(stored(response).0, "a b c d line md notes old the w zebra");
+    }
+
+    #[test]
+    fn f_b16_write_and_notebook_results_are_stored_as_before() {
+        // A Write's `content` and a NotebookEdit's `updated_file` are the
+        // whole file after the edit: pass A takes the block out of them, and
+        // the words it takes out are kept out of every other string.
+        let write = |original: &str, content: &str, lines: &[&str]| {
+            json!({"type": "update", "filePath": "/w/notes.md", "content": content, "originalFile": original,
+                "structuredPatch": [{"oldStart": 1, "oldLines": lines.len(), "newStart": 1, "newLines": lines.len(), "lines": lines}]})
+        };
+        let closed = format!("intro\n<private>\n{FILLER}wifi qxold\nline omega\nline psi\nline chi\nline phi\n</private>\noutro\n");
+        let open = format!("intro\n<private>\n{FILLER}wifi qxold\nline omega\n");
+        for (response, body) in [
+            (write(&closed, &closed.replace("qxold", "qxnew"),
+                &[" line beta", " line gamma", " line delta", "-wifi qxold", "+wifi qxnew", " line omega", " line psi", " line chi"]),
+                "intro md notes outro update w"),
+            (write(&open, &open.replace("qxold", "qxnew"),
+                &[" line beta", " line gamma", " line delta", "-wifi qxold", "+wifi qxnew", " line omega"]),
+                "intro md notes update w"),
+            (write("intro\nwifi qxwrap\noutro\n", "intro\n<private>wifi qxwrap</private>\noutro\n",
+                &[" intro", "-wifi qxwrap", "+<private>wifi qxwrap</private>", " outro"]),
+                "intro md notes outro update w"),
+        ] {
+            let shown = response.to_string();
+            assert_eq!(stored(response).0, body, "{shown}");
+        }
+        let notebook = |line: &str| {
+            json!({"cells": [
+                {"cell_type": "markdown", "id": "c1", "source": ["# notes\n", "<private>\n", "qxcellone\n", FILLER, line, "</private>\n"]},
+                {"cell_type": "code", "id": "c2", "source": ["print('visible')\n"]}], "nbformat": 4})
+            .to_string()
+        };
+        let response = json!({"new_source": "qxcellnew\n", "old_source": "qxcellold\n", "cell_id": "c1",
+            "cell_type": "markdown", "language": "python", "edit_mode": "replace", "error": "", "notebook_path": "/w/nb.ipynb",
+            "original_file": notebook("qxcellold\n"), "updated_file": notebook("qxcellnew\n")});
+        let (body, _) = stored(response);
+        assert!(body.split(' ').any(|word| word == "visible") && !body.contains("qx"), "{body:?}");
+    }
+
+    /// Not a test. `text` with every `open` ... `close` span removed, marks
+    /// included; an `open` with no `close` after it removes the rest.
+    fn outside_spans(text: &str, open: &str, close: &str) -> String {
+        let (mut kept, mut rest) = (String::new(), text);
+        while let Some(start) = rest.find(open) {
+            kept.push_str(&rest[..start]);
+            kept.push(' ');
+            match rest[start + open.len()..].find(close) {
+                Some(end) => rest = &rest[start + open.len() + end + close.len()..],
+                None => return kept,
+            }
+        }
+        kept + rest
+    }
+
+    #[test]
+    fn f_b16_fr23_no_word_written_inside_a_block_is_stored_from_an_edit() {
+        // FR-23 over generated Edit results: a block (a tag pair on lines of
+        // their own, a tag sharing its line with words, a tag in an HTML
+        // comment, or a key), closed or not; one line replaced, inside the
+        // block or outside it; the patch cut as Claude Code cuts it (up to 3
+        // lines around the edit); a `gitDiff` in about a third; `originalFile`
+        // null in about a quarter. No word that is only inside a block, in
+        // the file before or after the edit, is stored; with `originalFile`
+        // null, no word of the edit is.
+        let g = Gen::new(162);
+        let (begin, end) = key_marks("");
+        let word = |prefix: &str| format!("{prefix}{}", g.text("abcdefghijklmnopqrstuvwxyz", 6));
+        let outside = |text: &str| {
+            crate::event_words(&outside_spans(&outside_spans(text, "<private>", "</private>"), &begin, &end))
+        };
+        let (mut inside_edits, mut nulls) = (0, 0);
+        for case in 0..400 {
+            let lines: Vec<String> = (0..4 + g.below(7)).map(|_| format!("{} {}", word("w"), word("w"))).collect();
+            let (key, closed, at) = (g.below(5) < 2, g.below(2) == 0, g.below(lines.len() + 1));
+            let mut block = Vec::new();
+            if key {
+                block.push(begin.clone());
+                block.extend((0..1 + g.below(4)).map(|_| g.text(ALNUM, 64)));
+                if closed {
+                    block.push(end.clone());
+                }
+            } else {
+                let inner: Vec<String> = (0..1 + g.below(6)).map(|_| format!("{} {}", word("h"), word("h"))).collect();
+                let style = g.below(3);
+                match style {
+                    0 => block.push("<private>".to_string()),
+                    1 => block.push(format!("{} <private> {}", word("w"), word("h"))),
+                    _ => block.push("<!-- <private> -->".to_string()),
+                }
+                block.extend(inner);
+                if closed {
+                    block.push(match style {
+                        0 => "</private>".to_string(),
+                        1 => format!("{} </private> {}", word("h"), word("w")),
+                        _ => "<!-- </private> -->".to_string(),
+                    });
+                }
+            }
+            // An open block runs to the end of the file.
+            let mut file: Vec<String> = lines[..at].to_vec();
+            file.extend(block.iter().cloned());
+            if closed {
+                file.extend(lines[at..].iter().cloned());
+            }
+            let inside: Vec<usize> = (at + 1..at + block.len() - usize::from(closed)).collect();
+            let outer: Vec<usize> = (0..file.len()).filter(|i| *i < at || *i >= at + block.len()).collect();
+            let edit_inside = !inside.is_empty() && (g.below(4) < 3 || outer.is_empty());
+            let k = if edit_inside { inside[g.below(inside.len())] } else { outer[g.below(outer.len())] };
+            let new = match (edit_inside, key) {
+                (true, true) => g.text(ALNUM, 64),
+                (true, false) => format!("{} {}", word("h"), word("h")),
+                (false, _) => format!("{} {}", word("n"), word("n")),
+            };
+            let old = file[k].clone();
+            let mut after = file.clone();
+            after[k] = new.clone();
+            let (lo, hi) = (k.saturating_sub(3), (k + 4).min(file.len()));
+            let mut patch: Vec<String> = file[lo..k].iter().map(|line| format!(" {line}")).collect();
+            patch.extend([format!("-{old}"), format!("+{new}")]);
+            patch.extend(file[k + 1..hi].iter().map(|line| format!(" {line}")));
+            let patch: Vec<&str> = patch.iter().map(String::as_str).collect();
+            let (before, after) = (format!("{}\n", file.join("\n")), format!("{}\n", after.join("\n")));
+            let null = g.below(4) == 0;
+            let mut response = edit_result((!null).then_some(before.as_str()), &old, &new, lo + 1, &patch);
+            if g.below(3) == 0 {
+                response["gitDiff"] = json!({"filename": "notes.md", "status": "modified", "additions": 1, "deletions": 1,
+                    "changes": 2, "patch": patch.join("\n"), "repository": null});
+            }
+            let allowed: std::collections::BTreeSet<String> =
+                ["w", "notes", "md", "redacted"].into_iter().map(str::to_string).collect();
+            let mut hidden: std::collections::BTreeSet<String> = crate::event_words(&before);
+            hidden.extend(crate::event_words(&after));
+            let shown: std::collections::BTreeSet<String> = outside(&before).union(&outside(&after)).cloned().collect();
+            hidden.retain(|word| !shown.contains(word) && !allowed.contains(word));
+            if null {
+                hidden.extend(crate::event_words(&format!("{old} {new}")).into_iter().filter(|word| !allowed.contains(word)));
+            }
+            let (body, _) = stored(response);
+            let leaked: Vec<&str> = body.split(' ').filter(|word| hidden.contains(*word)).collect();
+            assert!(leaked.is_empty(), "case {case}: {leaked:?} stored in {body:?}");
+            inside_edits += usize::from(edit_inside);
+            nulls += usize::from(null);
+        }
+        assert!(inside_edits >= 100 && nulls >= 50, "{inside_edits} inside, {nulls} null");
+    }
+
+    #[test]
+    fn f_b16_the_piece_walk_visits_each_value_once() {
+        // Attack round on F-B16 (SPEED-1): the walk went over a piece
+        // member's value again at every object above it that had a piece
+        // member and no whole file, so a list of edits nested 60 deep (120
+        // levels of JSON; a hook input may hold 128) was walked about 30
+        // times over. The test counts the values visited, not time, so it
+        // holds on a loaded machine.
+        let mut response = json!({"newString": "wifi qxnew"});
+        for level in 0..60 {
+            response = json!({"edits": [response, format!("line {level}")]});
+        }
+        fn values(value: &serde_json::Value) -> usize {
+            1 + match value {
+                serde_json::Value::Array(items) => items.iter().map(values).sum(),
+                serde_json::Value::Object(map) => map.values().map(values).sum(),
+                _ => 0,
+            }
+        }
+        let count = values(&response);
+        let before = super::PIECE_VISITS.with(std::cell::Cell::get);
+        assert_eq!(stored(response).0, "");
+        assert_eq!(super::PIECE_VISITS.with(std::cell::Cell::get) - before, count);
+    }
+
+    /// Not a test. A shell command's result whose `bashEditDiff` shows one
+    /// changed file, `/w/notes.md`, with `hunks`.
+    fn shell_edit(hunks: serde_json::Value) -> serde_json::Value {
+        json!({"stdout": "", "stderr": "", "interrupted": false,
+            "bashEditDiff": {"changedFiles": ["/w/notes.md"], "files": [{"filePath": "/w/notes.md", "hunks": hunks}]}})
+    }
+
+    #[test]
+    fn f_b16_a_shell_edit_beside_a_mark_stores_no_part_of_its_diff() {
+        // Attack round on F-B16 (LEAK-1): the diff a shell command's result
+        // shows in `bashEditDiff` was not a piece, so an edit inside a block
+        // was stored when the diff held a mark but not the block's opening
+        // tag or BEGIN line. It has no whole file beside it, so only a mark
+        // anywhere in the result keeps it out.
+        let g = Gen::new(163);
+        let (_, end) = key_marks("");
+        let (body, old, new) = (g.text(ALNUM, 64), g.text(ALNUM, 64), g.text(ALNUM, 64));
+        let hunk = |lines: &[&str]| json!([{"oldStart": 20, "oldLines": 4, "newStart": 20, "newLines": 4, "lines": lines}]);
+        for (hunks, counts) in [
+            // The block's closing tag as context below the edit.
+            (hunk(&[" line delta", "-wifi qxold", "+wifi qxnew", " line omega", " </private>"]), json!({})),
+            // The same hunk as one string.
+            (json!(["@@ -20,4 +20,4 @@\n line delta\n-wifi qxold\n+wifi qxnew\n </private>\n"]), json!({})),
+            // The closing tag on the edited line.
+            (hunk(&[" line delta", "-wifi qxold </private>", "+wifi qxnew </private>", " outro"]), json!({})),
+            // The opening tag shares a context line with words.
+            (hunk(&[" intro", " notes <private> wifi", "-password qxold", "+password qxnew", " outro"]), json!({"private-tag": 1})),
+            // A key's body line replaced, its END line as context.
+            (hunk(&[&format!(" {body}"), &format!("-{old}"), &format!("+{new}"), &format!(" {end}")]), json!({})),
+        ] {
+            let shown = hunks.to_string();
+            assert_eq!(stored(shell_edit(hunks)), (String::new(), counts), "{shown}");
+        }
+    }
+
+    #[test]
+    fn f_b16_a_shell_edit_with_no_mark_keeps_its_words() {
+        // `bashEditDiff` never has a whole file beside it, so the rule that
+        // keeps out pieces with no whole file does not apply to it.
+        let response = shell_edit(json!([{"oldStart": 1, "oldLines": 3, "newStart": 1, "newLines": 3,
+            "lines": [" intro", "-zebra old", "+zebra newword", " outro"]}]));
+        assert_eq!(stored(response).0, "intro md newword notes old outro w zebra");
     }
 }
