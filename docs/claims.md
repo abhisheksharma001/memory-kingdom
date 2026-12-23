@@ -61,6 +61,10 @@ up to three times. C-40 ("prints the same completed line") went; C-54 and C-55
 are the new sentences; their tests last passed on 2026-12-23 with
 `cargo test --all-targets` from `engine/`.
 
+P13 IP-8 (2026-12-23) made `delete` name the kept reminders and facts that
+still hold a piece of the deleted text. C-56 is the new sentence; its tests last
+passed on 2026-12-23 with `cargo test --all-targets` from `engine/`.
+
 ## Claims
 
 | id | claim | where | test | last passed |
@@ -112,6 +116,7 @@ are the new sentences; their tests last passed on 2026-12-23 with
 | C-53 | When it searched for no piece of the deleted prompts and tool results themselves, it says so instead of saying the text is gone. | README.md | `engine/src/bin/fieldjay-coding/main.rs::a_delete_of_only_short_or_kept_text_says_the_scan_had_nothing_to_search_for`<br>`engine/src/bin/fieldjay-coding/main.rs::a_short_deleted_body_with_a_searchable_trace_left_still_has_nothing_of_the_text_to_search_for` | 2026-12-21 |
 | C-54 | The command tries up to three times in all before it gives up. | README.md | `engine/src/delete.rs::the_scrub_is_tried_again_only_while_a_reader_holds_and_at_most_the_given_number_of_times`<br>`engine/src/bin/fieldjay-coding/main.rs::a_reader_that_ends_between_tries_lets_the_same_run_complete_and_pass`<br>`engine/src/bin/fieldjay-coding/main.rs::a_reader_held_through_every_try_is_not_clean_and_the_scan_counts_what_is_left` | 2026-12-23 |
 | C-55 | A rerun with nothing left to delete has no deleted text to search for: it says the search did not run and never says the text is gone. | README.md | `engine/tests/fieldjay_coding_delete.rs::delete_says_so_when_another_program_reads_the_file_and_the_same_command_again_finishes`<br>`engine/src/bin/fieldjay-coding/main.rs::a_rerun_after_a_reader_says_the_scan_did_not_run_and_never_prints_the_clean_line` | 2026-12-23 |
+| C-56 | The command names each kept reminder and fact that still holds a 16-byte piece of the deleted text, by id and state, never its text. | README.md | `engine/src/bin/fieldjay-coding/main.rs::a_reminder_made_from_a_deleted_prompts_words_is_named_by_id_and_its_text_is_not_printed`<br>`engine/src/bin/fieldjay-coding/main.rs::a_kept_fact_is_named_as_current_or_replaced_and_its_subject_and_value_are_not_printed`<br>`engine/src/bin/fieldjay-coding/main.rs::every_kept_copy_of_one_window_is_named_not_only_the_first`<br>`engine/src/delete.rs::the_report_names_each_kept_reminder_and_fact_that_holds_a_window_of_a_deleted_body_and_no_other` | 2026-12-23 |
 
 ## Not claims
 
