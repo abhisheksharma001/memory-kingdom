@@ -1199,8 +1199,13 @@ mod tests {
 
     /// Not a test. A fact `id` of the pair with `subject` and `value`.
     fn fact(conn: &rusqlite::Connection, id: &str, subject: &str, value: &str) {
+        fact_as(conn, id, subject, value, P);
+    }
+
+    /// Not a test. A fact `id` of `principal` and the coding audience.
+    fn fact_as(conn: &rusqlite::Connection, id: &str, subject: &str, value: &str, principal: &str) {
         use crate::fact::{record_fact, FactReport, NewFact};
-        let event = request(id, "fact.record", value, SourceTrust::Verified);
+        let event = NewSourceEvent { principal_id: principal, ..request(id, "fact.record", value, SourceTrust::Verified) };
         let fact = NewFact { event: &event, subject, as_of: "2026-12-01T08:00:00Z" };
         assert_eq!(record_fact(conn, &fact).expect("record_fact"), FactReport::Recorded);
     }
@@ -1230,6 +1235,9 @@ mod tests {
         fact(&conn, "fct_old", "ledger export plan", &format!("plan:{piece}"));
         fact(&conn, "fct_new", "ledger export plan", "ship after the freeze ends");
         fact(&conn, "fct_subj", &format!("when{other_piece}"), "yes");
+        // Another principal's facts holding the text, current and replaced: not listed.
+        fact_as(&conn, "fct_away_1", "away plan", &format!("plan:{piece}"), "another_owner");
+        fact_as(&conn, "fct_away_2", "away plan", &format!("again:{piece}"), "another_owner");
         let report = delete_recorded_events(&conn, P, A, None).expect("delete");
         assert_eq!(report.prompts, 1);
         let reminder = |id: &str, trust: &str, adopted: bool| KeptCopy::Reminder {
@@ -1259,6 +1267,69 @@ mod tests {
         remind_as(&conn, "evt_copy_1", COPIED, &["ledger"], SourceTrust::Untrusted, P);
         let report = delete_recorded_events(&conn, P, A, None).expect("delete");
         assert_eq!((report.prompts, report.kept_copies.len()), (0, 0));
+        drop(conn);
+        remove(&path);
+    }
+
+    #[test]
+    fn every_verbatim_copy_of_23_bytes_of_a_stored_body_is_named_at_any_offset() {
+        // Windows start every 8 bytes (and one ends at the last byte), so a
+        // copy of 23 bytes holds a whole window wherever it starts; a copy of
+        // 22 bytes that starts one byte after a window does not.
+        use super::KeptCopy;
+        let path = path("kept-23");
+        let conn = open(&path).expect("open");
+        recorded(&conn, Channel::Prompt, "p1", COPIED, P);
+        let mut expected = Vec::new();
+        for offset in 0..=COPIED.len() - 23 {
+            let id = format!("evt_g_{offset:02}");
+            remind_as(&conn, &id, &format!("<{}>", &COPIED[offset..offset + 23]), &["slice"], SourceTrust::Untrusted, P);
+            expected.push(id);
+        }
+        remind_as(&conn, "evt_short", &format!("<{}>", &COPIED[1..23]), &["short"], SourceTrust::Untrusted, P);
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        let named: Vec<String> = report
+            .kept_copies
+            .iter()
+            .map(|copy| match copy {
+                KeptCopy::Reminder { intention_id, .. } => intention_id.clone(),
+                KeptCopy::Fact { fact_id, .. } => fact_id.clone(),
+            })
+            .collect();
+        assert_eq!(named, expected);
+        drop(conn);
+        remove(&path);
+    }
+
+    #[test]
+    fn a_request_note_names_its_reminder_only_when_the_request_is_of_the_reminders_own_pair() {
+        use super::KeptCopy;
+        let path = path("kept-notes");
+        let conn = open(&path).expect("open");
+        recorded(&conn, Channel::Prompt, "p1", COPIED, P);
+        let piece = &COPIED[16..40];
+        remind(&conn, "evt_note_own", "check the night run", &["night"]);
+        remind(&conn, "evt_note_away", "check the day run", &["day"]);
+        // The owner's own note on a request quotes the text: the reminder holds a copy.
+        let adopt = request("evt_note_adopt", "intention.adopt", piece, SourceTrust::Verified);
+        crate::adopt_intention(&conn, &adopt, "evt_note_own").expect("adopt");
+        // Another principal's ack names our reminder and quotes the text: it is
+        // refused, but stored with its reference; it is not our reminder's copy.
+        let ack = NewSourceEvent { principal_id: "another_owner", ..request("evt_note_ack", "intention.ack", piece, SourceTrust::Verified) };
+        assert!(matches!(
+            ack_intention(&conn, &ack, "evt_note_away").expect("ack"),
+            crate::RequestReport::Refused(crate::RequestRefusal::NotFound)
+        ));
+        let report = delete_recorded_events(&conn, P, A, None).expect("delete");
+        assert_eq!(
+            report.kept_copies,
+            vec![KeptCopy::Reminder {
+                intention_id: "evt_note_own".to_string(),
+                state: "dormant".to_string(),
+                created_trust: "verified".to_string(),
+                adopted: true,
+            }]
+        );
         drop(conn);
         remove(&path);
     }

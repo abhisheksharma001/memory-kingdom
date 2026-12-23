@@ -1798,7 +1798,7 @@ mod tests {
     // ---- IP-8: kept reminders and facts that hold a piece of the deleted text ----
 
     /// The line when no kept reminder or fact holds a window of the deleted text.
-    const NO_KEPT_COPY: &str = "No kept reminder or fact holds a 16-byte piece of the deleted text. A copy that is reworded, under 16 bytes, or made of too few different characters is not found.\n";
+    const NO_KEPT_COPY: &str = "No kept reminder or fact holds a copy of 23 bytes or more of the deleted text as stored. A shorter or reworded copy, or one of text with few different characters, can be missed.\n";
     /// A prompt of made-up words, stored as typed. Bytes 16 to 40 hold its
     /// window at 16 (and 24); bytes 32 to 56 its window at 32 (and 40).
     const COPIED: &str = "zqxjledgerexport moves to the night batch before friday, after the audit";
@@ -1875,8 +1875,10 @@ mod tests {
         // they would be without the copy.
         assert!(done, "{shown:?}");
         assert!(shown.contains(CLEAN), "{shown:?}");
-        let line = "Kept reminder evt_kc_1 still holds a piece of the deleted text: dormant, created untrusted, not adopted.\n";
+        let line = "Kept reminder evt_kc_1 holds its own copy of a piece of the deleted text: dormant, created untrusted, not adopted.\n";
         assert!(shown.contains(&format!("{line}{}", super::NOT_REACHED)), "{shown:?}");
+        // What the command does not reach names the facts too.
+        assert!(shown.contains("and the text of reminders and facts.\n"), "{shown:?}");
         // The reminder that holds none of it is not listed, and the none line is not printed.
         assert!(!shown.contains("evt_sc_1") && !shown.contains(NO_KEPT_COPY), "{shown:?}");
         // Never the reminder's text, its cue word or the deleted text.
@@ -1900,7 +1902,7 @@ mod tests {
         kept_fact(&other, "fct_kc_subj", &subject, "yes it does");
         let (done, shown) = delete(&mut run, "recorded");
         assert!(done, "{shown:?}");
-        assert!(shown.contains("Kept fact fct_kc_old still holds a piece of the deleted text: replaced.\nKept fact fct_kc_subj still holds a piece of the deleted text: current.\n"), "{shown:?}");
+        assert!(shown.contains("Kept fact fct_kc_old holds its own copy of a piece of the deleted text: replaced.\nKept fact fct_kc_subj holds its own copy of a piece of the deleted text: current.\n"), "{shown:?}");
         assert!(!shown.contains("fct_kc_new") && !shown.contains(NO_KEPT_COPY), "{shown:?}");
         for value in [old_value.as_str(), subject.as_str(), "ledger export plan", "ship after the freeze ends", "yes it does", &COPIED[32..48]] {
             assert!(!shown.contains(value), "{value} printed: {shown:?}");
@@ -1927,9 +1929,9 @@ mod tests {
         assert!(done, "{shown:?}");
         assert!(
             shown.contains(concat!(
-                "Kept reminder evt_kc_a still holds a piece of the deleted text: dormant, created untrusted, not adopted.\n",
-                "Kept reminder evt_kc_b still holds a piece of the deleted text: dormant, created untrusted, adopted.\n",
-                "Kept fact fct_kc_c still holds a piece of the deleted text: current.\n",
+                "Kept reminder evt_kc_a holds its own copy of a piece of the deleted text: dormant, created untrusted, not adopted.\n",
+                "Kept reminder evt_kc_b holds its own copy of a piece of the deleted text: dormant, created untrusted, adopted.\n",
+                "Kept fact fct_kc_c holds its own copy of a piece of the deleted text: current.\n",
             )),
             "{shown:?}"
         );
