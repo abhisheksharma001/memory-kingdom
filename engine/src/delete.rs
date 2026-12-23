@@ -319,7 +319,9 @@ fn drop_kept_values(tx: &Transaction<'_>, index: &mut WindowIndex) -> Result<(),
 /// Every text a reminder of the pair keeps in its own rows, as `(id, text)`:
 /// the create body and its projection copy, the cue words (as given, as
 /// stored, and each indexed word), the `task_scope` copies, and the bodies of
-/// the requests that name it (the owner's notes).
+/// the requests of its own pair that name it (the owner's notes). Another
+/// pair's request can name it too (refused, but stored with its reference);
+/// that note is not the reminder's copy, and is only in the dropped count.
 const REMINDER_TEXTS: &str = "SELECT i.intention_id, v.text FROM intention i JOIN (
          SELECT intention_id AS id, text FROM intention
          UNION ALL SELECT intention_id, words FROM intention
@@ -329,7 +331,10 @@ const REMINDER_TEXTS: &str = "SELECT i.intention_id, v.text FROM intention i JOI
          UNION ALL SELECT event_id, task_scope FROM intention_spec
          UNION ALL SELECT event_id, words FROM intention_words_given
          UNION ALL SELECT intention_id, word FROM intention_word
-         UNION ALL SELECT r.intention_id, e.body FROM intention_ref r JOIN source_event e ON e.event_id = r.event_id
+         UNION ALL SELECT r.intention_id, e.body FROM intention_ref r
+             JOIN source_event e ON e.event_id = r.event_id
+             JOIN intention j ON j.intention_id = r.intention_id
+                 AND j.principal_id = e.principal_id AND j.audience = e.audience
      ) v ON v.id = i.intention_id
      WHERE i.principal_id = ?1 AND i.audience = ?2";
 

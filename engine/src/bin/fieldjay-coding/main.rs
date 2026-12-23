@@ -580,7 +580,7 @@ struct DeleteRun {
 
 /// What the delete cannot reach, printed after every run that reaches the
 /// file.
-const NOT_REACHED: &str = "Not reached by this command: the copy Claude Code already sent to the model provider with each prompt and tool result; Claude Code's own session transcripts, kept in plain text under ~/.claude/projects for 30 days by default, which hold the same prompts and tool output before redaction; backups and copies of ~/.fieldjay (Time Machine, snapshots, synced folders); old blocks the disk keeps (a truncated or deleted -wal file, or a deleted -journal file, is not overwritten); and the text of reminders.\nRecording goes on: events recorded after this are kept.\n";
+const NOT_REACHED: &str = "Not reached by this command: the copy Claude Code already sent to the model provider with each prompt and tool result; Claude Code's own session transcripts, kept in plain text under ~/.claude/projects for 30 days by default, which hold the same prompts and tool output before redaction; backups and copies of ~/.fieldjay (Time Machine, snapshots, synced folders); old blocks the disk keeps (a truncated or deleted -wal file, or a deleted -journal file, is not overwritten); and the text of reminders and facts.\nRecording goes on: events recorded after this are kept.\n";
 
 /// The receipt's line about the three files.
 fn scrub_line(scrub: &Scrub) -> &'static str {
@@ -697,25 +697,27 @@ fn scan_lines(verdict: &Verdict) -> String {
     text
 }
 
-/// One line per kept reminder and fact that still holds a window of the
-/// deleted text, or one line saying none does (P13 feature 2, step 1). Ids
-/// and states only: never a text, cue word, subject or value (P13 rule 3).
+/// One line per kept reminder and fact that holds its own copy of a window
+/// of the deleted text, or one line saying none does (P13 feature 2, step 1).
+/// Windows start every 8 bytes, so only a copy of 23 bytes or more of the
+/// stored text is sure to hold one; the none line says so. Ids and states
+/// only: never a text, cue word, subject or value (P13 rule 3).
 fn kept_copy_lines(copies: &[KeptCopy]) -> String {
     if copies.is_empty() {
-        return String::from("No kept reminder or fact holds a 16-byte piece of the deleted text. A copy that is reworded, under 16 bytes, or made of too few different characters is not found.\n");
+        return String::from("No kept reminder or fact holds a copy of 23 bytes or more of the deleted text as stored. A shorter or reworded copy, or one of text with few different characters, can be missed.\n");
     }
     let mut text = String::new();
     for copy in copies {
         text += &match copy {
             KeptCopy::Reminder { intention_id, state, created_trust, adopted } => format!(
-                "Kept reminder {} still holds a piece of the deleted text: {}, created {}, {}.\n",
+                "Kept reminder {} holds its own copy of a piece of the deleted text: {}, created {}, {}.\n",
                 intention_id.escape_debug(),
                 state.escape_debug(),
                 created_trust.escape_debug(),
                 if *adopted { "adopted" } else { "not adopted" }
             ),
             KeptCopy::Fact { fact_id, current } => format!(
-                "Kept fact {} still holds a piece of the deleted text: {}.\n",
+                "Kept fact {} holds its own copy of a piece of the deleted text: {}.\n",
                 fact_id.escape_debug(),
                 if *current { "current" } else { "replaced" }
             ),
