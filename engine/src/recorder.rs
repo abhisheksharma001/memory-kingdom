@@ -2310,4 +2310,35 @@ mod tests {
         let docker = [format!("docker login -u someone -p {v} registry.example.test")];
         f_b11a_stored_through_both_channels(&docker, &v, "secret-assignment", "pg_dump --no-password appdb > backup.sql");
     }
+
+    #[test]
+    fn f_b11b_the_shapes_are_not_stored_through_either_channel() {
+        // Bug F-B11b (the New check): each shape, its value built here, is
+        // stored through the real `prepare` as a prompt and as a `Bash`
+        // result; no 8 characters in a row of the value are in the body or
+        // the trace, and the trace counts the rule. Each near miss comes back
+        // byte for byte as a prompt, and neither channel counts a rule for it.
+        let v = Gen::new(1201).text(ALNUM, 24);
+        // A value of `key-assignment`'s shape that holds `v`'s pieces.
+        let k = format!("{}7{}", &v[..12], &v[12..]);
+        let cases: Vec<(Vec<String>, &str, &str)> = vec![
+            (vec![format!("{{\\\"password\\\":\\\"{v}\\\"}}")], "secret-assignment", "{\\\"password\\\":\\\"\\\"}"),
+            (vec![format!("'password' => '{v}',")], "secret-assignment", "Token => 1"),
+            (vec![format!("{{ :api_key => \"{v}\" }}")], "secret-assignment", "Error::Token => \"Token\","),
+            (vec![format!("<password>{v}</password>"), format!("<ns:Password>\n  {v}\n</ns:Password>")], "secret-assignment", "the <password> tag"),
+            (vec![format!("<add key=\"DbPassword\" value=\"{v}\"/>")], "secret-assignment", "<add key=\"Timeout\" value=\"30\"/>"),
+            (vec![format!("\"authKey\": \"{k}\"")], "key-assignment", "\"cacheKey\": \"AbCdEfGh12345678Zq9xWv8u\""),
+            (vec![format!("signingKey = \"{k}\"")], "key-assignment", "signingKey = getKey(kid)"),
+            (vec![format!("APP_KEY=base64:{v}{v}=")], "key-assignment", "APP_KEY=base64:"),
+            (vec![format!("requests.get(url, auth=(\"user\", \"{v}\"))")], "python-auth-password", "auth=(\"user\", password)"),
+            (vec![format!("db:\n  password: |\n    {v}\n  user: app\n")], "yaml-secret-block", "password: |"),
+            (vec![format!("{{\"command\": \"mysql -u root -p\\\"{v}\\\" app\"}}")], "mysql-password", "mysql -u root -p\\\"\\\" app"),
+            (vec![format!("curl -u \\\"admin:{v}\\\" https://x.test")], "curl-user-password", "curl -u \\\"admin\\\" https://x.test"),
+            (vec![format!("{{\"netrc\": \"machine h.test login u password \\\"{v}\\\"\"}}")], "netrc-password", "the default password is in the vault"),
+            (vec![format!("IDENTIFIED BY \\\"{v}\\\"")], "secret-assignment", "IDENTIFIED BY \\\"\\\""),
+        ];
+        for (texts, rule, near) in cases {
+            f_b11a_stored_through_both_channels(&texts, &v, rule, near);
+        }
+    }
 }

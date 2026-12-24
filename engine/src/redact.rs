@@ -2512,4 +2512,420 @@ mod tests {
             assert_eq!(text_of(&input), (output, vec![("mysql-password", 1)]), "{input:?}");
         }
     }
+
+    /// Not a test. One fake for each F-B11b shape (bug F-B11b, the
+    /// whole-project review of 2026-12-23 and F-B11a's attack round, L6),
+    /// built at test time like `fake`: 0 escaped JSON, 1 PHP `=>`, 2 Ruby
+    /// `=>`, 3 an XML element, 4 a .NET `<add key=… value=…/>`, 5 a camel-case
+    /// `…Key` name before `:`, 6 one before `=`, 7 Laravel's
+    /// `APP_KEY=base64:…`, 8 a Python requests `auth` pair, 9 a YAML block
+    /// scalar, 10 F-B11a's shapes with backslash-escaped quotes. The words
+    /// each branch needs follow a space, a brace, a quote or a line break,
+    /// so the glued letter of `contexts` stays outside them, and a YAML
+    /// header is never the text's first line, as `contexts` indents only
+    /// that one. Returns the text to plant, the part that must not survive,
+    /// and the rule that counts it.
+    fn fake_f_b11b(shape: usize, g: &Gen) -> (String, String, &'static str) {
+        const REST: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&*+-./:;=?@^_|~,";
+        let pick = |g: &Gen, items: &[&str]| items[g.below(items.len())].to_string();
+        let value = format!("{}{}", g.text(ALNUM, 1), g.text(REST, 11 + g.below(30)));
+        // A value of the shape `key-assignment` takes: 16 or more
+        // characters, one of them a digit, and no full stop.
+        let mut key = g.text("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-+/=", 15 + g.below(30));
+        key.insert(g.below(key.len() + 1), char::from(b'0' + g.below(10) as u8));
+        match shape {
+            0 => {
+                let name = pick(g, &["password", "api_key", "client_secret", "DB_PASSWORD", "access_token"]);
+                let sep = pick(g, &[":", ": ", " : "]);
+                (format!("{{\\\"user\\\":\\\"u1\\\",\\\"{name}\\\"{sep}\\\"{value}\\\"}}"), value, "secret-assignment")
+            }
+            1 => {
+                let name = pick(g, &["password", "db_password", "api_key", "secret", "auth_token"]);
+                let q = pick(g, &["'", "\""]);
+                let text = match g.below(3) {
+                    0 => format!("return [{q}{name}{q} => {q}{value}{q}];"),
+                    1 => format!("$config = array({q}{name}{q}=>{q}{value}{q}, 'debug' => false);"),
+                    _ => format!("  {q}{name}{q}  =>  {q}{value}{q},"),
+                };
+                (text, value, "secret-assignment")
+            }
+            2 => {
+                let name = pick(g, &["password", "api_key", "secret_key_base", "access_token"]);
+                let text = match g.below(3) {
+                    0 => format!("{{ :{name} => \"{value}\" }}"),
+                    1 => format!("conn = Faraday.new(url, :{name}=>'{value}')"),
+                    _ => format!("opts = {{ \"{name}\" => \"{value}\", :ssl => true }}"),
+                };
+                (text, value, "secret-assignment")
+            }
+            3 => {
+                let name = pick(g, &["password", "Password", "db.password", "client_secret", "apiKey"]);
+                let text = match g.below(3) {
+                    0 => format!("<{name}>{value}</{name}>"),
+                    1 => format!("<server>\n  <ns:{name}>\n    {value}\n  </ns:{name}>\n</server>"),
+                    _ => format!("<settings><user>u1</user><{name}> {value} </{name}></settings>"),
+                };
+                (text, value, "secret-assignment")
+            }
+            4 => {
+                let name = pick(g, &["DbPassword", "Smtp.Password", "ApiKey", "ClientSecret", "AUTH_TOKEN"]);
+                let text = match g.below(2) {
+                    0 => format!("<appSettings>\n  <add key=\"{name}\" value=\"{value}\" />\n</appSettings>"),
+                    _ => format!("<add key='{name}' value='{value}'/>"),
+                };
+                (text, value, "secret-assignment")
+            }
+            5 => {
+                let name = pick(g, &["authKey", "hmacKey", "masterKey", "accountKey", "webhookSigningKey", "subscriptionKey"]);
+                let text = match g.below(3) {
+                    0 => format!("{{\"{name}\": \"{key}\"}}"),
+                    1 => format!("  \"{name}\":\"{key}\","),
+                    _ => format!("{{{name}: '{key}'}}"),
+                };
+                (text, key, "key-assignment")
+            }
+            6 => {
+                let name = pick(g, &["signingKey", "encryptionKey", "sharedKey", "serverKey", "licenseKey"]);
+                let text = match g.below(3) {
+                    0 => format!("const {name} = \"{key}\";"),
+                    1 => format!("{name}={key}"),
+                    _ => format!("config.{name} := '{key}'"),
+                };
+                (text, key, "key-assignment")
+            }
+            7 => {
+                let b64 = format!("{}=", g.text(BASE64, 43));
+                let text = match g.below(3) {
+                    0 => format!("APP_KEY=base64:{b64}"),
+                    1 => format!("APP_KEY=\"base64:{b64}\""),
+                    _ => format!("export APP_KEY='base64:{b64}'"),
+                };
+                (text, b64, "key-assignment")
+            }
+            8 => {
+                let user = pick(g, &["\"user\"", "'admin'", "USERNAME", "\"\"", "self.user"]);
+                let q = pick(g, &["\"", "'"]);
+                let text = match g.below(4) {
+                    0 => format!("r = requests.get(url, auth=({user}, {q}{value}{q}))"),
+                    1 => format!("session.auth = ({user},{q}{value}{q})"),
+                    2 => format!("requests.post(url, auth=HTTPBasicAuth({user}, {q}{value}{q}))"),
+                    _ => format!("r = requests.get(\n    url,\n    auth=(\n        {user},\n        {q}{value}{q},\n    ),\n)"),
+                };
+                (text, value, "python-auth-password")
+            }
+            9 => {
+                let name = pick(g, &["password", "db_password", "client_secret", "\"api_key\"", "privateKey"]);
+                let header = pick(g, &["|", "|-", "|+", ">", ">-", "|2", ">+2", "!!str |", "&pw >-"]);
+                let more = g.text(ALNUM, 12);
+                // The part that must not survive is the block's two lines
+                // without their indent, which stays.
+                let text = match g.below(3) {
+                    0 => format!("creds:\n  {name}: {header}\n    {value}\n    {more}\n  user: app\n"),
+                    1 => format!("---\n{name}: {header}   # set by ops\n  {value}\n\n  {more}\nnext: 1"),
+                    _ => format!("items:\n  - {name}: {header}\n      {value}\n      {more}\n  - other"),
+                };
+                (text, format!("{value}\n{more}"), "yaml-secret-block")
+            }
+            _ => {
+                let (text, rule) = match g.below(6) {
+                    0 => (format!("$ mysql -u root -p\\\"{value}\\\" app"), "mysql-password"),
+                    1 => (format!("{{\"command\": \"mysqldump -h db -u root -p\\\"{value}\\\" app\"}}"), "mysql-password"),
+                    2 => (format!("{{\"cmd\": \"curl -s -u \\\"admin:{value}\\\" https://x.test\"}}"), "curl-user-password"),
+                    3 => (format!("{{\"sql\": \"CREATE USER 'a'@'%' IDENTIFIED BY \\\"{value}\\\"\"}}"), "secret-assignment"),
+                    4 => (format!("{{\"netrc\": \"machine h.test login u password \\\"{value}\\\"\"}}"), "netrc-password"),
+                    _ => (format!("{{\"run\": \"tool --password \\\"{value}\\\" --host db\"}}"), "secret-assignment"),
+                };
+                (text, value, rule)
+            }
+        }
+    }
+
+    /// Not a test. Property test for one F-B11b shape, as
+    /// `check_f_b11a_shape`: 40 fakes in the 8 contexts; no 8 characters in a
+    /// row of the value survive, and alone the shape's rule counts it. Then
+    /// each exact case (the words before the value stay; pinned costs too)
+    /// and its second pass.
+    fn check_f_b11b_shape(shape: usize, exact: &[(String, String)]) {
+        for seed in 0..40u64 {
+            let g = Gen::new(seed * 1000 + 13 + shape as u64);
+            let (planted, secret, rule) = fake_f_b11b(shape, &g);
+            for input in contexts(&planted) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, &secret).is_none(), "shape {shape} seed {seed}: {input:?} -> {out:?}");
+                assert!(!counts.is_empty(), "shape {shape} seed {seed}: {input:?}");
+            }
+            let (_, counts) = text_of(&planted);
+            assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "shape {shape} seed {seed}: {planted:?} {counts:?}");
+        }
+        for (input, output) in exact {
+            assert_eq!(&text_of(input).0, output, "shape {shape}: {input:?}");
+            assert_eq!(&text_of(output).0, output, "shape {shape}, a second pass: {input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_an_escaped_json_value_goes_and_the_name_stays() {
+        let v = made_up(130);
+        let exact = pairs(&[
+            (&format!("{{\\\"password\\\":\\\"{v}\\\"}}"), "{\\\"password\\\":\\\"[REDACTED]\\\"}"),
+            (&format!("{{\\\"user\\\": \\\"a\\\", \\\"api_key\\\": \\\"{v} x\\\"}}"), "{\\\"user\\\": \\\"a\\\", \\\"api_key\\\": \\\"[REDACTED]\\\"}"),
+            (&format!("export PASSWORD=\\\"{v}\\\""), "export PASSWORD=\\\"[REDACTED]\\\""),
+            // A `key-assignment` name takes an escaped value of its shape too.
+            (&format!("{{\\\"signing_key\\\":\\\"{v}9\\\"}}"), "{\\\"signing_key\\\":\\\"[REDACTED]\\\"}"),
+            // Cost, pinned: a bare value after an escaped name goes, as it
+            // does after a plain JSON name (`"token": {`).
+            ("#[doc = \"  \\\"token\\\": {\"]", "#[doc = \"  \\\"token\\\": [REDACTED]\"]"),
+        ]);
+        check_f_b11b_shape(0, &exact);
+    }
+
+    #[test]
+    fn f_b11b_a_php_arrow_value_goes_and_the_key_stays() {
+        let v = made_up(131);
+        let exact = pairs(&[
+            (&format!("'password' => '{v}',"), "'password' => '[REDACTED]',"),
+            (&format!("\"db_password\"=>\"{v} x\""), "\"db_password\"=>\"[REDACTED]\""),
+            // Cost, pinned: a message under a secret name (a Laravel
+            // language file).
+            ("    'password' => 'The provided password is incorrect.',", "    'password' => '[REDACTED]',"),
+        ]);
+        check_f_b11b_shape(1, &exact);
+    }
+
+    #[test]
+    fn f_b11b_a_ruby_arrow_value_goes_and_the_symbol_stays() {
+        let v = made_up(132);
+        let exact = pairs(&[
+            (&format!("{{ :password => \"{v}\" }}"), "{ :password => \"[REDACTED]\" }"),
+            (&format!("Faraday.new(url, :api_key=>'{v} x')"), "Faraday.new(url, :api_key=>'[REDACTED]')"),
+        ]);
+        check_f_b11b_shape(2, &exact);
+    }
+
+    #[test]
+    fn f_b11b_an_xml_element_s_text_goes_and_the_tags_stay() {
+        let v = made_up(133);
+        let exact = pairs(&[
+            (&format!("<password>{v}</password>"), "<password>[REDACTED]</password>"),
+            (&format!("<ns:Password>\n    {v} x\n  </ns:Password>"), "<ns:Password>\n    [REDACTED]\n  </ns:Password>"),
+            // Costs, pinned: a secret's name in a tag of that name, and a
+            // number under a name holding a secret word.
+            ("logged in as <secret>PW</secret>", "logged in as <secret>[REDACTED]</secret>"),
+            ("<MinimumPasswordLength>14</MinimumPasswordLength>", "<MinimumPasswordLength>[REDACTED]</MinimumPasswordLength>"),
+        ]);
+        check_f_b11b_shape(3, &exact);
+    }
+
+    #[test]
+    fn f_b11b_a_dotnet_app_setting_s_value_goes_and_the_key_stays() {
+        let v = made_up(134);
+        let exact = pairs(&[
+            (&format!("<add key=\"DbPassword\" value=\"{v}\"/>"), "<add key=\"DbPassword\" value=\"[REDACTED]\"/>"),
+            (&format!("<add key='ApiKey'\n     value='{v} x' />"), "<add key='ApiKey'\n     value='[REDACTED]' />"),
+        ]);
+        check_f_b11b_shape(4, &exact);
+    }
+
+    #[test]
+    fn f_b11b_a_camel_case_key_name_s_value_goes_after_a_colon() {
+        let v = made_up(135);
+        let exact = pairs(&[
+            (&format!("\"authKey\": \"{v}1\""), "\"authKey\": \"[REDACTED]\""),
+            (&format!("{{webhookSigningKey: '{v}2'}}"), "{webhookSigningKey: '[REDACTED]'}"),
+            // Cost, pinned: a type with a digit after such a name (1 line of
+            // the cargo registry).
+            ("pub const MsV1_0DecryptDpapiMasterKey: MSV1_0_PROTOCOL_MESSAGE_TYPE = 20i32;", "pub const MsV1_0DecryptDpapiMasterKey: [REDACTED] = 20i32;"),
+        ]);
+        check_f_b11b_shape(5, &exact);
+    }
+
+    #[test]
+    fn f_b11b_a_camel_case_key_name_s_value_goes_after_an_equals_sign() {
+        let v = made_up(136);
+        let exact = pairs(&[
+            (&format!("signingKey = \"{v}3\""), "signingKey = \"[REDACTED]\""),
+            (&format!("const sharedKey = '{v}4';"), "const sharedKey = '[REDACTED]';"),
+        ]);
+        check_f_b11b_shape(6, &exact);
+    }
+
+    #[test]
+    fn f_b11b_a_laravel_app_key_goes_and_its_prefix_stays() {
+        let v = made_up(137);
+        let b64 = format!("{v}{v}+{}=", &v[..10]);
+        let exact = vec![
+            (format!("APP_KEY=base64:{b64}"), "APP_KEY=base64:[REDACTED]".to_string()),
+            (format!("APP_KEY=\"base64:{b64}\""), "APP_KEY=\"base64:[REDACTED]\"".to_string()),
+        ];
+        check_f_b11b_shape(7, &exact);
+    }
+
+    #[test]
+    fn f_b11b_a_python_auth_pair_s_password_goes_and_the_user_stays() {
+        let v = made_up(138);
+        let exact = pairs(&[
+            (&format!("requests.get(url, auth=(\"user\", \"{v}\"))"), "requests.get(url, auth=(\"user\", \"[REDACTED]\"))"),
+            (&format!("auth=HTTPDigestAuth('user', '{v} x')"), "auth=HTTPDigestAuth('user', '[REDACTED]')"),
+            (&format!("auth=(\n    USER,\n    \"{v}\",\n)"), "auth=(\n    USER,\n    \"[REDACTED]\",\n)"),
+            // A secret name glued before `.auth`: `secret-assignment` takes
+            // `(USER` (as on `main`), and the password is still found.
+            (&format!("self.credentials.auth = (USER, \"{v}\")"), "self.credentials.auth = [REDACTED], \"[REDACTED]\")"),
+        ]);
+        check_f_b11b_shape(8, &exact);
+    }
+
+    #[test]
+    fn f_b11b_a_yaml_block_goes_whole_and_the_header_stays() {
+        // On `main` the `|` was taken for the value: the block's lines were
+        // stored while the trace counted a redaction. The block is its own
+        // rule, `yaml-secret-block`, as its match starts a line before its
+        // secret: in `secret-assignment` the search after it would skip
+        // the header's comment, and a value written there.
+        let v = made_up(139);
+        let exact = pairs(&[
+            (&format!("password: |\n  {v}\n  {v}x\nother: 1"), "password: |\n  [REDACTED]\nother: 1"),
+            (&format!("stringData:\n  db_password: >-\n    {v}\n\n    {v}y\n  user: app"), "stringData:\n  db_password: >-\n    [REDACTED]\n  user: app"),
+            (&format!("- name: x\n  - password: |\n      {v}\n  - next"), "- name: x\n  - password: |\n      [REDACTED]\n  - next"),
+            // A tag or an anchor before the header (YAML 1.2.2 section 6.9,
+            // node properties) does not hide the block; `secret-assignment`
+            // takes the tag, as on `main`.
+            (&format!("password: !!str |\n  {v}\nx: 1"), "password: [REDACTED] |\n  [REDACTED]\nx: 1"),
+            // A value in the header's comment is found by its own rule.
+            (&format!("password: |  # api_key={v}9\n  {v}\nx: 1"), "password: |  # api_key=[REDACTED]\n  [REDACTED]\nx: 1"),
+        ]);
+        check_f_b11b_shape(9, &exact);
+        assert_eq!(text_of(&format!("password: |\n  {v}\n")).1, vec![("yaml-secret-block", 1)]);
+    }
+
+    #[test]
+    fn f_b11b_f_b11a_s_shapes_with_escaped_quotes_go() {
+        let v = made_up(140);
+        let exact = pairs(&[
+            (&format!("$ mysql -u root -p\\\"{v}\\\" app"), "$ mysql -u root -p\\\"[REDACTED]\\\" app"),
+            (&format!("{{\"command\": \"mysql -u root -p\\\"{v}\\\" app\"}}"), "{\"command\": \"mysql -u root -p\\\"[REDACTED]\\\" app\"}"),
+            (&format!("curl -u \\\"admin:{v}\\\" https://x.test"), "curl -u \\\"admin:[REDACTED]\\\" https://x.test"),
+            (&format!("curl -u admin:\\\"{v}\\\" https://x.test"), "curl -u admin:\\\"[REDACTED]\\\" https://x.test"),
+            (&format!("IDENTIFIED BY \\\"{v}\\\""), "IDENTIFIED BY \\\"[REDACTED]\\\""),
+            (&format!("\"machine h.test login u password \\\"{v}\\\"\""), "\"machine h.test login u password \\\"[REDACTED]\\\"\""),
+            (&format!("tool --password \\\"{v}\\\""), "tool --password \\\"[REDACTED]\\\""),
+            // A program after a double quote is a command's program, so
+            // F-B11a's stated miss `ssh host "mysql -p…"` goes too.
+            (&format!("ssh db1 \"mysql -u root -p{v} app\""), "ssh db1 \"mysql -u root -p[REDACTED] app\""),
+            // Cost, pinned: prose quoting such a command before another
+            // double quote on the line.
+            ("Use \"mysql -u root -p\" and \"mysqldump\".", "Use \"mysql -u root -p\"[REDACTED]\"mysqldump\"."),
+        ]);
+        check_f_b11b_shape(10, &exact);
+    }
+
+    /// Not a test. `redact`'s search loop without the term that starts the
+    /// next search at a match's secret (F-51.3b), reading every named group,
+    /// as in F-B11a's property test.
+    fn redact_without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
+        let (mut counts, mut spans) = (Vec::new(), Vec::new());
+        for (id, regex) in rules {
+            let (mut found, mut at, mut reach, mut counted_to) = (0, 0, 0, 0);
+            while let Some(caps) = regex.captures_at(text, at) {
+                let whole = caps.get(0).expect("group 0 is the match");
+                let secret = regex.capture_names().flatten().find_map(|name| caps.name(name)).unwrap_or(whole);
+                spans.push((secret.start(), secret.end()));
+                if secret.end() > counted_to {
+                    found += 1;
+                    counted_to = secret.end();
+                }
+                reach = reach.max(whole.end());
+                at = (whole.start() + 1).max(reach.saturating_sub(super::RESCAN_BYTES));
+            }
+            if found > 0 {
+                counts.push((*id, found));
+            }
+        }
+        spans.sort_unstable();
+        let (mut out, mut kept_to) = (String::new(), 0);
+        let mut open: Option<(usize, usize)> = None;
+        for (start, end) in spans {
+            match open {
+                Some((from, to)) if start <= to => open = Some((from, to.max(end))),
+                _ => {
+                    if let Some((from, to)) = open {
+                        out.push_str(&text[kept_to..from]);
+                        out.push_str(REDACTED);
+                        kept_to = to;
+                    }
+                    open = Some((start, end));
+                }
+            }
+        }
+        if let Some((from, to)) = open {
+            out.push_str(&text[kept_to..from]);
+            out.push_str(REDACTED);
+            kept_to = to;
+        }
+        out.push_str(&text[kept_to..]);
+        (out, counts)
+    }
+
+    #[test]
+    fn f_b11b_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // The property `redact`'s search loop relies on (F-51.3b), for the
+        // branches F-B11b adds: a match that starts before a secret finds the
+        // same secret or none. Glued layouts of the new shapes and F-B11a's,
+        // with and without the term, give the same text and counts.
+        let rules = compile(RULES).expect("the rules compile");
+        let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", "'", "\"", "-", "é", "\\\"", ", ", " => ", "<", ">", "$ "];
+        let mut changed = 0;
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 13_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(4) {
+                input.push_str(glue[g.below(glue.len())]);
+                let planted = if g.below(4) == 0 { fake_f_b11a(g.below(8), &g).0 } else { fake_f_b11b(g.below(11), &g).0 };
+                input.push_str(&planted);
+            }
+            let (text, counts) = text_of(&input);
+            if text != input {
+                changed += 1;
+            }
+            assert_eq!((text, counts), redact_without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        assert!(changed >= 2900, "{changed}");
+    }
+
+    #[test]
+    fn f_b11b_a_value_between_two_of_the_same_shape_is_not_hidden() {
+        // F-B11a's lesson: a branch whose match starts at a word before its
+        // secret can hide a value of the same rule between that word and the
+        // secret. Two values of each new shape on one text, with a value of
+        // another listed rule between them, glued in turn by nothing, a
+        // space and a line break: none of the three may survive.
+        for shape in 0..11 {
+            for seed in 0..60u64 {
+                let g = Gen::new(seed * 31 + 700 + shape as u64);
+                let (first, first_secret, _) = fake_f_b11b(shape, &g);
+                let (second, second_secret, _) = fake_f_b11b(shape, &g);
+                let other = EXPECTED[g.below(EXPECTED.len())];
+                let (middle, middle_secret) = fake(other, &g);
+                let glue = ["", " ", "\n"][g.below(3)];
+                let input = format!("{first}{glue}{middle}{glue}{second}");
+                let out = text_of(&input).0;
+                for secret in [&first_secret, &middle_secret, &second_secret] {
+                    assert!(leaks(&out, secret).is_none(), "shape {shape} seed {seed} ({other}): {input:?} -> {out:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11b_long_runs_of_the_new_words_are_searched_in_bounded_time() {
+        // The new branches start at `=>`, `<`, `key=`, `auth=(`, a `Key`
+        // name, `base64:`, `\"` or a YAML header; 256 KiB runs of those
+        // words with no value must not cost a search per word to the end of
+        // the run.
+        for unit in ["'password' => x ", "<password> ", "authKey\" ", "password: |\n", "  password: |\n    ", "\\\" ", "\\\"password\\\":\\\" ", "key=\"DbPassword\" ", "auth=(u, ", "APP_KEY=base64:"] {
+            let input = unit.repeat(256 * 1024 / unit.len());
+            let started = std::time::Instant::now();
+            let _ = text_of(&input);
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit:?}: {:?}", started.elapsed());
+        }
+    }
 }
