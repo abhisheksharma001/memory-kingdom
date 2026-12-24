@@ -2928,4 +2928,85 @@ mod tests {
             assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit:?}: {:?}", started.elapsed());
         }
     }
+
+    #[test]
+    fn f_b11b_near_misses_come_back_byte_for_byte() {
+        // For each F-B11b shape, what it must not take: no value, a value
+        // that is not a literal (a variable, a call, a placeholder), a name
+        // that holds no secret word, and prose. Each comes back byte for
+        // byte with no count, on `main` and after the rules.
+        let v = made_up(141);
+        let near: Vec<String> = vec![
+            // 0 escaped JSON
+            "{\\\"password\\\":\\\"\\\"}".into(),
+            format!("{{\\\"user\\\":\\\"{v}\\\",\\\"tokens\\\":\\\"{v}\\\"}}"),
+            // 1 PHP
+            "'password' => $request->password,".into(),
+            "'password' => '',".into(),
+            "return ['tokens' => 'many', 'max_tokens' => '4096'];".into(),
+            // 2 Ruby, and Rust match arms that map a variant to a string
+            ":password => params[:password]".into(),
+            "Error::Token => \"Token\",".into(),
+            "ClientEarlyTrafficSecret => \"c e traffic\",".into(),
+            "password => 'x'".into(),
+            // 3 XML
+            "the <password> tag".into(),
+            "<password/> and <password></password>".into(),
+            "<xs:element name=\"password\" type=\"xs:string\"/>".into(),
+            "<password>${env.DB_PASSWORD}</password>".into(),
+            "<p>Put it in the <password> element.</p>".into(),
+            // 4 .NET
+            "<add key=\"Timeout\" value=\"30\"/>".into(),
+            "<add key=\"DbPassword\" value=\"\"/>".into(),
+            // 5 and 6: a camel-case `Key` name whose word is not on the list,
+            // or a value not of a key's shape
+            "\"cacheKey\": \"AbCdEfGh12345678Zq9xWv8u\"".into(),
+            "\"publicKey\": \"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\"".into(),
+            "primaryKey = \"AbCdEfGh12345678Zq9x\"".into(),
+            "\"authKey\": \"short1\"".into(),
+            "\"authKey\": \"${AUTH_KEY}\"".into(),
+            "signingKey = getKey(kid)".into(),
+            // 7 Laravel
+            "APP_KEY=".into(),
+            "APP_KEY=base64:".into(),
+            "'key' => env('APP_KEY'),".into(),
+            // 8 Python
+            "auth=(\"user\", password)".into(),
+            "auth=HTTPBasicAuth(user, pw)".into(),
+            "oauth=(\"a\", \"b\") author=(\"x\", \"y\")".into(),
+            // 9 YAML
+            "password: |".into(),
+            "password: >\n".into(),
+            "description: |\n  the password is rotated monthly\nnext: 1".into(),
+            // 10 escaped quotes
+            "curl -u \\\"admin\\\" https://x.test".into(),
+            "mysql -u root -p\\\"\\\" app".into(),
+            "IDENTIFIED BY \\\"\\\"".into(),
+        ];
+        for input in near {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_near_misses_are_redacted_as_before() {
+        // Must not (F-B11): no more redaction than on `main` (`d03224d`) on
+        // F-B14's near misses and on the forms F-B11b's new words are next
+        // to. Each output here is what `main` returns.
+        for (input, output, counts) in [
+            ("task_test_RunnerHarness", "ta[REDACTED]", vec![("stripe-key", 1)]),
+            ("token:refresh_success", "token:[REDACTED]", vec![("secret-assignment", 1)]),
+            ("password: string;", "password: [REDACTED];", vec![("secret-assignment", 1)]),
+            ("Token => 1", "Token => 1", vec![]),
+            ("PWD=/some/dir", "PWD=/some/dir", vec![]),
+            ("password: \"\"", "password: \"\"", vec![]),
+            ("password: null", "password: [REDACTED]", vec![("secret-assignment", 1)]),
+            ("password?: string", "password?: string", vec![]),
+            ("the <password> tag", "the <password> tag", vec![]),
+            ("<xs:element name=\"password\" type=\"xs:string\"/>", "<xs:element name=\"password\" type=\"xs:string\"/>", vec![]),
+            ("cacheKey=AbCdEfGh12345678Zq9xWv8u", "cacheKey=AbCdEfGh12345678Zq9xWv8u", vec![]),
+        ] {
+            assert_eq!(text_of(input), (output.to_string(), counts), "{input:?}");
+        }
+    }
 }
