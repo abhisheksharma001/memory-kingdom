@@ -2341,4 +2341,59 @@ mod tests {
             f_b11a_stored_through_both_channels(&texts, &v, rule, near);
         }
     }
+
+    #[test]
+    fn f_b11b_every_shape_in_one_text_is_not_stored() {
+        // Every F-B11b shape in one prompt and in one `Bash` result, each
+        // with its own value, through the real `prepare`: no 8 characters in
+        // a row of any value are stored in the body or the trace, and the
+        // trace counts each rule that reads them.
+        let g = Gen::new(1203);
+        let v: Vec<String> = (0..14).map(|_| g.text(ALNUM, 24)).collect();
+        // A value of `key-assignment`'s shape that holds `v[n]`'s pieces.
+        let k = |n: usize| format!("{}7{}", &v[n][..12], &v[n][12..]);
+        let text = [
+            format!("{{\\\"password\\\":\\\"{}\\\"}}", v[0]),
+            format!("'password' => '{}',", v[1]),
+            format!("{{ :api_key => \"{}\" }}", v[2]),
+            format!("<password>{}</password>", v[3]),
+            format!("<add key=\"DbPassword\" value=\"{}\"/>", v[4]),
+            format!("\"authKey\": \"{}\"", k(5)),
+            format!("signingKey = \"{}\"", k(6)),
+            format!("APP_KEY=base64:{}{}=", v[7], v[7]),
+            format!("requests.get(url, auth=(\"user\", \"{}\"))", v[8]),
+            format!("db:\n  password: |\n    {}\n  user: app", v[9]),
+            format!("mysql -u root -p\\\"{}\\\" app", v[10]),
+            format!("curl -u \\\"admin:{}\\\" https://x.test", v[11]),
+            format!("machine h.test login u password \\\"{}\\\"", v[12]),
+            format!("IDENTIFIED BY \\\"{}\\\"", v[13]),
+        ]
+        .join("\n");
+        let rules = ["secret-assignment", "key-assignment", "curl-user-password", "mysql-password", "netrc-password", "python-auth-password", "yaml-secret-block"];
+        for (input, channel) in [(prompt_input("p-all", &text), Channel::Prompt), (tool_input("t-all", "Bash", "history", &text), Channel::Tool)] {
+            let prepared = prepare(&input, channel).expect("prepare");
+            let Prepared::Event { body, trace, .. } = &prepared else { panic!("{prepared:?}") };
+            for value in &v {
+                assert!(!holds_part(body, value) && !holds_part(trace, value), "{channel:?}: {body:?} {trace}");
+            }
+            let trace: serde_json::Value = serde_json::from_str(trace).expect("trace");
+            for rule in rules {
+                assert!(trace["redactions"][rule].as_u64() >= Some(1), "{rule} {channel:?}: {trace}");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11b_the_recorder_s_secret_keys_are_unchanged() {
+        // The recorder asks `secret-assignment` which object keys name a
+        // secret (F-B11a's lesson). F-B11b adds forms to that rule, not
+        // names, and adds names to `key-assignment`, which the recorder does
+        // not ask: a string under `DbPassword` is removed whole, as on
+        // `main`, while one under `authKey`, `signingKey` or `APP_KEY` is
+        // stored, as one under a `_key` name has been since F-51.12 (stated
+        // in §11 of docs/intentions-v1.md).
+        let v = Gen::new(1202).text(ALNUM, 24);
+        let (body, counts) = stored(json!({"env": {"DbPassword": format!("{v} x"), "authKey": "qa1", "signingKey": "qb2", "APP_KEY": "qc3", "HOME_DIR": "deploy"}}));
+        assert_eq!((body.as_str(), counts), ("deploy qa1 qb2 qc3 redacted", json!({"secret-assignment": 1})));
+    }
 }
