@@ -8,19 +8,25 @@
 //! in any other form are returned unchanged: a password written in prose, a
 //! key in a vendor format not on the list, a secret that is base64-, hex-, or
 //! URL-encoded, split across two texts, or wrapped across lines outside a PEM
-//! block, the forms the comments of `secret-assignment`,
-//! `curl-user-password`, `mysql-password` and `netrc-password` name as
-//! missed (among them a second `-u` or `-p` in one command, an argument
-//! list, Oracle's unquoted `IDENTIFIED BY`, and a `_pass` name in lower
-//! case), and a secret glued inside an earlier match of the same rule that
+//! block, the forms the comments of `secret-assignment`, `key-assignment`,
+//! `curl-user-password`, `mysql-password`, `netrc-password`,
+//! `python-auth-password` and `yaml-secret-block` name as missed (among
+//! them a second `-u` or `-p` in one command, an argument list, Oracle's
+//! unquoted `IDENTIFIED BY`, a `_pass` name in lower case, an XML element
+//! with attributes, a .NET `value` written before its `key`, a bare name or
+//! a bare value around `=>`, a camel-case `…Key` name off the list, a Python
+//! password held in a variable, and a YAML block under a name at column 16
+//! or more), and a secret glued inside an earlier match of the same rule that
 //! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
 //! Personal data (names, email addresses) is not touched at all.
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a
-//! added or widened, give each source and the date it was read), except as
-//! follows. `secret-assignment` and `key-assignment` are
-//! this module's own rules, not formats anyone publishes. `openai-key`'s
+//! and F-B11b added or widened, give each source and the date it was read),
+//! except as follows. `secret-assignment`, `key-assignment` and
+//! `yaml-secret-block` are this module's own rules, not formats anyone
+//! publishes (the forms they read are published; which names hold a secret
+//! is this module's choice). `openai-key`'s
 //! `sk-proj-` and `sk-svcacct-` are on no OpenAI page: they come from
 //! secondary sources (an OpenAI community forum post, the maskflare.com
 //! detector page and trivy issue #10794), and that trivy issue proposes the
@@ -125,6 +131,43 @@ macro_rules! key_value {
             r"|[A-Za-z_+/=.-]{13}[0-9][A-Za-z0-9_+/=.-]{1,}[A-Za-z0-9_+/=-]",
             r"|[A-Za-z_+/=.-]{14}[0-9][A-Za-z0-9_+/=.-]{0,}[A-Za-z0-9_+/=-]",
             r"|[A-Za-z_+/=.-]{15,}[0-9](?:[A-Za-z0-9_+/=.-]*[A-Za-z0-9_+/=-])?)",
+        )
+    };
+}
+
+/// A name `secret-assignment` and `yaml-secret-block` take for a secret's
+/// (F-51.3, F-51.3c), written once for the branches that need it (F-B11b):
+/// letters, digits,
+/// `_`, `.` and `-` around a secret word, but not the plural `tokens` or
+/// `tokeniz…`. It is read in any letter case.
+macro_rules! secret_name {
+    () => {
+        r#"[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)"#
+    };
+}
+
+/// The text between a backslash-escaped pair of quotes (F-B11b), as JSON
+/// inside a JSON string writes a quoted value (RFC 8259 section 7: a
+/// quotation mark inside a string is escaped, `\"`): any run that holds no
+/// line break and no `\"`.
+macro_rules! escaped_value {
+    () => {
+        r#"(?:[^"\\\n]|\\[^"\n])+"#
+    };
+}
+
+/// One branch of `yaml-secret-block` (F-B11b): a secret name at a line's
+/// start after `$prefix` (its indent), then `:`, up to two tags or anchors,
+/// a `|` or `>` header and a comment, and the block's lines, each indented
+/// at least as far as `$content` says (one more space than the name); blank
+/// lines between them belong to the block. The block is the named group
+/// `$group`, from its first character to the end of its last line.
+macro_rules! yaml_block {
+    ($prefix:literal, $content:literal, $group:literal) => {
+        concat!(
+            r#"(?m:^)"#, $prefix, r#"["']?"#, secret_name!(),
+            r#"["']?[ \t]*:[ \t]*(?:[!&][^\s]*[ \t]+){0,2}[|>](?:[1-9][-+]?|[-+][1-9]?)?[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*\r?\n)*"#,
+            $content, r#"[ \t]*(?P<"#, $group, r#">[^\s][^\r\n]*(?:\r?\n(?:[ \t]*\r?\n)*"#, $content, r#"[^\r\n]*)*)"#,
         )
     };
 }
@@ -283,17 +326,61 @@ const RULES: &[Rule] = &[
     //   MySQL's `SET PASSWORD FOR … = '…'`, and a value holding a doubled
     //   `''`; cost: prose quoting a word after "identified by" or
     //   "password" (1 line of the cargo registry).
+    // F-B11b adds four forms, each source read live on 2026-12-24, with a
+    // name in `secret_name!`; the value goes and the rest stays:
+    // - a value in backslash-escaped quotes after the name or its escaped
+    //   closing quote (`{\"password\":\"…\"}`, JSON written inside a JSON
+    //   string; RFC 8259 section 7, https://www.rfc-editor.org/rfc/rfc8259.html:
+    //   a quotation mark inside a string is escaped), here and in the
+    //   `_PASS`, `MYSQL_PWD`, `--password`, `docker login` and `IDENTIFIED
+    //   BY` forms; a bare value cannot start with `\"`, so `\"\"` is not a
+    //   value; cost (pinned): a bare value after an escaped name goes, as
+    //   after a plain one (`\"token\": {`, 2 lines of the cargo registry);
+    // - `=>` after a quoted name or a Ruby symbol (`:name`, not `::name`),
+    //   then a quoted value (PHP: "comma-separated key => value pairs",
+    //   https://www.php.net/manual/en/language.types.array.php; Ruby:
+    //   `{:foo => 0}`, https://docs.ruby-lang.org/en/master/Hash.html); a
+    //   bare name (`Token => 1`, Rust's `Error::Token => "…"` match arms,
+    //   Perl's `password => '…'`) and a bare value (`=> $request->password`)
+    //   stay; cost (pinned): a message under a secret name (a Laravel
+    //   language file's `'password' => 'The provided password is …'`);
+    // - an XML element named with a secret name, with or without a
+    //   namespace prefix, and its text between the start-tag and the
+    //   end-tag (XML 1.0 section 3.1, https://www.w3.org/TR/xml/), the spaces
+    //   and line breaks around the text kept; missed: an element with
+    //   attributes, CDATA, text starting `${` (taken for a placeholder) and a
+    //   camel-case `…Key` name holding no secret word; cost (pinned): any
+    //   text in such an element (`<secret>NAME</secret>`, 5 lines of the
+    //   cargo registry; `<MinimumPasswordLength>14…`);
+    // - .NET's `<add key="…" value="…"/>` with a secret name as the key
+    //   (https://learn.microsoft.com/en-us/dotnet/framework/configure-apps/file-schema/appsettings/add-element-for-appsettings:
+    //   `<add key="Key of custom setting" value="Value of custom setting" />`),
+    //   `key` first, both in the same quotes; missed: `value` before `key`,
+    //   a key holding `:`, and a camel-case `…Key` key.
+    // A bare value no longer takes a YAML block header (`|`, `>-`, `|+2`,
+    // …): on `main` it took the header and counted a redaction while the
+    // block's lines were stored; `yaml-secret-block` reads the block. A
+    // name glued to `.auth` or `-auth` before `= (` still takes `(` and a
+    // bare user as its value; `python-auth-password` finds the password.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
-            r#"(?i)[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"',;=>:][^\s"',;]*))"#,
+            r#"(?i)"#, secret_name!(), r#"(?:\\?["'])?[ \t]*(?:(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
+            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|\\"(?P<a>"#, escaped_value!(), r#")\\""#,
+            r#"|(?P<u>(?:[^\s"',;=>:|\\]|\\[^\s"',;]|\|(?:[^\s"',;+1-9-]|[-+1-9][^\s"',;+1-9-]|[-+1-9]{2}[^\s"',;]))[^\s"',;]*)))"#,
+            r#"|(?:(?:^|[^:A-Za-z0-9_]):|\\?["'])"#, secret_name!(), r#"(?:\\?["'])?[ \t]*=>[ \t]*"#,
+            r#"(?:"(?P<b>[^"\n]+)"|'(?P<c>[^'\n]+)'|\\"(?P<d>"#, escaped_value!(), r#")\\")"#,
             r#"|(?:(?-i:(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*_PASS=)"#,
             r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
             r#"|(?:^|[^A-Za-z0-9_-])--(?:(?:[a-mo-z0-9][a-z0-9]*|n(?:[a-np-z0-9][a-z0-9]*)?|no[a-z0-9]+)-(?:[a-z0-9]+-)*)?passw(?:or)?d[ \t]+"#,
             r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+)"#,
-            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
-            r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)")"#,
+            r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
+            r#"|\\"(?P<g>(?:[^"\\\s]|\\[^"\s])(?:[^"\\\n]|\\[^"\n])*)\\")"#,
+            r#"|(?-u:\b)key[ \t]*=[ \t]*(?:""#, secret_name!(), r#""[ \t\r\n]+value[ \t]*=[ \t]*"(?P<h>[^"\n]+)""#,
+            r#"|'"#, secret_name!(), r#"'[ \t\r\n]+value[ \t]*=[ \t]*'(?P<i>[^'\n]+)')"#,
+            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#">\s*(?P<m>(?:[^<\s$]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#">"#,
         ),
     },
     // The module's own rule, not a vendor format (F-51.12): a name of
@@ -308,12 +395,29 @@ const RULES: &[Rule] = &[
     // when that part is too short or has no digit, the value stays whole.
     // Cost: a value of 16 or more characters with a digit goes even when it
     // is not a secret (a UUID, a dated path, `host_key=db01.example.com`).
+    // F-B11b adds, each source read live on 2026-12-24: a camel-case name
+    // ending in `Key` after one of the words `auth`, `sign`, `signing`,
+    // `signature`, `encryption`, `decryption`, `hmac`, `master`, `shared`,
+    // `account`, `subscription`, `service`, `server`, `admin`, `license`,
+    // `licence` and `webhook`, in any letter case (`authKey`,
+    // `webhookSigningKey`; this module's list), so `cacheKey`, `publicKey`,
+    // `primaryKey` and type names such as `DefaultKey` stay; a value in
+    // backslash-escaped quotes (RFC 8259 section 7); and Laravel's
+    // `base64:` prefix (https://laravel.com/docs/12.x/encryption: "This
+    // configuration value is driven by the `APP_KEY` environment variable",
+    // set by `php artisan key:generate`), where the prefix stays and the
+    // 16 or more base64 characters after it go. Cost (pinned): a type with a
+    // digit after `:` (`MsV1_0DecryptDpapiMasterKey: MSV1_0_…`, 1 line of
+    // the cargo registry). Missed: any other word before `Key`.
     Rule {
         id: "key-assignment",
         pattern: concat!(
-            r#"(?i:[A-Za-z0-9_.-]*[_-]key)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
-            r#"(?:"(?P<s>"#, key_value!(), r#"\.*)""#,
+            r#"(?:(?i:[A-Za-z0-9_.-]*[_-]key)|[A-Za-z0-9_.-]*(?i:auth|sign|signing|signature|encryption|decryption|hmac|master|shared|account|subscription|service|server|admin|license|licence|webhook)Key)(?:\\?["'])?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
+            r#"(?:"base64:(?P<b>[A-Za-z0-9+/]{16,}={0,2})"|'base64:(?P<c>[A-Za-z0-9+/]{16,}={0,2})'"#,
+            r#"|\\"base64:(?P<d>[A-Za-z0-9+/]{16,}={0,2})\\"|base64:(?P<f>[A-Za-z0-9+/]{16,}={0,2})"#,
+            r#"|"(?P<s>"#, key_value!(), r#"\.*)""#,
             r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
+            r#"|\\"(?P<e>"#, key_value!(), r#"\.*)\\""#,
             r#"|(?P<u>"#, key_value!(), r#"))"#,
         ),
     },
@@ -335,12 +439,17 @@ const RULES: &[Rule] = &[
     // `-u` in a bundle (`-su`), and an argument list (`["curl", "-u", …]`).
     // Cost: a `-u` with a colon after `curl` on the same line, for any
     // command (`curl … | docker run -u 1000:1000`).
+    // F-B11b: the user and the password, or the password alone, may be in
+    // backslash-escaped quotes (`-u \"admin:…\"`, `admin:\"…\"`), as a
+    // command inside a JSON string writes them (RFC 8259 section 7, read
+    // live 2026-12-24).
     Rule {
         id: "curl-user-password",
         pattern: concat!(
             r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
-            r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|(?:'[^'\n]*'|"[^"\n]*"|[^\s'":]*):"#,
-            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*)))"#,
+            r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|\\"[^"\\:\n]*:(?P<e>"#, escaped_value!(), r#")\\""#,
+            r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^\s'":]*):"#,
+            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*)))"#,
         ),
     },
     // F-B11a: `-p` and a password with no space after `mysql…` or
@@ -354,7 +463,8 @@ const RULES: &[Rule] = &[
     // or a path flag elsewhere (`ssh -p 22`, `mkdir -p`, `docker run --name
     // mysql -p3306:3306`; attack round, 2026-12-24): at a line's start or
     // after a prompt or `set -x` trace mark (`$`, `%`, `#`, `>` or `+`, then
-    // a space), `;`, `&`, `|`, `(`, a backtick or `-c '`, then
+    // a space), `;`, `&`, `|`, `(`, a backtick, a double quote (F-B11b: a
+    // command inside a JSON string or `ssh host "…"`) or `-c '`, then
     // after any of `sudo`, `exec`, `env`, `nohup` or `time` with their `-`
     // flags, `NAME=value`, and `docker`, `podman` or `kubectl exec …`, and
     // as a path's last part; the search for `-p` ends at `;`, `&` or `|`
@@ -364,15 +474,19 @@ const RULES: &[Rule] = &[
     // skipped. A bare password cannot start as `curl-user-password`'s. Missed:
     // a second `-p` in the same command, an argument list, a flag's value
     // before the name (`sudo -u admin mysql`), and a name in capitals.
+    // F-B11b: a password in backslash-escaped quotes (`-p\"…\"`, RFC 8259
+    // section 7, read live 2026-12-24). Cost of the double quote: prose that
+    // quotes `"mysql … -p"` before another double quote on the line loses
+    // the text between the two quotes.
     Rule {
         id: "mysql-password",
         pattern: concat!(
-            r#"(?-i:(?:(?m:^)|[;&|`(]|[$%#>+][ \t]|[ \t]-c[ \t]+['"])[ \t]*"#,
+            r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
             r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+"#,
             r#"|(?:docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+)*"#,
             r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
-            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
         ),
     },
     // F-B11a: a `.netrc` entry's `password` token, after `machine <name>`, or
@@ -394,14 +508,82 @@ const RULES: &[Rule] = &[
     // taken for a shell variable a script writes in, and `[R`, so
     // `[REDACTED]` is not matched again; a lone `$`, `[` or `\` is not a
     // value. Missed: a value holding `\"`, a `macdef` body, and a second
-    // entry on the same line.
+    // entry on the same line. F-B11b: a whole value in backslash-escaped
+    // quotes (`password \"…\"`, an entry inside a JSON string; RFC 8259
+    // section 7, read live 2026-12-24).
     Rule {
         id: "netrc-password",
         pattern: concat!(
             r#"(?-i:(?:(?m:^)[ \t]*|["'])(?:machine[ \t\r\n]+[^ \t\r\n]+(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)*"#,
             r#"|default(?:[ \t\r\n]+(?:login|account|port)[ \t\r\n]+[^ \t\r\n]+)+)[ \t\r\n]+password[ \t\r\n]+)"#,
-            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>(?:[^\s'"$\[\\]|\\[^\s'"]|\[[^R\s'"]|\$[^\s'"{A-Z_]"#,
+            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"$\[\\]|\\[^\s'"]|\[[^R\s'"]|\$[^\s'"{A-Z_]"#,
             r#"|\$[A-Z_][A-Z0-9_]*[^A-Z0-9_\s'"])[^\s'"]*))"#,
+        ),
+    },
+    // F-B11b: a user and password pair for Python requests, `auth=(user,
+    // password)`, `HTTPBasicAuth(user, password)` or `HTTPDigestAuth(…)`
+    // (requests 2.34.2, https://requests.readthedocs.io/en/latest/user/authentication/,
+    // read live 2026-12-24: "HTTP Basic Auth is so common that Requests
+    // provides a handy shorthand for using it: … auth=('user', 'pass')"),
+    // across line breaks and with a comma after the password; the user is
+    // quoted (no space, `=`, `:` or `\`) or a name; only a quoted password
+    // goes. A rule of its own, not a branch of `secret-assignment`: its
+    // match starts at `auth`, and a secret name glued before it
+    // (`credentials.auth = (…`) is a `secret-assignment` whose value starts
+    // at `(`, so the search after that match (F-51.3b) would skip this one.
+    // Missed: a password in a variable or an f-string, `HTTPProxyAuth`,
+    // aiohttp's `BasicAuth`, and a tuple of more than two. Cost: the second
+    // member of any such pair after `auth = (`, in any language.
+    Rule {
+        id: "python-auth-password",
+        pattern: concat!(
+            r#"(?i)(?:(?-u:\b)auth[ \t]*=[ \t]*\(|(?-u:\b)(?-i:HTTP(?:Basic|Digest)Auth)\()\s*(?:"[^"\s=:\\]*"|'[^'\s=:\\]*'|[A-Za-z_][A-Za-z0-9_.]*)"#,
+            r#"\s*,\s*(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)')\s*,?\s*\)"#,
+        ),
+    },
+    // F-B11b: a YAML block scalar under a secret name (YAML 1.2.2,
+    // https://yaml.org/spec/1.2.2/, read live 2026-12-24; section 8.1:
+    // "Block scalars are controlled by a few indicators given in a header
+    // preceding the content itself": `|` literal or `>` folded, then an
+    // indentation and a chomping indicator in either order), with up to two
+    // tags or anchors before the header (section 6.9) and a comment after
+    // it. The block's lines go, from the first character of its first line
+    // to the end of its last line; the name, the header and each line's
+    // indent stay. A block line is indented further than the name (section
+    // 6.1: "Each node must be indented further than its parent node"), and
+    // blank lines inside the block are part of it. `- ` before the name (a
+    // sequence entry) counts as indent. One branch for each column of the
+    // name, 0 to 15, as the `regex` crate has no back-references. A rule of
+    // its own, not a branch of `secret-assignment`: its match starts a line
+    // before its secret, and the search after it (F-51.3b) would skip a
+    // `secret-assignment` value in the header's comment. `secret-assignment`
+    // still takes a tag (`password: !!str |`) as a value, as on `main`.
+    // Missed: a name at column 16 or more (not counted either, unlike on
+    // `main`), a name in quotes holding a space, a `-` with more than one
+    // space after it or a nested `- -`, a block written with `\n` escapes
+    // in a quoted string, and a `key-assignment` name (`signing_key: |`).
+    // Cost: a block under a secret name that is not a secret (a description,
+    // a certificate) goes whole.
+    Rule {
+        id: "yaml-secret-block",
+        pattern: concat!(
+            r#"(?i)"#,
+            yaml_block!("", " {1}", "y0"),
+            r"|", yaml_block!(" {1}", " {2}", "y1"),
+            r"|", yaml_block!("(?: {2}|- )", " {3}", "y2"),
+            r"|", yaml_block!("(?: {3}| {1}- )", " {4}", "y3"),
+            r"|", yaml_block!("(?: {4}| {2}- )", " {5}", "y4"),
+            r"|", yaml_block!("(?: {5}| {3}- )", " {6}", "y5"),
+            r"|", yaml_block!("(?: {6}| {4}- )", " {7}", "y6"),
+            r"|", yaml_block!("(?: {7}| {5}- )", " {8}", "y7"),
+            r"|", yaml_block!("(?: {8}| {6}- )", " {9}", "y8"),
+            r"|", yaml_block!("(?: {9}| {7}- )", " {10}", "y9"),
+            r"|", yaml_block!("(?: {10}| {8}- )", " {11}", "y10"),
+            r"|", yaml_block!("(?: {11}| {9}- )", " {12}", "y11"),
+            r"|", yaml_block!("(?: {12}| {10}- )", " {13}", "y12"),
+            r"|", yaml_block!("(?: {13}| {11}- )", " {14}", "y13"),
+            r"|", yaml_block!("(?: {14}| {12}- )", " {15}", "y14"),
+            r"|", yaml_block!("(?: {15}| {13}- )", " {16}", "y15"),
         ),
     },
 ];
