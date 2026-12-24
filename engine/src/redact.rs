@@ -691,7 +691,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 41] = [
+    const EXPECTED: [&str; 43] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -700,7 +700,7 @@ mod tests {
         "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
         "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "bearer-token",
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
-        "netrc-password",
+        "netrc-password", "python-auth-password", "yaml-secret-block",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -902,6 +902,25 @@ mod tests {
                 };
                 (line, secret)
             }
+            "python-auth-password" => {
+                // A user and password pair for Python requests' `auth`, or
+                // its Basic and Digest classes, after other words, so the
+                // glued letter of `contexts` stays outside `auth`.
+                let call = pick(g, &["auth=(", "auth = (", "auth=HTTPBasicAuth(", "auth=HTTPDigestAuth("]);
+                let user = pick(g, &["\"user\"", "'admin'", "USERNAME"]);
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let pw = if g.below(2) == 0 { format!("\"{secret}\"") } else { format!("'{secret}'") };
+                (format!("r = requests.get(url, {call}{user}, {pw}))"), secret)
+            }
+            "yaml-secret-block" => {
+                // A block scalar under a secret name (YAML 1.2.2 section
+                // 8.1), its header on the second line, so the indent
+                // `contexts` gives a first line leaves the name's column.
+                let name = pick(g, &["password", "db_password", "client_secret", "api_key", "authToken"]);
+                let header = pick(g, &["|", "|-", "|+", ">", ">-"]);
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                (format!("db:\n  {name}: {header}\n    {secret}\n  user: app"), secret)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -955,7 +974,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 41 rules, 8 contexts, 40 generated secrets each.
+        // 43 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -1152,7 +1171,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (13_120, 13_120));
+        assert_eq!((caught, planted_n), (13_760, 13_760));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
