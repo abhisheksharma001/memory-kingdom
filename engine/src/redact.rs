@@ -3191,4 +3191,447 @@ mod tests {
             assert_eq!(text_of(input), (output.to_string(), counts), "{input:?}");
         }
     }
+
+    /// Not a test. One planted shape from F-B11b's attack round
+    /// (2026-12-25), its secret and the rule that must count it, as
+    /// `fake_f_b11b`: 0 a YAML block behind a diff, `cat -n` or `grep -n`
+    /// line prefix; 1 an XML element named by a `name` or `key` attribute;
+    /// 2 a `key-assignment` name before `=>`; 3 the new Python forms; 4 an
+    /// escaped JSON value holding an escaped quote; 5 an XML tag with a
+    /// space before `>`; 6 a listed `…Key` word at a capital, `_` or `.`.
+    fn fake_attack_round(shape: usize, g: &Gen) -> (String, String, &'static str) {
+        const REST: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&*+-./:;=?@^_|~,";
+        let pick = |g: &Gen, items: &[&str]| items[g.below(items.len())].to_string();
+        let value = format!("{}{}", g.text(ALNUM, 1), g.text(REST, 11 + g.below(30)));
+        let mut key = g.text("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-+/=", 15 + g.below(30));
+        key.insert(g.below(key.len() + 1), char::from(b'0' + g.below(10) as u8));
+        match shape {
+            0 => {
+                let name = pick(g, &["password", "db_password", "client_secret", "\"api_key\""]);
+                let header = pick(g, &["|", "|-", ">", ">-", "|2", "!!str |", "&pw >-"]);
+                let more = g.text(ALNUM, 12);
+                let text = match g.below(4) {
+                    0 => format!("db:\n+  {name}: {header}\n+    {value}\n+    {more}\n   user: app\n"),
+                    1 => format!("@@ -3,3 +3,3 @@\n   {name}: {header}\n-    {value}\n+    {more}\n"),
+                    2 => format!("     1\tdb:\n     2\t  {name}: {header}\n     3\t    {value}\n     4\t    {more}\n     5\t  user: app\n"),
+                    _ => format!("$ grep -n -A2 {name} config.yml\nconfig.yml:12:  {name}: {header}\nconfig.yml-13-    {value}\nconfig.yml-14-    {more}\n"),
+                };
+                (text, format!("{value}\n{more}"), "yaml-secret-block")
+            }
+            1 => {
+                let name = pick(g, &["password", "DbPassword", "hibernate.connection.password", "javax.persistence.jdbc.password", "ApiToken"]);
+                let text = match g.below(4) {
+                    0 => format!("<property name=\"{name}\" value=\"{value}\"/>"),
+                    1 => format!("<entry key=\"{name}\">{value}</entry>"),
+                    2 => format!("<setting name=\"{name}\" serializeAs=\"String\">\n  <value>{value}</value>\n</setting>"),
+                    _ => format!("<add key=\"{name}\" xdt:Transform=\"Replace\" value='{value}'/>"),
+                };
+                (text, value, "secret-assignment")
+            }
+            2 => {
+                let name = pick(g, &["signing_key", "encryption_key", "hmac_key", "authKey", "webhookSigningKey"]);
+                let text = match g.below(3) {
+                    0 => format!("'{name}' => '{key}',"),
+                    1 => format!("{{ :{name} => \"{key}\" }}"),
+                    _ => format!("$c = [\"{name}\"=>\"{key}\"];"),
+                };
+                (text, key, "key-assignment")
+            }
+            3 => {
+                let q = pick(g, &["\"", "'"]);
+                let text = match g.below(5) {
+                    0 => format!("client = httpx.Client(auth=httpx.BasicAuth(\"u\", {q}{value}{q}))"),
+                    1 => format!("r = requests.get(url, auth=(os.environ['API_USER'], {q}{value}{q}))"),
+                    2 => format!("r = requests.get(url, auth=(os.getenv(\"API_USER\"), r{q}{value}{q}))"),
+                    3 => format!("r = requests.get(url, auth=(\"John Doe\", {q}{value}{q}))"),
+                    _ => format!("a = aiohttp.BasicAuth(login, {q}{value}{q})"),
+                };
+                (text, value, "python-auth-password")
+            }
+            4 => {
+                let (a, b) = (g.text(ALNUM, 6 + g.below(10)), g.text(ALNUM, 12 + g.below(10)));
+                let name = pick(g, &["password", "api_key", "client_secret"]);
+                (format!("{{\\\"user\\\":\\\"u1\\\",\\\"{name}\\\":\\\"{a}\\\\\\\"{b}\\\"}}"), format!("{a}\\\\\\\"{b}"), "secret-assignment")
+            }
+            5 => {
+                let name = pick(g, &["password", "Password", "db.password", "client_secret"]);
+                let text = match g.below(2) {
+                    0 => format!("<{name} >{value}</{name} >"),
+                    _ => format!("<server>\n  <ns:{name}\t>\n    {value}\n  </ns:{name}>\n</server>"),
+                };
+                (text, value, "secret-assignment")
+            }
+            _ => {
+                let name = pick(g, &["appSigningKey", "stripeWebhookKey", "my_authKey", "HMACKey", "config.encryptionKey"]);
+                let text = match g.below(2) {
+                    0 => format!("{name} = \"{key}\";"),
+                    _ => format!("{{\"{name}\": \"{key}\"}}"),
+                };
+                (text, key, "key-assignment")
+            }
+        }
+    }
+
+    /// Not a test. `check_f_b11b_shape` for one of `fake_attack_round`'s
+    /// shapes: 40 fakes in the 8 contexts, then each exact case and its
+    /// second pass.
+    fn check_attack_round_shape(shape: usize, exact: &[(String, String)]) {
+        for seed in 0..40u64 {
+            let g = Gen::new(seed * 1000 + 17 + shape as u64);
+            let (planted, secret, rule) = fake_attack_round(shape, &g);
+            for input in contexts(&planted) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, &secret).is_none(), "shape {shape} seed {seed}: {input:?} -> {out:?}");
+                assert!(!counts.is_empty(), "shape {shape} seed {seed}: {input:?}");
+            }
+            let (_, counts) = text_of(&planted);
+            assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "shape {shape} seed {seed}: {planted:?} {counts:?}");
+        }
+        for (input, output) in exact {
+            assert_eq!(&text_of(input).0, output, "shape {shape}: {input:?}");
+            assert_eq!(&text_of(output).0, output, "shape {shape}, a second pass: {input:?}");
+        }
+    }
+
+    /// Not a test. The attack round's slow input (S1): 1,000,000 bytes of
+    /// YAML-like lines, nine in ten a secret name and a block header (tags
+    /// and anchors among them) at an indent of 0 to 17, one in ten blank.
+    fn yaml_headers_megabyte(seed: u64, lead: &str) -> String {
+        let names = ["password", "token", "api_key", "'passwd'", "client_secret.v"];
+        let headers = ["|", ">", "|-", ">+2", "|2-", "!!str |", "&a >", "| # c"];
+        let g = Gen::new(seed);
+        let mut text = String::new();
+        while text.len() < 1_000_000 {
+            if g.below(10) > 0 {
+                text.push_str(lead);
+                text.push_str(&" ".repeat(g.below(18)));
+                text.push_str(names[g.below(names.len())]);
+                text.push_str(": ");
+                text.push_str(headers[g.below(headers.len())]);
+            }
+            text.push('\n');
+        }
+        text.truncate(1_000_000);
+        text
+    }
+
+    #[test]
+    fn f_b11b_attack_round_yaml_headers_with_tags_and_anchors_are_searched_in_bounded_time() {
+        // S1 (attack round, 2026-12-25): a megabyte of secret-named block
+        // headers took the branch 3.4 s as a prompt and 7.6 to 9.2 s as a
+        // tool result (`main`: 0.23 to 0.46 s), past the hook's 5 s. The
+        // cost was the YAML rule's 16 column branches searched from every
+        // line, each match's groups then read over its whole block. Each
+        // input here must take under 2 s in a debug build.
+        let staircase = |lead: &str, header: &str| -> String {
+            let unit: String = (0..18).map(|i| format!("{lead}{}password: {header}\n{lead}{}v\n", " ".repeat(i), " ".repeat(i + 1))).collect();
+            let mut text = unit.repeat(1_000_000 / unit.len() + 1);
+            text.truncate(1_000_000);
+            text
+        };
+        for (name, input) in [
+            ("the attacker's mix", yaml_headers_megabyte(35, "")),
+            ("the mix behind `+`", yaml_headers_megabyte(36, "+")),
+            ("a staircase of `!!str |`", staircase("", "!!str |")),
+            ("a staircase of `|`", staircase("", "|")),
+            ("a staircase behind `+`", staircase("+", "!!str |")),
+            ("a staircase behind `cat -n`", staircase("     7\t", "&a >")),
+        ] {
+            let started = std::time::Instant::now();
+            let _ = text_of(&input);
+            assert!(started.elapsed() < std::time::Duration::from_secs(2), "{name}: {:?}", started.elapsed());
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_yaml_search_finds_what_the_rule_s_regex_finds() {
+        // S1's fix runs `yaml-secret-block`'s regex only from the line
+        // starts a header search finds, and reads its groups over the first
+        // lines of a match. On random YAML-like texts (indents 0 to 18,
+        // diff, `cat -n` and `grep -n` prefixes, tags, blank lines, tabs),
+        // `redact` with that rule alone gives the text and counts the plain
+        // search loop gives with the rule's regex.
+        let rules: Vec<(&'static str, regex::Regex)> = compile(RULES).expect("the rules compile").into_iter().filter(|(id, _)| *id == "yaml-secret-block").collect();
+        let leads = ["", "", "", "+", "-", " ", "     3\t", "config.yml:12:", "config.yml-13-", "12:", "7-"];
+        let names = ["password", "Token", "api_key", "'passwd'", "\"secret\"", "- password", "user", "x"];
+        let headers = ["|", ">", "|-", ">+2", "|2-", "!!str |", "&a >", "| # c", "x", ""];
+        let mut matched = 0;
+        for seed in 0..400u64 {
+            let g = Gen::new(seed + 25_000);
+            let mut input = String::new();
+            for _ in 0..20 + g.below(60) {
+                input.push_str(leads[g.below(leads.len())]);
+                input.push_str(&" ".repeat(g.below(19)));
+                match g.below(4) {
+                    0 | 1 => input.push_str(&format!("{}: {}", names[g.below(names.len())], headers[g.below(headers.len())])),
+                    2 => input.push_str(&g.text(ALNUM, g.below(12))),
+                    _ => input.push_str(["", "\t", " \t", "- x"][g.below(4)]),
+                }
+                input.push_str(["\n", "\n", "\n", "\r\n"][g.below(4)]);
+            }
+            let real = match redact_with(&input, Some(&rules)) {
+                Redacted::Text { text, counts } => (text, counts),
+                other => panic!("seed {seed}: {other:?}"),
+            };
+            if real.0 != input {
+                matched += 1;
+            }
+            assert_eq!(real, redact_without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        assert!(matched >= 300, "{matched}");
+    }
+
+    #[test]
+    fn f_b11b_attack_round_a_yaml_block_behind_a_line_prefix_goes() {
+        // L1: a block behind a diff marker (`+`, `-`, or a context line's
+        // space), a `cat -n` number and tab, or a `grep -n` prefix
+        // (`file:12:`, and `file-13-` for a context line) on the header and
+        // on each block line. `main` took the `|` and counted it; the branch
+        // stored these and counted nothing. A prefix on the header asks for
+        // one on each block line, so a sibling without one stays.
+        let v = made_up(150);
+        let exact = pairs(&[
+            (&format!("db:\n+  password: |\n+    {v}\n   user: app\n"), "db:\n+  password: |\n+    [REDACTED]\n   user: app\n"),
+            (&format!("db:\n-  password: |\n-    {v}\n   user: app\n"), "db:\n-  password: |\n-    [REDACTED]\n   user: app\n"),
+            (&format!(" db:\n   password: |\n+    {v}\n"), " db:\n   password: |\n+    [REDACTED]\n"),
+            (&format!("@@ -3,3 +3,3 @@\n   password: |\n-    {v}\n+    {v}Z\n"), "@@ -3,3 +3,3 @@\n   password: |\n-    [REDACTED]\n"),
+            (&format!("     1\tdb:\n     2\t  password: |\n     3\t    {v}\n     4\t  user: app\n"), "     1\tdb:\n     2\t  password: |\n     3\t    [REDACTED]\n     4\t  user: app\n"),
+            (&format!("config.yml:12:  password: |\nconfig.yml-13-    {v}\n"), "config.yml:12:  password: |\nconfig.yml-13-    [REDACTED]\n"),
+            (&format!("12:  password: |\n13-    {v}\n14-  user: app\n"), "12:  password: |\n13-    [REDACTED]\n14-  user: app\n"),
+            // A name at column 16 is read as a context line's space and 15.
+            (&format!("                password: |\n                  {v}\n"), "                password: |\n                  [REDACTED]\n"),
+        ]);
+        check_attack_round_shape(0, &exact);
+        for near in ["db:\n+  password: |\n+  user: app\n", "  password: |\n  - item\n", "db:\n+  description: |\n+    the password is rotated\n"] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_an_attribute_named_xml_value_goes() {
+        // L2: a `name` or `key` attribute holding a secret name, then a
+        // `value` attribute or the element's text (Spring, JPA, Hibernate,
+        // Java properties XML, .NET settings), with other attributes between
+        // and either quotes on each.
+        let v = made_up(151);
+        let exact = pairs(&[
+            (&format!("<property name=\"password\" value=\"{v}\"/>"), "<property name=\"password\" value=\"[REDACTED]\"/>"),
+            (&format!("<property name=\"javax.persistence.jdbc.password\" value=\"{v}\"/>"), "<property name=\"javax.persistence.jdbc.password\" value=\"[REDACTED]\"/>"),
+            (&format!("<property name=\"hibernate.connection.password\">{v}</property>"), "<property name=\"hibernate.connection.password\">[REDACTED]</property>"),
+            (&format!("<entry key=\"password\">{v}</entry>"), "<entry key=\"password\">[REDACTED]</entry>"),
+            (&format!("<setting name=\"DbPassword\" serializeAs=\"String\">\n  <value>{v}</value>\n</setting>"), "<setting name=\"DbPassword\" serializeAs=\"String\">\n  <value>[REDACTED]</value>\n</setting>"),
+            (&format!("<add key=\"DbPassword\" xdt:Transform=\"Replace\" value=\"{v}\"/>"), "<add key=\"DbPassword\" xdt:Transform=\"Replace\" value=\"[REDACTED]\"/>"),
+            (&format!("<add key=\"DbPassword\" value='{v}'/>"), "<add key=\"DbPassword\" value='[REDACTED]'/>"),
+        ]);
+        check_attack_round_shape(1, &exact);
+        for near in [
+            "<input type=\"password\" name=\"password\" value=\"\">",
+            "<input name=\"password\" value=\"{{ form.password }}\">",
+            "<field name=\"password\" widget=\"password\"/>",
+            "<property name=\"password\" value=\"${db.password}\"/>",
+            "<xs:element name=\"password\" type=\"xs:string\"/>",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_a_key_name_s_arrow_value_goes() {
+        // L3: `key-assignment` takes `=>` as `secret-assignment` does: after
+        // a quoted name or a Ruby symbol, a quoted value only.
+        let k = format!("{}9", made_up(152));
+        let exact = pairs(&[
+            (&format!("'signing_key' => '{k}',"), "'signing_key' => '[REDACTED]',"),
+            (&format!("'encryption_key' => '{k}',"), "'encryption_key' => '[REDACTED]',"),
+            (&format!("{{ :hmac_key => \"{k}\" }}"), "{ :hmac_key => \"[REDACTED]\" }"),
+            (&format!("'authKey' => '{k}',"), "'authKey' => '[REDACTED]',"),
+            (&format!("config.x = {{ :signing_key => \"{k}\" }}"), "config.x = { :signing_key => \"[REDACTED]\" }"),
+        ]);
+        check_attack_round_shape(2, &exact);
+        for near in ["'signing_key' => env('SIGNING_KEY'),", "Key => 1", "'signing_key' => 'short',"] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_more_python_auth_forms_go() {
+        // L6: `BasicAuth(` and `DigestAuth(` with or without `HTTP` before
+        // them (httpx, aiohttp), a call or a subscript as the user, a user
+        // in quotes holding a space, and a raw string as the password.
+        let v = made_up(153);
+        let exact = pairs(&[
+            (&format!("httpx.BasicAuth(\"u\",\"{v}\")"), "httpx.BasicAuth(\"u\",\"[REDACTED]\")"),
+            (&format!("client = httpx.Client(auth=httpx.BasicAuth(\"u\", \"{v}\"))"), "client = httpx.Client(auth=httpx.BasicAuth(\"u\", \"[REDACTED]\"))"),
+            (&format!("aiohttp.BasicAuth('user', '{v}')"), "aiohttp.BasicAuth('user', '[REDACTED]')"),
+            (&format!("auth=httpx.DigestAuth('user', '{v}')"), "auth=httpx.DigestAuth('user', '[REDACTED]')"),
+            (&format!("requests.get(url, auth=(os.environ['API_USER'], '{v}'))"), "requests.get(url, auth=(os.environ['API_USER'], '[REDACTED]'))"),
+            (&format!("requests.get(url, auth=(os.getenv('API_USER'), '{v}'))"), "requests.get(url, auth=(os.getenv('API_USER'), '[REDACTED]'))"),
+            (&format!("auth=(\"John Doe\", \"{v}\")"), "auth=(\"John Doe\", \"[REDACTED]\")"),
+            (&format!("requests.get(url, auth=('u', r'{v}'))"), "requests.get(url, auth=('u', r'[REDACTED]'))"),
+        ]);
+        check_attack_round_shape(3, &exact);
+        for near in ["HTTPProxyAuth(user, pw)", "BasicAuth(user, password)", "auth=(os.environ['U'], password)"] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_an_escaped_value_takes_its_escaped_quotes() {
+        // L5 (the part fixed here): in `{\"password\":\"ab\\\"…\"}` the
+        // branch took `ab\\` and stored the rest. An escaped value reads
+        // the escaped text pair by pair, so an inner `\"` (written `\\\"`)
+        // is part of it, and an escaped backslash before the closing quote
+        // still ends it.
+        let v = made_up(154);
+        let exact = pairs(&[
+            (&format!("{{\\\"password\\\":\\\"ab\\\\\\\"{v}\\\"}}"), "{\\\"password\\\":\\\"[REDACTED]\\\"}"),
+            (&format!("{{\\\"password\\\":\\\"{v}\\\\\\\\\\\",\\\"user\\\":\\\"bob\\\"}}"), "{\\\"password\\\":\\\"[REDACTED]\\\",\\\"user\\\":\\\"bob\\\"}"),
+            (&format!("curl -u \\\"admin:{v}\\\\\\\"x\\\" https://x.test"), "curl -u \\\"admin:[REDACTED]\\\" https://x.test"),
+        ]);
+        check_attack_round_shape(4, &exact);
+    }
+
+    #[test]
+    fn f_b11b_attack_round_an_xml_tag_with_a_space_before_its_end_goes() {
+        // L8 (the part fixed here): `<password >…</password >`.
+        let v = made_up(155);
+        let exact = pairs(&[
+            (&format!("<password >{v}</password >"), "<password >[REDACTED]</password >"),
+            (&format!("<ns:Password\t>\n  {v}\n</ns:Password>"), "<ns:Password\t>\n  [REDACTED]\n</ns:Password>"),
+        ]);
+        check_attack_round_shape(5, &exact);
+    }
+
+    #[test]
+    fn f_b11b_attack_round_a_listed_key_word_counts_only_at_a_word_start() {
+        // R2: a listed word before `Key` counts when it starts the name,
+        // follows `_`, `.` or `-`, or starts with a capital (a camel-case
+        // word); not at the end of a longer word (`designKey`,
+        // `observerKey`), which the branch redacted.
+        let k = format!("{}9", made_up(156));
+        let exact = pairs(&[
+            (&format!("appSigningKey = \"{k}\";"), "appSigningKey = \"[REDACTED]\";"),
+            (&format!("{{\"my_authKey\": \"{k}\"}}"), "{\"my_authKey\": \"[REDACTED]\"}"),
+            (&format!("HMACKey: '{k}'"), "HMACKey: '[REDACTED]'"),
+            (&format!("config.encryptionKey = \"{k}\";"), "config.encryptionKey = \"[REDACTED]\";"),
+        ]);
+        check_attack_round_shape(6, &exact);
+        for near in [
+            "designKey: \"header_logo_2024_v2x\", observerKey: \"obs_2024_main_queue\"",
+            "resignKey = \"Ab12345678901234567\"",
+            "sublicenseKey: 'Ab12345678901234567'",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_laravel_validation_rules_stay() {
+        // R1: a `=>` value made only of Laravel validation rule names
+        // (https://laravel.com/docs/12.x/validation, "Available Validation
+        // Rules", read live 2026-12-25), each with or without `:` and its
+        // parameters, joined by `|`, is a rule list, not a password; `main`
+        // kept it and the branch redacted it. A value with any other piece
+        // still goes.
+        let v = made_up(157);
+        for near in [
+            "$request->validate(['email' => 'required|email', 'password' => 'required|string|min:8|confirmed']);",
+            "'password' => 'required',",
+            "\"password\" => \"nullable|string|max:255\",",
+            "'password_confirmation' => 'required_with:password|same:password',",
+            "{ :password => \"sometimes|different:old_password\" }",
+            "'token' => 'required|uuid',",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        for (input, output) in [
+            (format!("'password' => 'required|{v}',"), "'password' => '[REDACTED]',"),
+            (format!("'password' => '{v}|string',"), "'password' => '[REDACTED]',"),
+        ] {
+            assert_eq!(text_of(&input), (output.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_react_element_text_in_braces_stays() {
+        // An element named with a secret word whose text is a JSX
+        // expression (`{children}`) is a component, not a value, as text
+        // starting `${` is a placeholder; the branch redacted `{children}`.
+        let v = made_up(158);
+        for near in [
+            "<TokenProvider>{children}</TokenProvider>",
+            "<SecretContext.Provider>\n  {props.children}\n</SecretContext.Provider>",
+            "<AuthTokenContext.Provider value={token}>{children}</AuthTokenContext.Provider>",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        assert_eq!(text_of(&format!("<password>{v}</password>")).0, "<password>[REDACTED]</password>");
+    }
+
+    #[test]
+    fn f_b11b_attack_round_a_bare_value_after_a_pipe_and_two_digits_goes() {
+        // R3: `|12` is not a YAML block header (one indentation digit at
+        // most, YAML 1.2.2 section 8.1.1), so a bare value may start with
+        // it, as on `main`; `|2-` and `|-2` are headers and stay.
+        for (input, output, counts) in [
+            ("password=|12", "password=[REDACTED]", vec![("secret-assignment", 1)]),
+            ("token=|--x", "token=[REDACTED]", vec![("secret-assignment", 1)]),
+            ("password: |2-", "password: |2-", vec![]),
+            ("password: |-2", "password: |-2", vec![]),
+        ] {
+            assert_eq!(text_of(input), (output.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // The F-51.3b property for the forms this round adds, as F-B11b's
+        // own test: glued layouts of the new shapes, F-B11b's and F-B11a's,
+        // give the same text and counts with and without the term that
+        // starts the next search at a match's secret.
+        let rules = compile(RULES).expect("the rules compile");
+        let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", "'", "\"", "-", "é", "\\\"", ", ", " => ", "<", ">", "$ ", "+", "     9\t"];
+        let mut changed = 0;
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 27_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(4) {
+                input.push_str(glue[g.below(glue.len())]);
+                let planted = match g.below(6) {
+                    0 => fake_f_b11a(g.below(8), &g).0,
+                    1 => fake_f_b11b(g.below(11), &g).0,
+                    _ => fake_attack_round(g.below(7), &g).0,
+                };
+                input.push_str(&planted);
+            }
+            let (text, counts) = text_of(&input);
+            if text != input {
+                changed += 1;
+            }
+            assert_eq!((text, counts), redact_without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        assert!(changed >= 2900, "{changed}");
+    }
+
+    #[test]
+    fn f_b11b_attack_round_a_value_between_two_of_the_same_shape_is_not_hidden() {
+        // F-B11a's lesson for the new forms: two values of each new shape on
+        // one text, a value of another listed rule between them, glued by
+        // nothing, a space and a line break: none of the three survives.
+        for shape in 0..7 {
+            for seed in 0..60u64 {
+                let g = Gen::new(seed * 37 + 900 + shape as u64);
+                let (first, first_secret, _) = fake_attack_round(shape, &g);
+                let (second, second_secret, _) = fake_attack_round(shape, &g);
+                let other = EXPECTED[g.below(EXPECTED.len())];
+                let (middle, middle_secret) = fake(other, &g);
+                let glue = ["", " ", "\n"][g.below(3)];
+                let input = format!("{first}{glue}{middle}{glue}{second}");
+                let out = text_of(&input).0;
+                for secret in [&first_secret, &middle_secret, &second_secret] {
+                    assert!(leaks(&out, secret).is_none(), "shape {shape} seed {seed} ({other}): {input:?} -> {out:?}");
+                }
+            }
+        }
+    }
 }

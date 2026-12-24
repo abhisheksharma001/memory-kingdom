@@ -2396,4 +2396,60 @@ mod tests {
         let (body, counts) = stored(json!({"env": {"DbPassword": format!("{v} x"), "authKey": "qa1", "signingKey": "qb2", "APP_KEY": "qc3", "HOME_DIR": "deploy"}}));
         assert_eq!((body.as_str(), counts), ("deploy qa1 qb2 qc3 redacted", json!({"secret-assignment": 1})));
     }
+
+    #[test]
+    fn f_b11b_attack_round_the_new_forms_are_not_stored_through_either_channel() {
+        // F-B11b's attack round (2026-12-25), the forms fixed in this PR,
+        // through the real `prepare` as a prompt and as a `Bash` result,
+        // each with a near miss from the same round that must stay.
+        let v = Gen::new(1301).text(ALNUM, 24);
+        let k = format!("{}7{}", &v[..12], &v[12..]);
+        let cases: Vec<(Vec<String>, &str, &str)> = vec![
+            (
+                vec![format!("db:\n+  password: |\n+    {v}\n   user: app\n"), format!("     2\t  password: |\n     3\t    {v}\n"), format!("config.yml:12:  password: |\nconfig.yml-13-    {v}\n")],
+                "yaml-secret-block",
+                "db:\n+  password: |\n+  user: app\n",
+            ),
+            (
+                vec![format!("<property name=\"password\" value=\"{v}\"/>"), format!("<entry key=\"password\">{v}</entry>"), format!("<password >{v}</password >")],
+                "secret-assignment",
+                "<TokenProvider>{children}</TokenProvider>",
+            ),
+            (vec![format!("'signing_key' => '{k}',")], "key-assignment", "designKey: \"header_logo_2024_v2x\""),
+            (vec![format!("client = httpx.Client(auth=httpx.BasicAuth(\"u\", \"{v}\"))")], "python-auth-password", "BasicAuth(user, password)"),
+            (vec![format!("{{\\\"password\\\":\\\"ab\\\\\\\"{v}\\\"}}")], "secret-assignment", "'password' => 'required|string|min:8|confirmed',"),
+        ];
+        for (texts, rule, near) in cases {
+            f_b11a_stored_through_both_channels(&texts, &v, rule, near);
+        }
+    }
+
+    #[test]
+    fn f_b11b_attack_round_a_megabyte_of_yaml_headers_is_prepared_in_bounded_time() {
+        // S1 (attack round, 2026-12-25) through the real `prepare`: a
+        // megabyte of secret-named YAML block headers, tags and anchors
+        // among them, took the branch 3.4 s as a prompt and 7.6 to 9.2 s as
+        // a tool result, past the hook's 5 s. Each channel must take under
+        // 3 s in a debug build.
+        let names = ["password", "token", "api_key", "'passwd'", "client_secret.v"];
+        let headers = ["|", ">", "|-", ">+2", "|2-", "!!str |", "&a >", "| # c"];
+        let g = Gen::new(35);
+        let mut text = String::new();
+        while text.len() < 1_000_000 {
+            if g.below(10) > 0 {
+                text.push_str(&" ".repeat(g.below(18)));
+                text.push_str(names[g.below(names.len())]);
+                text.push_str(": ");
+                text.push_str(headers[g.below(headers.len())]);
+            }
+            text.push('\n');
+        }
+        text.truncate(1_000_000);
+        for (input, channel) in [(prompt_input("p-yaml", &text), Channel::Prompt), (tool_input("t-yaml", "Bash", "cat values.yaml", &text), Channel::Tool)] {
+            let started = std::time::Instant::now();
+            let prepared = prepare(&input, channel).expect("prepare");
+            assert!(matches!(prepared, Prepared::Event { .. }), "{channel:?}");
+            assert!(started.elapsed() < std::time::Duration::from_secs(3), "{channel:?}: {:?}", started.elapsed());
+        }
+    }
 }
