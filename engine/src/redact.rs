@@ -3970,4 +3970,21 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn f_b11b_attack_round_a_block_after_an_anchor_in_any_script_goes() {
+        // YAML 1.2.2 (https://yaml.org/spec/1.2.2/, read live 2026-12-25):
+        // an anchor name is any run of `ns-anchor-char` ([102], `ns-char`
+        // but the flow indicators), so not only ASCII; only a tag's
+        // characters are ASCII ([39], [40]). The block after such an anchor
+        // goes as after an ASCII one, in each line-prefix form.
+        let v = made_up(159);
+        for (input, output) in [
+            (format!("password: &\u{30a2}\u{30f3}\u{30ab}\u{30fc} |\n  {v}\n"), "password: &\u{30a2}\u{30f3}\u{30ab}\u{30fc} |\n  [REDACTED]\n".to_string()),
+            (format!("db:\n  secret: &cl\u{e9} >-\n    {v}\n"), "db:\n  secret: &cl\u{e9} >-\n    [REDACTED]\n".to_string()),
+            (format!("+  token: !!str &\u{e9}t\u{e9} |\n+    {v}\n"), "+  token: !!str &\u{e9}t\u{e9} |\n+    [REDACTED]\n".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (output, vec![("yaml-secret-block", 1)]), "{input:?}");
+        }
+    }
 }
