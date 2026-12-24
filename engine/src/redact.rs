@@ -166,12 +166,13 @@ macro_rules! escaped_value {
 }
 
 /// A YAML block header under a secret name, up to its `|` or `>` (F-B11b):
-/// the name, in quotes or not, then `:`, up to two tags or anchors (ASCII,
-/// as YAML 1.2.2 section 6.9 writes a tag's URI characters; attack round,
-/// 2026-12-25) and the indicator. The name is read in ASCII letter case.
+/// the name, in quotes or not, then `:`, up to two tags or anchors and the
+/// indicator. An anchor may hold any character but a space (YAML 1.2.2,
+/// [102] `ns-anchor-char`), so a tag or anchor is any run with no space
+/// after its `!` or `&`. The name is read in ASCII letter case.
 macro_rules! yaml_header {
     () => {
-        concat!(r#"["']?(?-u:"#, secret_name!(), r#")["']?[ \t]*:[ \t]*(?:(?-u:[!&][!-~]*)[ \t]+){0,2}[|>]"#)
+        concat!(r#"["']?(?-u:"#, secret_name!(), r#")["']?[ \t]*:[ \t]*(?:[!&][^\s]*[ \t]+){0,2}[|>]"#)
     };
 }
 
@@ -757,14 +758,14 @@ const RULES: &[Rule] = &[
     // in a quoted string, and a `key-assignment` name (`signing_key: |`).
     // Cost: a block under a secret name that is not a secret (a description,
     // a certificate) goes whole.
-    // F-B11b's attack round (2026-12-25): a tag or anchor is ASCII
-    // (`[!&][!-~]*`), and the rule is searched from header lines only
-    // (`YamlSearch`, S1: a megabyte of such headers cost the first build
-    // 7.6 to 9.2 seconds as a tool result). Two more forms read a block
-    // whose lines carry a tool's prefix, the header's and each block line's
-    // alike: a diff's `-`, `+` or space, tried first (L1; through the space
-    // it also reads a name at column 16), and `cat -n`'s number and tab or
-    // `grep -n`'s `file:12:` and `file-13-` (no space in the file name).
+    // F-B11b's attack round (2026-12-25): the rule is searched from header
+    // lines only (`YamlSearch`, S1: a megabyte of such headers cost the
+    // first build 7.6 to 9.2 seconds as a tool result). Two more forms read
+    // a block whose lines carry a tool's prefix, the header's and each block
+    // line's alike: a diff's `-`, `+` or space, tried first (L1; through the
+    // space it also reads a name at column 16), and `cat -n`'s number and
+    // tab or `grep -n`'s `file:12:` and `file-13-` (no space in the file
+    // name).
     // Missed still: a name at column 17 or more (the space form reaches 16),
     // a block indented with tabs, and grep's prefix when the file name holds
     // a space. Cost: after a header with no block line, a following line
