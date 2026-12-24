@@ -2770,7 +2770,7 @@ mod tests {
                 let name = pick(g, &["signingKey", "encryptionKey", "sharedKey", "serverKey", "licenseKey"]);
                 let text = match g.below(3) {
                     0 => format!("const {name} = \"{key}\";"),
-                    1 => format!("{name}={key}"),
+                    1 => format!("export {name}={key}"),
                     _ => format!("config.{name} := '{key}'"),
                 };
                 (text, key, "key-assignment")
