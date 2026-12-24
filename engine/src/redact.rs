@@ -3977,14 +3977,16 @@ mod tests {
         // an anchor name is any run of `ns-anchor-char` ([102], `ns-char`
         // but the flow indicators), so not only ASCII; only a tag's
         // characters are ASCII ([39], [40]). The block after such an anchor
-        // goes as after an ASCII one, in each line-prefix form.
+        // goes as after an ASCII one, in each line-prefix form, and, as for
+        // an ASCII one (and on `main`), `secret-assignment` takes the tag or
+        // anchor after the name as its bare value.
         let v = made_up(159);
         for (input, output) in [
-            (format!("password: &\u{30a2}\u{30f3}\u{30ab}\u{30fc} |\n  {v}\n"), "password: &\u{30a2}\u{30f3}\u{30ab}\u{30fc} |\n  [REDACTED]\n".to_string()),
-            (format!("db:\n  secret: &cl\u{e9} >-\n    {v}\n"), "db:\n  secret: &cl\u{e9} >-\n    [REDACTED]\n".to_string()),
-            (format!("+  token: !!str &\u{e9}t\u{e9} |\n+    {v}\n"), "+  token: !!str &\u{e9}t\u{e9} |\n+    [REDACTED]\n".to_string()),
+            (format!("password: &\u{30a2}\u{30f3}\u{30ab}\u{30fc} |\n  {v}\n"), "password: [REDACTED] |\n  [REDACTED]\n".to_string()),
+            (format!("db:\n  secret: &cl\u{e9} >-\n    {v}\n"), "db:\n  secret: [REDACTED] >-\n    [REDACTED]\n".to_string()),
+            (format!("+  token: !!str &\u{e9}t\u{e9} |\n+    {v}\n"), "+  token: [REDACTED] &\u{e9}t\u{e9} |\n+    [REDACTED]\n".to_string()),
         ] {
-            assert_eq!(text_of(&input), (output, vec![("yaml-secret-block", 1)]), "{input:?}");
+            assert_eq!(text_of(&input), (output, vec![("secret-assignment", 1), ("yaml-secret-block", 1)]), "{input:?}");
         }
     }
 }
