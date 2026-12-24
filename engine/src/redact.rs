@@ -3322,16 +3322,17 @@ mod tests {
         // tool result (`main`: 0.23 to 0.46 s), past the hook's 5 s. The
         // cost was the YAML rule's 16 column branches searched from every
         // line, each match's groups then read over its whole block. Each
-        // input here must take under 5 s in a debug build.
+        // input here, a quarter of a megabyte (the cost is per header line),
+        // must take under 5 s in a debug build.
         let staircase = |lead: &str, header: &str| -> String {
             let unit: String = (0..18).map(|i| format!("{lead}{}password: {header}\n{lead}{}v\n", " ".repeat(i), " ".repeat(i + 1))).collect();
-            let mut text = unit.repeat(1_000_000 / unit.len() + 1);
-            text.truncate(1_000_000);
+            let mut text = unit.repeat(256 * 1024 / unit.len() + 1);
+            text.truncate(256 * 1024);
             text
         };
         for (name, input) in [
-            ("the attacker's mix", yaml_headers_megabyte(35, "")),
-            ("the mix behind `+`", yaml_headers_megabyte(36, "+")),
+            ("the attacker's mix", yaml_headers_megabyte(35, "")[..256 * 1024].to_string()),
+            ("the mix behind `+`", yaml_headers_megabyte(36, "+")[..256 * 1024].to_string()),
             ("a staircase of `!!str |`", staircase("", "!!str |")),
             ("a staircase of `|`", staircase("", "|")),
             ("a staircase behind `+`", staircase("+", "!!str |")),

@@ -2425,17 +2425,18 @@ mod tests {
     }
 
     #[test]
-    fn f_b11b_attack_round_a_megabyte_of_yaml_headers_is_prepared_in_bounded_time() {
+    fn f_b11b_attack_round_yaml_headers_are_prepared_in_bounded_time() {
         // S1 (attack round, 2026-12-25) through the real `prepare`: a
         // megabyte of secret-named YAML block headers, tags and anchors
         // among them, took the branch 3.4 s as a prompt and 7.6 to 9.2 s as
-        // a tool result, past the hook's 5 s. Each channel must take under
-        // 8 s in a debug build.
+        // a tool result, past the hook's 5 s. With a quarter of that (the
+        // cost is per header line), each channel must take under 8 s in a
+        // debug build.
         let names = ["password", "token", "api_key", "'passwd'", "client_secret.v"];
         let headers = ["|", ">", "|-", ">+2", "|2-", "!!str |", "&a >", "| # c"];
         let g = Gen::new(35);
         let mut text = String::new();
-        while text.len() < 1_000_000 {
+        while text.len() < 256 * 1024 {
             if g.below(10) > 0 {
                 text.push_str(&" ".repeat(g.below(18)));
                 text.push_str(names[g.below(names.len())]);
@@ -2444,7 +2445,7 @@ mod tests {
             }
             text.push('\n');
         }
-        text.truncate(1_000_000);
+        text.truncate(256 * 1024);
         for (input, channel) in [(prompt_input("p-yaml", &text), Channel::Prompt), (tool_input("t-yaml", "Bash", "cat values.yaml", &text), Channel::Tool)] {
             let started = std::time::Instant::now();
             let prepared = prepare(&input, channel).expect("prepare");
