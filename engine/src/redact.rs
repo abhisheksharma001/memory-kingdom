@@ -14,11 +14,14 @@
 //! them a second `-u` or `-p` in one command, an argument list, Oracle's
 //! unquoted `IDENTIFIED BY`, a `_pass` name in lower case, an XML element
 //! named with a secret word that has attributes, an attribute other than
-//! the few listed between a `key` or `name` and its `value`, a .NET `value`
-//! written before its `key`, a bare name or a bare value around `=>`, a
-//! camel-case `…Key` name off the list or glued in lower case to the word
-//! before it, a Python password held in a variable, a JSON value escaped
-//! twice, a `=>` value made only of Laravel validation rule names, and a
+//! the few listed between a `key` or `name` and its `value`, the text of
+//! an element other than the five settings elements `secret-assignment`
+//! lists, a .NET `value` written before its `key`, a bare value after `=>`
+//! and a bare name before it (but a `…_key` name), a camel-case `…Key` name
+//! off the list or glued in lower case to the word before it, a Python
+//! password held in a variable, a JSON value escaped twice, a `=>` value
+//! made only of Laravel validation rule names or one Eloquent cast type, a
+//! `=>` value under the name `passwords`, and a
 //! YAML block under a name at column 17 or more, indented with tabs, or
 //! behind a `grep -n` prefix whose file name holds a space), and a secret
 //! glued inside an earlier match of the same rule that
@@ -314,6 +317,18 @@ const LARAVEL_RULES: &[&str] = &[
     "uuid", "sometimes",
 ];
 
+/// Eloquent's cast types, as "Attribute Casting" lists them
+/// (https://laravel.com/docs/12.x/eloquent-mutators, read live 2026-12-25),
+/// less the three written as a class (`AsFluent::class`, …), which are not
+/// quoted. A `=>` value that is one of these, with or without `:` and its
+/// parameters (`decimal:2`, `encrypted:array`), is a cast, not a password
+/// (B2, senior review, 2026-12-25): Laravel's default `app/Models/User.php`
+/// casts `'password' => 'hashed'`.
+const LARAVEL_CASTS: &[&str] = &[
+    "array", "boolean", "collection", "date", "datetime", "immutable_date", "immutable_datetime", "decimal", "double",
+    "encrypted", "float", "hashed", "integer", "object", "real", "string", "timestamp",
+];
+
 /// The rule list. The order matters: a PEM block is removed before the
 /// rules that could match pieces of it, and the vendor formats before the
 /// generic rules, so `counts` names the most specific rule. Each vendor rule
@@ -529,6 +544,29 @@ const RULES: &[Rule] = &[
     //   missed: any other attribute between, and `value` before the name;
     // - a bare value after `|` and two digits or two signs (`password=|12`)
     //   goes, as on `main` (R3); `|2-` and `|-2` still stay.
+    // F-B11b's senior review (2026-12-25) narrows the XML forms:
+    // - element text is read only when the secret-named `key` or `name` is
+    //   the first attribute of a `<property>`, `<prop>`, `<entry>`,
+    //   `<setting>` or `<constructor-arg>` start-tag, with or without a
+    //   namespace prefix, in any letter case (Spring, Hibernate, Java's
+    //   properties XML, .NET settings, Log4j 2's `<Property>`); any other
+    //   element's `key` or `name` takes only a `value=` attribute. So an
+    //   Android string resource (`<string name="invalid_password">Password
+    //   must be…</string>`,
+    //   https://developer.android.com/guide/topics/resources/string-resource,
+    //   read live 2026-12-25) and a .resx `<data name="…"><value>` stay, and
+    //   a line of `key="token">` no longer nests a match in the one before
+    //   it (B1, B2); missed: a secret-named element text in any other
+    //   element;
+    // - of the `xdt:` attributes only `Transform` and `Locator` are passed
+    //   over, the two the XML-Document-Transform namespace defines
+    //   (https://learn.microsoft.com/en-us/previous-versions/aspnet/dd465326(v=vs.110),
+    //   read live 2026-12-25), so the comment above holds again (minor 1);
+    // - a `=>` value that is one Eloquent cast type (`'password' =>
+    //   'hashed'`, `LARAVEL_CASTS`) or that follows the plural name
+    //   `passwords` (`'passwords' => 'users'`, a password broker) stays and
+    //   is not counted (B2; checked in `redact_with`); cost: a password
+    //   written as a cast name, or under the name `passwords`, stays.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
@@ -545,10 +583,12 @@ const RULES: &[Rule] = &[
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
             r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
             r#"|\\"(?P<g>(?:[^"\\\s]|\\[^"\\\s]|\\\\(?:[^"\\\s]|\\[^\s]))(?:[^"\\\n]|\\[^"\\\n]|\\\\(?:[^"\\\n]|\\[^\n]))*)\\")"#,
-            r#"|(?-u:\b)(?:key|name)[ \t]*=[ \t]*(?:""#, secret_name!(), r#""|'"#, secret_name!(), r#"')"#,
-            r#"(?:[ \t\r\n]+(?:xdt:[A-Za-z]+|serializeAs|type)[ \t]*=[ \t]*(?:"[^"'\n=:<>\\-]*"|'[^"'\n=:<>\\-]*'))*?"#,
-            r#"(?:[ \t\r\n]+value[ \t]*=[ \t]*(?:"(?P<h>(?:[^"\n{$<]|\$[^{"\n])[^"\n]*)"|'(?P<i>(?:[^'\n{$<]|\$[^{'\n])[^'\n]*)')"#,
-            r#"|[ \t\r\n]*>\s*(?:<value>\s*)?(?P<k>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</)"#,
+            r#"|(?-u:\b)(?:key|name)[ \t]*=[ \t]*["']"#, secret_name!(), r#"["']"#,
+            r#"(?:[ \t\r\n]+(?:xdt:(?:Transform|Locator)|serializeAs|type)[ \t]*=[ \t]*(?:"[^"'\n=:<>\\-]*"|'[^"'\n=:<>\\-]*'))*?"#,
+            r#"[ \t\r\n]+value[ \t]*=[ \t]*(?:"(?P<h>(?:[^"\n{$<]|\$[^{"\n])[^"\n]*)"|'(?P<i>(?:[^'\n{$<]|\$[^{'\n])[^'\n]*)')"#,
+            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?(?:property|prop|entry|setting|constructor-arg)[ \t\r\n]+(?:key|name)[ \t]*=[ \t]*["']"#, secret_name!(), r#"["']"#,
+            r#"(?:[ \t\r\n]+(?:xdt:(?:Transform|Locator)|serializeAs|type)[ \t]*=[ \t]*(?:"[^"'\n=:<>\\-]*"|'[^"'\n=:<>\\-]*'))*?"#,
+            r#"[ \t\r\n]*>\s*(?:<value>\s*)?(?P<k>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</"#,
             r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#"[ \t]*>\s*(?P<m>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#"[ \t]*>"#,
         ),
     },
@@ -581,27 +621,24 @@ const RULES: &[Rule] = &[
     // F-B11b's attack round (2026-12-25): a listed word counts only at the
     // name's start, after `_`, `.` or `-`, or written with a capital
     // (`appSigningKey`, `my_authKey`, `HMACKey`), not as the end of a longer
-    // word (`designKey`, `observerKey`; R2, `key_name!`); and `=>` after a
-    // quoted name or a Ruby symbol, then a quoted value only, as in
-    // `secret-assignment` (`'signing_key' => '…'`, `{ :hmac_key => "…" }`,
+    // word (`designKey`, `observerKey`; R2, `key_name!`); and `=>`, then a
+    // quoted value only (`'signing_key' => '…'`, `{ :hmac_key => "…" }`,
     // `'authKey' => '…'`). Missed: a lower-case listed word glued to the
     // word before it (`appsigningKey`).
+    // F-B11b's senior review (2026-12-25, B1): `=>` is one more separator
+    // of the rule's one branch, and the quoted, escaped-quoted and
+    // `base64:` forms share one group each, so the rule holds two copies
+    // of `key_value!` (F-51.12's had three; the attack round's had seven
+    // and a second name, and cost 1.7 times F-51.12's on a line of nested
+    // names). So a name needs no quote or symbol before `=>` (Perl's
+    // `signing_key => '…'` goes too); cost: a value between two different
+    // quotes (`"…'`) goes too.
     Rule {
         id: "key-assignment",
         pattern: concat!(
-            key_name!(), r#"(?:\\?["'])?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
-            r#"(?:"base64:(?P<b>[A-Za-z0-9+/]{16,}={0,2})"|'base64:(?P<c>[A-Za-z0-9+/]{16,}={0,2})'"#,
-            r#"|\\"base64:(?P<d>[A-Za-z0-9+/]{16,}={0,2})\\"|base64:(?P<f>[A-Za-z0-9+/]{16,}={0,2})"#,
-            r#"|"(?P<s>"#, key_value!(), r#"\.*)""#,
-            r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
-            r#"|\\"(?P<e>"#, key_value!(), r#"\.*)\\""#,
-            r#"|(?P<u>"#, key_value!(), r#"))"#,
-            r#"|(?:(?:^|[^:A-Za-z0-9_]):|\\?["'])"#, key_name!(), r#"(?:\\?["'])?[ \t]*=>[ \t]*"#,
-            r#"(?:"base64:(?P<g>[A-Za-z0-9+/]{16,}={0,2})"|'base64:(?P<h>[A-Za-z0-9+/]{16,}={0,2})'"#,
-            r#"|\\"base64:(?P<i>[A-Za-z0-9+/]{16,}={0,2})\\""#,
-            r#"|"(?P<j>"#, key_value!(), r#"\.*)""#,
-            r#"|'(?P<k>"#, key_value!(), r#"\.*)'"#,
-            r#"|\\"(?P<l>"#, key_value!(), r#"\.*)\\")"#,
+            key_name!(), r#"(?:\\?["'])?[ \t]*(?:(?:[:?+]?=[ \t]*|:[ \t]+|:|=>[ \t]*)"#,
+            r#"(?:(?:\\?["'])?base64:(?P<b>[A-Za-z0-9+/]{16,}={0,2})|\\?["'](?P<s>"#, key_value!(), r#"\.*)\\?["'])"#,
+            r#"|(?:[:?+]?=[ \t]*|:[ \t]+|:)(?P<u>"#, key_value!(), r#"))"#,
         ),
     },
     // F-B11a: curl's `-u`, `--user`, `-U` and `--proxy-user <user:password>`
@@ -833,8 +870,13 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             None => Found::at(regex, &text, at),
         } {
             // A `=>` value made only of Laravel validation rules is a rule
-            // list, not a password (R1); it is neither removed nor counted.
-            let rule_list = *id == "secret-assignment" && matches!(group, "b" | "c" | "d") && validation_rules(&text[secret.0..secret.1]);
+            // list, not a password (R1), and one cast type is a cast (B2);
+            // the value under the plural `passwords` names a password broker
+            // (Laravel's `config/auth.php`, `'passwords' => 'users'`). None
+            // is removed or counted.
+            let rule_list = *id == "secret-assignment"
+                && matches!(group, "b" | "c" | "d")
+                && (validation_rules(&text[secret.0..secret.1]) || cast(&text[secret.0..secret.1]) || brokers(&text[whole.0..secret.0]));
             if !rule_list {
                 spans.push(secret);
             }
@@ -938,6 +980,21 @@ impl<'r> Found<'r> {
 /// (R1), each a name on `LARAVEL_RULES` with or without `:` and parameters.
 fn validation_rules(value: &str) -> bool {
     value.split('|').all(|rule| LARAVEL_RULES.contains(&rule.split_once(':').map_or(rule, |(name, _)| name)))
+}
+
+/// Whether `value` is one Eloquent cast type on `LARAVEL_CASTS`, with or
+/// without `:` and parameters (B2).
+fn cast(value: &str) -> bool {
+    LARAVEL_CASTS.contains(&value.split_once(':').map_or(value, |(name, _)| name))
+}
+
+/// Whether the name before a `=>` value, read from the match up to the
+/// value (`'passwords' => '`, `:passwords => "`), is `passwords` in any
+/// letter case (B2).
+fn brokers(head: &str) -> bool {
+    let name = head.rsplit_once("=>").map_or("", |(name, _)| name).trim_end_matches([' ', '\t', '"', '\'', '\\']);
+    let start = name.len() - name.bytes().rev().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')).count();
+    name[start..].eq_ignore_ascii_case("passwords")
 }
 
 /// `yaml-secret-block`'s search (S1, attack round 2026-12-25). Searched
