@@ -13,10 +13,15 @@
 //! `python-auth-password` and `yaml-secret-block` name as missed (among
 //! them a second `-u` or `-p` in one command, an argument list, Oracle's
 //! unquoted `IDENTIFIED BY`, a `_pass` name in lower case, an XML element
-//! with attributes, a .NET `value` written before its `key`, a bare name or
-//! a bare value around `=>`, a camel-case `…Key` name off the list, a Python
-//! password held in a variable, and a YAML block under a name at column 16
-//! or more), and a secret glued inside an earlier match of the same rule that
+//! named with a secret word that has attributes, an attribute other than
+//! the few listed between a `key` or `name` and its `value`, a .NET `value`
+//! written before its `key`, a bare name or a bare value around `=>`, a
+//! camel-case `…Key` name off the list or glued in lower case to the word
+//! before it, a Python password held in a variable, a JSON value escaped
+//! twice, a `=>` value made only of Laravel validation rule names, and a
+//! YAML block under a name at column 17 or more, indented with tabs, or
+//! behind a `grep -n` prefix whose file name holds a space), and a secret
+//! glued inside an earlier match of the same rule that
 //! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
 //! Personal data (names, email addresses) is not touched at all.
 //!
@@ -149,10 +154,39 @@ macro_rules! secret_name {
 /// The text between a backslash-escaped pair of quotes (F-B11b), as JSON
 /// inside a JSON string writes a quoted value (RFC 8259 section 7: a
 /// quotation mark inside a string is escaped, `\"`): any run that holds no
-/// line break and no `\"`.
+/// line break and no `\"`. It is read pair by pair, as the inner string's
+/// own escapes are written escaped once more (attack round, 2026-12-25): an
+/// escaped backslash `\\` and the character after it are one piece, so an
+/// inner `\"` (written `\\\"`) is part of the value and an inner `\\`
+/// before the closing quote (written `\\\\`) still ends it.
 macro_rules! escaped_value {
     () => {
-        r#"(?:[^"\\\n]|\\[^"\n])+"#
+        r#"(?:[^"\\\n]|\\[^"\\\n]|\\\\(?:[^"\\\n]|\\[^\n]))+"#
+    };
+}
+
+/// A YAML block header under a secret name, up to its `|` or `>` (F-B11b):
+/// the name, in quotes or not, then `:`, up to two tags or anchors (ASCII,
+/// as YAML 1.2.2 section 6.9 writes a tag's URI characters; attack round,
+/// 2026-12-25) and the indicator. The name is read in ASCII letter case.
+macro_rules! yaml_header {
+    () => {
+        concat!(r#"["']?(?-u:"#, secret_name!(), r#")["']?[ \t]*:[ \t]*(?:(?-u:[!&][!-~]*)[ \t]+){0,2}[|>]"#)
+    };
+}
+
+/// The line prefixes a tool writes before each line of a YAML file (attack
+/// round, 2026-12-25): a diff's `-`, `+` or space (`yaml_diff_lead!`), and
+/// `cat -n`'s number and tab or `grep -n`'s file, number and `:` (`-` on a
+/// context line; `yaml_number_lead!`).
+macro_rules! yaml_diff_lead {
+    () => {
+        r#"[-+ ]"#
+    };
+}
+macro_rules! yaml_number_lead {
+    () => {
+        r#"(?:[ ]*[0-9]+\t|(?:[^\s:]+[:-])?[0-9]+[:-])"#
     };
 }
 
@@ -161,16 +195,123 @@ macro_rules! escaped_value {
 /// a `|` or `>` header and a comment, and the block's lines, each indented
 /// at least as far as `$content` says (one more space than the name); blank
 /// lines between them belong to the block. The block is the named group
-/// `$group`, from its first character to the end of its last line.
+/// `$group`, from its first character to the end of its last line. The
+/// `diff` and `number` forms read the same with that line prefix before the
+/// header's indent and before each block line's; a blank line's may be
+/// missing.
 macro_rules! yaml_block {
-    ($prefix:literal, $content:literal, $group:literal) => {
+    (plain $prefix:literal, $content:literal, $group:literal) => {
         concat!(
-            r#"(?m:^)"#, $prefix, r#"["']?"#, secret_name!(),
-            r#"["']?[ \t]*:[ \t]*(?:[!&][^\s]*[ \t]+){0,2}[|>](?:[1-9][-+]?|[-+][1-9]?)?[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*\r?\n)*"#,
+            r#"(?m:^)"#, $prefix, yaml_header!(),
+            r#"(?:[1-9][-+]?|[-+][1-9]?)?[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*\r?\n)*"#,
             $content, r#"[ \t]*(?P<"#, $group, r#">[^\s][^\r\n]*(?:\r?\n(?:[ \t]*\r?\n)*"#, $content, r#"[^\r\n]*)*)"#,
         )
     };
+    (diff $prefix:literal, $content:literal, $group:literal) => {
+        yaml_block!(yaml_diff_lead!(), $prefix, $content, $group)
+    };
+    (number $prefix:literal, $content:literal, $group:literal) => {
+        yaml_block!(yaml_number_lead!(), $prefix, $content, $group)
+    };
+    ($lead:expr, $prefix:literal, $content:literal, $group:literal) => {
+        concat!(
+            r#"(?m:^)"#, $lead, $prefix, yaml_header!(),
+            r#"(?:[1-9][-+]?|[-+][1-9]?)?[ \t]*(?:#[^\r\n]*)?\r?\n(?:"#, $lead, r#"?[ \t]*\r?\n)*"#,
+            $lead, $content, r#"[ \t]*(?P<"#, $group, r#">[^\s][^\r\n]*(?:\r?\n(?:"#, $lead, r#"?[ \t]*\r?\n)*"#,
+            $lead, $content, r#"[^\r\n]*)*)"#,
+        )
+    };
 }
+
+/// `yaml-secret-block`'s branches for a name at column 0 to 15, one per
+/// column, in one form of `yaml_block!`.
+macro_rules! yaml_blocks {
+    ($form:ident $y0:literal, $y1:literal, $y2:literal, $y3:literal, $y4:literal, $y5:literal, $y6:literal, $y7:literal, $y8:literal, $y9:literal, $y10:literal, $y11:literal, $y12:literal, $y13:literal, $y14:literal, $y15:literal) => {
+        concat!(
+            yaml_block!($form "", " {1}", $y0),
+            r"|", yaml_block!($form " {1}", " {2}", $y1),
+            r"|", yaml_block!($form "(?: {2}|- )", " {3}", $y2),
+            r"|", yaml_block!($form "(?: {3}| {1}- )", " {4}", $y3),
+            r"|", yaml_block!($form "(?: {4}| {2}- )", " {5}", $y4),
+            r"|", yaml_block!($form "(?: {5}| {3}- )", " {6}", $y5),
+            r"|", yaml_block!($form "(?: {6}| {4}- )", " {7}", $y6),
+            r"|", yaml_block!($form "(?: {7}| {5}- )", " {8}", $y7),
+            r"|", yaml_block!($form "(?: {8}| {6}- )", " {9}", $y8),
+            r"|", yaml_block!($form "(?: {9}| {7}- )", " {10}", $y9),
+            r"|", yaml_block!($form "(?: {10}| {8}- )", " {11}", $y10),
+            r"|", yaml_block!($form "(?: {11}| {9}- )", " {12}", $y11),
+            r"|", yaml_block!($form "(?: {12}| {10}- )", " {13}", $y12),
+            r"|", yaml_block!($form "(?: {13}| {11}- )", " {14}", $y13),
+            r"|", yaml_block!($form "(?: {14}| {12}- )", " {15}", $y14),
+            r"|", yaml_block!($form "(?: {15}| {13}- )", " {16}", $y15),
+        )
+    };
+}
+
+/// `yaml-secret-block`'s branches in each form. The rule tries the diff
+/// form first: on a header indented by a space it reads what the plain form
+/// reads (a context line's space and one less indent ask for the same
+/// block lines) and also the `-` and `+` lines a diff writes into a block.
+macro_rules! yaml_diff_blocks {
+    () => {
+        yaml_blocks!(diff "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15")
+    };
+}
+macro_rules! yaml_plain_blocks {
+    () => {
+        yaml_blocks!(plain "y0", "y1", "y2", "y3", "y4", "y5", "y6", "y7", "y8", "y9", "y10", "y11", "y12", "y13", "y14", "y15")
+    };
+}
+macro_rules! yaml_number_blocks {
+    () => {
+        yaml_blocks!(number "n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11", "n12", "n13", "n14", "n15")
+    };
+}
+
+/// `yaml-secret-block`'s pattern, named so `redact` can tell the rule's
+/// regex and search it from header lines only (S1, attack round,
+/// 2026-12-25; `YamlSearch`).
+const YAML_SECRET_BLOCK: &str = concat!(r#"(?i)"#, yaml_diff_blocks!(), r"|", yaml_plain_blocks!(), r"|", yaml_number_blocks!());
+
+/// A name that `key-assignment` reads (F-51.12, F-B11b): one ending in
+/// `_key` or `-key` in any letter case, or a camel-case `…Key` after a
+/// listed word that starts the name, follows `_`, `.` or `-`, or starts
+/// with a capital (attack round, 2026-12-25, R2: not the end of a longer
+/// word, as `designKey` or `observerKey`).
+macro_rules! key_name {
+    () => {
+        concat!(
+            r#"(?:(?i:[A-Za-z0-9_.-]*[_-]key)|(?:(?:[A-Za-z0-9_.-]*[_.-]|(?-u:\b))"#,
+            r#"(?i:auth|sign|signing|signature|encryption|decryption|hmac|master|shared|account|subscription|service|server|admin|license|licence|webhook)"#,
+            r#"|[A-Za-z0-9_.-]*(?:A(?i:uth|ccount|dmin)|S(?i:ign|igning|ignature|hared|ubscription|ervice|erver)|E(?i:ncryption)|D(?i:ecryption)|H(?i:mac)|M(?i:aster)|L(?i:icense|icence)|W(?i:ebhook)))Key)"#,
+        )
+    };
+}
+
+/// Laravel's validation rule names, as "Available Validation Rules" lists
+/// them (https://laravel.com/docs/12.x/validation and its source
+/// https://raw.githubusercontent.com/laravel/docs/12.x/validation.md, and the
+/// 13.x page at https://laravel.com/docs/validation, all read live
+/// 2026-12-25; 13.x adds `array_keys`; the index's last entry, `sometimes`,
+/// links to "Validating When Present"). A `=>` value made only of these,
+/// each with or without `:` and its parameters, joined by `|`, is a rule
+/// list (R1, attack round, 2026-12-25): `secret-assignment` does not take it.
+const LARAVEL_RULES: &[&str] = &[
+    "accepted", "accepted_if", "active_url", "after", "after_or_equal", "anyOf", "alpha", "alpha_dash", "alpha_num",
+    "array", "array_keys", "ascii", "bail", "before", "before_or_equal", "between", "boolean", "confirmed", "contains",
+    "doesnt_contain", "current_password", "date", "date_equals", "date_format", "decimal", "declined", "declined_if",
+    "different", "digits", "digits_between", "dimensions", "distinct", "doesnt_start_with", "doesnt_end_with", "email",
+    "encoding", "ends_with", "enum", "exclude", "exclude_if", "exclude_unless", "exclude_with", "exclude_without",
+    "exists", "extensions", "file", "filled", "gt", "gte", "hex_color", "image", "in", "in_array", "in_array_keys",
+    "integer", "ip", "ipv4", "ipv6", "json", "lt", "lte", "lowercase", "list", "mac_address", "max", "max_digits",
+    "mimetypes", "mimes", "min", "min_digits", "multiple_of", "missing", "missing_if", "missing_unless", "missing_with",
+    "missing_with_all", "not_in", "not_regex", "nullable", "numeric", "present", "present_if", "present_unless",
+    "present_with", "present_with_all", "prohibited", "prohibited_if", "prohibited_if_accepted", "prohibited_if_declined",
+    "prohibited_unless", "prohibits", "regex", "required", "required_if", "required_if_accepted", "required_if_declined",
+    "required_unless", "required_with", "required_with_all", "required_without", "required_without_all",
+    "required_array_keys", "same", "size", "starts_with", "string", "timezone", "unique", "uppercase", "url", "ulid",
+    "uuid", "sometimes",
+];
 
 /// The rule list. The order matters: a PEM block is removed before the
 /// rules that could match pieces of it, and the vendor formats before the
@@ -362,12 +503,37 @@ const RULES: &[Rule] = &[
     // block's lines were stored; `yaml-secret-block` reads the block. A
     // name glued to `.auth` or `-auth` before `= (` still takes `(` and a
     // bare user as its value; `python-auth-password` finds the password.
+    // F-B11b's attack round (2026-12-25) changes five of these:
+    // - an escaped value is read pair by pair (`escaped_value!`), so a quote
+    //   escaped inside it (`\\\"`) is part of it; missed: a value escaped
+    //   twice more, or with its quotes written `\u0022`;
+    // - a `=>` value made only of Laravel validation rules joined by `|`
+    //   (`'password' => 'required|string|min:8|confirmed'`, R1) stays, and
+    //   is not counted (`LARAVEL_RULES`; checked in `redact_with`); cost: a
+    //   value made of one listed name, `:` and anything (`'password' =>
+    //   'in:…'`) stays too;
+    // - a start-tag or end-tag may hold spaces before its `>`
+    //   (`<password >…</password >`), and element text starting `{` (a JSX
+    //   expression, `<TokenProvider>{children}</TokenProvider>`) stays;
+    // - `key="…"` or `name="…"` with a secret name, then `value="…"` or the
+    //   element's text up to the next tag, with an optional `<value>` start
+    //   (.NET's `<setting name="…"><value>…</value></setting>`): Spring's
+    //   `<property name="password" value="…"/>`, JPA's
+    //   `<property name="javax.persistence.jdbc.password" value="…"/>`,
+    //   Hibernate's `<property name="hibernate.connection.password">…`,
+    //   `<entry key="password">…</entry>`, either quote on each attribute;
+    //   between them only `xdt:…`, `serializeAs` and `type` attributes, so
+    //   no attribute named with a secret word is passed over (F-51.3b); a
+    //   value starting `{`, `${` or `<` stays (`{{ form.password }}`);
+    //   missed: any other attribute between, and `value` before the name;
+    // - a bare value after `|` and two digits or two signs (`password=|12`)
+    //   goes, as on `main` (R3); `|2-` and `|-2` still stay.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
             r#"(?i)"#, secret_name!(), r#"(?:\\?["'])?[ \t]*(?:(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
             r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|\\"(?P<a>"#, escaped_value!(), r#")\\""#,
-            r#"|(?P<u>(?:[^\s"',;=>:|\\]|\\[^\s"',;]|\|(?:[^\s"',;+1-9-]|[-+1-9][^\s"',;+1-9-]|[-+1-9]{2}[^\s"',;]))[^\s"',;]*)))"#,
+            r#"|(?P<u>(?:[^\s"',;=>:|\\]|\\[^\s"',;]|\|(?:[^\s"',;+1-9-]|[-+1-9][^\s"',;+1-9-]|[1-9]{2}|[-+]{2}|[-+1-9]{2}[^\s"',;]))[^\s"',;]*)))"#,
             r#"|(?:(?:^|[^:A-Za-z0-9_]):|\\?["'])"#, secret_name!(), r#"(?:\\?["'])?[ \t]*=>[ \t]*"#,
             r#"(?:"(?P<b>[^"\n]+)"|'(?P<c>[^'\n]+)'|\\"(?P<d>"#, escaped_value!(), r#")\\")"#,
             r#"|(?:(?-i:(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*_PASS=)"#,
@@ -377,10 +543,12 @@ const RULES: &[Rule] = &[
             r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
             r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
-            r#"|\\"(?P<g>(?:[^"\\\s]|\\[^"\s])(?:[^"\\\n]|\\[^"\n])*)\\")"#,
-            r#"|(?-u:\b)key[ \t]*=[ \t]*(?:""#, secret_name!(), r#""[ \t\r\n]+value[ \t]*=[ \t]*"(?P<h>[^"\n]+)""#,
-            r#"|'"#, secret_name!(), r#"'[ \t\r\n]+value[ \t]*=[ \t]*'(?P<i>[^'\n]+)')"#,
-            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#">\s*(?P<m>(?:[^<\s$]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#">"#,
+            r#"|\\"(?P<g>(?:[^"\\\s]|\\[^"\\\s]|\\\\(?:[^"\\\s]|\\[^\s]))(?:[^"\\\n]|\\[^"\\\n]|\\\\(?:[^"\\\n]|\\[^\n]))*)\\")"#,
+            r#"|(?-u:\b)(?:key|name)[ \t]*=[ \t]*(?:""#, secret_name!(), r#""|'"#, secret_name!(), r#"')"#,
+            r#"(?:[ \t\r\n]+(?:xdt:[A-Za-z]+|serializeAs|type)[ \t]*=[ \t]*(?:"[^"'\n=:<>\\-]*"|'[^"'\n=:<>\\-]*'))*?"#,
+            r#"(?:[ \t\r\n]+value[ \t]*=[ \t]*(?:"(?P<h>(?:[^"\n{$<]|\$[^{"\n])[^"\n]*)"|'(?P<i>(?:[^'\n{$<]|\$[^{'\n])[^'\n]*)')"#,
+            r#"|[ \t\r\n]*>\s*(?:<value>\s*)?(?P<k>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</)"#,
+            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#"[ \t]*>\s*(?P<m>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#"[ \t]*>"#,
         ),
     },
     // The module's own rule, not a vendor format (F-51.12): a name of
@@ -409,16 +577,30 @@ const RULES: &[Rule] = &[
     // 16 or more base64 characters after it go. Cost (pinned): a type with a
     // digit after `:` (`MsV1_0DecryptDpapiMasterKey: MSV1_0_…`, 1 line of
     // the cargo registry). Missed: any other word before `Key`.
+    // F-B11b's attack round (2026-12-25): a listed word counts only at the
+    // name's start, after `_`, `.` or `-`, or written with a capital
+    // (`appSigningKey`, `my_authKey`, `HMACKey`), not as the end of a longer
+    // word (`designKey`, `observerKey`; R2, `key_name!`); and `=>` after a
+    // quoted name or a Ruby symbol, then a quoted value only, as in
+    // `secret-assignment` (`'signing_key' => '…'`, `{ :hmac_key => "…" }`,
+    // `'authKey' => '…'`). Missed: a lower-case listed word glued to the
+    // word before it (`appsigningKey`).
     Rule {
         id: "key-assignment",
         pattern: concat!(
-            r#"(?:(?i:[A-Za-z0-9_.-]*[_-]key)|[A-Za-z0-9_.-]*(?i:auth|sign|signing|signature|encryption|decryption|hmac|master|shared|account|subscription|service|server|admin|license|licence|webhook)Key)(?:\\?["'])?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
+            key_name!(), r#"(?:\\?["'])?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
             r#"(?:"base64:(?P<b>[A-Za-z0-9+/]{16,}={0,2})"|'base64:(?P<c>[A-Za-z0-9+/]{16,}={0,2})'"#,
             r#"|\\"base64:(?P<d>[A-Za-z0-9+/]{16,}={0,2})\\"|base64:(?P<f>[A-Za-z0-9+/]{16,}={0,2})"#,
             r#"|"(?P<s>"#, key_value!(), r#"\.*)""#,
             r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
             r#"|\\"(?P<e>"#, key_value!(), r#"\.*)\\""#,
             r#"|(?P<u>"#, key_value!(), r#"))"#,
+            r#"|(?:(?:^|[^:A-Za-z0-9_]):|\\?["'])"#, key_name!(), r#"(?:\\?["'])?[ \t]*=>[ \t]*"#,
+            r#"(?:"base64:(?P<g>[A-Za-z0-9+/]{16,}={0,2})"|'base64:(?P<h>[A-Za-z0-9+/]{16,}={0,2})'"#,
+            r#"|\\"base64:(?P<i>[A-Za-z0-9+/]{16,}={0,2})\\""#,
+            r#"|"(?P<j>"#, key_value!(), r#"\.*)""#,
+            r#"|'(?P<k>"#, key_value!(), r#"\.*)'"#,
+            r#"|\\"(?P<l>"#, key_value!(), r#"\.*)\\")"#,
         ),
     },
     // F-B11a: curl's `-u`, `--user`, `-U` and `--proxy-user <user:password>`
@@ -532,13 +714,24 @@ const RULES: &[Rule] = &[
     // (`credentials.auth = (…`) is a `secret-assignment` whose value starts
     // at `(`, so the search after that match (F-51.3b) would skip this one.
     // Missed: a password in a variable or an f-string, `HTTPProxyAuth`,
-    // aiohttp's `BasicAuth`, and a tuple of more than two. Cost: the second
-    // member of any such pair after `auth = (`, in any language.
+    // and a tuple of more than two. Cost: the second member of any such
+    // pair after `auth = (`, in any language. F-B11b's attack round
+    // (2026-12-25) adds `BasicAuth(` and `DigestAuth(` with no `HTTP` (httpx,
+    // https://www.python-httpx.org/advanced/authentication/: `httpx.BasicAuth(
+    // username=…, password=…)` and `httpx.DigestAuth(…)`, whose keyword form
+    // `secret-assignment` takes; aiohttp 3.14.5,
+    // https://docs.aiohttp.org/en/stable/client_reference.html:
+    // `aiohttp.BasicAuth(login, password='', encoding='latin1')`; both read
+    // live 2026-12-25), a user that is a call or a subscript
+    // (`os.environ["USER"]`, `get_user()`) or a quoted user with a space,
+    // and a raw string password (`r'…'`). Missed still: a `# comment`
+    // inside the pair.
     Rule {
         id: "python-auth-password",
         pattern: concat!(
-            r#"(?i)(?:(?-u:\b)auth[ \t]*=[ \t]*\(|(?-u:\b)(?-i:HTTP(?:Basic|Digest)Auth)\()\s*(?:"[^"\s=:\\]*"|'[^'\s=:\\]*'|[A-Za-z_][A-Za-z0-9_.]*)"#,
-            r#"\s*,\s*(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)')\s*,?\s*\)"#,
+            r#"(?i)(?:(?-u:\b)auth[ \t]*=[ \t]*\(|(?-u:\b)(?-i:(?:HTTP)?(?:Basic|Digest)Auth)\()\s*"#,
+            r#"(?:"[^"\n=:\\]*"|'[^'\n=:\\]*'|[A-Za-z_][A-Za-z0-9_.]*(?:\[[^\]\n=()\\]*\]|\([^()\n=\\]*\))?)"#,
+            r#"\s*,\s*(?:r?"(?P<s>[^"\n]+)"|r?'(?P<t>[^'\n]+)')\s*,?\s*\)"#,
         ),
     },
     // F-B11b: a YAML block scalar under a secret name (YAML 1.2.2,
@@ -564,27 +757,22 @@ const RULES: &[Rule] = &[
     // in a quoted string, and a `key-assignment` name (`signing_key: |`).
     // Cost: a block under a secret name that is not a secret (a description,
     // a certificate) goes whole.
+    // F-B11b's attack round (2026-12-25): a tag or anchor is ASCII
+    // (`[!&][!-~]*`), and the rule is searched from header lines only
+    // (`YamlSearch`, S1: a megabyte of such headers cost the first build
+    // 7.6 to 9.2 seconds as a tool result). Two more forms read a block
+    // whose lines carry a tool's prefix, the header's and each block line's
+    // alike: a diff's `-`, `+` or space, tried first (L1; through the space
+    // it also reads a name at column 16), and `cat -n`'s number and tab or
+    // `grep -n`'s `file:12:` and `file-13-` (no space in the file name).
+    // Missed still: a name at column 17 or more (the space form reaches 16),
+    // a block indented with tabs, and grep's prefix when the file name holds
+    // a space. Cost: after a header with no block line, a following line
+    // that a prefix form reads as indented (`- x`, `12: x`) goes as its
+    // block.
     Rule {
         id: "yaml-secret-block",
-        pattern: concat!(
-            r#"(?i)"#,
-            yaml_block!("", " {1}", "y0"),
-            r"|", yaml_block!(" {1}", " {2}", "y1"),
-            r"|", yaml_block!("(?: {2}|- )", " {3}", "y2"),
-            r"|", yaml_block!("(?: {3}| {1}- )", " {4}", "y3"),
-            r"|", yaml_block!("(?: {4}| {2}- )", " {5}", "y4"),
-            r"|", yaml_block!("(?: {5}| {3}- )", " {6}", "y5"),
-            r"|", yaml_block!("(?: {6}| {4}- )", " {7}", "y6"),
-            r"|", yaml_block!("(?: {7}| {5}- )", " {8}", "y7"),
-            r"|", yaml_block!("(?: {8}| {6}- )", " {9}", "y8"),
-            r"|", yaml_block!("(?: {9}| {7}- )", " {10}", "y9"),
-            r"|", yaml_block!("(?: {10}| {8}- )", " {11}", "y10"),
-            r"|", yaml_block!("(?: {11}| {9}- )", " {12}", "y11"),
-            r"|", yaml_block!("(?: {12}| {10}- )", " {13}", "y12"),
-            r"|", yaml_block!("(?: {13}| {11}- )", " {14}", "y13"),
-            r"|", yaml_block!("(?: {14}| {12}- )", " {15}", "y14"),
-            r"|", yaml_block!("(?: {15}| {13}- )", " {16}", "y15"),
-        ),
+        pattern: YAML_SECRET_BLOCK,
     },
 ];
 
@@ -636,15 +824,24 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
         let mut found = 0;
         let (mut at, mut reach) = (0, 0);
         let mut counted_to = 0;
-        while let Some(caps) = regex.captures_at(&text, at) {
-            let whole = caps.get(0).expect("group 0 is the match");
-            let secret = regex.capture_names().flatten().find_map(|name| caps.name(name)).unwrap_or(whole);
-            spans.push((secret.start(), secret.end()));
+        // `yaml-secret-block` is searched from header lines only (S1);
+        // `YamlSearch` finds what its regex finds.
+        let yaml = if regex.as_str() == YAML_SECRET_BLOCK { YamlSearch::get() } else { None };
+        while let Some(Found { whole, secret, resume, group }) = match yaml {
+            Some(yaml) => yaml.find_at(&text, at),
+            None => Found::at(regex, &text, at),
+        } {
+            // A `=>` value made only of Laravel validation rules is a rule
+            // list, not a password (R1); it is neither removed nor counted.
+            let rule_list = *id == "secret-assignment" && matches!(group, "b" | "c" | "d") && validation_rules(&text[secret.0..secret.1]);
+            if !rule_list {
+                spans.push(secret);
+            }
             // Count each secret once: a match whose secret ends at or before
             // the end of one already counted is not counted.
-            if secret.end() > counted_to {
+            if !rule_list && secret.1 > counted_to {
                 found += 1;
-                counted_to = secret.end();
+                counted_to = secret.1;
             }
             // Search again from one byte into this match, not from its end,
             // so a match of the same rule that starts inside it is found too
@@ -661,8 +858,12 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // or, that test being locked, to a new one as F-B11a's
             // `f_b11a_starting_at_the_secret_finds_what_starting_before_it_finds`.
             // A start inside a character is safe: a match never starts there.
-            reach = reach.max(whole.end());
-            at = (whole.start() + 1).max(secret.start()).max(reach.saturating_sub(RESCAN_BYTES));
+            // `yaml-secret-block` starts again from its first block line's
+            // start (`Found::resume`), a few bytes before its secret, as
+            // that line can hold a header of its own (attack round,
+            // 2026-12-25).
+            reach = reach.max(whole.1);
+            at = (whole.0 + 1).max(resume).max(reach.saturating_sub(RESCAN_BYTES));
             // Only a rule that matches the empty text at the end can move
             // `at` past the end, and then only to one byte past it. The
             // `regex` 1.13.1 docs say `captures_at` panics when the start is
@@ -704,6 +905,140 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
     }
     out.push_str(&text[kept_to..]);
     Redacted::Text { text: out, counts }
+}
+
+/// One match of a rule: the whole match's and its secret's byte ranges,
+/// where the next search may start at the earliest (the secret's start but
+/// in `YamlSearch`), and the name of the group that holds the secret (empty
+/// when none does and the secret is the whole match).
+struct Found<'r> {
+    whole: (usize, usize),
+    secret: (usize, usize),
+    resume: usize,
+    group: &'r str,
+}
+
+impl<'r> Found<'r> {
+    /// The leftmost match of `regex` at or after `at`, its secret the first
+    /// named group that took part.
+    fn at(regex: &'r Regex, text: &str, at: usize) -> Option<Found<'r>> {
+        let caps = regex.captures_at(text, at)?;
+        let whole = caps.get(0).expect("group 0 is the match");
+        let (group, secret) = regex
+            .capture_names()
+            .flatten()
+            .find_map(|name| caps.name(name).map(|found| (name, found)))
+            .unwrap_or(("", whole));
+        Some(Found { whole: (whole.start(), whole.end()), secret: (secret.start(), secret.end()), resume: secret.start(), group })
+    }
+}
+
+/// Whether `value` is made only of Laravel validation rules joined by `|`
+/// (R1), each a name on `LARAVEL_RULES` with or without `:` and parameters.
+fn validation_rules(value: &str) -> bool {
+    value.split('|').all(|rule| LARAVEL_RULES.contains(&rule.split_once(':').map_or(rule, |(name, _)| name)))
+}
+
+/// `yaml-secret-block`'s search (S1, attack round 2026-12-25). Searched
+/// from every line, the rule's 48 column branches cost seconds on a
+/// megabyte of secret-named headers, and reading a match's groups over its
+/// whole block cost as much again. Here a header search finds each line a
+/// match could start at, and the rule's regex, anchored there, finds the
+/// match, one form at a time in the rule's order. The secret is the match
+/// from the first block line's first character after its prefix and
+/// indent, read off the lines without the regex. It finds what the rule's
+/// regex finds (`f_b11b_attack_round_yaml_search_finds_what_the_rule_s_regex_finds`).
+struct YamlSearch {
+    header: Regex,
+    forms: [(Lead, Regex); 3],
+}
+
+/// A YAML block line's prefix, for reading where its text starts.
+#[derive(Clone, Copy)]
+enum Lead {
+    /// A diff's one character.
+    Diff,
+    /// None.
+    Plain,
+    /// `cat -n`'s spaces, number and tab, or `grep -n`'s run with no space.
+    Number,
+}
+
+impl Lead {
+    /// Where the text of `line` starts after this prefix and the indent, or
+    /// `None` for a blank line (prefix, spaces and tabs only).
+    fn text_start(self, line: &str) -> Option<usize> {
+        let bytes = line.as_bytes();
+        let mut at = 0;
+        match self {
+            Lead::Diff => at += usize::from(matches!(bytes.first(), Some(b'-' | b'+' | b' '))),
+            Lead::Plain => {}
+            Lead::Number => {
+                while bytes.get(at) == Some(&b' ') {
+                    at += 1;
+                }
+                while bytes.get(at).is_some_and(|byte| !matches!(byte, b' ' | b'\t' | b'\r' | b'\n')) {
+                    at += 1;
+                }
+            }
+        }
+        while bytes.get(at).is_some_and(|byte| matches!(byte, b' ' | b'\t')) {
+            at += 1;
+        }
+        (at < bytes.len() && !matches!(bytes[at], b'\r' | b'\n')).then_some(at)
+    }
+}
+
+impl YamlSearch {
+    /// The search, compiled once; `None` when a pattern does not compile,
+    /// and then `redact` uses the rule's regex as for any other rule.
+    fn get() -> Option<&'static YamlSearch> {
+        static SEARCH: OnceLock<Option<YamlSearch>> = OnceLock::new();
+        SEARCH
+            .get_or_init(|| {
+                let anchored = |blocks: &str| Regex::new(&format!(r"\A(?i:{blocks})")).ok();
+                Some(YamlSearch {
+                    header: Regex::new(concat!(r#"(?im)^(?:"#, yaml_diff_lead!(), r"|", yaml_number_lead!(), r#")?[ ]*(?:- )?"#, yaml_header!())).ok()?,
+                    forms: [
+                        (Lead::Diff, anchored(yaml_diff_blocks!())?),
+                        (Lead::Plain, anchored(yaml_plain_blocks!())?),
+                        (Lead::Number, anchored(yaml_number_blocks!())?),
+                    ],
+                })
+            })
+            .as_ref()
+    }
+
+    /// The leftmost match of `yaml-secret-block` at or after `at`. The next
+    /// search may start at the first block line's start (`resume`), as that
+    /// line can be a header of its own whose block runs on past this one.
+    fn find_at(&self, text: &str, at: usize) -> Option<Found<'static>> {
+        let mut from = at;
+        while let Some(line) = self.header.find_at(text, from) {
+            let start = line.start();
+            let rest = &text[start..];
+            for (lead, form) in &self.forms {
+                let Some(found) = form.find(rest) else { continue };
+                // The header's line break, then blank lines, then the first
+                // block line: every match has them.
+                let mut line_start = rest.find('\n')? + 1;
+                loop {
+                    let line_end = rest[line_start..].find('\n').map_or(rest.len(), |end| line_start + end);
+                    if let Some(text_start) = lead.text_start(&rest[line_start..line_end]) {
+                        return Some(Found {
+                            whole: (start, start + found.end()),
+                            secret: (start + line_start + text_start, start + found.end()),
+                            resume: start + line_start,
+                            group: "",
+                        });
+                    }
+                    line_start = line_end + 1;
+                }
+            }
+            from = start + 1;
+        }
+        None
+    }
 }
 
 /// Replace each `<private>` ... `</private>` block, tags included, by one
