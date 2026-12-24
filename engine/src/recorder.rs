@@ -2453,4 +2453,25 @@ mod tests {
             assert!(started.elapsed() < std::time::Duration::from_secs(8), "{channel:?}: {:?}", started.elapsed());
         }
     }
+
+    #[test]
+    fn f_b11b_review_settings_text_goes_and_android_strings_and_laravel_casts_stay() {
+        // F-B11b's senior review (2026-12-25), B1 and B2 through the real
+        // `prepare`: the element text of a settings element and a `=>` value
+        // behind a bare `_key` name are not stored; an Android string
+        // resource and a Laravel cast or password broker are stored as
+        // written, with no redaction counted, through either channel.
+        let v = Gen::new(1401).text(ALNUM, 24);
+        let k = format!("{}7{}", &v[..12], &v[12..]);
+        let near = [
+            "<string name=\"invalid_password\">Password must be at least 8 characters</string>",
+            "<string name=\"prompt_password\">Password</string>",
+            "'password' => 'hashed',",
+            "'defaults' => ['guard' => 'web', 'passwords' => 'users'],",
+        ];
+        for near in near {
+            f_b11a_stored_through_both_channels(&[format!("<property name=\"hibernate.connection.password\">{v}</property>"), format!("<prop key=\"password\">{v}</prop>")], &v, "secret-assignment", near);
+            f_b11a_stored_through_both_channels(&[format!("my %c = (signing_key => '{k}');")], &k, "key-assignment", near);
+        }
+    }
 }

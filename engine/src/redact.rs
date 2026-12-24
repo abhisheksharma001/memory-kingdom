@@ -3990,4 +3990,149 @@ mod tests {
             assert_eq!(text_of(&input), (output, vec![("secret-assignment", 1), ("yaml-secret-block", 1)]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11b_review_key_assignment_on_nested_names_costs_about_what_f51_12_s_pattern_did() {
+        // B1 (senior review, 2026-12-25): a line of `api_key=` written 125
+        // times, or `x_key=` 170 times, then `1` nests each match in the one
+        // before (issue #247's class); F-51.12's own pattern already takes
+        // seconds a megabyte there. The attack round's `=>` branch, with its
+        // second name and three more value copies, made `key-assignment`
+        // about 1.7 times as slow. Measured in the same run against
+        // F-51.12's pattern (as `main` has it), best of 5 each, the rule may
+        // cost at most 1.3 times as much.
+        let f51_12 = regex::Regex::new(concat!(
+            r#"(?i:[A-Za-z0-9_.-]*[_-]key)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
+            r#"(?:"(?P<s>"#, key_value!(), r#"\.*)""#,
+            r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
+            r#"|(?P<u>"#, key_value!(), r#"))"#,
+        ))
+        .expect("F-51.12's pattern compiles");
+        let rule = RULES.iter().find(|rule| rule.id == "key-assignment").expect("the rule is listed");
+        let now = regex::Regex::new(rule.pattern).expect("the rule compiles");
+        for unit in ["api_key=".repeat(125) + "1\n", "x_key=".repeat(170) + "1\n"] {
+            let text = unit.repeat(64 * 1024 / unit.len());
+            let time = |regex: &regex::Regex| {
+                let started = std::time::Instant::now();
+                let _ = redact_with(&text, Some(&[("key-assignment", regex.clone())]));
+                started.elapsed()
+            };
+            let (mut ours, mut theirs) = (std::time::Duration::MAX, std::time::Duration::MAX);
+            for _ in 0..5 {
+                ours = ours.min(time(&now));
+                theirs = theirs.min(time(&f51_12));
+            }
+            assert!(ours.as_secs_f64() <= 1.3 * theirs.as_secs_f64(), "{:?}: {ours:?} against {theirs:?}", &unit[..12]);
+        }
+    }
+
+    #[test]
+    fn f_b11b_review_element_text_is_read_only_inside_a_settings_element() {
+        // B1 (c) and B2 (senior review, 2026-12-25). A `key` or `name`
+        // attribute's element text is read only when the attribute is the
+        // first of a `<property>`, `<prop>`, `<entry>`, `<setting>` or
+        // `<constructor-arg>` start-tag (Spring, Hibernate, Java properties
+        // XML, .NET settings, Log4j). So an Android string resource
+        // (https://developer.android.com/guide/topics/resources/string-resource,
+        // read live 2026-12-25: `<string name="string_name">text_string</string>`)
+        // comes back byte for byte, as on `main`, and a line of
+        // `key="token">` written 85 times nests no match.
+        let v = made_up(160);
+        let exact = pairs(&[
+            (&format!("<property name=\"hibernate.connection.password\">{v}</property>"), "<property name=\"hibernate.connection.password\">[REDACTED]</property>"),
+            (&format!("<entry key=\"password\">{v}</entry>"), "<entry key=\"password\">[REDACTED]</entry>"),
+            (&format!("<setting name=\"DbPassword\" serializeAs=\"String\">\n  <value>{v}</value>\n</setting>"), "<setting name=\"DbPassword\" serializeAs=\"String\">\n  <value>[REDACTED]</value>\n</setting>"),
+            (&format!("<property name=\"password\">\n  <value>{v}</value>\n</property>"), "<property name=\"password\">\n  <value>[REDACTED]</value>\n</property>"),
+            (&format!("<prop key=\"hibernate.connection.password\">{v}</prop>"), "<prop key=\"hibernate.connection.password\">[REDACTED]</prop>"),
+            (&format!("<constructor-arg name=\"password\"><value>{v}</value></constructor-arg>"), "<constructor-arg name=\"password\"><value>[REDACTED]</value></constructor-arg>"),
+            (&format!("<Property name=\"password\">{v}</Property>"), "<Property name=\"password\">[REDACTED]</Property>"),
+            (&format!("<beans:property\n    name=\"password\">{v}</beans:property>"), "<beans:property\n    name=\"password\">[REDACTED]</beans:property>"),
+        ]);
+        for (input, output) in &exact {
+            assert_eq!(text_of(input), (output.clone(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for near in [
+            "<string name=\"invalid_password\">Password must be at least 8 characters</string>",
+            "<string name=\"prompt_password\">Password</string>",
+            "<string name=\"forgot_password\">Forgot password?</string>",
+            "<string name=\"token_expired\">Your session has expired</string>",
+            "<string\n    name=\"invalid_password\"\n    >Password must be at least 8 characters</string>",
+            "<data name=\"PasswordLabel\"><value>Password</value></data>",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        for unit in ["key=\"token\">".repeat(85) + "</a>\n", "name=\"secret\">".repeat(78) + "</a>\n"] {
+            let text = unit.repeat(256 * 1024 / unit.len());
+            let started = std::time::Instant::now();
+            assert_eq!(text_of(&text), (text.clone(), vec![]), "{:?}", &unit[..14]);
+            assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}: {:?}", &unit[..14], started.elapsed());
+        }
+    }
+
+    #[test]
+    fn f_b11b_review_laravel_casts_and_the_password_broker_stay() {
+        // B2 (senior review, 2026-12-25): a `=>` value that is one of
+        // Eloquent's cast types (https://laravel.com/docs/12.x/eloquent-mutators,
+        // "Attribute Casting", read live 2026-12-25) is a cast, not a
+        // password: the default `app/Models/User.php` holds
+        // `'password' => 'hashed'` (https://github.com/laravel/laravel/blob/13.x/app/Models/User.php,
+        // read live 2026-12-25). Nor is the value under the plural
+        // `passwords` (Laravel 10's `config/auth.php`: `'passwords' =>
+        // 'users'`). Both stay and are not counted; a password still goes.
+        for near in [
+            "'password' => 'hashed',",
+            "'email_verified_at' => 'datetime',\n            'password' => 'hashed',",
+            "'password_changed_at' => 'datetime',",
+            "'two_factor_secret' => 'encrypted',",
+            "'recovery_secret' => 'encrypted:array',",
+            "'secret_answer' => 'string',",
+            "'token_expires_at' => 'immutable_datetime',",
+            "protected $casts = ['password' => \"hashed\"];",
+            "'defaults' => [\n        'guard' => 'web',\n        'passwords' => 'users',\n    ],",
+        ] {
+            assert_eq!(text_of(near), (near.to_string(), vec![]), "{near:?}");
+        }
+        let v = made_up(161);
+        let input = format!("'password' => '{v}',\n'password' => 'hashed',");
+        assert_eq!(text_of(&input), ("'password' => '[REDACTED]',\n'password' => 'hashed',".to_string(), vec![("secret-assignment", 1)]));
+    }
+
+    #[test]
+    fn f_b11b_review_only_xdt_transform_and_locator_are_passed_over() {
+        // Minor 1 (senior review, 2026-12-25): the XML-Document-Transform
+        // namespace "defines two attributes: Locator and Transform"
+        // (https://learn.microsoft.com/en-us/previous-versions/aspnet/dd465326(v=vs.110),
+        // read live 2026-12-25). Any other `xdt:` attribute between `key`
+        // and `value` is not passed over, so a secret-named one keeps its
+        // own redaction (F-51.3b).
+        let (a, b) = (made_up(162), made_up(163));
+        let input = format!("<add key=\"DbPassword\" xdt:Secret=\"{a}\" value=\"{b}\"/>");
+        let out = text_of(&input).0;
+        assert!(leaks(&out, &a).is_none(), "{out:?}");
+        for (input, output) in pairs(&[
+            (&format!("<add key=\"DbPassword\" xdt:Transform=\"Replace\" value=\"{b}\"/>"), "<add key=\"DbPassword\" xdt:Transform=\"Replace\" value=\"[REDACTED]\"/>"),
+            (&format!("<add key=\"DbPassword\" xdt:Locator=\"Match(key)\" value=\"{b}\"/>"), "<add key=\"DbPassword\" xdt:Locator=\"Match(key)\" value=\"[REDACTED]\"/>"),
+        ]) {
+            assert_eq!(text_of(&input).0, output, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11b_review_a_bare_key_name_s_arrow_value_goes() {
+        // B1's fix (senior review, 2026-12-25): `=>` is one more separator
+        // of `key-assignment`'s one branch, then a quoted value only, so no
+        // quote or symbol is needed before the name: Perl's
+        // `signing_key => '…'` goes too. A bare value after `=>` stays.
+        let k = format!("{}9", made_up(164));
+        for (input, output) in pairs(&[
+            (&format!("my %c = (signing_key => '{k}');"), "my %c = (signing_key => '[REDACTED]');"),
+            (&format!("'signing_key' => '{k}',"), "'signing_key' => '[REDACTED]',"),
+            (&format!("{{ :hmac_key => \"{k}\" }}"), "{ :hmac_key => \"[REDACTED]\" }"),
+            (&format!("'app_key' => 'base64:{k}',"), "'app_key' => 'base64:[REDACTED]',"),
+        ]) {
+            assert_eq!(text_of(&input), (output.to_string(), vec![("key-assignment", 1)]), "{input:?}");
+        }
+        let near = format!("signing_key => {k},");
+        assert_eq!(text_of(&near), (near.clone(), vec![]));
+    }
 }
