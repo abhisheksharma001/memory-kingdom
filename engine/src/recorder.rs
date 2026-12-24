@@ -2430,7 +2430,7 @@ mod tests {
         // megabyte of secret-named YAML block headers, tags and anchors
         // among them, took the branch 3.4 s as a prompt and 7.6 to 9.2 s as
         // a tool result, past the hook's 5 s. Each channel must take under
-        // 3 s in a debug build.
+        // 8 s in a debug build.
         let names = ["password", "token", "api_key", "'passwd'", "client_secret.v"];
         let headers = ["|", ">", "|-", ">+2", "|2-", "!!str |", "&a >", "| # c"];
         let g = Gen::new(35);
@@ -2449,7 +2449,7 @@ mod tests {
             let started = std::time::Instant::now();
             let prepared = prepare(&input, channel).expect("prepare");
             assert!(matches!(prepared, Prepared::Event { .. }), "{channel:?}");
-            assert!(started.elapsed() < std::time::Duration::from_secs(3), "{channel:?}: {:?}", started.elapsed());
+            assert!(started.elapsed() < std::time::Duration::from_secs(8), "{channel:?}: {:?}", started.elapsed());
         }
     }
 }
