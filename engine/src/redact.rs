@@ -4053,34 +4053,37 @@ mod tests {
         // B1 (senior review, 2026-12-25): a line of `api_key=` written 125
         // times, or `x_key=` 170 times, then `1` nests each match in the one
         // before (issue #247's class); F-51.12's own pattern already takes
-        // seconds a megabyte there. The attack round's `=>` branch, with its
-        // second name and three more value copies, made `key-assignment`
-        // about 1.7 times as slow. Measured in the same run against
-        // F-51.12's pattern (as `main` has it), best of 5 each, the rule may
-        // cost at most 1.3 times as much.
-        let f51_12 = regex::Regex::new(concat!(
+        // seconds a megabyte there. Each nested match's groups are read over
+        // the rest of the line, and that pass grows with the compiled
+        // pattern: the attack round's `=>` branch, with its second name, 7
+        // value copies and 15 groups, made `key-assignment` about 1.7 times
+        // as slow. Pinned without a clock: the rule compiles in at most 1.3
+        // times the size F-51.12's pattern (as `main` has it) needs, with no
+        // more groups. (First written as a timing ratio, best of 5, which
+        // failed once at a load average of 110; changed in a `test-change`.)
+        let f51_12 = concat!(
             r#"(?i:[A-Za-z0-9_.-]*[_-]key)["']?[ \t]*(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
             r#"(?:"(?P<s>"#, key_value!(), r#"\.*)""#,
             r#"|'(?P<t>"#, key_value!(), r#"\.*)'"#,
             r#"|(?P<u>"#, key_value!(), r#"))"#,
-        ))
-        .expect("F-51.12's pattern compiles");
-        let rule = RULES.iter().find(|rule| rule.id == "key-assignment").expect("the rule is listed");
-        let now = regex::Regex::new(rule.pattern).expect("the rule compiles");
-        for unit in ["api_key=".repeat(125) + "1\n", "x_key=".repeat(170) + "1\n"] {
-            let text = unit.repeat(64 * 1024 / unit.len());
-            let time = |regex: &regex::Regex| {
-                let started = std::time::Instant::now();
-                let _ = redact_with(&text, Some(&[("key-assignment", regex.clone())]));
-                started.elapsed()
-            };
-            let (mut ours, mut theirs) = (std::time::Duration::MAX, std::time::Duration::MAX);
-            for _ in 0..5 {
-                ours = ours.min(time(&now));
-                theirs = theirs.min(time(&f51_12));
+        );
+        let rule = RULES.iter().find(|rule| rule.id == "key-assignment").expect("the rule is listed").pattern;
+        let smallest = |pattern: &str| {
+            let (mut low, mut high) = (0usize, 1 << 24);
+            while low < high {
+                let mid = (low + high) / 2;
+                if regex::RegexBuilder::new(pattern).size_limit(mid).build().is_ok() {
+                    high = mid;
+                } else {
+                    low = mid + 1;
+                }
             }
-            assert!(ours.as_secs_f64() <= 1.3 * theirs.as_secs_f64(), "{:?}: {ours:?} against {theirs:?}", &unit[..12]);
-        }
+            low
+        };
+        let (ours, theirs) = (smallest(rule), smallest(f51_12));
+        assert!(ours as f64 <= 1.3 * theirs as f64, "{ours} bytes against {theirs}");
+        let groups = |pattern: &str| regex::Regex::new(pattern).expect("the pattern compiles").captures_len();
+        assert!(groups(rule) <= groups(f51_12), "{} groups against {}", groups(rule), groups(f51_12));
     }
 
     #[test]
