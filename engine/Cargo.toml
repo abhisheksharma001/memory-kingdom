@@ -19,3 +19,11 @@ schemars = { version = "=1.2.3", optional = true }
 [features]
 # F-51.9: the `fieldjay-coding mcp` subcommand. Off by default.
 mcp = ["dep:rmcp", "dep:tokio", "dep:serde", "dep:schemars"]
+
+# F-B19: the recorder compiles its redaction rules at every start; with the regex
+# crates unoptimised that dominates a debug build's startup under load.
+[profile.dev.package.regex-automata]
+opt-level = 3
+
+[profile.dev.package.regex-syntax]
+opt-level = 3
