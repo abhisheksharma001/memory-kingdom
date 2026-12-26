@@ -4192,4 +4192,15 @@ mod tests {
         let near = format!("signing_key => {k},");
         assert_eq!(text_of(&near), (near.clone(), vec![]));
     }
+
+    #[test]
+    fn f_b11b_review_a_form_field_s_label_stays() {
+        // Minor 7 (senior review, 2026-12-25) named two over-redactions
+        // that B2's fix also ends, as only a settings element's text is
+        // read: a form field's label after a secret-named `<input>`, and a
+        // .resx `<data>` value (pinned in the element-text test). Both come
+        // back byte for byte, as on `main`.
+        let near = "<label><input name=\"password\" type=\"password\"> Show password</label>";
+        assert_eq!(text_of(near), (near.to_string(), vec![]));
+    }
 }
