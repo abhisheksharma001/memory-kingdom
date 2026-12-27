@@ -4898,4 +4898,18 @@ mod tests {
         assert!(last.len() < 16, "{}", last.len());
         assert_eq!(text_of(&format!("{}\n", lines.join("\n"))), (format!("[REDACTED]\n{last}\n"), vec![("base64-private-key", 1)]));
     }
+
+    #[test]
+    fn f_b11c_a_pwd_with_a_space_after_its_equals_sign_stays() {
+        // Found by the corpus run over this repository: prose that names
+        // the shell's `PWD=` after a `;` lost the rest of its sentence.
+        // ODBC writes `attribute-keyword=attribute-value` with nothing
+        // after `=`, so a value that starts with a space is not taken.
+        for input in [
+            "MYSQL_PWD of the _PWD names (DB_PWD= keeps its value; PWD= is the working folder and stays)",
+            "Server=db1;Uid=sa; Pwd = see the vault entry",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+    }
 }
