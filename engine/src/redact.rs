@@ -4989,7 +4989,7 @@ mod tests {
         prefixes.extend((0..6).map(|n| "x".repeat(n)));
         for prefix in prefixes {
             let encoded = f_b11c_base64(format!("{prefix}{key}").as_bytes());
-            let cut = (prefix.len() * 4 + 2) / 3;
+            let cut = (prefix.len() * 4).div_ceil(3);
             let want = (format!("  tls.key: {}[REDACTED]\n", &encoded[..cut]), vec![("base64-private-key", 1)]);
             assert_eq!(text_of(&format!("  tls.key: {encoded}\n")), want, "{prefix:?}");
         }
