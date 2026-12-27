@@ -1154,8 +1154,8 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
         // `YamlSearch` finds what its regex finds.
         let yaml = if regex.as_str() == YAML_SECRET_BLOCK { YamlSearch::get() } else { None };
         while let Some(Found { whole, secret, resume, group }) = match yaml {
-            Some(yaml) => yaml.find_at(&text, at),
-            None => Found::at(regex, &text, at),
+            Some(yaml) => yaml.find_at(text, at),
+            None => Found::at(regex, text, at),
         } {
             // A `=>` value made only of Laravel validation rules is a rule
             // list, not a password (R1), and one cast type is a cast (B2);
