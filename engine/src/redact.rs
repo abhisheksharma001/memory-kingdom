@@ -4628,4 +4628,73 @@ mod tests {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
     }
+
+    /// Not a test. F-B11c's rule ids, in `RULES`' order.
+    const F_B11C: [&str; 8] = [
+        "base64-private-key", "azure-sas-signature", "docker-config-auth", "session-cookie", "jwk-private-key",
+        "aws-secret-access-key", "odbc-password", "name-value-secret",
+    ];
+
+    #[test]
+    fn f_b11c_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // The property `redact`'s search loop relies on (F-51.3b), for the
+        // eight F-B11c rules: a match that starts before a secret finds the
+        // same secret or none. Glued layouts of their fakes, with and
+        // without the term, give the same text and counts. Each fake's
+        // value passes the checks `redact_with` runs (a cookie's digit, a
+        // Docker `auth` of `user:password`), which the loop without the
+        // term does not run.
+        let rules = compile(RULES).expect("the rules compile");
+        let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", ";", ",", "'", "\"", "-", "é", "\\\"", "{", "}", "|"];
+        let mut changed = 0;
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 14_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(4) {
+                input.push_str(glue[g.below(glue.len())]);
+                input.push_str(&fake(F_B11C[g.below(F_B11C.len())], &g).0);
+            }
+            let (text, counts) = text_of(&input);
+            if text != input {
+                changed += 1;
+            }
+            assert_eq!((text, counts), redact_without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        assert!(changed >= 2900, "{changed}");
+    }
+
+    #[test]
+    fn f_b11c_a_value_between_two_of_the_same_shape_is_not_hidden() {
+        // F-B11a's lesson, for F-B11c's rules: two values of each new rule
+        // on one text, with a value of another listed rule between them,
+        // glued in turn by nothing, a space and a line break: none of the
+        // three may survive.
+        for rule in F_B11C {
+            for seed in 0..60u64 {
+                let g = Gen::new(seed * 37 + 1400);
+                let (first, first_secret) = fake(rule, &g);
+                let (second, second_secret) = fake(rule, &g);
+                let other = EXPECTED[g.below(EXPECTED.len())];
+                let (middle, middle_secret) = fake(other, &g);
+                let glue = ["", " ", "\n"][g.below(3)];
+                let input = format!("{first}{glue}{middle}{glue}{second}");
+                let out = text_of(&input).0;
+                for secret in [&first_secret, &middle_secret, &second_secret] {
+                    assert!(leaks(&out, secret).is_none(), "{rule} seed {seed} ({other}): {input:?} -> {out:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_wrapped_key_s_short_last_line_stays() {
+        // A key wrapped at 76 columns whose last line is shorter than 16
+        // characters keeps that line: it lies inside the base64 of the END
+        // line (25 bytes or more), so it holds none of the key.
+        let wrapped = f_b11c_base64(f_b11c_pem("PRIVATE KEY", 1299, 8).as_bytes());
+        let lines: Vec<&str> = wrapped.as_bytes().chunks(76).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+        let last = lines[lines.len() - 1];
+        assert!(last.len() < 16, "{}", last.len());
+        assert_eq!(text_of(&format!("{}\n", lines.join("\n"))), (format!("[REDACTED]\n{last}\n"), vec![("base64-private-key", 1)]));
+    }
 }
