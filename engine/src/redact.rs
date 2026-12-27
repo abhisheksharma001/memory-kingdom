@@ -812,6 +812,171 @@ const RULES: &[Rule] = &[
         id: "yaml-secret-block",
         pattern: YAML_SECRET_BLOCK,
     },
+    // F-B11c: a private key's PEM text written in base64, as a kubeconfig's
+    // `client-key-data` ("ClientKeyData contains PEM-encoded data from a
+    // client key file for TLS", https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/,
+    // read live 2026-12-27) and a TLS Secret's `tls.key` ("the `data` field
+    // to provide the base64 encoded certificate and private key",
+    // https://kubernetes.io/docs/concepts/configuration/secret/, read live
+    // 2026-12-27) hold it. The text starts `LS0tLS1CRUdJTi`, the base64 of
+    // `-----BEGIN `, and within 40 characters it holds the base64 of
+    // `PRIVATE KEY` at one of its three byte offsets (`UFJJVkFURSBLRV`,
+    // `BSSVZBVEUgS0VZ`, `QUklWQVRFIEtFW`), so every label `pem-private-key`
+    // takes is read and a certificate or a public key is not. The whole run
+    // goes, and the lines after it that hold only 16 or more base64
+    // characters (a tool that wraps base64 at 64 or 76 columns). A rule of
+    // its own, not a branch of `pem-private-key`, whose key lines F-B8's
+    // block marks read. Missed: a key in DER form (`MII…`) or in base64 of
+    // base64, and a last wrapped line shorter than 16 characters. Cost: a
+    // line of 16 or more letters and digits right after such a run goes
+    // with it.
+    Rule {
+        id: "base64-private-key",
+        pattern: r"LS0tLS1CRUdJTi[A-Za-z0-9+/]{0,40}?(?:UFJJVkFURSBLRV|BSSVZBVEUgS0VZ|QUklWQVRFIEtFW)[A-Za-z0-9+/]*(?:={1,2}|(?:\r?\n[ \t]*[A-Za-z0-9+/]{16,}={0,2}\r?(?m:$))*)",
+    },
+    // F-B11c: the signature of an Azure shared access signature, `sig=`
+    // ("The signature is a hash-based message authentication code (HMAC)
+    // that you compute over the string-to-sign and key by using the SHA256
+    // algorithm, and then encode by using Base64 encoding",
+    // https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas,
+    // read live 2026-12-27): a SHA-256 HMAC is 32 bytes, so its base64 is 43
+    // characters and one `=`, here with `+`, `/` and `=` written as URL
+    // escapes or not. The name `sig` stays. Not taken: a `sig=` value of
+    // any other length or alphabet (a hex digest, a short id), which other
+    // URLs carry. Cost: any other service's base64 SHA-256 HMAC under `sig=`
+    // goes too.
+    Rule {
+        id: "azure-sas-signature",
+        pattern: r"(?-u:\b)sig=(?P<s>(?:[A-Za-z0-9+/]|%2[BbFf]){43}(?:=|%3[Dd]))",
+    },
+    // F-B11c: a Docker `config.json` `auth` value. With no credential store,
+    // "Docker stores credentials in the `config.json` file in a
+    // base64-encoded format" (https://docs.docker.com/reference/cli/docker/login/,
+    // read live 2026-12-27); the CLI writes `base64(user + ":" + password)`
+    // (`encodeAuth` in cli/config/configfile/file.go at docker/cli
+    // ede7277a0524e07dde456de2366776e3cdcb31eb, read 2026-12-27), and the
+    // Kubernetes Secret page warns it "is obscured but not secret". The
+    // JSON member `"auth"` with a base64 value, its quotes escaped or not;
+    // the value goes only when it decodes to text with a `:` and no control
+    // character (`user_and_password`, checked in `redact_with`), so
+    // `"auth": "none"` stays and is not counted. Missed: npm's `_auth`, an
+    // `identitytoken`, and the YAML form.
+    Rule {
+        id: "docker-config-auth",
+        pattern: r#"\\?"auth\\?"[ \t]*:[ \t]*\\?"(?P<s>[A-Za-z0-9+/]{4,}={0,2})\\?""#,
+    },
+    // F-B11c: a session cookie under a web framework's default name, in a
+    // `Cookie:` or `Set-Cookie:` header, a URL or anywhere else: Django's
+    // `sessionid` (`SESSION_COOKIE_NAME` in django/conf/global_settings.py at
+    // django/django bb4be85f88aa6535bcebf2cf2f7ea5661d8b45b5, read
+    // 2026-12-27), PHP's `PHPSESSID` (https://www.php.net/manual/en/session.configuration.php,
+    // read live 2026-12-27), the Jakarta Servlet `JSESSIONID` cookie and
+    // `jsessionid` URL parameter (https://jakarta.ee/specifications/servlet/6.1/jakarta-servlet-spec-6.1,
+    // read live 2026-12-27), ASP.NET's `ASP.NET_SessionId`
+    // (https://learn.microsoft.com/en-us/dotnet/api/system.web.configuration.sessionstatesection.cookiename,
+    // read live 2026-12-27), express-session's `connect.sid` (its README at
+    // expressjs/session 0c0badc3596a839dfabc7f651eb312e7edd6be9f, read
+    // 2026-12-27), Laravel's `laravel_session` and `laravel-session`
+    // (config/session.php, branch 10.x and laravel/laravel
+    // a61022aaf79c999f26d5e3054ec5cd59d7cce6a2, read 2026-12-27) and Rails'
+    // `_<app>_session` (railties' configuration.rb at rails/rails
+    // c77b079c0b7480fa662e6afbffa124ed39c0730e, read 2026-12-27). Names in
+    // any letter case. The value is 16 or more cookie characters (RFC 6265
+    // section 4.1.1, https://www.rfc-editor.org/rfc/rfc6265.html, read live
+    // 2026-12-27, less `?`, `&`, quotes and brackets) with a digit in it
+    // (checked in `redact_with`): `sessionid=request.session.session_key`
+    // stays and is not counted. The name stays. Not taken: `session`,
+    // `session_id`, `sid` and other names, which name many things that are
+    // not cookies; a Laravel cookie named after its app; a quoted value.
+    Rule {
+        id: "session-cookie",
+        pattern: r"(?-u:\b)(?i:sessionid|phpsessid|jsessionid|asp\.net_sessionid|connect\.sid|laravel[_-]session|_[a-z0-9_]*_session)=(?P<s>[A-Za-z0-9!#$%*+./:=@^_|~-]{16,})",
+    },
+    // F-B11c: a JSON Web Key's private members, `d`, `p`, `q`, `dp`, `dq`,
+    // `qi` (RSA and EC, https://www.rfc-editor.org/rfc/rfc7518.html, read
+    // live 2026-12-27; OKP, https://www.rfc-editor.org/rfc/rfc8037.html,
+    // read live 2026-12-27: "The parameter "d" MUST be present for private
+    // keys") and a symmetric key's `k` (RFC 7518 section 6.4), each a
+    // base64url string of 16 or more characters, when a `"kty"` member
+    // ("identifies the cryptographic algorithm family",
+    // https://www.rfc-editor.org/rfc/rfc7517.html, read live 2026-12-27) is
+    // in the same object: in the text between the same two braces, before
+    // or after them, quotes escaped or not. One match takes every such
+    // member on one side of `"kty"`, from the first value to the last (so a
+    // public member between two private ones, as `e` and `n` in a key with
+    // its members sorted by name, goes too), as the search after a match
+    // (F-51.3b) would skip the others. Missed: a JWK written with unquoted
+    // names (a JavaScript object) or as YAML, the `oth` members of a
+    // multi-prime RSA key (in braces of their own), and a value in base64
+    // with `+`, `/` or `=`. Cost: a `"d"`-named string of 16 or more
+    // base64url characters inside an object that also has `"kty"`.
+    Rule {
+        id: "jwk-private-key",
+        pattern: concat!(
+            r#"\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?P<s>[A-Za-z0-9_-]{16,}"#,
+            r#"(?:\\?"[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"[A-Za-z0-9_-]{16,})*)"#,
+            r#"\\?"[^{}]*?\\?"kty\\?"[ \t\r\n]*:"#,
+            r#"|\\?"kty\\?"[ \t\r\n]*:[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?P<t>[A-Za-z0-9_-]{16,}"#,
+            r#"(?:\\?"[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"[A-Za-z0-9_-]{16,})*)\\?""#,
+        ),
+    },
+    // F-B11c: an AWS secret access key beside its access key id, as the
+    // console's `.csv` file holds them ("The `.csv` file must contain the
+    // following headers": User Name, Access key ID, Secret access key,
+    // https://docs.aws.amazon.com/cli/latest/userguide/cli-authentication-user.html,
+    // read live 2026-12-27): the id (`AKIA` or `ASIA` and 16 more), then a
+    // `,`, `;`, tab or `|`, then 40 characters of letters, digits, `/` and
+    // `+` (the example secret on https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html,
+    // read live 2026-12-27, is 40 such characters) that no such character
+    // or `=` follows. `aws-access-key-id` still takes the id. A rule of its
+    // own: its match starts at the id, 21 or more bytes before its secret.
+    // Missed: a secret with no id on its line (a header line alone does
+    // not mark it). Cost: an id followed by any other 40-character run of
+    // that alphabet (a hex digest).
+    Rule {
+        id: "aws-secret-access-key",
+        pattern: r#"(?-u:\b)(?:AKIA|ASIA)[A-Z0-9]{16}["']?[ \t]*[,;\t|][ \t]*["']?(?P<s>[A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+=]|\z)"#,
+    },
+    // F-B11c (from F-B11b's attack round): an ODBC connection string's
+    // password, `…;PWD=<value>;` (`PWD` is "The password corresponding to
+    // the user ID", and "attribute-keyword is not case-sensitive",
+    // https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqldriverconnect-function,
+    // read live 2026-12-27): after a `;`, the value in braces (with `}}`
+    // for a `}` inside), or bare up to the next `;`, quote or line end. A
+    // bare value may not start with `$`, `/` or `~`, so a shell's
+    // `;PWD=/srv` or `;PWD=$HOME` stays. Missed: a string that starts with
+    // `PWD=` (no `;` before it). Cost: any other `;pwd=` setting, as a
+    // shell's `; PWD=dir cmd` (the `dir cmd` goes). ADO.NET's `Password=`
+    // was already taken by `secret-assignment`.
+    Rule {
+        id: "odbc-password",
+        pattern: r#";[ \t]*(?i:pwd)[ \t]*=[ \t]*(?P<s>\{(?:[^}\n]|\}\})*\}|[^;\s'"{$/~][^;\r\n'"]*)"#,
+    },
+    // F-B11b's senior review, its minor 8, and F-51.8b's known leak: a
+    // secret-named variable written as a name and a value (a Kubernetes
+    // container's `env` list: `name`, then `value`, "the value of the
+    // environment variable", https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/,
+    // read live 2026-12-27; an ECS task definition's `environment` has the
+    // same members). YAML: `name: <secret name>` (after `- ` or not), then
+    // `value: <value>` on the next line, the value quoted or bare (a bare
+    // one may not start with `$`, `[`, `{` or a YAML indicator); JSON:
+    // `"name": "<secret name>", "value": "<value>"`, quotes escaped or not,
+    // across lines too. The names are `secret-assignment`'s (`secret_name!`)
+    // in any letter case. A rule of its own: its match starts a line before
+    // its secret. Missed: `value` written before `name`, another member
+    // between them, a block (`value: |`), and the pair as a structured tool
+    // result's members (the recorder sees two strings; F-51.8b). Cost: a
+    // secret-word name that holds no secret (`TOKEN_TTL`, as for
+    // `secret-assignment`).
+    Rule {
+        id: "name-value-secret",
+        pattern: concat!(
+            r#"(?-u:\b)name:[ \t]*(?:"(?i:"#, secret_name!(), r#")"|'(?i:"#, secret_name!(), r#")'|(?i:"#, secret_name!(), r#"))[ \t]*\r?\n[ \t]*value:[ \t]*"#,
+            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"'<\[{$\\`|>&*!#%@][^\s"']*))"#,
+            r#"|\\?"name\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?i:"#, secret_name!(), r#")\\?"[ \t\r\n]*,[ \t\r\n]*\\?"value\\?"[ \t\r\n]*:[ \t\r\n]*"#,
+            r#"(?:"(?P<v>[^"\n]+)"|\\"(?P<a>"#, escaped_value!(), r#")\\")"#,
+        ),
+    },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
@@ -877,12 +1042,19 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             let rule_list = *id == "secret-assignment"
                 && matches!(group, "b" | "c" | "d")
                 && (validation_rules(&text[secret.0..secret.1]) || cast(&text[secret.0..secret.1]) || brokers(&text[whole.0..secret.0]));
-            if !rule_list {
+            // F-B11c: a session cookie's value with no digit is a name in
+            // code (`sessionid=request.session.session_key`), and a Docker
+            // `auth` value that is not base64 of `user:password` is not a
+            // credential. Neither is removed or counted.
+            let kept = rule_list
+                || (*id == "session-cookie" && !text[secret.0..secret.1].bytes().any(|byte| byte.is_ascii_digit()))
+                || (*id == "docker-config-auth" && !user_and_password(&text[secret.0..secret.1]));
+            if !kept {
                 spans.push(secret);
             }
             // Count each secret once: a match whose secret ends at or before
             // the end of one already counted is not counted.
-            if !rule_list && secret.1 > counted_to {
+            if !kept && secret.1 > counted_to {
                 found += 1;
                 counted_to = secret.1;
             }
@@ -995,6 +1167,35 @@ fn brokers(head: &str) -> bool {
     let name = head.rsplit_once("=>").map_or("", |(name, _)| name).trim_end_matches([' ', '\t', '"', '\'', '\\']);
     let start = name.len() - name.bytes().rev().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')).count();
     name[start..].eq_ignore_ascii_case("passwords")
+}
+
+/// Whether `value` is padded base64 (RFC 4648 section 4) of text that holds
+/// a `:` and no control character: the `user:password` Docker's `auth`
+/// holds (F-B11c).
+fn user_and_password(value: &str) -> bool {
+    if value.len() % 4 != 0 {
+        return false;
+    }
+    let mut decoded = Vec::with_capacity(value.len() / 4 * 3);
+    let (mut bits, mut held) = (0u32, 0u32);
+    for byte in value.trim_end_matches('=').bytes() {
+        let six = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return false,
+        };
+        bits = (bits << 6) | u32::from(six);
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            decoded.push((bits >> held) as u8);
+            bits &= (1 << held) - 1;
+        }
+    }
+    std::str::from_utf8(&decoded).is_ok_and(|text| text.contains(':') && !text.chars().any(char::is_control))
 }
 
 /// `yaml-secret-block`'s search (S1, attack round 2026-12-25). Searched
