@@ -1175,7 +1175,7 @@ fn brokers(head: &str) -> bool {
 /// a `:` and no control character: the `user:password` Docker's `auth`
 /// holds (F-B11c).
 fn user_and_password(value: &str) -> bool {
-    if value.len() % 4 != 0 {
+    if !value.len().is_multiple_of(4) {
         return false;
     }
     let mut decoded = Vec::with_capacity(value.len() / 4 * 3);
