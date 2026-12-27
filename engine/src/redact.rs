@@ -853,16 +853,30 @@ const RULES: &[Rule] = &[
     // label `pem-private-key` takes is read and a certificate or a public
     // key is not. The text before the key stays, with the one character
     // that mixes its last byte with the key's first; from there the whole
-    // run goes, and the lines after it that hold only 16 or more base64
-    // characters (a tool that wraps base64 at 64 or 76 columns). A rule of
-    // its own, not a branch of `pem-private-key`, whose key lines F-B8's
-    // block marks read. Missed: a key in DER form (`MII…`) or in base64 of
-    // base64, and a last wrapped line shorter than 16 characters. Cost: a
-    // line of 16 or more letters and digits right after such a run goes
-    // with it.
+    // run goes. A tool that wraps base64 (GNU `base64` at 76 columns,
+    // `openssl base64` at 64) can break a line anywhere in the run, inside
+    // the base64 of the BEGIN line too when other text comes first, so the
+    // rule reads a copy of the text in which a wrapped run is one line
+    // (`Unwrapped`, senior review B1, 2026-12-27): a line break is left
+    // out when the character before it is a base64 character and the next
+    // line holds only 16 or more base64 characters, after spaces or tabs,
+    // then up to two `=`. The pattern's last group reads the same lines
+    // when the pattern runs alone, and in the copy a line after one that
+    // ends in `=`; it ends a line at a `\r` as the copy does, so both end a
+    // match at the same byte. A rule of its own, not a branch of
+    // `pem-private-key`, whose key lines F-B8's block marks read. Missed: a
+    // key in DER form (`MII…`) or in base64 of base64; a last wrapped line
+    // shorter than 16 characters (it lies in the END line's base64); and,
+    // when a break falls in the BEGIN line's base64, wrapped lines that
+    // start with anything but spaces or tabs (a diff's `+`, `cat -n`'s
+    // number), lines shorter than 16 characters, and breaks written as
+    // `\n` inside one quoted string
+    // (`f_b11c_review_a_wrapped_key_behind_a_line_prefix_or_in_short_lines_is_missed`).
+    // Cost: a line of 16 or more letters and digits right after such a run
+    // goes with it, after a line that ends in `=` too.
     Rule {
         id: "base64-private-key",
-        pattern: r"(?:LS0tLS1CRUdJTi|0tLS0tQkVHSU4g|tLS0tLUJFR0lOI)[A-Za-z0-9+/]{0,40}?(?:UFJJVkFURSBLRV|BSSVZBVEUgS0VZ|QUklWQVRFIEtFW)[A-Za-z0-9+/]*(?:={1,2}|(?:\r?\n[ \t]*[A-Za-z0-9+/]{16,}={0,2}\r?(?m:$))*)",
+        pattern: r"(?:LS0tLS1CRUdJTi|0tLS0tQkVHSU4g|tLS0tLUJFR0lOI)[A-Za-z0-9+/]{0,40}?(?:UFJJVkFURSBLRV|BSSVZBVEUgS0VZ|QUklWQVRFIEtFW)[A-Za-z0-9+/]*={0,2}(?:\r?\n[ \t]*[A-Za-z0-9+/]{16,}={0,2}(?mR:$))*",
     },
     // F-B11c: the signature of an Azure shared access signature, `sig=`
     // ("The signature is a hash-based message authentication code (HMAC)
@@ -1108,6 +1122,11 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
     // they overlap or touch, and each merged span is replaced once.
     let mut spans: Vec<(usize, usize)> = Vec::new();
     for (id, regex) in rules {
+        // `base64-private-key` reads a copy of the text in which a wrapped
+        // base64 run is one line (`Unwrapped`, senior review B1), and its
+        // spans are put back in the text's places.
+        let unwrapped = if *id == "base64-private-key" { Unwrapped::of(&text) } else { None };
+        let text: &str = unwrapped.as_ref().map_or(&text, |copy| &copy.text);
         let mut found = 0;
         let (mut at, mut reach) = (0, 0);
         let mut counted_to = 0;
@@ -1134,7 +1153,7 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
                 || (*id == "session-cookie" && !text[secret.0..secret.1].bytes().any(|byte| byte.is_ascii_digit()))
                 || (*id == "docker-config-auth" && !user_and_password(&text[secret.0..secret.1]));
             if !kept {
-                spans.push(secret);
+                spans.push(unwrapped.as_ref().map_or(secret, |copy| copy.span(secret)));
             }
             // Count each secret once: a match whose secret ends at or before
             // the end of one already counted is not counted.
@@ -1281,6 +1300,65 @@ fn user_and_password(value: &str) -> bool {
         }
     }
     std::str::from_utf8(&decoded).is_ok_and(|text| text.contains(':') && !text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')))
+}
+
+/// `base64-private-key`'s copy of a text (senior review B1, 2026-12-27).
+/// A line break, with a `\r` before it and the spaces and tabs after it,
+/// is left out when the character before it is a base64 character and the
+/// next line holds only 16 or more base64 characters and then up to two
+/// `=`, so base64 wrapped at any width of 16 or more reads as one line
+/// wherever a break falls. Only ASCII is left out, so the copy is UTF-8
+/// and a character boundary in it is one in the text.
+struct Unwrapped {
+    text: String,
+    /// Where each break left out was in `text`, and the bytes left out up
+    /// to it and with it.
+    cuts: Vec<(usize, usize)>,
+}
+
+impl Unwrapped {
+    /// The copy, or `None` when no break is left out.
+    fn of(text: &str) -> Option<Unwrapped> {
+        let base64 = |byte: &u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/');
+        let bytes = text.as_bytes();
+        let mut breaks = Vec::new();
+        for (line_feed, _) in text.match_indices('\n') {
+            let start = if line_feed > 0 && bytes[line_feed - 1] == b'\r' { line_feed - 1 } else { line_feed };
+            if start == 0 || !base64(&bytes[start - 1]) {
+                continue;
+            }
+            let line = &bytes[line_feed + 1..];
+            let indent = line.iter().take_while(|byte| matches!(byte, b' ' | b'\t')).count();
+            let run = line[indent..].iter().take_while(|byte| base64(byte)).count();
+            let padding = line[indent + run..].iter().take(2).take_while(|byte| **byte == b'=').count();
+            if run >= 16 && matches!(&line[indent + run + padding..], [] | [b'\n' | b'\r', ..]) {
+                breaks.push((start, line_feed + 1 + indent));
+            }
+        }
+        if breaks.is_empty() {
+            return None;
+        }
+        let (mut copy, mut cuts) = (String::with_capacity(text.len()), Vec::with_capacity(breaks.len()));
+        let (mut from, mut left_out) = (0, 0);
+        for (start, end) in breaks {
+            copy.push_str(&text[from..start]);
+            left_out += end - start;
+            cuts.push((copy.len(), left_out));
+            from = end;
+        }
+        copy.push_str(&text[from..]);
+        Some(Unwrapped { text: copy, cuts })
+    }
+
+    /// A byte range of the copy as one of the text: a start at a break
+    /// left out goes after it, an end there before it.
+    fn span(&self, (start, end): (usize, usize)) -> (usize, usize) {
+        let left_out = |at: usize, with_it: bool| {
+            let cuts = self.cuts.partition_point(|&(cut, _)| cut < at || (with_it && cut == at));
+            cuts.checked_sub(1).map_or(0, |last| self.cuts[last].1)
+        };
+        (start + left_out(start, true), end + left_out(end, false))
+    }
 }
 
 /// `yaml-secret-block`'s search (S1, attack round 2026-12-25). Searched
