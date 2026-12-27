@@ -949,17 +949,30 @@ const RULES: &[Rule] = &[
     // following headers": User Name, Access key ID, Secret access key,
     // https://docs.aws.amazon.com/cli/latest/userguide/cli-authentication-user.html,
     // read live 2026-12-27): the id (`AKIA` or `ASIA` and 16 more), then a
-    // `,`, `;`, tab or `|`, then 40 characters of letters, digits, `/` and
-    // `+` (the example secret on https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html,
+    // `,`, `;`, tab, `|` or `:` (s3fs's password file is
+    // `ACCESS_KEY_ID:SECRET_ACCESS_KEY`, its README at
+    // https://raw.githubusercontent.com/s3fs-fuse/s3fs-fuse/master/README.md,
+    // read live 2026-12-27), or one ISO 8601 time between tabs or spaces,
+    // then 40 characters of letters, digits, `/` and `+` (the example
+    // secret on https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html,
     // read live 2026-12-27, is 40 such characters) that no such character
-    // or `=` follows. `aws-access-key-id` still takes the id. A rule of its
-    // own: its match starts at the id, 21 or more bytes before its secret.
-    // Missed: a secret with no id on its line (a header line alone does
-    // not mark it). Cost: an id followed by any other 40-character run of
-    // that alphabet (a hex digest).
+    // or `=` follows. The time is for the AWS CLI's text output: "The
+    // columns are sorted alphabetically by the corresponding key names of
+    // the underlying JSON object" (https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-output-format.html,
+    // read live 2026-12-27; `sorted(item_dict.items())` in awscli/text.py at
+    // aws/aws-cli 2c1e118978d07f4fa9ac5306cad9f29c907df6f3, read
+    // 2026-12-27), so `iam create-access-key` writes `AccessKeyId`,
+    // `CreateDate`, `SecretAccessKey`, and `sts assume-role` writes
+    // `AccessKeyId`, `Expiration`, `SecretAccessKey`. `aws-access-key-id`
+    // still takes the id. A rule of its own: its match starts at the id, 21
+    // or more bytes before its secret. Missed: a secret with no id on its
+    // line, as the CLI's table output writes the two on different rows (a
+    // header line alone does not mark it), and an id and secret with other
+    // text between them. Cost: an id followed by any other 40-character run
+    // of that alphabet (a hex digest).
     Rule {
         id: "aws-secret-access-key",
-        pattern: r#"(?-u:\b)(?:AKIA|ASIA)[A-Z0-9]{16}["']?[ \t]*[,;\t|][ \t]*["']?(?P<s>[A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+=]|\z)"#,
+        pattern: r#"(?-u:\b)(?:AKIA|ASIA)[A-Z0-9]{16}["']?(?:[ \t]*[,;\t|:][ \t]*|[ \t]+[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?[ \t]+)["']?(?P<s>[A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+=]|\z)"#,
     },
     // F-B11c (from F-B11b's attack round): an ODBC connection string's
     // password, `…;PWD=<value>;` (`PWD` is "The password corresponding to
