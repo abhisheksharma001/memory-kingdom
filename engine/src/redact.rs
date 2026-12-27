@@ -4326,4 +4326,203 @@ mod tests {
         let near = "<label><input name=\"password\" type=\"password\"> Show password</label>";
         assert_eq!(text_of(near), (near.to_string(), vec![]));
     }
+
+    /// Not a test. Standard base64 with padding (RFC 4648 section 4), so
+    /// F-B11c's encoded keys and `auth` values are built at test time.
+    fn f_b11c_base64(bytes: &[u8]) -> String {
+        bytes
+            .chunks(3)
+            .flat_map(|chunk| {
+                let n = chunk.iter().fold(0u32, |acc, b| (acc << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+                (0..4).map(move |i| if i <= chunk.len() { BASE64.as_bytes()[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' })
+            })
+            .collect()
+    }
+
+    /// Not a test. A made-up PEM block: `label`, then `lines` lines of 64
+    /// base64 characters.
+    fn f_b11c_pem(label: &str, seed: u64, lines: usize) -> String {
+        let g = Gen::new(seed);
+        let body: Vec<String> = (0..lines).map(|_| g.text(BASE64, 64)).collect();
+        format!("-----BEGIN {label}-----\n{}\n-----END {label}-----\n", body.join("\n"))
+    }
+
+    #[test]
+    fn f_b11c_a_kubeconfig_s_client_key_data_goes() {
+        // A kubeconfig's `client-key-data` is a client key's PEM text in
+        // base64, for every label `pem-private-key` reads; the certificate
+        // beside it stays.
+        let cert = f_b11c_base64(f_b11c_pem("CERTIFICATE", 1201, 4).as_bytes());
+        for label in ["RSA PRIVATE KEY", "EC PRIVATE KEY", "PRIVATE KEY", "ENCRYPTED PRIVATE KEY", "OPENSSH PRIVATE KEY", "DSA PRIVATE KEY", "PGP PRIVATE KEY BLOCK"] {
+            let key = f_b11c_base64(f_b11c_pem(label, 1202, 6).as_bytes());
+            let input = format!("users:\n- name: admin\n  user:\n    client-certificate-data: {cert}\n    client-key-data: {key}\n");
+            let want = format!("users:\n- name: admin\n  user:\n    client-certificate-data: {cert}\n    client-key-data: [REDACTED]\n");
+            assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{label}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_secret_s_tls_key_goes_in_every_layout() {
+        let cert = f_b11c_base64(f_b11c_pem("CERTIFICATE", 1211, 4).as_bytes());
+        let key = f_b11c_base64(f_b11c_pem("PRIVATE KEY", 1212, 10).as_bytes());
+        // `kubectl get secret -o yaml` and `-o json`, and a generic
+        // Secret made from a key file (`--from-file=id_ed25519`).
+        let ssh = f_b11c_base64(f_b11c_pem("OPENSSH PRIVATE KEY", 1213, 6).as_bytes());
+        for (input, secret) in [
+            (format!("apiVersion: v1\ndata:\n  tls.crt: {cert}\n  tls.key: {key}\nkind: Secret\ntype: kubernetes.io/tls\n"), &key),
+            (format!("{{\n    \"data\": {{\n        \"tls.crt\": \"{cert}\",\n        \"tls.key\": \"{key}\"\n    }}\n}}"), &key),
+            (format!("data:\n  id_ed25519: {ssh}\ntype: Opaque\n"), &ssh),
+        ] {
+            assert_eq!(text_of(&input), (input.replace(secret.as_str(), "[REDACTED]"), vec![("base64-private-key", 1)]), "{input:?}");
+        }
+        // Wrapped at 76 columns, as GNU base64 writes it: the whole run
+        // goes, its last line too when it holds 16 or more characters.
+        let lines: Vec<&str> = key.as_bytes().chunks(76).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+        assert!(lines.len() > 3 && lines[lines.len() - 1].len() >= 16, "{}", lines[lines.len() - 1].len());
+        let input = format!("$ base64 tls.key\n{}\n$ ls\n", lines.join("\n"));
+        assert_eq!(text_of(&input), ("$ base64 tls.key\n[REDACTED]\n$ ls\n".to_string(), vec![("base64-private-key", 1)]));
+    }
+
+    #[test]
+    fn f_b11c_a_sas_signature_goes_and_the_rest_of_the_url_stays() {
+        // A SHA-256 HMAC in base64: 43 characters and `=`, here with a `+`
+        // and a `/`, written URL-escaped or not.
+        let g = Gen::new(1220);
+        let raw = format!("{}+{}/=", g.text(BASE64, 20), g.text(BASE64, 21));
+        let escaped = raw.replace('+', "%2B").replace('/', "%2F").replace('=', "%3D");
+        for (before, sig, after) in [
+            ("https://acct1.blob.core.windows.net/files/report.csv?sp=r&st=2026-12-27T01:00:00Z&se=2026-12-28T01:00:00Z&spr=https&sv=2022-11-02&sr=b&sig=", &escaped, ""),
+            ("curl 'https://acct1.blob.core.windows.net/files?sv=2022-11-02&sig=", &escaped, "&se=2026-12-28T01%3A00%3A00Z&sp=rl&restype=container'"),
+            ("SharedAccessSignature sr=https%3A%2F%2Fns1.servicebus.windows.net%2F&sig=", &raw, "&se=1798761600&skn=RootManageSharedAccessKey"),
+            ("BlobEndpoint=https://acct1.blob.core.windows.net/;SharedAccessSignature=sv=2022-11-02&ss=b&srt=sco&sp=rl&se=2026-12-28T01:00:00Z&sig=", &escaped, ""),
+        ] {
+            let input = format!("{before}{sig}{after}");
+            assert_eq!(text_of(&input), (format!("{before}[REDACTED]{after}"), vec![("azure-sas-signature", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_docker_config_auth_goes() {
+        let auth = f_b11c_base64(format!("ci-bot:{}", made_up(1230)).as_bytes());
+        // A password past ASCII still decodes to text with a `:`.
+        let wide = f_b11c_base64("deploy:pässwörd-1230".as_bytes());
+        for (input, secret) in [
+            (format!("{{\"auths\":{{\"registry.example.test\":{{\"auth\":\"{auth}\"}}}}}}"), &auth),
+            (format!("{{\n\t\"auths\": {{\n\t\t\"https://index.docker.io/v1/\": {{\n\t\t\t\"auth\": \"{auth}\"\n\t\t}}\n\t}}\n}}"), &auth),
+            (format!("{{\\\"auths\\\":{{\\\"ghcr.io\\\":{{\\\"auth\\\":\\\"{auth}\\\"}}}}}}"), &auth),
+            (format!("{{\"auths\": {{\"r.example.test\": {{\"auth\": \"{wide}\"}}}}}}"), &wide),
+        ] {
+            assert_eq!(text_of(&input), (input.replace(secret.as_str(), "[REDACTED]"), vec![("docker-config-auth", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_session_cookie_goes_and_its_name_stays() {
+        let v = format!("{}7", made_up(1240));
+        for name in ["sessionid", "PHPSESSID", "JSESSIONID", "ASP.NET_SessionId", "connect.sid", "laravel_session", "laravel-session", "_shop_session", "__Host-sessionid"] {
+            for (before, after) in [("Cookie: theme=dark; ", "; lang=en"), ("Set-Cookie: ", "; Path=/; HttpOnly"), ("curl -b '", "' https://app.example.test/")] {
+                let input = format!("{before}{name}={v}{after}");
+                assert_eq!(text_of(&input), (format!("{before}{name}=[REDACTED]{after}"), vec![("session-cookie", 1)]), "{input:?}");
+            }
+        }
+        // The Servlet URL parameter, and the values Rails and express-session
+        // write (URL escapes, `--`, `.`).
+        for (before, value, after) in [
+            ("GET /shop/cart;jsessionid=", format!("{}0A1B", made_up(1241).to_uppercase()), "?page=2 HTTP/1.1"),
+            ("Cookie: _shop_session=", format!("{}%3D%3D--0a1b2c3d4e5f", made_up(1242)), ""),
+            ("Cookie: connect.sid=", format!("s%3A{}.{}", made_up(1243), made_up(1244)), "; theme=dark"),
+        ] {
+            let input = format!("{before}{value}{after}");
+            assert_eq!(text_of(&input), (format!("{before}[REDACTED]{after}"), vec![("session-cookie", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_jwk_s_private_members_go_and_its_public_ones_stay() {
+        let g = Gen::new(1250);
+        let b = |n: usize| g.text(URLSAFE, n);
+        let (x, y, d) = (b(43), b(43), b(43));
+        // EC in RFC 7517 appendix A.2's member order; OKP as RFC 8037's
+        // example lays it out; a symmetric key's `k`; inside a JSON string.
+        for input in [
+            format!("{{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"{x}\",\"y\":\"{y}\",\"d\":\"{d}\",\"use\":\"enc\",\"kid\":\"1\"}}"),
+            format!("{{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\n\"d\":\"{d}\",\n\"x\":\"{x}\"}}"),
+            format!("{{\n  \"kty\": \"oct\",\n  \"k\": \"{d}\",\n  \"alg\": \"HS256\"\n}}"),
+            format!("\"{{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"d\\\":\\\"{d}\\\",\\\"x\\\":\\\"{x}\\\"}}\""),
+        ] {
+            assert_eq!(text_of(&input), (input.replace(&d, "[REDACTED]"), vec![("jwk-private-key", 1)]), "{input:?}");
+        }
+        // RSA: in the RFC's order the private members run from `d` to `qi`
+        // and go as one secret; sorted by name (`jq -S`), `kty` falls
+        // between them, so the members before it and those after it are two.
+        let (n, rd, p, q, dp, dq, qi) = (b(86), b(86), b(43), b(43), b(43), b(43), b(43));
+        let rfc = format!("{{\"kty\":\"RSA\",\"n\":\"{n}\",\"e\":\"AQAB\",\"d\":\"{rd}\",\"p\":\"{p}\",\"q\":\"{q}\",\"dp\":\"{dp}\",\"dq\":\"{dq}\",\"qi\":\"{qi}\",\"alg\":\"RS256\",\"kid\":\"2011-04-29\"}}");
+        let want = format!("{{\"kty\":\"RSA\",\"n\":\"{n}\",\"e\":\"AQAB\",\"d\":\"[REDACTED]\",\"alg\":\"RS256\",\"kid\":\"2011-04-29\"}}");
+        assert_eq!(text_of(&rfc), (want, vec![("jwk-private-key", 1)]));
+        let sorted = format!("{{\"d\":\"{rd}\",\"dp\":\"{dp}\",\"dq\":\"{dq}\",\"e\":\"AQAB\",\"kty\":\"RSA\",\"n\":\"{n}\",\"p\":\"{p}\",\"q\":\"{q}\",\"qi\":\"{qi}\"}}");
+        let want = format!("{{\"d\":\"[REDACTED]\",\"e\":\"AQAB\",\"kty\":\"RSA\",\"n\":\"{n}\",\"p\":\"[REDACTED]\"}}");
+        assert_eq!(text_of(&sorted), (want, vec![("jwk-private-key", 2)]));
+        // A key set of two private keys.
+        let d2 = b(43);
+        let set = format!("{{\"keys\":[{{\"kty\":\"EC\",\"d\":\"{d}\",\"x\":\"{x}\"}},{{\"kty\":\"OKP\",\"d\":\"{d2}\",\"x\":\"{y}\"}}]}}");
+        let want = format!("{{\"keys\":[{{\"kty\":\"EC\",\"d\":\"[REDACTED]\",\"x\":\"{x}\"}},{{\"kty\":\"OKP\",\"d\":\"[REDACTED]\",\"x\":\"{y}\"}}]}}");
+        assert_eq!(text_of(&set), (want, vec![("jwk-private-key", 2)]));
+    }
+
+    #[test]
+    fn f_b11c_an_aws_secret_beside_its_id_goes() {
+        let g = Gen::new(1260);
+        let id = format!("AKIA{}", g.text(UPPER, 16));
+        let secret = format!("{}/{}+{}", g.text(BASE64, 13), g.text(BASE64, 13), g.text(BASE64, 12));
+        for (input, want) in [
+            (format!("Access key ID,Secret access key\n{id},{secret}\n"), "Access key ID,Secret access key\n[REDACTED],[REDACTED]\n".to_string()),
+            (
+                format!("User name,Password,Access key ID,Secret access key,Console login link\nci-bot,,{id},{secret},https://123456789012.signin.aws.amazon.com/console"),
+                "User name,Password,Access key ID,Secret access key,Console login link\nci-bot,,[REDACTED],[REDACTED],https://123456789012.signin.aws.amazon.com/console".to_string(),
+            ),
+            (format!("{id}\t{secret}"), "[REDACTED]\t[REDACTED]".to_string()),
+            (format!("\"{id}\",\"{secret}\""), "\"[REDACTED]\",\"[REDACTED]\"".to_string()),
+            (format!("| {id} | {secret} |"), "| [REDACTED] | [REDACTED] |".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("aws-access-key-id", 1), ("aws-secret-access-key", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_an_odbc_password_goes() {
+        let v = made_up(1270);
+        for (input, want) in [
+            (
+                format!("Driver={{ODBC Driver 18 for SQL Server}};Server=tcp:db.example.test,1433;Database=app;Uid=sa;Pwd={v};Encrypt=yes;"),
+                "Driver={ODBC Driver 18 for SQL Server};Server=tcp:db.example.test,1433;Database=app;Uid=sa;Pwd=[REDACTED];Encrypt=yes;".to_string(),
+            ),
+            (format!("DRIVER={{SQL Server}};SERVER=db1;UID=sa;PWD={{{v};x}}}}y}};APP=x"), "DRIVER={SQL Server};SERVER=db1;UID=sa;PWD=[REDACTED];APP=x".to_string()),
+            (format!("dsn=reports; uid=app; pwd = {v}"), "dsn=reports; uid=app; pwd = [REDACTED]".to_string()),
+            (format!("pyodbc.connect(\"DSN=reports;UID=app;PWD={v}\")"), "pyodbc.connect(\"DSN=reports;UID=app;PWD=[REDACTED]\")".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("odbc-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_secret_named_env_pair_goes_and_other_pairs_stay() {
+        let v = made_up(1280);
+        for (input, want) in [
+            (
+                format!("    env:\n    - name: DB_PASSWORD\n      value: {v}\n    - name: LOG_LEVEL\n      value: debug\n"),
+                "    env:\n    - name: DB_PASSWORD\n      value: [REDACTED]\n    - name: LOG_LEVEL\n      value: debug\n".to_string(),
+            ),
+            (format!("- name: \"API_KEY\"\n  value: \"{v}\"\n"), "- name: \"API_KEY\"\n  value: \"[REDACTED]\"\n".to_string()),
+            (format!("- name: github_token\n  value: '{v}'\n"), "- name: github_token\n  value: '[REDACTED]'\n".to_string()),
+            (format!("\"env\":[{{\"name\":\"GITHUB_TOKEN\",\"value\":\"{v}\"}}]"), "\"env\":[{\"name\":\"GITHUB_TOKEN\",\"value\":\"[REDACTED]\"}]".to_string()),
+            (
+                format!("\"env\": [\n    {{\n        \"name\": \"DB_PASSWORD\",\n        \"value\": \"{v}\"\n    }}\n]"),
+                "\"env\": [\n    {\n        \"name\": \"DB_PASSWORD\",\n        \"value\": \"[REDACTED]\"\n    }\n]".to_string(),
+            ),
+            (format!("\"environment\": [{{\"name\": \"API_SECRET\", \"value\": \"{v}\"}}, {{\"name\": \"REGION\", \"value\": \"eu-west-1\"}}]"), "\"environment\": [{\"name\": \"API_SECRET\", \"value\": \"[REDACTED]\"}, {\"name\": \"REGION\", \"value\": \"eu-west-1\"}]".to_string()),
+            (format!("{{\\\"name\\\":\\\"DB_PASSWORD\\\",\\\"value\\\":\\\"{v}\\\"}}"), "{\\\"name\\\":\\\"DB_PASSWORD\\\",\\\"value\\\":\\\"[REDACTED]\\\"}".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("name-value-secret", 1)]), "{input:?}");
+        }
+    }
 }
