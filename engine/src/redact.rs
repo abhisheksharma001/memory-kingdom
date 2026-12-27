@@ -941,7 +941,9 @@ const RULES: &[Rule] = &[
     // password, `…;PWD=<value>;` (`PWD` is "The password corresponding to
     // the user ID", and "attribute-keyword is not case-sensitive",
     // https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqldriverconnect-function,
-    // read live 2026-12-27): after a `;`, the value in braces (with `}}`
+    // read live 2026-12-27): after a `;`, the value right after `=` (the
+    // grammar's `attribute-keyword=attribute-value`; a value after a space
+    // is prose, as `; PWD= is the working folder`), in braces (with `}}`
     // for a `}` inside), or bare up to the next `;`, quote or line end. A
     // bare value may not start with `$`, `/` or `~`, so a shell's
     // `;PWD=/srv` or `;PWD=$HOME` stays. Missed: a string that starts with
@@ -950,7 +952,7 @@ const RULES: &[Rule] = &[
     // was already taken by `secret-assignment`.
     Rule {
         id: "odbc-password",
-        pattern: r#";[ \t]*(?i:pwd)[ \t]*=[ \t]*(?P<s>\{(?:[^}\n]|\}\})*\}|[^;\s'"{$/~][^;\r\n'"]*)"#,
+        pattern: r#";[ \t]*(?i:pwd)[ \t]*=(?P<s>\{(?:[^}\n]|\}\})*\}|[^;\s'"{$/~][^;\r\n'"]*)"#,
     },
     // F-B11b's senior review, its minor 8, and F-51.8b's known leak: a
     // secret-named variable written as a name and a value (a Kubernetes
