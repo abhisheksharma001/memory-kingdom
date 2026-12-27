@@ -901,7 +901,10 @@ const RULES: &[Rule] = &[
     // ("identifies the cryptographic algorithm family",
     // https://www.rfc-editor.org/rfc/rfc7517.html, read live 2026-12-27) is
     // in the same object: in the text between the same two braces, before
-    // or after them, quotes escaped or not. One match takes every such
+    // or after them, quotes escaped or not (a match starts at the quote, not
+    // at a backslash before it: with that backslash optional, every escaped
+    // quote of a text started a search, and a run of them cost several times
+    // as much). One match takes every such
     // member on one side of `"kty"`, from the first value to the last (so a
     // public member between two private ones, as `e` and `n` in a key with
     // its members sorted by name, goes too), as the search after a match
@@ -913,10 +916,10 @@ const RULES: &[Rule] = &[
     Rule {
         id: "jwk-private-key",
         pattern: concat!(
-            r#"\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?P<s>[A-Za-z0-9_-]{16,}"#,
+            r#""(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?P<s>[A-Za-z0-9_-]{16,}"#,
             r#"(?:\\?"[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"[A-Za-z0-9_-]{16,})*)"#,
             r#"\\?"[^{}]*?\\?"kty\\?"[ \t\r\n]*:"#,
-            r#"|\\?"kty\\?"[ \t\r\n]*:[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?P<t>[A-Za-z0-9_-]{16,}"#,
+            r#"|"kty\\?"[ \t\r\n]*:[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?P<t>[A-Za-z0-9_-]{16,}"#,
             r#"(?:\\?"[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"[A-Za-z0-9_-]{16,})*)\\?""#,
         ),
     },
