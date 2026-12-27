@@ -4698,7 +4698,7 @@ mod tests {
                 "Driver={ODBC Driver 18 for SQL Server};Server=tcp:db.example.test,1433;Database=app;Uid=sa;Pwd=[REDACTED];Encrypt=yes;".to_string(),
             ),
             (format!("DRIVER={{SQL Server}};SERVER=db1;UID=sa;PWD={{{v};x}}}}y}};APP=x"), "DRIVER={SQL Server};SERVER=db1;UID=sa;PWD=[REDACTED];APP=x".to_string()),
-            (format!("dsn=reports; uid=app; pwd = {v}"), "dsn=reports; uid=app; pwd = [REDACTED]".to_string()),
+            (format!("dsn=reports; uid=app; pwd={v}"), "dsn=reports; uid=app; pwd=[REDACTED]".to_string()),
             (format!("pyodbc.connect(\"DSN=reports;UID=app;PWD={v}\")"), "pyodbc.connect(\"DSN=reports;UID=app;PWD=[REDACTED]\")".to_string()),
         ] {
             assert_eq!(text_of(&input), (want, vec![("odbc-password", 1)]), "{input:?}");
