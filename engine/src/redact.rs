@@ -828,12 +828,17 @@ const RULES: &[Rule] = &[
     // read live 2026-12-27) and a TLS Secret's `tls.key` ("the `data` field
     // to provide the base64 encoded certificate and private key",
     // https://kubernetes.io/docs/concepts/configuration/secret/, read live
-    // 2026-12-27) hold it. The text starts `LS0tLS1CRUdJTi`, the base64 of
-    // `-----BEGIN `, and within 40 characters it holds the base64 of
-    // `PRIVATE KEY` at one of its three byte offsets (`UFJJVkFURSBLRV`,
-    // `BSSVZBVEUgS0VZ`, `QUklWQVRFIEtFW`), so every label `pem-private-key`
-    // takes is read and a certificate or a public key is not. The whole run
-    // goes, and the lines after it that hold only 16 or more base64
+    // 2026-12-27) hold it. Base64 writes a byte one of three ways, by its
+    // offset in the decoded text divided by 3, so the rule reads the base64
+    // of `-----BEGIN ` in all three (`LS0tLS1CRUdJTi`, `0tLS0tQkVHSU4g`,
+    // `tLS0tLUJFR0lOI`: a key after other text, as `openssl ecparam -genkey`
+    // writes 71 bytes of EC PARAMETERS first, or after a line break or a
+    // certificate) and, within 40 characters, that of `PRIVATE KEY` in all
+    // three (`UFJJVkFURSBLRV`, `BSSVZBVEUgS0VZ`, `QUklWQVRFIEtFW`), so every
+    // label `pem-private-key` takes is read and a certificate or a public
+    // key is not. The text before the key stays, with the one character
+    // that mixes its last byte with the key's first; from there the whole
+    // run goes, and the lines after it that hold only 16 or more base64
     // characters (a tool that wraps base64 at 64 or 76 columns). A rule of
     // its own, not a branch of `pem-private-key`, whose key lines F-B8's
     // block marks read. Missed: a key in DER form (`MII…`) or in base64 of
@@ -842,7 +847,7 @@ const RULES: &[Rule] = &[
     // with it.
     Rule {
         id: "base64-private-key",
-        pattern: r"LS0tLS1CRUdJTi[A-Za-z0-9+/]{0,40}?(?:UFJJVkFURSBLRV|BSSVZBVEUgS0VZ|QUklWQVRFIEtFW)[A-Za-z0-9+/]*(?:={1,2}|(?:\r?\n[ \t]*[A-Za-z0-9+/]{16,}={0,2}\r?(?m:$))*)",
+        pattern: r"(?:LS0tLS1CRUdJTi|0tLS0tQkVHSU4g|tLS0tLUJFR0lOI)[A-Za-z0-9+/]{0,40}?(?:UFJJVkFURSBLRV|BSSVZBVEUgS0VZ|QUklWQVRFIEtFW)[A-Za-z0-9+/]*(?:={1,2}|(?:\r?\n[ \t]*[A-Za-z0-9+/]{16,}={0,2}\r?(?m:$))*)",
     },
     // F-B11c: the signature of an Azure shared access signature, `sig=`
     // ("The signature is a hash-based message authentication code (HMAC)
