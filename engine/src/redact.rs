@@ -4929,4 +4929,105 @@ mod tests {
             assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11c_attack_a_base64_key_after_other_text_goes_at_every_offset() {
+        // Attack round A1: the base64 of `-----BEGIN ` was read only when the
+        // BEGIN line starts at a byte offset divisible by 3. `openssl ecparam
+        // -genkey` writes 71 bytes of EC PARAMETERS first (secp384r1), a key
+        // file may start with a line break, and a bundle puts a certificate
+        // first. The text before the key, and the one or two base64
+        // characters that mix its last byte with the key's first, stay; the
+        // key from its BEGIN line on goes.
+        let key = f_b11c_pem("EC PRIVATE KEY", 1401, 3);
+        let params = "-----BEGIN EC PARAMETERS-----\nBgUrgQQAIg==\n-----END EC PARAMETERS-----\n";
+        assert_eq!(params.len(), 71);
+        let mut prefixes = vec![params.to_string(), "\n".to_string(), f_b11c_pem("CERTIFICATE", 1402, 3)];
+        prefixes.extend((0..6).map(|n| "x".repeat(n)));
+        for prefix in prefixes {
+            let encoded = f_b11c_base64(format!("{prefix}{key}").as_bytes());
+            let cut = (prefix.len() * 4 + 2) / 3;
+            let want = (format!("  tls.key: {}[REDACTED]\n", &encoded[..cut]), vec![("base64-private-key", 1)]);
+            assert_eq!(text_of(&format!("  tls.key: {encoded}\n")), want, "{prefix:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_attack_a_json_key_login_goes_and_other_control_bytes_stay() {
+        // Attack round A2: a Google Artifact Registry login with the user
+        // `_json_key` has the key file, line breaks and all, as its password.
+        // Decoded text with a line break or a tab still counts; decoded text
+        // with another control byte is still not a user and password.
+        let g = Gen::new(1410);
+        let body = g.text(BASE64, 64);
+        for (project, end, indent) in [("fake-proj", "\n", "  "), ("fake-projx", "\n", "  "), ("fake-projxx", "\n", "  "), ("fake-proj", "\r\n", "\t")] {
+            let json = format!(
+                "{{{end}{indent}\"type\": \"service_account\",{end}{indent}\"project_id\": \"{project}\",{end}{indent}\"private_key\": \"-----BEGIN PRIVATE KEY-----\\n{body}\\n-----END PRIVATE KEY-----\\n\",{end}{indent}\"client_email\": \"ci@{project}.iam.gserviceaccount.com\"{end}}}{end}"
+            );
+            let auth = f_b11c_base64(format!("_json_key:{json}").as_bytes());
+            let (out, counts) = text_of(&format!("{{\"auths\": {{\"us-docker.pkg.dev\": {{\"auth\": \"{auth}\"}}}}}}"));
+            assert_eq!(out, "{\"auths\": {\"us-docker.pkg.dev\": {\"auth\": \"[REDACTED]\"}}}", "{project} {end:?}");
+            assert!(counts.contains(&("docker-config-auth", 1)), "{counts:?}");
+        }
+        let bell = format!("{{\"auth\": \"{}\"}}", f_b11c_base64(b"ab:\x07cdefgh"));
+        assert_eq!(text_of(&bell), (bell.clone(), vec![]));
+    }
+
+    #[test]
+    fn f_b11c_attack_an_aws_secret_in_the_cli_s_text_output_goes() {
+        // Attack round A3: the AWS CLI's `--output text` sorts each object's
+        // members by name, so `iam create-access-key` writes the id, then
+        // `CreateDate`, then the secret, and `sts assume-role` the id, then
+        // `Expiration`, then the secret; s3fs's password file joins the two
+        // with `:`. The session token after an `sts` secret is not taken.
+        let g = Gen::new(1420);
+        let id = format!("AKIA{}", g.text(UPPER, 16));
+        let temporary = format!("ASIA{}", g.text(UPPER, 16));
+        let secret = format!("{}/{}+{}", g.text(BASE64, 13), g.text(BASE64, 13), g.text(BASE64, 12));
+        let token = g.text(ALNUM, 120);
+        for (input, want) in [
+            (format!("ACCESSKEY\t{id}\t2026-12-27T10:00:00+00:00\t{secret}\tActive\tci-bot\n"), "ACCESSKEY\t[REDACTED]\t2026-12-27T10:00:00+00:00\t[REDACTED]\tActive\tci-bot\n".to_string()),
+            (format!("ACCESSKEY\t{id}\t2015-03-09T18:39:23.411Z\t{secret}\tActive\tci-bot"), "ACCESSKEY\t[REDACTED]\t2015-03-09T18:39:23.411Z\t[REDACTED]\tActive\tci-bot".to_string()),
+            (format!("CREDENTIALS\t{temporary}\t2026-12-27T11:00:00Z\t{secret}\t{token}\n"), format!("CREDENTIALS\t[REDACTED]\t2026-12-27T11:00:00Z\t[REDACTED]\t{token}\n")),
+            (format!("{id}   2026-12-27T10:00:00+00:00   {secret}"), "[REDACTED]   2026-12-27T10:00:00+00:00   [REDACTED]".to_string()),
+            (format!("echo {id}:{secret} > passwd-s3fs"), "echo [REDACTED]:[REDACTED] > passwd-s3fs".to_string()),
+        ] {
+            let (out, counts) = text_of(&input);
+            assert_eq!(out, want, "{input:?}");
+            assert!(counts.contains(&("aws-secret-access-key", 1)), "{counts:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_attack_a_sas_signature_after_an_escaped_ampersand_goes() {
+        // Attack round A4: Go's JSON encoder writes `&` as `\u0026` (kubectl,
+        // Terraform state), so no word edge comes before `sig`.
+        let g = Gen::new(1430);
+        let sig = format!("{}%2B{}%3D", g.text(ALNUM, 21), g.text(ALNUM, 21));
+        for (input, want) in [
+            (format!(r#""sas": "?sv=2022-11-02\u0026ss=b\u0026srt=sco\u0026sp=rl\u0026sig={sig}""#), r#""sas": "?sv=2022-11-02\u0026ss=b\u0026srt=sco\u0026sp=rl\u0026sig=[REDACTED]""#.to_string()),
+            (format!(r#"{{\"url\": \"https://acct1.blob.core.windows.net/c/a.vhd?sv=2022-11-02\\u0026sr=b\\u0026sig={sig}\"}}"#), r#"{\"url\": \"https://acct1.blob.core.windows.net/c/a.vhd?sv=2022-11-02\\u0026sr=b\\u0026sig=[REDACTED]\"}"#.to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("azure-sas-signature", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_attack_asp_net_core_and_codeigniter_session_cookies_go() {
+        // Attack round A5: ASP.NET Core's session cookie and its cookie
+        // authentication cookie (split into `C1`, `C2`, … when long) and
+        // CodeIgniter's session cookie. The name stays; another
+        // `.AspNetCore.` cookie (the culture setting) stays.
+        let v = format!("CfDJ8{}", made_up(1440));
+        for (input, want) in [
+            (format!("Cookie: .AspNetCore.Session={v}; theme=dark"), "Cookie: .AspNetCore.Session=[REDACTED]; theme=dark".to_string()),
+            (format!("set-cookie: .AspNetCore.Cookies={v}; path=/; samesite=lax; httponly"), "set-cookie: .AspNetCore.Cookies=[REDACTED]; path=/; samesite=lax; httponly".to_string()),
+            (format!("Cookie: .AspNetCore.CookiesC1={v}"), "Cookie: .AspNetCore.CookiesC1=[REDACTED]".to_string()),
+            (format!("Cookie: ci_session={v}"), "Cookie: ci_session=[REDACTED]".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("session-cookie", 1)]), "{input:?}");
+        }
+        let culture = "Cookie: .AspNetCore.Culture=c%3Den-US%7Cuic%3Den-US2";
+        assert_eq!(text_of(culture), (culture.to_string(), vec![]));
+    }
 }
