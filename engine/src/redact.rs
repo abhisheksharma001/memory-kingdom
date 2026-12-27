@@ -29,14 +29,29 @@
 //! key when it is shorter than 16 characters, an Azure `accountkey=` in
 //! lower case, a JWK written as a JavaScript object or as YAML and the
 //! `oth` members of a multi-prime RSA key, npm's `_auth` and a Docker
-//! `identitytoken`, a session cookie under a name other than the seven
-//! framework defaults `session-cookie` lists, an AWS secret access key
-//! with no access key id on its line, an ODBC `PWD=` with no `;` before it
-//! or a space after its `=`, and a name/value pair written with `value`
-//! first or held as two members of a structured tool result), and a secret
-//! glued inside an earlier match of the same rule that
-//! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
-//! Personal data (names, email addresses) is not touched at all.
+//! `identitytoken`, a JWK or a Docker `auth` member written as a Python
+//! `repr` (single quotes) or held as the members of a structured tool
+//! result, a session cookie under a name other than the framework defaults
+//! `session-cookie` lists or written as a cookie jar's tab-separated line,
+//! a JSON or Python name and value, or a HAR entry, an AWS secret access
+//! key with no access key id on its line (as the AWS CLI's table output
+//! writes it), an ODBC `PWD=` with no `;` before it or a space after its `=`
+//! (`;Pwd = <value>;`, which ADO.NET reads but which is rare), and a
+//! name/value pair written with `value` first, written on one line in HCL
+//! (`{ name = …, value = … }`) or as a YAML flow pair, held as YAML inside
+//! a JSON string with `\n` escapes, written as SSM's `Name` and `Value`
+//! output, or held as two members of a structured tool result), and a
+//! secret glued inside an earlier match of the same rule that starts more
+//! than `RESCAN_BYTES` (1,024) bytes before that match's end. Personal
+//! data (names, email addresses) is not touched at all.
+//!
+//! It also removes text that is not a secret: the costs each rule's
+//! comment and §11 of docs/intentions-v1.md name. Among them, a value
+//! under a secret-word name is removed even when it is not a secret, a
+//! file path (`GOOGLE_APPLICATION_CREDENTIALS`, `POSTGRES_PASSWORD_FILE`),
+//! a number (`TOKEN_TTL`) or a flag, both as `NAME=value`
+//! (`secret-assignment`) and as a name/value pair (`name-value-secret`);
+//! and code that sets `;pwd=` loses its value (`odbc-password`).
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
@@ -885,8 +900,10 @@ const RULES: &[Rule] = &[
     // user is `_json_key` and whose password is the service account's key
     // file "as it was provided when you created the file"
     // (https://docs.cloud.google.com/artifact-registry/docs/docker/authentication,
-    // read live 2026-12-27). Missed: npm's `_auth`, an `identitytoken`, and
-    // the YAML form.
+    // read live 2026-12-27). Missed: npm's `_auth`, an `identitytoken`, the
+    // YAML form, a Python `repr` (single quotes), and the members of a
+    // structured tool result (the recorder hands this function the value
+    // alone).
     Rule {
         id: "docker-config-auth",
         pattern: r#"\\?"auth\\?"[ \t]*:[ \t]*\\?"(?P<s>[A-Za-z0-9+/]{4,}={0,2})\\?""#,
@@ -926,7 +943,10 @@ const RULES: &[Rule] = &[
     // `session_id`, `sid` and other names, which name many things that are
     // not cookies; a Laravel cookie named after its app; other
     // `.AspNetCore.` cookies (ASP.NET Core Identity's
-    // `.AspNetCore.Identity.Application` among them); a quoted value.
+    // `.AspNetCore.Identity.Application` among them); a quoted value; a
+    // name and value in a cookie jar's tab-separated line, a JSON or
+    // Python name and value (a browser state file, a `cookies={…}` dict)
+    // or a HAR entry.
     Rule {
         id: "session-cookie",
         pattern: r"(?:(?-u:\b)(?i:sessionid|phpsessid|jsessionid|asp\.net_sessionid|connect\.sid|laravel[_-]session|ci_session|_[a-z0-9_]*_session)|\.(?i:aspnetcore\.(?:session|cookies(?:c[0-9]+)?)))=(?P<s>[A-Za-z0-9!#$%*+./:=@^_|~-]{16,})",
@@ -950,8 +970,10 @@ const RULES: &[Rule] = &[
     // sorted by name keeps `e` and `n`, which `"kty"` stands between), as the
     // search after a match (F-51.3b) would skip the others. Missed: a JWK
     // written with unquoted names (a JavaScript object) or as YAML, the `oth`
-    // members of a multi-prime RSA key (in braces of their own), and a value
-    // in base64 with `+`, `/` or `=`. Cost: a `"d"`-named string of 16 or
+    // members of a multi-prime RSA key (in braces of their own), a value in
+    // base64 with `+`, `/` or `=`, a Python `repr` (single quotes), and the
+    // members of a structured tool result (the recorder hands this function
+    // the values alone). Cost: a `"d"`-named string of 16 or
     // more base64url characters inside an object that also has `"kty"`.
     Rule {
         id: "jwk-private-key",
@@ -1023,8 +1045,11 @@ const RULES: &[Rule] = &[
     // across lines too. The names are `secret-assignment`'s (`secret_name!`)
     // in any letter case. A rule of its own: its match starts a line before
     // its secret. Missed: `value` written before `name`, another member
-    // between them, a block (`value: |`), and the pair as a structured tool
-    // result's members (the recorder sees two strings; F-51.8b). Cost: a
+    // between them (SSM's `Name`, `Type`, `Value`), a block (`value: |`),
+    // HCL's one-line `{ name = …, value = … }`, a YAML flow pair
+    // (`- {name: …, value: …}`), YAML inside a JSON string with `\n`
+    // escapes, and the pair as a structured tool result's members (the
+    // recorder sees two strings; F-51.8b). Cost: a
     // secret-word name that holds no secret (`TOKEN_TTL`, as for
     // `secret-assignment`).
     Rule {
