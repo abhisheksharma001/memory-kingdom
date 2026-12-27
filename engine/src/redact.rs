@@ -5194,4 +5194,60 @@ mod tests {
         let input = "Cookie: _shop_session=Zq7Xw3Kp9Lm2Nb5Vc8Tr4Ys1; path=/";
         assert_eq!(text_of(input), ("Cookie: _shop_session=[REDACTED]; path=/".to_string(), vec![("session-cookie", 1)]));
     }
+
+    #[test]
+    fn f_b11c_review_a_wrapped_certificate_or_public_key_stays_at_every_offset() {
+        // Near misses for B1: the base64 of a certificate or a public key
+        // after other text, wrapped at 64 or 76 columns, and wrapped base64
+        // whose line ends with part of the base64 of `-----BEGIN ` that the
+        // next line does not go on with, stay as they are.
+        for label in ["CERTIFICATE", "PUBLIC KEY", "RSA PUBLIC KEY"] {
+            let block = f_b11c_pem(label, 1531, 3);
+            for width in [64, 76] {
+                for n in 0..120 {
+                    let encoded = f_b11c_base64(format!("{}{block}", "x".repeat(n)).as_bytes());
+                    let lines: Vec<&str> = encoded.as_bytes().chunks(width).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+                    let input = format!("{}\n", lines.join("\n"));
+                    assert_eq!(text_of(&input), (input.clone(), vec![]), "{label} {width} {n}");
+                }
+            }
+        }
+        let g = Gen::new(1532);
+        let lines: Vec<String> = (0..6).map(|_| format!("{}LS0tLS1CRUdJ", g.text(ALNUM, 64))).collect();
+        let input = format!("{}\n{}\n", lines.join("\n"), g.text(ALNUM, 76));
+        assert_eq!(text_of(&input), (input.clone(), vec![]));
+    }
+
+    #[test]
+    fn f_b11c_review_a_docker_auth_with_plus_and_slash_goes() {
+        // Senior review m5: an `auth` value whose base64 holds both `+` and
+        // `/`, so each of those two decoding arms has a test.
+        let auth = f_b11c_base64(b"ci-bot:???>>>~~~");
+        assert!(auth.contains('+') && auth.contains('/'), "{auth}");
+        let input = format!("{{\"auths\":{{\"r.example.test\":{{\"auth\":\"{auth}\"}}}}}}");
+        assert_eq!(text_of(&input), ("{\"auths\":{\"r.example.test\":{\"auth\":\"[REDACTED]\"}}}".to_string(), vec![("docker-config-auth", 1)]));
+    }
+
+    #[test]
+    fn f_b11c_review_a_wrapped_key_behind_a_line_prefix_or_in_short_lines_is_missed() {
+        // Named limits of B1's fix, pinned so a change to them is seen: a
+        // wrapped key whose BEGIN line's base64 runs over a line break is
+        // kept whole when every line starts with something other than
+        // spaces or tabs (a diff's `+`, `cat -n`'s number), when the lines
+        // hold fewer than 16 characters, and when the breaks are written
+        // as `\n` inside one quoted string.
+        let key = f_b11c_pem("EC PRIVATE KEY", 1541, 3);
+        let encoded = f_b11c_base64(format!("{}{key}", "x".repeat(24)).as_bytes());
+        let lines = |width: usize| -> Vec<&str> { encoded.as_bytes().chunks(width).map(|line| std::str::from_utf8(line).expect("ascii")).collect() };
+        let diff: Vec<String> = lines(64).iter().map(|line| format!("+{line}")).collect();
+        let numbered: Vec<String> = lines(64).iter().enumerate().map(|(i, line)| format!("{:>6}\t{line}", i + 1)).collect();
+        for input in [
+            format!("{}\n", diff.join("\n")),
+            format!("{}\n", numbered.join("\n")),
+            format!("{}\n", lines(12).join("\n")),
+            format!("\"{}\\n\"", lines(64).join("\\n")),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
 }
