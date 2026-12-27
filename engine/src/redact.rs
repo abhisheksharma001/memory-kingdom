@@ -856,13 +856,19 @@ const RULES: &[Rule] = &[
     // https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas,
     // read live 2026-12-27): a SHA-256 HMAC is 32 bytes, so its base64 is 43
     // characters and one `=`, here with `+`, `/` and `=` written as URL
-    // escapes or not. The name `sig` stays. Not taken: a `sig=` value of
-    // any other length or alphabet (a hex digest, a short id), which other
-    // URLs carry. Cost: any other service's base64 SHA-256 HMAC under `sig=`
+    // escapes or not. The name comes at a word edge or after `\u0026`, as Go's
+    // JSON encoder writes `&` ("escape &, <, and > to \u0026, \u003c, and
+    // \u003e", https://pkg.go.dev/encoding/json, read live 2026-12-27, and
+    // `SetEscapeHTML` in src/encoding/json/stream.go at golang/go
+    // 9affd0ffedd88def8409d99a04ac54a53fec1dc1, read 2026-12-27) in
+    // Terraform state and kubectl output, where no word edge comes before
+    // `sig`. The name `sig` stays. Not taken: a `sig=` value of any other
+    // length or alphabet (a hex digest, a short id), which other URLs
+    // carry. Cost: any other service's base64 SHA-256 HMAC under `sig=`
     // goes too.
     Rule {
         id: "azure-sas-signature",
-        pattern: r"(?-u:\b)sig=(?P<s>(?:[A-Za-z0-9+/]|%2[BbFf]){43}(?:=|%3[Dd]))",
+        pattern: r"(?:(?-u:\b)|\\u0026)sig=(?P<s>(?:[A-Za-z0-9+/]|%2[BbFf]){43}(?:=|%3[Dd]))",
     },
     // F-B11c: a Docker `config.json` `auth` value. With no credential store,
     // "Docker stores credentials in the `config.json` file in a
