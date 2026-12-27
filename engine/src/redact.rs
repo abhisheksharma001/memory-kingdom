@@ -1007,7 +1007,8 @@ const RULES: &[Rule] = &[
     // `,`, `;`, tab, `|` or `:` (s3fs's password file is
     // `ACCESS_KEY_ID:SECRET_ACCESS_KEY`, its README at
     // https://raw.githubusercontent.com/s3fs-fuse/s3fs-fuse/master/README.md,
-    // read live 2026-12-27), or one ISO 8601 time between tabs or spaces,
+    // read live 2026-12-27), or one ISO 8601 time or one 13-digit count of
+    // milliseconds since 1970 between tabs or spaces,
     // then 40 characters of letters, digits, `/` and `+` (the example
     // secret on https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html,
     // read live 2026-12-27, is 40 such characters) that no such character
@@ -1018,7 +1019,13 @@ const RULES: &[Rule] = &[
     // aws/aws-cli 2c1e118978d07f4fa9ac5306cad9f29c907df6f3, read
     // 2026-12-27), so `iam create-access-key` writes `AccessKeyId`,
     // `CreateDate`, `SecretAccessKey`, and `sts assume-role` writes
-    // `AccessKeyId`, `Expiration`, `SecretAccessKey`. `aws-access-key-id`
+    // `AccessKeyId`, `Expiration`, `SecretAccessKey`, and `sso
+    // get-role-credentials` writes `accessKeyId`, `expiration` ("Type:
+    // Long", https://docs.aws.amazon.com/singlesignon/latest/PortalAPIReference/API_RoleCredentials.html,
+    // read live 2026-12-28; botocore's SSO fetcher divides it by 1000 to get
+    // seconds, botocore/credentials.py at
+    // boto/botocore 90ffd2092716bd2792a7eceb0dedfb59af833496, read
+    // 2026-12-28), `secretAccessKey` (senior review m1). `aws-access-key-id`
     // still takes the id. A rule of its own: its match starts at the id, 21
     // or more bytes before its secret. Missed: a secret with no id on its
     // line, as the CLI's table output writes the two on different rows (a
@@ -1027,7 +1034,7 @@ const RULES: &[Rule] = &[
     // of that alphabet (a hex digest).
     Rule {
         id: "aws-secret-access-key",
-        pattern: r#"(?-u:\b)(?:AKIA|ASIA)[A-Z0-9]{16}["']?(?:[ \t]*[,;\t|:][ \t]*|[ \t]+[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?[ \t]+)["']?(?P<s>[A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+=]|\z)"#,
+        pattern: r#"(?-u:\b)(?:AKIA|ASIA)[A-Z0-9]{16}["']?(?:[ \t]*[,;\t|:][ \t]*|[ \t]+[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?[ \t]+|[ \t]+[0-9]{13}[ \t]+)["']?(?P<s>[A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+=]|\z)"#,
     },
     // F-B11c (from F-B11b's attack round): an ODBC connection string's
     // password, `…;PWD=<value>;` (`PWD` is "The password corresponding to
