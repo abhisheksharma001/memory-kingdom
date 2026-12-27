@@ -5098,4 +5098,100 @@ mod tests {
         let culture = "Cookie: .AspNetCore.Culture=c%3Den-US%7Cuic%3Den-US2";
         assert_eq!(text_of(culture), (culture.to_string(), vec![]));
     }
+
+    /// Not a test. What `base64-private-key` leaves of `prefix` and a key
+    /// after it, written in base64 and wrapped at `width` columns: the lines
+    /// before the key's BEGIN line, and the base64 characters before the
+    /// first one that mixes the prefix's last byte with the key's first,
+    /// stay; the rest of the run goes, but a last line of fewer than 16
+    /// characters, which lies inside the base64 of the END line.
+    fn f_b11c_wrapped(prefix: &str, key: &str, width: usize) -> (String, String) {
+        let encoded = f_b11c_base64(format!("{prefix}{key}").as_bytes());
+        let lines: Vec<&str> = encoded.as_bytes().chunks(width).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+        let cut = (prefix.len() * 4).div_ceil(3);
+        let mut want = String::new();
+        for line in &lines[..cut / width] {
+            want.push_str(line);
+            want.push('\n');
+        }
+        want.push_str(&lines[cut / width][..cut % width]);
+        want.push_str("[REDACTED]\n");
+        let last = lines[lines.len() - 1];
+        if last.trim_end_matches('=').len() < 16 {
+            want.push_str(last);
+            want.push('\n');
+        }
+        (format!("{}\n", lines.join("\n")), want)
+    }
+
+    #[test]
+    fn f_b11c_review_a_wrapped_key_goes_wherever_a_line_break_falls() {
+        // Senior review B1: GNU `base64` wraps at 76 columns and `openssl
+        // base64` at 64, so after text of some lengths a line break falls
+        // inside the base64 of `-----BEGIN … PRIVATE KEY`, and the whole key
+        // was stored. Every length from 0 to 119 bytes puts the break at
+        // every place in that span at both widths.
+        for label in ["EC PRIVATE KEY", "PRIVATE KEY", "ENCRYPTED PRIVATE KEY"] {
+            let key = f_b11c_pem(label, 1501, 3);
+            for width in [64, 76] {
+                for n in 0..120 {
+                    let (input, want) = f_b11c_wrapped(&"x".repeat(n), &key, width);
+                    assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{label} {width} {n}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11c_review_wrapped_key_files_from_openssl_go() {
+        // Senior review B1's files: `openssl ecparam -genkey -name
+        // prime256v1` output (75 bytes of EC PARAMETERS first) and a
+        // certificate then its key, each through `openssl base64` (64
+        // columns), and `openssl pkcs12 -nodes` output (Bag Attributes
+        // first) through GNU `base64` (76 columns). The certificate stays.
+        let params = "-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n";
+        assert_eq!(params.len(), 75);
+        let bag = "Bag Attributes\n    friendlyName: api.example.test\n    localKeyId: 3A 7F 01 C2 5D 9E 44 B8 10 6A 2F 93 E7 0B 58 CD 21 F4 8A 66 \nKey Attributes: <No Attributes>\n";
+        for (prefix, key, width) in [
+            (params.to_string(), f_b11c_pem("EC PRIVATE KEY", 1511, 3), 64),
+            (f_b11c_pem("CERTIFICATE", 1512, 10), f_b11c_pem("PRIVATE KEY", 1513, 26), 64),
+            (bag.to_string(), f_b11c_pem("PRIVATE KEY", 1514, 26), 76),
+        ] {
+            let (input, want) = f_b11c_wrapped(&prefix, &key, width);
+            // The base64 of `-----BEGIN … KEY` runs over a line break.
+            let (cut, end) = ((prefix.len() * 4).div_ceil(3), ((prefix.len() + key.find(" KEY").expect("label") + 4) * 4).div_ceil(3));
+            assert_ne!(cut / width, (end - 1) / width, "{prefix:?}");
+            assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{prefix:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_review_an_aws_secret_after_an_sso_expiration_goes() {
+        // Senior review m1: `aws sso get-role-credentials --output text`
+        // sorts `roleCredentials` by name (`accessKeyId`, `expiration`,
+        // `secretAccessKey`, `sessionToken`), and `expiration` is a Long of
+        // milliseconds since 1970.
+        let g = Gen::new(1520);
+        let temporary = format!("ASIA{}", g.text(UPPER, 16));
+        let secret = format!("{}/{}+{}", g.text(BASE64, 13), g.text(BASE64, 13), g.text(BASE64, 12));
+        let token = g.text(ALNUM, 120);
+        let input = format!("ROLECREDENTIALS\t{temporary}\t1798761600000\t{secret}\t{token}\n");
+        let (out, counts) = text_of(&input);
+        assert_eq!(out, format!("ROLECREDENTIALS\t[REDACTED]\t1798761600000\t[REDACTED]\t{token}\n"));
+        assert!(counts.contains(&("aws-secret-access-key", 1)), "{counts:?}");
+    }
+
+    #[test]
+    fn f_b11c_review_a_session_name_given_a_call_stays() {
+        // Senior review m3: the Rails branch's `_…_session=` took Python
+        // code. A value a `(` follows is a call, not a cookie's value.
+        for input in [
+            "_aws_session=boto3.session.Session(profile_name=\"dev\")",
+            "sessionid=make_session_2024(request)",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        let input = "Cookie: _shop_session=Zq7Xw3Kp9Lm2Nb5Vc8Tr4Ys1; path=/";
+        assert_eq!(text_of(input), ("Cookie: _shop_session=[REDACTED]; path=/".to_string(), vec![("session-cookie", 1)]));
+    }
 }
