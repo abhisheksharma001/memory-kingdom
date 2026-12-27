@@ -1153,11 +1153,13 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
                 && matches!(group, "b" | "c" | "d")
                 && (validation_rules(&text[secret.0..secret.1]) || cast(&text[secret.0..secret.1]) || brokers(&text[whole.0..secret.0]));
             // F-B11c: a session cookie's value with no digit is a name in
-            // code (`sessionid=request.session.session_key`), and a Docker
-            // `auth` value that is not base64 of `user:password` is not a
-            // credential. Neither is removed or counted.
+            // code (`sessionid=request.session.session_key`), one that a `(`
+            // follows is a call (`_aws_session=boto3.session.Session(…)`,
+            // senior review m3), and a Docker `auth` value that is not
+            // base64 of `user:password` is not a credential. None is removed
+            // or counted.
             let kept = rule_list
-                || (*id == "session-cookie" && !text[secret.0..secret.1].bytes().any(|byte| byte.is_ascii_digit()))
+                || (*id == "session-cookie" && (!text[secret.0..secret.1].bytes().any(|byte| byte.is_ascii_digit()) || text[secret.1..].starts_with('(')))
                 || (*id == "docker-config-auth" && !user_and_password(&text[secret.0..secret.1]));
             if !kept {
                 spans.push(unwrapped.as_ref().map_or(secret, |copy| copy.span(secret)));
