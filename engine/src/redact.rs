@@ -1266,7 +1266,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 43] = [
+    const EXPECTED: [&str; 51] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -1275,7 +1275,9 @@ mod tests {
         "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
         "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "bearer-token",
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
-        "netrc-password", "python-auth-password", "yaml-secret-block",
+        "netrc-password", "python-auth-password", "yaml-secret-block", "base64-private-key", "azure-sas-signature",
+        "docker-config-auth", "session-cookie", "jwk-private-key", "aws-secret-access-key", "odbc-password",
+        "name-value-secret",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -1496,6 +1498,124 @@ mod tests {
                 let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
                 (format!("db:\n  {name}: {header}\n    {secret}\n  user: app"), secret)
             }
+            "base64-private-key" => {
+                // A private key's PEM text in base64, on one line, as a
+                // kubeconfig's `client-key-data` or a TLS Secret's
+                // `tls.key` holds it; encoded here, at test time.
+                let base64 = |bytes: &[u8]| -> String {
+                    bytes
+                        .chunks(3)
+                        .flat_map(|chunk| {
+                            let n = chunk.iter().fold(0u32, |acc, b| (acc << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+                            (0..4).map(move |i| if i <= chunk.len() { BASE64.as_bytes()[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' })
+                        })
+                        .collect()
+                };
+                let label = pick(g, &["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "DSA PRIVATE KEY", "OPENSSH PRIVATE KEY", "ENCRYPTED PRIVATE KEY"]);
+                let pem = format!("-----BEGIN {label}-----\n{}\n-----END {label}-----\n", g.body(BASE64, 40));
+                let key = base64(pem.as_bytes());
+                (key.clone(), key)
+            }
+            "azure-sas-signature" => {
+                // A service SAS URL (Azure's "Create a service SAS" page):
+                // `sig` is the base64 of a 32-byte HMAC-SHA256, 43
+                // characters and `=`, with `+`, `/` and `=` URL-escaped or
+                // not.
+                let escaped = g.below(2) == 0;
+                let mut sig: String = g
+                    .text(BASE64, 43)
+                    .chars()
+                    .map(|c| match (c, escaped) {
+                        ('+', true) => "%2B".to_string(),
+                        ('/', true) => "%2F".to_string(),
+                        _ => c.to_string(),
+                    })
+                    .collect();
+                sig.push_str(if escaped { "%3D" } else { "=" });
+                let account = g.text("abcdefghijklmnopqrstuvwxyz0123456789", 3 + g.below(20));
+                (format!("https://{account}.blob.core.windows.net/files/report.csv?sp=r&st=2026-12-27T01:00:00Z&se=2026-12-28T01:00:00Z&spr=https&sv=2022-11-02&sr=b&sig={sig}"), sig)
+            }
+            "docker-config-auth" => {
+                // A Docker `config.json` with no credential store: `auth` is
+                // the base64 of `user:password` (docker/cli's `encodeAuth`),
+                // encoded here, at test time; on one line or as Docker
+                // writes the file, with tabs.
+                let base64 = |bytes: &[u8]| -> String {
+                    bytes
+                        .chunks(3)
+                        .flat_map(|chunk| {
+                            let n = chunk.iter().fold(0u32, |acc, b| (acc << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+                            (0..4).map(move |i| if i <= chunk.len() { BASE64.as_bytes()[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' })
+                        })
+                        .collect()
+                };
+                let user = pick(g, &["ci-bot", "admin", "deploy"]);
+                let auth = base64(format!("{user}:{}{}", g.text(ALNUM, 1), g.body(ALNUM, 11)).as_bytes());
+                let host = pick(g, &["registry.example.test", "https://index.docker.io/v1/", "ghcr.io"]);
+                let text = if g.below(2) == 0 {
+                    format!("{{\"auths\":{{\"{host}\":{{\"auth\":\"{auth}\"}}}}}}")
+                } else {
+                    format!("{{\n\t\"auths\": {{\n\t\t\"{host}\": {{\n\t\t\t\"auth\": \"{auth}\"\n\t\t}}\n\t}}\n}}")
+                };
+                (text, auth)
+            }
+            "session-cookie" => {
+                // A web framework's session cookie under its default name,
+                // in a request's `Cookie` or a response's `Set-Cookie`
+                // header; the value holds a digit.
+                let name = pick(g, &["sessionid", "PHPSESSID", "JSESSIONID", "ASP.NET_SessionId", "connect.sid", "laravel_session", "_shop_session"]);
+                let value = format!("{}{}", g.text("0123456789", 1), g.body("abcdefghijklmnopqrstuvwxyz0123456789ABCDEF%.-_", 15));
+                let text = if g.below(2) == 0 { format!("Cookie: theme=dark; {name}={value}") } else { format!("Set-Cookie: {name}={value}; Path=/; HttpOnly") };
+                (text, value)
+            }
+            "jwk-private-key" => {
+                // A private JSON Web Key (RFC 7517, 7518 and 8037): the `d`
+                // of an EC or OKP key, in the RFC examples' member order or
+                // sorted by name, or a symmetric key's `k`.
+                let (x, y, d) = (g.text(URLSAFE, 43), g.text(URLSAFE, 43), g.text(URLSAFE, 43));
+                let text = match g.below(4) {
+                    0 => format!("{{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"{x}\",\"y\":\"{y}\",\"d\":\"{d}\"}}"),
+                    1 => format!("{{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"d\":\"{d}\",\"x\":\"{x}\"}}"),
+                    2 => format!("{{\"crv\":\"P-256\",\"d\":\"{d}\",\"kty\":\"EC\",\"x\":\"{x}\",\"y\":\"{y}\"}}"),
+                    _ => format!("{{\n  \"kty\": \"oct\",\n  \"k\": \"{d}\"\n}}"),
+                };
+                (text, d)
+            }
+            "aws-secret-access-key" => {
+                // An access key's row in the AWS console's `.csv` file, under
+                // its header line: the id, then the 40-character secret
+                // access key.
+                let id = format!("{}{}", pick(g, &["AKIA", "ASIA"]), g.text(UPPER, 16));
+                let secret = g.text(BASE64, 40);
+                let text = if g.below(2) == 0 {
+                    format!("Access key ID,Secret access key\n{id},{secret}\n")
+                } else {
+                    let account = g.text("0123456789", 12);
+                    format!("User name,Password,Access key ID,Secret access key,Console login link\nci-bot,,{id},{secret},https://{account}.signin.aws.amazon.com/console\n")
+                };
+                (text, secret)
+            }
+            "odbc-password" => {
+                // An ODBC connection string (SQLDriverConnect's grammar):
+                // its `PWD`, in any letter case, bare or in braces.
+                let key = pick(g, &["Pwd", "PWD", "pwd"]);
+                let pw = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&*+-./:<>?@^_|~", 9));
+                let value = if g.below(2) == 0 { pw.clone() } else { format!("{{{pw}}}") };
+                (format!("Driver={{ODBC Driver 18 for SQL Server}};Server=tcp:db.example.test,1433;Database=app;Uid=sa;{key}={value};Encrypt=yes;"), pw)
+            }
+            "name-value-secret" => {
+                // A Kubernetes container's `env` entry, as YAML (bare or
+                // quoted value) or as JSON: a secret-named `name`, then its
+                // `value`.
+                let name = pick(g, &["DB_PASSWORD", "API_KEY", "POSTGRES_PASSWORD", "GITHUB_TOKEN", "client_secret"]);
+                let value = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!%*+-./:=?@^_~", 9));
+                let text = match g.below(3) {
+                    0 => format!("env:\n- name: {name}\n  value: {value}\n"),
+                    1 => format!("env:\n  - name: {name}\n    value: \"{value}\"\n"),
+                    _ => format!("\"env\": [{{\"name\": \"{name}\", \"value\": \"{value}\"}}]"),
+                };
+                (text, value)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -1549,7 +1669,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 43 rules, 8 contexts, 40 generated secrets each.
+        // 51 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -1746,7 +1866,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (13_760, 13_760));
+        assert_eq!((caught, planted_n), (16_320, 16_320));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
