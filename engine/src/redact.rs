@@ -10,7 +10,8 @@
 //! URL-encoded, split across two texts, or wrapped across lines outside a PEM
 //! block, the forms the comments of `secret-assignment`, `key-assignment`,
 //! `curl-user-password`, `mysql-password`, `netrc-password`,
-//! `python-auth-password` and `yaml-secret-block` name as missed (among
+//! `python-auth-password`, `yaml-secret-block` and the eight rules F-B11c
+//! added, `base64-private-key` to `name-value-secret`, name as missed (among
 //! them a second `-u` or `-p` in one command, an argument list, Oracle's
 //! unquoted `IDENTIFIED BY`, a `_pass` name in lower case, an XML element
 //! named with a secret word that has attributes, an attribute other than
@@ -23,18 +24,27 @@
 //! made only of Laravel validation rule names or one Eloquent cast type, a
 //! `=>` value under the name `passwords`, and a
 //! YAML block under a name at column 17 or more, indented with tabs, or
-//! behind a `grep -n` prefix whose file name holds a space), and a secret
+//! behind a `grep -n` prefix whose file name holds a space, a private key
+//! in DER form or in base64 of base64, the last line of a wrapped base64
+//! key when it is shorter than 16 characters, an Azure `accountkey=` in
+//! lower case, a JWK written as a JavaScript object or as YAML and the
+//! `oth` members of a multi-prime RSA key, npm's `_auth` and a Docker
+//! `identitytoken`, a session cookie under a name other than the seven
+//! framework defaults `session-cookie` lists, an AWS secret access key
+//! with no access key id on its line, an ODBC `PWD=` with no `;` before it
+//! or a space after its `=`, and a name/value pair written with `value`
+//! first or held as two members of a structured tool result), and a secret
 //! glued inside an earlier match of the same rule that
 //! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
 //! Personal data (names, email addresses) is not touched at all.
 //!
 //! Every rule was written from the format the vendor or standard publishes
-//! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a
-//! and F-B11b added or widened, give each source and the date it was read),
-//! except as follows. `secret-assignment`, `key-assignment` and
-//! `yaml-secret-block` are this module's own rules, not formats anyone
-//! publishes (the forms they read are published; which names hold a secret
-//! is this module's choice). `openai-key`'s
+//! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
+//! F-B11b and F-B11c added or widened, give each source and the date it was
+//! read), except as follows. `secret-assignment`, `key-assignment`,
+//! `yaml-secret-block` and `name-value-secret` are this module's own rules,
+//! not formats anyone publishes (the forms they read are published; which
+//! names hold a secret is this module's choice). `openai-key`'s
 //! `sk-proj-` and `sk-svcacct-` are on no OpenAI page: they come from
 //! secondary sources (an OpenAI community forum post, the maskflare.com
 //! detector page and trivy issue #10794), and that trivy issue proposes the
@@ -900,19 +910,20 @@ const RULES: &[Rule] = &[
     // base64url string of 16 or more characters, when a `"kty"` member
     // ("identifies the cryptographic algorithm family",
     // https://www.rfc-editor.org/rfc/rfc7517.html, read live 2026-12-27) is
-    // in the same object: in the text between the same two braces, before
-    // or after them, quotes escaped or not (a match starts at the quote, not
-    // at a backslash before it: with that backslash optional, every escaped
+    // in the same object: in the text between the same two braces, before or
+    // after them, quotes escaped or not (a match starts at the quote, not at
+    // a backslash before it: with that backslash optional, every escaped
     // quote of a text started a search, and a run of them cost several times
-    // as much). One match takes every such
-    // member on one side of `"kty"`, from the first value to the last (so a
-    // public member between two private ones, as `e` and `n` in a key with
-    // its members sorted by name, goes too), as the search after a match
-    // (F-51.3b) would skip the others. Missed: a JWK written with unquoted
-    // names (a JavaScript object) or as YAML, the `oth` members of a
-    // multi-prime RSA key (in braces of their own), and a value in base64
-    // with `+`, `/` or `=`. Cost: a `"d"`-named string of 16 or more
-    // base64url characters inside an object that also has `"kty"`.
+    // as much). One match takes every such member on one side of `"kty"`,
+    // from the first value to the last (so a public member between two
+    // private ones on the same side, as `n` in
+    // `{"kty":"RSA","d":…,"n":…,"p":…}`, goes too; a key with its members
+    // sorted by name keeps `e` and `n`, which `"kty"` stands between), as the
+    // search after a match (F-51.3b) would skip the others. Missed: a JWK
+    // written with unquoted names (a JavaScript object) or as YAML, the `oth`
+    // members of a multi-prime RSA key (in braces of their own), and a value
+    // in base64 with `+`, `/` or `=`. Cost: a `"d"`-named string of 16 or
+    // more base64url characters inside an object that also has `"kty"`.
     Rule {
         id: "jwk-private-key",
         pattern: concat!(
@@ -950,7 +961,8 @@ const RULES: &[Rule] = &[
     // for a `}` inside), or bare up to the next `;`, quote or line end. A
     // bare value may not start with `$`, `/` or `~`, so a shell's
     // `;PWD=/srv` or `;PWD=$HOME` stays. Missed: a string that starts with
-    // `PWD=` (no `;` before it). Cost: any other `;pwd=` setting, as a
+    // `PWD=` (no `;` before it), and a value after a space (`PWD= <value>`).
+    // Cost: any other `;pwd=` setting, as a
     // shell's `; PWD=dir cmd` (the `dir cmd` goes). ADO.NET's `Password=`
     // was already taken by `secret-assignment`.
     Rule {
