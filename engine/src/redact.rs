@@ -4783,7 +4783,7 @@ mod tests {
             "- name: DB_PASSWORD\n  value: $(DB_PASS_FROM_SECRET)\n".to_string(),
             "[{\"name\": \"LOG_LEVEL\", \"value\": \"debug\"}, {\"name\": \"REGION\", \"value\": \"eu-west-1\"}]".to_string(),
             // A shell's `PWD`, and `PWD=` with no `;` before it.
-            "cd /srv; PWD=/srv ls; export PWD=$HOME; x;PWD=~/a".to_string(),
+            "cd /srv; PWD=/srv ls; export PWD=$HOME; x;PWD=~deploy/a".to_string(),
             "PWD=/home/app\nOLDPWD=/home".to_string(),
         ];
         for input in near {
