@@ -904,19 +904,32 @@ const RULES: &[Rule] = &[
     // expressjs/session 0c0badc3596a839dfabc7f651eb312e7edd6be9f, read
     // 2026-12-27), Laravel's `laravel_session` and `laravel-session`
     // (config/session.php, branch 10.x and laravel/laravel
-    // a61022aaf79c999f26d5e3054ec5cd59d7cce6a2, read 2026-12-27) and Rails'
+    // a61022aaf79c999f26d5e3054ec5cd59d7cce6a2, read 2026-12-27), Rails'
     // `_<app>_session` (railties' configuration.rb at rails/rails
-    // c77b079c0b7480fa662e6afbffa124ed39c0730e, read 2026-12-27). Names in
-    // any letter case. The value is 16 or more cookie characters (RFC 6265
+    // c77b079c0b7480fa662e6afbffa124ed39c0730e, read 2026-12-27), ASP.NET
+    // Core's `.AspNetCore.Session` (https://learn.microsoft.com/en-us/aspnet/core/fundamentals/app-state,
+    // read live 2026-12-27; `SessionDefaults.CookieName`) and its cookie
+    // authentication's `.AspNetCore.Cookies`, which a long value splits
+    // into `.AspNetCore.CookiesC1`, `C2`, … (`CookiePrefix` and
+    // `AuthenticationScheme` in CookieAuthenticationDefaults.cs,
+    // PostConfigureCookieAuthenticationOptions.cs and `ChunkKeySuffix` in
+    // ChunkingCookieManager.cs, all at dotnet/aspnetcore
+    // 62f6ef6d113884f6d3362c15f1270e97d99f4667, read 2026-12-27), and
+    // CodeIgniter's `ci_session` (https://codeigniter.com/user_guide/libraries/sessions.html,
+    // read live 2026-12-27; app/Config/Session.php at
+    // codeigniter4/CodeIgniter4 ae4a23e6093f0384f265f2af3b60635e07563f22,
+    // read 2026-12-27). Names in any letter case. The value is 16 or more cookie characters (RFC 6265
     // section 4.1.1, https://www.rfc-editor.org/rfc/rfc6265.html, read live
     // 2026-12-27, less `?`, `&`, quotes and brackets) with a digit in it
     // (checked in `redact_with`): `sessionid=request.session.session_key`
     // stays and is not counted. The name stays. Not taken: `session`,
     // `session_id`, `sid` and other names, which name many things that are
-    // not cookies; a Laravel cookie named after its app; a quoted value.
+    // not cookies; a Laravel cookie named after its app; other
+    // `.AspNetCore.` cookies (ASP.NET Core Identity's
+    // `.AspNetCore.Identity.Application` among them); a quoted value.
     Rule {
         id: "session-cookie",
-        pattern: r"(?-u:\b)(?i:sessionid|phpsessid|jsessionid|asp\.net_sessionid|connect\.sid|laravel[_-]session|_[a-z0-9_]*_session)=(?P<s>[A-Za-z0-9!#$%*+./:=@^_|~-]{16,})",
+        pattern: r"(?:(?-u:\b)(?i:sessionid|phpsessid|jsessionid|asp\.net_sessionid|connect\.sid|laravel[_-]session|ci_session|_[a-z0-9_]*_session)|\.(?i:aspnetcore\.(?:session|cookies(?:c[0-9]+)?)))=(?P<s>[A-Za-z0-9!#$%*+./:=@^_|~-]{16,})",
     },
     // F-B11c: a JSON Web Key's private members, `d`, `p`, `q`, `dp`, `dq`,
     // `qi` (RSA and EC, https://www.rfc-editor.org/rfc/rfc7518.html, read
