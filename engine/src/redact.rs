@@ -873,9 +873,14 @@ const RULES: &[Rule] = &[
     // Kubernetes Secret page warns it "is obscured but not secret". The
     // JSON member `"auth"` with a base64 value, its quotes escaped or not;
     // the value goes only when it decodes to text with a `:` and no control
-    // character (`user_and_password`, checked in `redact_with`), so
-    // `"auth": "none"` stays and is not counted. Missed: npm's `_auth`, an
-    // `identitytoken`, and the YAML form.
+    // character but a line break or a tab (`user_and_password`, checked in
+    // `redact_with`), so `"auth": "none"` stays and is not counted. A line
+    // break or tab is allowed for a Google Artifact Registry login whose
+    // user is `_json_key` and whose password is the service account's key
+    // file "as it was provided when you created the file"
+    // (https://docs.cloud.google.com/artifact-registry/docs/docker/authentication,
+    // read live 2026-12-27). Missed: npm's `_auth`, an `identitytoken`, and
+    // the YAML form.
     Rule {
         id: "docker-config-auth",
         pattern: r#"\\?"auth\\?"[ \t]*:[ \t]*\\?"(?P<s>[A-Za-z0-9+/]{4,}={0,2})\\?""#,
@@ -1192,8 +1197,9 @@ fn brokers(head: &str) -> bool {
 }
 
 /// Whether `value` is padded base64 (RFC 4648 section 4) of text that holds
-/// a `:` and no control character: the `user:password` Docker's `auth`
-/// holds (F-B11c).
+/// a `:` and no control character but a line break or a tab: the
+/// `user:password` Docker's `auth` holds (F-B11c), a password that is a
+/// whole key file (a `_json_key` login) included.
 fn user_and_password(value: &str) -> bool {
     if !value.len().is_multiple_of(4) {
         return false;
@@ -1217,7 +1223,7 @@ fn user_and_password(value: &str) -> bool {
             bits &= (1 << held) - 1;
         }
     }
-    std::str::from_utf8(&decoded).is_ok_and(|text| text.contains(':') && !text.chars().any(char::is_control))
+    std::str::from_utf8(&decoded).is_ok_and(|text| text.contains(':') && !text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')))
 }
 
 /// `yaml-secret-block`'s search (S1, attack round 2026-12-25). Searched
