@@ -4525,4 +4525,107 @@ mod tests {
             assert_eq!(text_of(&input), (want, vec![("name-value-secret", 1)]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11c_near_misses_come_back_byte_for_byte() {
+        // The costs F-B11c's rules must not pay: each comes back as it
+        // went in, with nothing counted, before the rules and after.
+        let g = Gen::new(1290);
+        let v = made_up(1291);
+        let cert = f_b11c_base64(f_b11c_pem("CERTIFICATE", 1292, 4).as_bytes());
+        let public = f_b11c_base64(f_b11c_pem("PUBLIC KEY", 1293, 3).as_bytes());
+        let request = f_b11c_base64(f_b11c_pem("CERTIFICATE REQUEST", 1294, 3).as_bytes());
+        let config = f_b11c_base64(b"{\"listen\": \"0.0.0.0:8080\", \"workers\": 4, \"log\": \"info\"}");
+        let auth_none = f_b11c_base64(b"foobar-no-colon");
+        let hex40 = g.text(LOWER_HEX, 40);
+        let b40 = g.text(BASE64, 40);
+        let near = [
+            // Base64 that is not a private key: a certificate, a public
+            // key, a certificate request, a config file.
+            format!("client-certificate-data: {cert}\ncertificate-authority-data: {cert}"),
+            format!("tls.crt: {cert}\npublic.pem: {public}\ncsr: {request}"),
+            format!("data:\n  config.json: {config}\n"),
+            // `sig=` that is not a SHA-256 HMAC in base64: short, hex, 43
+            // characters with no `=`, and other names.
+            "https://example.test/img?sig=abc123&w=200".to_string(),
+            format!("https://cdn.example.test/a.png?sig={}", g.text(LOWER_HEX, 64)),
+            format!("https://cdn.example.test/a.png?sig={}&x=1", g.text(ALNUM, 43)),
+            format!("https://bucket.example.test/o?X-Amz-Signature={}", g.text(LOWER_HEX, 64)),
+            format!("signature={}=", g.text(BASE64, 43)),
+            // `auth` that is not base64 of `user:password`.
+            format!("{{\"auth\": \"none\", \"a\": {{\"auth\": \"true\"}}, \"b\": {{\"auth\": \"basic\"}}, \"c\": {{\"auth\": \"oauth2\"}}, \"d\": {{\"auth\": \"{auth_none}\"}}}}"),
+            "auth: required\nauth_type: \"jwt\"".to_string(),
+            // A cookie with no session-like name; a session name with no
+            // digit in its value (code); a framework setting.
+            "Cookie: theme=dark; lang=en-GB; consent=accepted-all-2026".to_string(),
+            format!("Cookie: session={v}; sid={v}; session_id={v}"),
+            "client.get(url, cookies={\"x\": 1}); sessionid=request.session.session_key".to_string(),
+            "SESSION_COOKIE_NAME = \"sessionid\"\nini_set('session.name', 'PHPSESSID');".to_string(),
+            // `"d"` outside a JWK, a public JWK, and a short `"d"`.
+            format!("{{\"type\":\"point\",\"d\":\"{}\",\"x\":1}}", g.text(URLSAFE, 43)),
+            format!("{{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"{}\",\"y\":\"{}\"}}", g.text(URLSAFE, 43), g.text(URLSAFE, 43)),
+            format!("{{\"kty\":\"RSA\",\"n\":\"{}\",\"e\":\"AQAB\",\"alg\":\"RS256\"}}", g.text(URLSAFE, 86)),
+            "{\"kty\":\"EC\",\"d\":\"short-value\"}".to_string(),
+            format!("{{\"d\": \"2026-12-27\", \"p\": \"{}\", \"q\": \"{}\"}}", g.text(URLSAFE, 20), g.text(URLSAFE, 20)),
+            // A 40-character column with no access key id beside it.
+            format!("id,checksum\n1,{hex40}\n2,{b40}\n"),
+            format!("name,token\nci,{b40}\n"),
+            // `value` under names that hold no secret, and a secret name
+            // whose value comes from elsewhere.
+            "env:\n- name: LOG_LEVEL\n  value: debug\n- name: frontend\n  value: web\n".to_string(),
+            "- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef:\n      name: db\n      key: password\n".to_string(),
+            "- name: DB_PASSWORD\n  value: $(DB_PASS_FROM_SECRET)\n".to_string(),
+            "[{\"name\": \"LOG_LEVEL\", \"value\": \"debug\"}, {\"name\": \"REGION\", \"value\": \"eu-west-1\"}]".to_string(),
+            // A shell's `PWD`, and `PWD=` with no `;` before it.
+            "cd /srv; PWD=/srv ls; export PWD=$HOME; x;PWD=~/a".to_string(),
+            "PWD=/home/app\nOLDPWD=/home".to_string(),
+        ];
+        for input in near {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_an_access_key_id_with_no_secret_after_it_keeps_the_rest() {
+        // The id goes as on `main` (`aws-access-key-id`); a run after it
+        // that is not 40 characters of the secret's alphabet stays.
+        let g = Gen::new(1295);
+        let id = format!("AKIA{}", g.text(UPPER, 16));
+        for tail in [g.text(BASE64, 41), g.text(BASE64, 39), format!("{}=", g.text(BASE64, 40)), "us-east-1".to_string()] {
+            let input = format!("{id},{tail}\n");
+            assert_eq!(text_of(&input), (format!("[REDACTED],{tail}\n"), vec![("aws-access-key-id", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_an_azure_account_key_was_already_taken_and_its_limits_stay() {
+        // An Azure Storage connection string's `AccountKey` (Azure's
+        // "Configure a connection string" page, read live 2026-12-27) is
+        // taken by `key-assignment` since F-B11b, its camel-case `…Key`
+        // list; a Service Bus `SharedAccessKey` by `secret-assignment`.
+        // F-B11c adds no rule for them.
+        let key = format!("{}{}==", made_up(1296), Gen::new(1297).text(BASE64, 70));
+        let input = format!("DefaultEndpointsProtocol=https;AccountName=acct1;AccountKey={key};EndpointSuffix=core.windows.net");
+        assert_eq!(
+            text_of(&input),
+            ("DefaultEndpointsProtocol=https;AccountName=acct1;AccountKey=[REDACTED];EndpointSuffix=core.windows.net".to_string(), vec![("key-assignment", 1)])
+        );
+        let input = format!("Endpoint=sb://ns1.servicebus.windows.net/;SharedAccessKeyName=reader;SharedAccessKey={key}");
+        assert_eq!(text_of(&input).1, vec![("secret-assignment", 2)]);
+        assert!(leaks(&text_of(&input).0, &key).is_none());
+        // Stated limits, pinned so a change shows: the name in lower case,
+        // a JWK written as a JavaScript object, a pair with `value` before
+        // `name`, and a Docker config Secret's `.dockerconfigjson` (the
+        // whole file in base64, so its `auth` is base64 twice).
+        let d = Gen::new(1298).text(URLSAFE, 43);
+        let docker = f_b11c_base64(format!("{{\"auths\":{{\"r.example.test\":{{\"auth\":\"{}\"}}}}}}", f_b11c_base64(b"ci:pw-1298")).as_bytes());
+        for input in [
+            format!("accountkey={key}"),
+            format!("const jwk = {{ kty: 'EC', crv: 'P-256', d: '{d}' }};"),
+            format!("- value: {d}\n  name: DB_PASSWORD\n"),
+            format!("data:\n  .dockerconfigjson: {docker}\n"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
 }
