@@ -26,7 +26,11 @@
 //! YAML block under a name at column 17 or more, indented with tabs, or
 //! behind a `grep -n` prefix whose file name holds a space, a private key
 //! in DER form or in base64 of base64, the last line of a wrapped base64
-//! key when it is shorter than 16 characters, an Azure `accountkey=` in
+//! key when it is shorter than 16 characters, a wrapped base64 key whose
+//! BEGIN line's base64 runs over a line break when the lines start with
+//! something other than spaces or tabs (a diff's `+`, a line number), hold
+//! fewer than 16 characters, or are joined by `\n` escapes in one string,
+//! an Azure `accountkey=` in
 //! lower case, a JWK written as a JavaScript object or as YAML and the
 //! `oth` members of a multi-prime RSA key, npm's `_auth` and a Docker
 //! `identitytoken`, a JWK or a Docker `auth` member written as a Python
@@ -36,7 +40,8 @@
 //! a JSON or Python name and value, or a HAR entry, an AWS secret access
 //! key with no access key id on its line (as the AWS CLI's table output
 //! writes it), an ODBC `PWD=` with no `;` before it or a space after its `=`
-//! (`;Pwd = <value>;`, which ADO.NET reads but which is rare), and a
+//! (`;Pwd = <value>;`, which ADO.NET reads but which is rare) or in quotes
+//! (`;Pwd='…';`, as ADO.NET quotes a value that holds a `;`), and a
 //! name/value pair written with `value` first, written on one line in HCL
 //! (`{ name = …, value = … }`) or as a YAML flow pair, held as YAML inside
 //! a JSON string with `\n` escapes, written as SSM's `Name` and `Value`
@@ -51,7 +56,9 @@
 //! file path (`GOOGLE_APPLICATION_CREDENTIALS`, `POSTGRES_PASSWORD_FILE`),
 //! a number (`TOKEN_TTL`) or a flag, both as `NAME=value`
 //! (`secret-assignment`) and as a name/value pair (`name-value-secret`);
-//! and code that sets `;pwd=` loses its value (`odbc-password`).
+//! code that sets `;pwd=` loses its value (`odbc-password`); and code that
+//! sets a `…_session` name to a dotted name holding a digit, with no call
+//! after it, loses that name (`session-cookie`).
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
@@ -1046,8 +1053,14 @@ const RULES: &[Rule] = &[
     // for a `}` inside), or bare up to the next `;`, quote or line end. A
     // bare value may not start with `$`, `/` or `~`, so a shell's
     // `;PWD=/srv` or `;PWD=$HOME` stays. Missed: a string that starts with
-    // `PWD=` (no `;` before it), and a value after a space (`PWD= <value>`).
-    // Cost: any other `;pwd=` setting, as a
+    // `PWD=` (no `;` before it), a value after a space (`PWD= <value>`),
+    // and a value in single or double quotes (`;Pwd='…';`): ADO.NET says
+    // "If a value contains the semicolon, Unicode control characters, or
+    // leading or trailing white space, it must be enclosed in single or
+    // double quotation marks"
+    // (https://learn.microsoft.com/en-us/dotnet/framework/data/adonet/connection-strings,
+    // read live 2026-12-28; senior review m2). Cost: any other `;pwd=`
+    // setting, as a
     // shell's `; PWD=dir cmd` (the `dir cmd` goes). ADO.NET's `Password=`
     // was already taken by `secret-assignment`.
     Rule {
