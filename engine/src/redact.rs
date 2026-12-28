@@ -428,7 +428,30 @@ const RULES: &[Rule] = &[
     // edge, as for `anthropic-key`: a key glued to a letter in front still
     // goes. Cost (pinned): a hyphenated name holding `sk-proj-`, `sk-admin-`
     // or `sk-svcacct-` and 20 more name characters loses that part.
-    Rule { id: "openai-key", pattern: r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}" },
+    // F-B11d: and a legacy user key, `sk-` with `T3BlbkFJ` (the base64 of
+    // `OpenAI`) inside, 20 or more letters, digits, `_` or `-` on each side.
+    // No OpenAI page states that form either. OpenAI's own code reads an
+    // OpenAI key that way: its open-source coding agent on GitHub (the
+    // `openai` organisation) at commit
+    // 966b4b198f0ab6743ef3b98460abec5cd198d910 (read 2026-12-28), in
+    // network-proxy/src/credential_broker/providers/openai.rs, lists the
+    // prefixes `sk-proj-`, `sk-svcacct-`, `sk-admin-` and `sk-`, the
+    // `credential_watermark` `T3BlbkFJ` and a shortest key of 51 characters
+    // (`sk-`, 20, the marker, 20); credential_broker/matching.rs asks for the
+    // marker; and credential_broker_tests.rs builds a legacy key with a `-`
+    // before the marker, so a `-` is allowed there, and `sk-None-` user keys
+    // (https://community.openai.com/t/incorrect-api-is-generated-in-the-openai-account/879912,
+    // read live 2026-12-28) that hold the marker go too. The 20 and 20 are
+    // users' reports on OpenAI's forum
+    // (https://community.openai.com/t/what-are-the-valid-characters-for-the-apikey/288643,
+    // read live 2026-12-28: "sk-[20 characters]T3BlbkFJ[20 characters]").
+    // Low confidence, as for `sk-proj-`. A branch, not a rule: the match is
+    // the key from its `sk-`, so the search loop's property holds (F-51.3b),
+    // and the trace names the vendor's rule as for the other prefixes.
+    // Missed: an `sk-` key with no marker. Cost: 20 or more such characters,
+    // the marker and 20 more after any `sk-` (as in `task-`), and a `-` or
+    // `_` run glued after a key.
+    Rule { id: "openai-key", pattern: r"sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,})" },
     Rule { id: "supabase-secret-key", pattern: r"sb_secret_[A-Za-z0-9_-]{10,}" },
     Rule { id: "digitalocean-token", pattern: r"do[por]_v1_[A-Za-z0-9]{20,}" },
     Rule { id: "shopify-token", pattern: r"shp(?:at|pa)_[A-Za-z0-9]{20,}" },
