@@ -2474,4 +2474,79 @@ mod tests {
             f_b11a_stored_through_both_channels(&[format!("my %c = (signing_key => '{k}');")], &k, "key-assignment", near);
         }
     }
+
+    #[test]
+    fn f_b11c_the_cloud_and_config_shapes_are_not_stored_through_either_channel() {
+        // Bug F-B11c (the New check): each shape, its value built here, is
+        // stored through the real `prepare` as a prompt and as a `Bash`
+        // result; no 8 characters in a row of the value are in the body or
+        // the trace, and the trace counts the rule. Each near miss comes back
+        // byte for byte as a prompt, and neither channel counts a rule for it.
+        const BASE64: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let base64 = |bytes: &[u8]| -> String {
+            bytes
+                .chunks(3)
+                .flat_map(|chunk| {
+                    let n = chunk.iter().fold(0u32, |acc, b| (acc << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+                    (0..4).map(move |i| if i <= chunk.len() { BASE64.as_bytes()[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' })
+                })
+                .collect()
+        };
+        let g = Gen::new(1310);
+        let v = format!("{}7", g.text(ALNUM, 23));
+        let pem = |label: &str| format!("-----BEGIN {label}-----\n{}\n{}\n-----END {label}-----\n", g.text(BASE64, 64), g.text(BASE64, 64));
+        let key = base64(pem("RSA PRIVATE KEY").as_bytes());
+        let cert = base64(pem("CERTIFICATE").as_bytes());
+        let sig = format!("{}%2B{}%3D", g.text(ALNUM, 21), g.text(ALNUM, 21));
+        let auth = base64(format!("ci-bot:{v}").as_bytes());
+        let (x, d) = (g.text(ALNUM, 43), g.text(ALNUM, 43));
+        let id = format!("AKIA{}", g.text("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 16));
+        let secret = g.text(BASE64, 40);
+        let cases: Vec<(Vec<String>, &str, &str, String)> = vec![
+            (vec![format!("    client-key-data: {key}"), format!("data:\n  tls.key: {key}\n")], &key, "base64-private-key", format!("    client-certificate-data: {cert}")),
+            (
+                vec![format!("https://acct1.blob.core.windows.net/files/a.csv?sv=2022-11-02&sr=b&sp=r&sig={sig}")],
+                &sig,
+                "azure-sas-signature",
+                "https://cdn.example.test/a.png?sig=abc123&w=200".to_string(),
+            ),
+            (
+                vec![format!("{{\"auths\":{{\"registry.example.test\":{{\"auth\":\"{auth}\"}}}}}}"), format!("{{\n\t\"auths\": {{\n\t\t\"ghcr.io\": {{\n\t\t\t\"auth\": \"{auth}\"\n\t\t}}\n\t}}\n}}")],
+                &auth,
+                "docker-config-auth",
+                "{\"auths\": {\"ghcr.io\": {\"auth\": \"none\"}}}".to_string(),
+            ),
+            (vec![format!("Cookie: theme=dark; sessionid={v}"), format!("Set-Cookie: PHPSESSID={v}; Path=/; HttpOnly")], &v, "session-cookie", "Cookie: theme=dark; lang=en-GB".to_string()),
+            (
+                vec![format!("{{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"{x}\",\"d\":\"{d}\"}}")],
+                &d,
+                "jwk-private-key",
+                format!("{{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"{x}\"}}"),
+            ),
+            (vec![format!("Access key ID,Secret access key\n{id},{secret}\n")], &secret, "aws-secret-access-key", format!("id,checksum\n1,{}\n", g.text("0123456789abcdef", 40))),
+            (vec![format!("Driver={{ODBC Driver 18 for SQL Server}};Server=db1;Uid=sa;Pwd={v};Encrypt=yes;")], &v, "odbc-password", "cd /srv; PWD=/srv ls".to_string()),
+            (
+                vec![format!("env:\n- name: DB_PASSWORD\n  value: {v}\n"), format!("\"env\": [{{\"name\": \"API_KEY\", \"value\": \"{v}\"}}]")],
+                &v,
+                "name-value-secret",
+                "env:\n- name: LOG_LEVEL\n  value: debug\n".to_string(),
+            ),
+        ];
+        for (texts, value, rule, near) in cases {
+            f_b11a_stored_through_both_channels(&texts, value, rule, &near);
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_name_value_pair_as_a_tool_result_s_members_is_still_stored() {
+        // F-51.8b's known leak, which F-B11c's text rule does not reach and
+        // this step leaves open (the fix is a change to `collect_strings`,
+        // outside its files): a structured tool result that holds the pair
+        // as two members keeps the value, as on `main`. Pinned so a fix
+        // shows; the same pair written as text is removed (the test above).
+        let v = Gen::new(1311).text(ALNUM, 24);
+        let (body, counts) = stored(json!({"env": [{"name": "DB_PASSWORD", "value": v}]}));
+        assert!(holds_part(&body, &v), "{body:?}");
+        assert_eq!(counts, json!({}));
+    }
 }

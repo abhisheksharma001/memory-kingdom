@@ -10,7 +10,8 @@
 //! URL-encoded, split across two texts, or wrapped across lines outside a PEM
 //! block, the forms the comments of `secret-assignment`, `key-assignment`,
 //! `curl-user-password`, `mysql-password`, `netrc-password`,
-//! `python-auth-password` and `yaml-secret-block` name as missed (among
+//! `python-auth-password`, `yaml-secret-block` and the eight rules F-B11c
+//! added, `base64-private-key` to `name-value-secret`, name as missed (among
 //! them a second `-u` or `-p` in one command, an argument list, Oracle's
 //! unquoted `IDENTIFIED BY`, a `_pass` name in lower case, an XML element
 //! named with a secret word that has attributes, an attribute other than
@@ -23,18 +24,53 @@
 //! made only of Laravel validation rule names or one Eloquent cast type, a
 //! `=>` value under the name `passwords`, and a
 //! YAML block under a name at column 17 or more, indented with tabs, or
-//! behind a `grep -n` prefix whose file name holds a space), and a secret
-//! glued inside an earlier match of the same rule that
-//! starts more than `RESCAN_BYTES` (1,024) bytes before that match's end.
-//! Personal data (names, email addresses) is not touched at all.
+//! behind a `grep -n` prefix whose file name holds a space, a private key
+//! in DER form or in base64 of base64, the last line of a wrapped base64
+//! key when it is shorter than 16 characters, every line after the first
+//! of a wrapped base64 key whose lines hold anything but base64 after
+//! leading spaces or tabs (a `> ` quote, a line number, a trailing space,
+//! blank lines between them) wherever its line breaks fall, and all of a
+//! wrapped key whose BEGIN line's base64 a line break runs through when its
+//! lines are such lines, start with a diff's `+`, hold fewer than 16
+//! characters, or are joined by `\n` escapes in one string (`main` stores
+//! all of these whole), a session cookie's value right before a `(`
+//! (`PHPSESSID=…(expired)`, kept as a call is), an Azure `accountkey=` in
+//! lower case, a JWK written as a JavaScript object or as YAML and the
+//! `oth` members of a multi-prime RSA key, npm's `_auth` and a Docker
+//! `identitytoken`, a JWK or a Docker `auth` member written as a Python
+//! `repr` (single quotes) or held as the members of a structured tool
+//! result, a session cookie under a name other than the framework defaults
+//! `session-cookie` lists or written as a cookie jar's tab-separated line,
+//! a JSON or Python name and value, or a HAR entry, an AWS secret access
+//! key with no access key id on its line (as the AWS CLI's table output
+//! writes it), an ODBC `PWD=` with no `;` before it or a space after its `=`
+//! (`;Pwd = <value>;`, which ADO.NET reads but which is rare) or in quotes
+//! (`;Pwd='…';`, as ADO.NET quotes a value that holds a `;`), and a
+//! name/value pair written with `value` first, written on one line in HCL
+//! (`{ name = …, value = … }`) or as a YAML flow pair, held as YAML inside
+//! a JSON string with `\n` escapes, written as SSM's `Name` and `Value`
+//! output, or held as two members of a structured tool result), and a
+//! secret glued inside an earlier match of the same rule that starts more
+//! than `RESCAN_BYTES` (1,024) bytes before that match's end. Personal
+//! data (names, email addresses) is not touched at all.
+//!
+//! It also removes text that is not a secret: the costs each rule's
+//! comment and §11 of docs/intentions-v1.md name. Among them, a value
+//! under a secret-word name is removed even when it is not a secret, a
+//! file path (`GOOGLE_APPLICATION_CREDENTIALS`, `POSTGRES_PASSWORD_FILE`),
+//! a number (`TOKEN_TTL`) or a flag, both as `NAME=value`
+//! (`secret-assignment`) and as a name/value pair (`name-value-secret`);
+//! code that sets `;pwd=` loses its value (`odbc-password`); and code that
+//! sets a `…_session` name to a dotted name holding a digit, with no call
+//! after it, loses that name (`session-cookie`).
 //!
 //! Every rule was written from the format the vendor or standard publishes
-//! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a
-//! and F-B11b added or widened, give each source and the date it was read),
-//! except as follows. `secret-assignment`, `key-assignment` and
-//! `yaml-secret-block` are this module's own rules, not formats anyone
-//! publishes (the forms they read are published; which names hold a secret
-//! is this module's choice). `openai-key`'s
+//! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
+//! F-B11b and F-B11c added or widened, give each source and the date it was
+//! read), except as follows. `secret-assignment`, `key-assignment`,
+//! `yaml-secret-block` and `name-value-secret` are this module's own rules,
+//! not formats anyone publishes (the forms they read are published; which
+//! names hold a secret is this module's choice). `openai-key`'s
 //! `sk-proj-` and `sk-svcacct-` are on no OpenAI page: they come from
 //! secondary sources (an OpenAI community forum post, the maskflare.com
 //! detector page and trivy issue #10794), and that trivy issue proposes the
@@ -812,6 +848,265 @@ const RULES: &[Rule] = &[
         id: "yaml-secret-block",
         pattern: YAML_SECRET_BLOCK,
     },
+    // F-B11c: a private key's PEM text written in base64, as a kubeconfig's
+    // `client-key-data` ("ClientKeyData contains PEM-encoded data from a
+    // client key file for TLS", https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/,
+    // read live 2026-12-27) and a TLS Secret's `tls.key` ("the `data` field
+    // to provide the base64 encoded certificate and private key",
+    // https://kubernetes.io/docs/concepts/configuration/secret/, read live
+    // 2026-12-27) hold it. Base64 writes a byte one of three ways, by its
+    // offset in the decoded text divided by 3, so the rule reads the base64
+    // of `-----BEGIN ` in all three (`LS0tLS1CRUdJTi`, `0tLS0tQkVHSU4g`,
+    // `tLS0tLUJFR0lOI`: a key after other text, as `openssl ecparam -genkey`
+    // writes 71 bytes of EC PARAMETERS first, or after a line break or a
+    // certificate) and, within 40 characters, that of `PRIVATE KEY` in all
+    // three (`UFJJVkFURSBLRV`, `BSSVZBVEUgS0VZ`, `QUklWQVRFIEtFW`), so every
+    // label `pem-private-key` takes is read and a certificate or a public
+    // key is not. The text before the key stays, with the one character
+    // that mixes its last byte with the key's first; from there the whole
+    // run goes. A tool that wraps base64 (GNU `base64` at 76 columns,
+    // `openssl base64` at 64) can break a line anywhere in the run, inside
+    // the base64 of the BEGIN line too when other text comes first, so the
+    // rule reads a copy of the text in which a wrapped run is one line
+    // (`Unwrapped`, senior review B1, 2026-12-27): a line break is left
+    // out when the character before it is a base64 character and the next
+    // line holds only 16 or more base64 characters, after spaces or tabs,
+    // then up to two `=`. The pattern's last group reads the same lines
+    // when the pattern runs alone, and in the copy a line after one that
+    // ends in `=`; it ends a line at a `\r` as the copy does, so both end a
+    // match at the same byte. A rule of its own, not a branch of
+    // `pem-private-key`, whose key lines F-B8's block marks read. Missed: a
+    // key in DER form (`MII…`) or in base64 of base64; a last wrapped line
+    // shorter than 16 characters (it lies in the END line's base64); every
+    // line after the first when the wrapped lines hold anything but base64
+    // after leading spaces or tabs (a `> ` quote, `cat -n`'s number, a
+    // trailing space, blank lines between them), wherever the breaks fall
+    // (senior review round 2, m8); and all of the key when a break falls in
+    // the BEGIN line's base64 and the lines are such lines, start with a
+    // diff's `+` (a base64 character, so those lines are joined, but it
+    // splits the BEGIN line's base64), hold fewer than 16 characters, or
+    // are joined by `\n` inside one quoted string
+    // (`f_b11c_review_a_wrapped_key_behind_a_line_prefix_or_in_short_lines_is_missed`).
+    // `main` stores all of these whole.
+    // Cost: a line of 16 or more letters and digits right after such a run
+    // goes with it, after a line that ends in `=` too.
+    Rule {
+        id: "base64-private-key",
+        pattern: r"(?:LS0tLS1CRUdJTi|0tLS0tQkVHSU4g|tLS0tLUJFR0lOI)[A-Za-z0-9+/]{0,40}?(?:UFJJVkFURSBLRV|BSSVZBVEUgS0VZ|QUklWQVRFIEtFW)[A-Za-z0-9+/]*={0,2}(?:\r?\n[ \t]*[A-Za-z0-9+/]{16,}={0,2}(?mR:$))*",
+    },
+    // F-B11c: the signature of an Azure shared access signature, `sig=`
+    // ("The signature is a hash-based message authentication code (HMAC)
+    // that you compute over the string-to-sign and key by using the SHA256
+    // algorithm, and then encode by using Base64 encoding",
+    // https://learn.microsoft.com/en-us/rest/api/storageservices/create-service-sas,
+    // read live 2026-12-27): a SHA-256 HMAC is 32 bytes, so its base64 is 43
+    // characters and one `=`, here with `+`, `/` and `=` written as URL
+    // escapes or not. The name comes at a word edge or after `\u0026`, as Go's
+    // JSON encoder writes `&` ("escape &, <, and > to \u0026, \u003c, and
+    // \u003e", https://pkg.go.dev/encoding/json, read live 2026-12-27, and
+    // `SetEscapeHTML` in src/encoding/json/stream.go at golang/go
+    // 9affd0ffedd88def8409d99a04ac54a53fec1dc1, read 2026-12-27) in
+    // Terraform state and kubectl output, where no word edge comes before
+    // `sig`. The name `sig` stays. Not taken: a `sig=` value of any other
+    // length or alphabet (a hex digest, a short id), which other URLs
+    // carry. Cost: any other service's base64 SHA-256 HMAC under `sig=`
+    // goes too.
+    Rule {
+        id: "azure-sas-signature",
+        pattern: r"(?:(?-u:\b)|\\u0026)sig=(?P<s>(?:[A-Za-z0-9+/]|%2[BbFf]){43}(?:=|%3[Dd]))",
+    },
+    // F-B11c: a Docker `config.json` `auth` value. With no credential store,
+    // "Docker stores credentials in the `config.json` file in a
+    // base64-encoded format" (https://docs.docker.com/reference/cli/docker/login/,
+    // read live 2026-12-27); the CLI writes `base64(user + ":" + password)`
+    // (`encodeAuth` in cli/config/configfile/file.go at docker/cli
+    // ede7277a0524e07dde456de2366776e3cdcb31eb, read 2026-12-27), and the
+    // Kubernetes Secret page warns it "is obscured but not secret". The
+    // JSON member `"auth"` with a base64 value, its quotes escaped or not;
+    // the value goes only when it decodes to text with a `:` and no control
+    // character but a line break or a tab (`user_and_password`, checked in
+    // `redact_with`), so `"auth": "none"` stays and is not counted. A line
+    // break or tab is allowed for a Google Artifact Registry login whose
+    // user is `_json_key` and whose password is the service account's key
+    // file "as it was provided when you created the file"
+    // (https://docs.cloud.google.com/artifact-registry/docs/docker/authentication,
+    // read live 2026-12-27). Missed: npm's `_auth`, an `identitytoken`, the
+    // YAML form, a Python `repr` (single quotes), and the members of a
+    // structured tool result (the recorder hands this function the value
+    // alone).
+    Rule {
+        id: "docker-config-auth",
+        pattern: r#"\\?"auth\\?"[ \t]*:[ \t]*\\?"(?P<s>[A-Za-z0-9+/]{4,}={0,2})\\?""#,
+    },
+    // F-B11c: a session cookie under a web framework's default name, in a
+    // `Cookie:` or `Set-Cookie:` header, a URL or anywhere else: Django's
+    // `sessionid` (`SESSION_COOKIE_NAME` in django/conf/global_settings.py at
+    // django/django bb4be85f88aa6535bcebf2cf2f7ea5661d8b45b5, read
+    // 2026-12-27), PHP's `PHPSESSID` (https://www.php.net/manual/en/session.configuration.php,
+    // read live 2026-12-27), the Jakarta Servlet `JSESSIONID` cookie and
+    // `jsessionid` URL parameter (https://jakarta.ee/specifications/servlet/6.1/jakarta-servlet-spec-6.1,
+    // read live 2026-12-27), ASP.NET's `ASP.NET_SessionId`
+    // (https://learn.microsoft.com/en-us/dotnet/api/system.web.configuration.sessionstatesection.cookiename,
+    // read live 2026-12-27), express-session's `connect.sid` (its README at
+    // expressjs/session 0c0badc3596a839dfabc7f651eb312e7edd6be9f, read
+    // 2026-12-27), Laravel's `laravel_session` and `laravel-session`
+    // (config/session.php, branch 10.x and laravel/laravel
+    // a61022aaf79c999f26d5e3054ec5cd59d7cce6a2, read 2026-12-27), Rails'
+    // `_<app>_session` (railties' configuration.rb at rails/rails
+    // c77b079c0b7480fa662e6afbffa124ed39c0730e, read 2026-12-27), ASP.NET
+    // Core's `.AspNetCore.Session` (https://learn.microsoft.com/en-us/aspnet/core/fundamentals/app-state,
+    // read live 2026-12-27; `SessionDefaults.CookieName`) and its cookie
+    // authentication's `.AspNetCore.Cookies`, which a long value splits
+    // into `.AspNetCore.CookiesC1`, `C2`, … (`CookiePrefix` and
+    // `AuthenticationScheme` in CookieAuthenticationDefaults.cs,
+    // PostConfigureCookieAuthenticationOptions.cs and `ChunkKeySuffix` in
+    // ChunkingCookieManager.cs, all at dotnet/aspnetcore
+    // 62f6ef6d113884f6d3362c15f1270e97d99f4667, read 2026-12-27), and
+    // CodeIgniter's `ci_session` (https://codeigniter.com/user_guide/libraries/sessions.html,
+    // read live 2026-12-27; app/Config/Session.php at
+    // codeigniter4/CodeIgniter4 ae4a23e6093f0384f265f2af3b60635e07563f22,
+    // read 2026-12-27). Names in any letter case. The value is 16 or more cookie characters (RFC 6265
+    // section 4.1.1, https://www.rfc-editor.org/rfc/rfc6265.html, read live
+    // 2026-12-27, less `?`, `&`, quotes and brackets) with a digit in it
+    // (checked in `redact_with`): `sessionid=request.session.session_key`
+    // stays and is not counted. The name stays. Not taken: `session`,
+    // `session_id`, `sid` and other names, which name many things that are
+    // not cookies; a Laravel cookie named after its app; other
+    // `.AspNetCore.` cookies (ASP.NET Core Identity's
+    // `.AspNetCore.Identity.Application` among them); a quoted value; a
+    // name and value in a cookie jar's tab-separated line, a JSON or
+    // Python name and value (a browser state file, a `cookies={…}` dict)
+    // or a HAR entry; and a value right before a `(` (`PHPSESSID=…(expired)`),
+    // which `redact_with` keeps as a call (senior review m3) though RFC 6265
+    // allows `(` in a value (`cookie-octet` holds %x23-2B; read live
+    // 2026-12-28; senior review round 2, n2).
+    Rule {
+        id: "session-cookie",
+        pattern: r"(?:(?-u:\b)(?i:sessionid|phpsessid|jsessionid|asp\.net_sessionid|connect\.sid|laravel[_-]session|ci_session|_[a-z0-9_]*_session)|\.(?i:aspnetcore\.(?:session|cookies(?:c[0-9]+)?)))=(?P<s>[A-Za-z0-9!#$%*+./:=@^_|~-]{16,})",
+    },
+    // F-B11c: a JSON Web Key's private members, `d`, `p`, `q`, `dp`, `dq`,
+    // `qi` (RSA and EC, https://www.rfc-editor.org/rfc/rfc7518.html, read
+    // live 2026-12-27; OKP, https://www.rfc-editor.org/rfc/rfc8037.html,
+    // read live 2026-12-27: "The parameter "d" MUST be present for private
+    // keys") and a symmetric key's `k` (RFC 7518 section 6.4), each a
+    // base64url string of 16 or more characters, when a `"kty"` member
+    // ("identifies the cryptographic algorithm family",
+    // https://www.rfc-editor.org/rfc/rfc7517.html, read live 2026-12-27) is
+    // in the same object: in the text between the same two braces, before or
+    // after them, quotes escaped or not (a match starts at the quote, not at
+    // a backslash before it: with that backslash optional, every escaped
+    // quote of a text started a search, and a run of them cost several times
+    // as much). One match takes every such member on one side of `"kty"`,
+    // from the first value to the last (so a public member between two
+    // private ones on the same side, as `n` in
+    // `{"kty":"RSA","d":…,"n":…,"p":…}`, goes too; a key with its members
+    // sorted by name keeps `e` and `n`, which `"kty"` stands between), as the
+    // search after a match (F-51.3b) would skip the others. Missed: a JWK
+    // written with unquoted names (a JavaScript object) or as YAML, the `oth`
+    // members of a multi-prime RSA key (in braces of their own), a value in
+    // base64 with `+`, `/` or `=`, a Python `repr` (single quotes), and the
+    // members of a structured tool result (the recorder hands this function
+    // the values alone). Cost: a `"d"`-named string of 16 or
+    // more base64url characters inside an object that also has `"kty"`.
+    Rule {
+        id: "jwk-private-key",
+        pattern: concat!(
+            r#""(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?P<s>[A-Za-z0-9_-]{16,}"#,
+            r#"(?:\\?"[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"[A-Za-z0-9_-]{16,})*)"#,
+            r#"\\?"[^{}]*?\\?"kty\\?"[ \t\r\n]*:"#,
+            r#"|"kty\\?"[ \t\r\n]*:[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?P<t>[A-Za-z0-9_-]{16,}"#,
+            r#"(?:\\?"[^{}]*?\\?"(?:d|p|q|dp|dq|qi|k)\\?"[ \t\r\n]*:[ \t\r\n]*\\?"[A-Za-z0-9_-]{16,})*)\\?""#,
+        ),
+    },
+    // F-B11c: an AWS secret access key beside its access key id, as the
+    // console's `.csv` file holds them ("The `.csv` file must contain the
+    // following headers": User Name, Access key ID, Secret access key,
+    // https://docs.aws.amazon.com/cli/latest/userguide/cli-authentication-user.html,
+    // read live 2026-12-27): the id (`AKIA` or `ASIA` and 16 more), then a
+    // `,`, `;`, tab, `|` or `:` (s3fs's password file is
+    // `ACCESS_KEY_ID:SECRET_ACCESS_KEY`, its README at
+    // https://raw.githubusercontent.com/s3fs-fuse/s3fs-fuse/master/README.md,
+    // read live 2026-12-27), or one ISO 8601 time or one 13-digit count of
+    // milliseconds since 1970 between tabs or spaces,
+    // then 40 characters of letters, digits, `/` and `+` (the example
+    // secret on https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html,
+    // read live 2026-12-27, is 40 such characters) that no such character
+    // or `=` follows. The time is for the AWS CLI's text output: "The
+    // columns are sorted alphabetically by the corresponding key names of
+    // the underlying JSON object" (https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-output-format.html,
+    // read live 2026-12-27; `sorted(item_dict.items())` in awscli/text.py at
+    // aws/aws-cli 2c1e118978d07f4fa9ac5306cad9f29c907df6f3, read
+    // 2026-12-27), so `iam create-access-key` writes `AccessKeyId`,
+    // `CreateDate`, `SecretAccessKey`, and `sts assume-role` writes
+    // `AccessKeyId`, `Expiration`, `SecretAccessKey`, and `sso
+    // get-role-credentials` writes `accessKeyId`, `expiration` ("Type:
+    // Long", https://docs.aws.amazon.com/singlesignon/latest/PortalAPIReference/API_RoleCredentials.html,
+    // read live 2026-12-28; botocore's SSO fetcher divides it by 1000 to get
+    // seconds, botocore/credentials.py at
+    // boto/botocore 90ffd2092716bd2792a7eceb0dedfb59af833496, read
+    // 2026-12-28), `secretAccessKey` (senior review m1). `aws-access-key-id`
+    // still takes the id. A rule of its own: its match starts at the id, 21
+    // or more bytes before its secret. Missed: a secret with no id on its
+    // line, as the CLI's table output writes the two on different rows (a
+    // header line alone does not mark it), and an id and secret with other
+    // text between them. Cost: an id followed by any other 40-character run
+    // of that alphabet (a hex digest).
+    Rule {
+        id: "aws-secret-access-key",
+        pattern: r#"(?-u:\b)(?:AKIA|ASIA)[A-Z0-9]{16}["']?(?:[ \t]*[,;\t|:][ \t]*|[ \t]+[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?[ \t]+|[ \t]+[0-9]{13}[ \t]+)["']?(?P<s>[A-Za-z0-9/+]{40})(?:[^A-Za-z0-9/+=]|\z)"#,
+    },
+    // F-B11c (from F-B11b's attack round): an ODBC connection string's
+    // password, `…;PWD=<value>;` (`PWD` is "The password corresponding to
+    // the user ID", and "attribute-keyword is not case-sensitive",
+    // https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqldriverconnect-function,
+    // read live 2026-12-27): after a `;`, the value right after `=` (the
+    // grammar's `attribute-keyword=attribute-value`; a value after a space
+    // is prose, as `; PWD= is the working folder`), in braces (with `}}`
+    // for a `}` inside), or bare up to the next `;`, quote or line end. A
+    // bare value may not start with `$`, `/` or `~`, so a shell's
+    // `;PWD=/srv` or `;PWD=$HOME` stays. Missed: a string that starts with
+    // `PWD=` (no `;` before it), a value after a space (`PWD= <value>`),
+    // and a value in single or double quotes (`;Pwd='…';`): ADO.NET says
+    // "If a value contains the semicolon, Unicode control characters, or
+    // leading or trailing white space, it must be enclosed in single or
+    // double quotation marks"
+    // (https://learn.microsoft.com/en-us/dotnet/framework/data/adonet/connection-strings,
+    // read live 2026-12-28; senior review m2). Cost: any other `;pwd=`
+    // setting, as a
+    // shell's `; PWD=dir cmd` (the `dir cmd` goes). ADO.NET's `Password=`
+    // was already taken by `secret-assignment`.
+    Rule {
+        id: "odbc-password",
+        pattern: r#";[ \t]*(?i:pwd)[ \t]*=(?P<s>\{(?:[^}\n]|\}\})*\}|[^;\s'"{$/~][^;\r\n'"]*)"#,
+    },
+    // F-B11b's senior review, its minor 8, and F-51.8b's known leak: a
+    // secret-named variable written as a name and a value (a Kubernetes
+    // container's `env` list: `name`, then `value`, "the value of the
+    // environment variable", https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/,
+    // read live 2026-12-27; an ECS task definition's `environment` has the
+    // same members). YAML: `name: <secret name>` (after `- ` or not), then
+    // `value: <value>` on the next line, the value quoted or bare (a bare
+    // one may not start with `$`, `[`, `{` or a YAML indicator); JSON:
+    // `"name": "<secret name>", "value": "<value>"`, quotes escaped or not,
+    // across lines too. The names are `secret-assignment`'s (`secret_name!`)
+    // in any letter case. A rule of its own: its match starts a line before
+    // its secret. Missed: `value` written before `name`, another member
+    // between them (SSM's `Name`, `Type`, `Value`), a block (`value: |`),
+    // HCL's one-line `{ name = …, value = … }`, a YAML flow pair
+    // (`- {name: …, value: …}`), YAML inside a JSON string with `\n`
+    // escapes, and the pair as a structured tool result's members (the
+    // recorder sees two strings; F-51.8b). Cost: a
+    // secret-word name that holds no secret (`TOKEN_TTL`, as for
+    // `secret-assignment`).
+    Rule {
+        id: "name-value-secret",
+        pattern: concat!(
+            r#"(?-u:\b)name:[ \t]*(?:"(?i:"#, secret_name!(), r#")"|'(?i:"#, secret_name!(), r#")'|(?i:"#, secret_name!(), r#"))[ \t]*\r?\n[ \t]*value:[ \t]*"#,
+            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|(?P<u>[^\s"'<\[{$\\`|>&*!#%@][^\s"']*))"#,
+            r#"|\\?"name\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?i:"#, secret_name!(), r#")\\?"[ \t\r\n]*,[ \t\r\n]*\\?"value\\?"[ \t\r\n]*:[ \t\r\n]*"#,
+            r#"(?:"(?P<v>[^"\n]+)"|\\"(?P<a>"#, escaped_value!(), r#")\\")"#,
+        ),
+    },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
@@ -859,6 +1154,11 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
     // they overlap or touch, and each merged span is replaced once.
     let mut spans: Vec<(usize, usize)> = Vec::new();
     for (id, regex) in rules {
+        // `base64-private-key` reads a copy of the text in which a wrapped
+        // base64 run is one line (`Unwrapped`, senior review B1), and its
+        // spans are put back in the text's places.
+        let unwrapped = if *id == "base64-private-key" { Unwrapped::of(&text) } else { None };
+        let text: &str = unwrapped.as_ref().map_or(&text, |copy| &copy.text);
         let mut found = 0;
         let (mut at, mut reach) = (0, 0);
         let mut counted_to = 0;
@@ -866,8 +1166,8 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
         // `YamlSearch` finds what its regex finds.
         let yaml = if regex.as_str() == YAML_SECRET_BLOCK { YamlSearch::get() } else { None };
         while let Some(Found { whole, secret, resume, group }) = match yaml {
-            Some(yaml) => yaml.find_at(&text, at),
-            None => Found::at(regex, &text, at),
+            Some(yaml) => yaml.find_at(text, at),
+            None => Found::at(regex, text, at),
         } {
             // A `=>` value made only of Laravel validation rules is a rule
             // list, not a password (R1), and one cast type is a cast (B2);
@@ -877,12 +1177,21 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             let rule_list = *id == "secret-assignment"
                 && matches!(group, "b" | "c" | "d")
                 && (validation_rules(&text[secret.0..secret.1]) || cast(&text[secret.0..secret.1]) || brokers(&text[whole.0..secret.0]));
-            if !rule_list {
-                spans.push(secret);
+            // F-B11c: a session cookie's value with no digit is a name in
+            // code (`sessionid=request.session.session_key`), one that a `(`
+            // follows is a call (`_aws_session=boto3.session.Session(…)`,
+            // senior review m3), and a Docker `auth` value that is not
+            // base64 of `user:password` is not a credential. None is removed
+            // or counted.
+            let kept = rule_list
+                || (*id == "session-cookie" && (!text[secret.0..secret.1].bytes().any(|byte| byte.is_ascii_digit()) || text[secret.1..].starts_with('(')))
+                || (*id == "docker-config-auth" && !user_and_password(&text[secret.0..secret.1]));
+            if !kept {
+                spans.push(unwrapped.as_ref().map_or(secret, |copy| copy.span(secret)));
             }
             // Count each secret once: a match whose secret ends at or before
             // the end of one already counted is not counted.
-            if !rule_list && secret.1 > counted_to {
+            if !kept && secret.1 > counted_to {
                 found += 1;
                 counted_to = secret.1;
             }
@@ -995,6 +1304,95 @@ fn brokers(head: &str) -> bool {
     let name = head.rsplit_once("=>").map_or("", |(name, _)| name).trim_end_matches([' ', '\t', '"', '\'', '\\']);
     let start = name.len() - name.bytes().rev().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')).count();
     name[start..].eq_ignore_ascii_case("passwords")
+}
+
+/// Whether `value` is padded base64 (RFC 4648 section 4) of text that holds
+/// a `:` and no control character but a line break or a tab: the
+/// `user:password` Docker's `auth` holds (F-B11c), a password that is a
+/// whole key file (a `_json_key` login) included.
+fn user_and_password(value: &str) -> bool {
+    if !value.len().is_multiple_of(4) {
+        return false;
+    }
+    let mut decoded = Vec::with_capacity(value.len() / 4 * 3);
+    let (mut bits, mut held) = (0u32, 0u32);
+    for byte in value.trim_end_matches('=').bytes() {
+        let six = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return false,
+        };
+        bits = (bits << 6) | u32::from(six);
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            decoded.push((bits >> held) as u8);
+            bits &= (1 << held) - 1;
+        }
+    }
+    std::str::from_utf8(&decoded).is_ok_and(|text| text.contains(':') && !text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')))
+}
+
+/// `base64-private-key`'s copy of a text (senior review B1, 2026-12-27).
+/// A line break, with a `\r` before it and the spaces and tabs after it,
+/// is left out when the character before it is a base64 character and the
+/// next line holds only 16 or more base64 characters and then up to two
+/// `=`, so base64 wrapped at any width of 16 or more reads as one line
+/// wherever a break falls. Only ASCII is left out, so the copy is UTF-8
+/// and a character boundary in it is one in the text.
+struct Unwrapped {
+    text: String,
+    /// Where each break left out was in `text`, and the bytes left out up
+    /// to it and with it.
+    cuts: Vec<(usize, usize)>,
+}
+
+impl Unwrapped {
+    /// The copy, or `None` when no break is left out.
+    fn of(text: &str) -> Option<Unwrapped> {
+        let base64 = |byte: &u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/');
+        let bytes = text.as_bytes();
+        let mut breaks = Vec::new();
+        for (line_feed, _) in text.match_indices('\n') {
+            let start = if line_feed > 0 && bytes[line_feed - 1] == b'\r' { line_feed - 1 } else { line_feed };
+            if start == 0 || !base64(&bytes[start - 1]) {
+                continue;
+            }
+            let line = &bytes[line_feed + 1..];
+            let indent = line.iter().take_while(|byte| matches!(byte, b' ' | b'\t')).count();
+            let run = line[indent..].iter().take_while(|byte| base64(byte)).count();
+            let padding = line[indent + run..].iter().take(2).take_while(|byte| **byte == b'=').count();
+            if run >= 16 && matches!(&line[indent + run + padding..], [] | [b'\n' | b'\r', ..]) {
+                breaks.push((start, line_feed + 1 + indent));
+            }
+        }
+        if breaks.is_empty() {
+            return None;
+        }
+        let (mut copy, mut cuts) = (String::with_capacity(text.len()), Vec::with_capacity(breaks.len()));
+        let (mut from, mut left_out) = (0, 0);
+        for (start, end) in breaks {
+            copy.push_str(&text[from..start]);
+            left_out += end - start;
+            cuts.push((copy.len(), left_out));
+            from = end;
+        }
+        copy.push_str(&text[from..]);
+        Some(Unwrapped { text: copy, cuts })
+    }
+
+    /// A byte range of the copy as one of the text: a start at a break
+    /// left out goes after it, an end there before it.
+    fn span(&self, (start, end): (usize, usize)) -> (usize, usize) {
+        let left_out = |at: usize, with_it: bool| {
+            let cuts = self.cuts.partition_point(|&(cut, _)| cut < at || (with_it && cut == at));
+            cuts.checked_sub(1).map_or(0, |last| self.cuts[last].1)
+        };
+        (start + left_out(start, true), end + left_out(end, false))
+    }
 }
 
 /// `yaml-secret-block`'s search (S1, attack round 2026-12-25). Searched
@@ -1266,7 +1664,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 43] = [
+    const EXPECTED: [&str; 51] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -1275,7 +1673,9 @@ mod tests {
         "shopify-token", "replicate-token", "notion-token", "groq-key", "xai-key",
         "telegram-bot-token", "age-secret-key", "jwt", "authorization-header", "bearer-token",
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
-        "netrc-password", "python-auth-password", "yaml-secret-block",
+        "netrc-password", "python-auth-password", "yaml-secret-block", "base64-private-key", "azure-sas-signature",
+        "docker-config-auth", "session-cookie", "jwk-private-key", "aws-secret-access-key", "odbc-password",
+        "name-value-secret",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -1496,6 +1896,124 @@ mod tests {
                 let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
                 (format!("db:\n  {name}: {header}\n    {secret}\n  user: app"), secret)
             }
+            "base64-private-key" => {
+                // A private key's PEM text in base64, on one line, as a
+                // kubeconfig's `client-key-data` or a TLS Secret's
+                // `tls.key` holds it; encoded here, at test time.
+                let base64 = |bytes: &[u8]| -> String {
+                    bytes
+                        .chunks(3)
+                        .flat_map(|chunk| {
+                            let n = chunk.iter().fold(0u32, |acc, b| (acc << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+                            (0..4).map(move |i| if i <= chunk.len() { BASE64.as_bytes()[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' })
+                        })
+                        .collect()
+                };
+                let label = pick(g, &["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "DSA PRIVATE KEY", "OPENSSH PRIVATE KEY", "ENCRYPTED PRIVATE KEY"]);
+                let pem = format!("-----BEGIN {label}-----\n{}\n-----END {label}-----\n", g.body(BASE64, 40));
+                let key = base64(pem.as_bytes());
+                (key.clone(), key)
+            }
+            "azure-sas-signature" => {
+                // A service SAS URL (Azure's "Create a service SAS" page):
+                // `sig` is the base64 of a 32-byte HMAC-SHA256, 43
+                // characters and `=`, with `+`, `/` and `=` URL-escaped or
+                // not.
+                let escaped = g.below(2) == 0;
+                let mut sig: String = g
+                    .text(BASE64, 43)
+                    .chars()
+                    .map(|c| match (c, escaped) {
+                        ('+', true) => "%2B".to_string(),
+                        ('/', true) => "%2F".to_string(),
+                        _ => c.to_string(),
+                    })
+                    .collect();
+                sig.push_str(if escaped { "%3D" } else { "=" });
+                let account = g.text("abcdefghijklmnopqrstuvwxyz0123456789", 3 + g.below(20));
+                (format!("https://{account}.blob.core.windows.net/files/report.csv?sp=r&st=2026-12-27T01:00:00Z&se=2026-12-28T01:00:00Z&spr=https&sv=2022-11-02&sr=b&sig={sig}"), sig)
+            }
+            "docker-config-auth" => {
+                // A Docker `config.json` with no credential store: `auth` is
+                // the base64 of `user:password` (docker/cli's `encodeAuth`),
+                // encoded here, at test time; on one line or as Docker
+                // writes the file, with tabs.
+                let base64 = |bytes: &[u8]| -> String {
+                    bytes
+                        .chunks(3)
+                        .flat_map(|chunk| {
+                            let n = chunk.iter().fold(0u32, |acc, b| (acc << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+                            (0..4).map(move |i| if i <= chunk.len() { BASE64.as_bytes()[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' })
+                        })
+                        .collect()
+                };
+                let user = pick(g, &["ci-bot", "admin", "deploy"]);
+                let auth = base64(format!("{user}:{}{}", g.text(ALNUM, 1), g.body(ALNUM, 11)).as_bytes());
+                let host = pick(g, &["registry.example.test", "https://index.docker.io/v1/", "ghcr.io"]);
+                let text = if g.below(2) == 0 {
+                    format!("{{\"auths\":{{\"{host}\":{{\"auth\":\"{auth}\"}}}}}}")
+                } else {
+                    format!("{{\n\t\"auths\": {{\n\t\t\"{host}\": {{\n\t\t\t\"auth\": \"{auth}\"\n\t\t}}\n\t}}\n}}")
+                };
+                (text, auth)
+            }
+            "session-cookie" => {
+                // A web framework's session cookie under its default name,
+                // in a request's `Cookie` or a response's `Set-Cookie`
+                // header; the value holds a digit.
+                let name = pick(g, &["sessionid", "PHPSESSID", "JSESSIONID", "ASP.NET_SessionId", "connect.sid", "laravel_session", "_shop_session"]);
+                let value = format!("{}{}", g.text("0123456789", 1), g.body("abcdefghijklmnopqrstuvwxyz0123456789ABCDEF%.-_", 15));
+                let text = if g.below(2) == 0 { format!("Cookie: theme=dark; {name}={value}") } else { format!("Set-Cookie: {name}={value}; Path=/; HttpOnly") };
+                (text, value)
+            }
+            "jwk-private-key" => {
+                // A private JSON Web Key (RFC 7517, 7518 and 8037): the `d`
+                // of an EC or OKP key, in the RFC examples' member order or
+                // sorted by name, or a symmetric key's `k`.
+                let (x, y, d) = (g.text(URLSAFE, 43), g.text(URLSAFE, 43), g.text(URLSAFE, 43));
+                let text = match g.below(4) {
+                    0 => format!("{{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"{x}\",\"y\":\"{y}\",\"d\":\"{d}\"}}"),
+                    1 => format!("{{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"d\":\"{d}\",\"x\":\"{x}\"}}"),
+                    2 => format!("{{\"crv\":\"P-256\",\"d\":\"{d}\",\"kty\":\"EC\",\"x\":\"{x}\",\"y\":\"{y}\"}}"),
+                    _ => format!("{{\n  \"kty\": \"oct\",\n  \"k\": \"{d}\"\n}}"),
+                };
+                (text, d)
+            }
+            "aws-secret-access-key" => {
+                // An access key's row in the AWS console's `.csv` file, under
+                // its header line: the id, then the 40-character secret
+                // access key.
+                let id = format!("{}{}", pick(g, &["AKIA", "ASIA"]), g.text(UPPER, 16));
+                let secret = g.text(BASE64, 40);
+                let text = if g.below(2) == 0 {
+                    format!("Access key ID,Secret access key\n{id},{secret}\n")
+                } else {
+                    let account = g.text("0123456789", 12);
+                    format!("User name,Password,Access key ID,Secret access key,Console login link\nci-bot,,{id},{secret},https://{account}.signin.aws.amazon.com/console\n")
+                };
+                (text, secret)
+            }
+            "odbc-password" => {
+                // An ODBC connection string (SQLDriverConnect's grammar):
+                // its `PWD`, in any letter case, bare or in braces.
+                let key = pick(g, &["Pwd", "PWD", "pwd"]);
+                let pw = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%&*+-./:<>?@^_|~", 9));
+                let value = if g.below(2) == 0 { pw.clone() } else { format!("{{{pw}}}") };
+                (format!("Driver={{ODBC Driver 18 for SQL Server}};Server=tcp:db.example.test,1433;Database=app;Uid=sa;{key}={value};Encrypt=yes;"), pw)
+            }
+            "name-value-secret" => {
+                // A Kubernetes container's `env` entry, as YAML (bare or
+                // quoted value) or as JSON: a secret-named `name`, then its
+                // `value`.
+                let name = pick(g, &["DB_PASSWORD", "API_KEY", "POSTGRES_PASSWORD", "GITHUB_TOKEN", "client_secret"]);
+                let value = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!%*+-./:=?@^_~", 9));
+                let text = match g.below(3) {
+                    0 => format!("env:\n- name: {name}\n  value: {value}\n"),
+                    1 => format!("env:\n  - name: {name}\n    value: \"{value}\"\n"),
+                    _ => format!("\"env\": [{{\"name\": \"{name}\", \"value\": \"{value}\"}}]"),
+                };
+                (text, value)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -1549,7 +2067,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 43 rules, 8 contexts, 40 generated secrets each.
+        // 51 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -1746,7 +2264,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (13_760, 13_760));
+        assert_eq!((caught, planted_n), (16_320, 16_320));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
@@ -4205,5 +4723,670 @@ mod tests {
         // back byte for byte, as on `main`.
         let near = "<label><input name=\"password\" type=\"password\"> Show password</label>";
         assert_eq!(text_of(near), (near.to_string(), vec![]));
+    }
+
+    /// Not a test. Standard base64 with padding (RFC 4648 section 4), so
+    /// F-B11c's encoded keys and `auth` values are built at test time.
+    fn f_b11c_base64(bytes: &[u8]) -> String {
+        bytes
+            .chunks(3)
+            .flat_map(|chunk| {
+                let n = chunk.iter().fold(0u32, |acc, b| (acc << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+                (0..4).map(move |i| if i <= chunk.len() { BASE64.as_bytes()[((n >> (18 - 6 * i)) & 63) as usize] as char } else { '=' })
+            })
+            .collect()
+    }
+
+    /// Not a test. A made-up PEM block: `label`, then `lines` lines of 64
+    /// base64 characters.
+    fn f_b11c_pem(label: &str, seed: u64, lines: usize) -> String {
+        let g = Gen::new(seed);
+        let body: Vec<String> = (0..lines).map(|_| g.text(BASE64, 64)).collect();
+        format!("-----BEGIN {label}-----\n{}\n-----END {label}-----\n", body.join("\n"))
+    }
+
+    #[test]
+    fn f_b11c_a_kubeconfig_s_client_key_data_goes() {
+        // A kubeconfig's `client-key-data` is a client key's PEM text in
+        // base64, for every label `pem-private-key` reads; the certificate
+        // beside it stays.
+        let cert = f_b11c_base64(f_b11c_pem("CERTIFICATE", 1201, 4).as_bytes());
+        for label in ["RSA PRIVATE KEY", "EC PRIVATE KEY", "PRIVATE KEY", "ENCRYPTED PRIVATE KEY", "OPENSSH PRIVATE KEY", "DSA PRIVATE KEY", "PGP PRIVATE KEY BLOCK"] {
+            let key = f_b11c_base64(f_b11c_pem(label, 1202, 6).as_bytes());
+            let input = format!("users:\n- name: admin\n  user:\n    client-certificate-data: {cert}\n    client-key-data: {key}\n");
+            let want = format!("users:\n- name: admin\n  user:\n    client-certificate-data: {cert}\n    client-key-data: [REDACTED]\n");
+            assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{label}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_secret_s_tls_key_goes_in_every_layout() {
+        let cert = f_b11c_base64(f_b11c_pem("CERTIFICATE", 1211, 4).as_bytes());
+        let key = f_b11c_base64(f_b11c_pem("PRIVATE KEY", 1212, 10).as_bytes());
+        // `kubectl get secret -o yaml` and `-o json`, and a generic
+        // Secret made from a key file (`--from-file=id_ed25519`).
+        let ssh = f_b11c_base64(f_b11c_pem("OPENSSH PRIVATE KEY", 1213, 6).as_bytes());
+        for (input, secret) in [
+            (format!("apiVersion: v1\ndata:\n  tls.crt: {cert}\n  tls.key: {key}\nkind: Secret\ntype: kubernetes.io/tls\n"), &key),
+            (format!("{{\n    \"data\": {{\n        \"tls.crt\": \"{cert}\",\n        \"tls.key\": \"{key}\"\n    }}\n}}"), &key),
+            (format!("data:\n  id_ed25519: {ssh}\ntype: Opaque\n"), &ssh),
+        ] {
+            assert_eq!(text_of(&input), (input.replace(secret.as_str(), "[REDACTED]"), vec![("base64-private-key", 1)]), "{input:?}");
+        }
+        // Wrapped at 76 columns, as GNU base64 writes it: the whole run
+        // goes, its last line too when it holds 16 or more characters.
+        let lines: Vec<&str> = key.as_bytes().chunks(76).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+        assert!(lines.len() > 3 && lines[lines.len() - 1].len() >= 16, "{}", lines[lines.len() - 1].len());
+        let input = format!("$ base64 tls.key\n{}\n$ ls\n", lines.join("\n"));
+        assert_eq!(text_of(&input), ("$ base64 tls.key\n[REDACTED]\n$ ls\n".to_string(), vec![("base64-private-key", 1)]));
+    }
+
+    #[test]
+    fn f_b11c_a_sas_signature_goes_and_the_rest_of_the_url_stays() {
+        // A SHA-256 HMAC in base64: 43 characters and `=`, here with a `+`
+        // and a `/`, written URL-escaped or not.
+        let g = Gen::new(1220);
+        let raw = format!("{}+{}/=", g.text(BASE64, 20), g.text(BASE64, 21));
+        let escaped = raw.replace('+', "%2B").replace('/', "%2F").replace('=', "%3D");
+        for (before, sig, after) in [
+            ("https://acct1.blob.core.windows.net/files/report.csv?sp=r&st=2026-12-27T01:00:00Z&se=2026-12-28T01:00:00Z&spr=https&sv=2022-11-02&sr=b&sig=", &escaped, ""),
+            ("curl 'https://acct1.blob.core.windows.net/files?sv=2022-11-02&sig=", &escaped, "&se=2026-12-28T01%3A00%3A00Z&sp=rl&restype=container'"),
+            ("SharedAccessSignature sr=https%3A%2F%2Fns1.servicebus.windows.net%2F&sig=", &raw, "&se=1798761600&skn=RootManageSharedAccessKey"),
+            ("BlobEndpoint=https://acct1.blob.core.windows.net/;SharedAccessSignature=sv=2022-11-02&ss=b&srt=sco&sp=rl&se=2026-12-28T01:00:00Z&sig=", &escaped, ""),
+        ] {
+            let input = format!("{before}{sig}{after}");
+            assert_eq!(text_of(&input), (format!("{before}[REDACTED]{after}"), vec![("azure-sas-signature", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_docker_config_auth_goes() {
+        let auth = f_b11c_base64(format!("ci-bot:{}", made_up(1230)).as_bytes());
+        // A password past ASCII still decodes to text with a `:`.
+        let wide = f_b11c_base64("deploy:pässwörd-1230".as_bytes());
+        for (input, secret) in [
+            (format!("{{\"auths\":{{\"registry.example.test\":{{\"auth\":\"{auth}\"}}}}}}"), &auth),
+            (format!("{{\n\t\"auths\": {{\n\t\t\"https://index.docker.io/v1/\": {{\n\t\t\t\"auth\": \"{auth}\"\n\t\t}}\n\t}}\n}}"), &auth),
+            (format!("{{\\\"auths\\\":{{\\\"ghcr.io\\\":{{\\\"auth\\\":\\\"{auth}\\\"}}}}}}"), &auth),
+            (format!("{{\"auths\": {{\"r.example.test\": {{\"auth\": \"{wide}\"}}}}}}"), &wide),
+        ] {
+            assert_eq!(text_of(&input), (input.replace(secret.as_str(), "[REDACTED]"), vec![("docker-config-auth", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_session_cookie_goes_and_its_name_stays() {
+        let v = format!("{}7", made_up(1240));
+        for name in ["sessionid", "PHPSESSID", "JSESSIONID", "ASP.NET_SessionId", "connect.sid", "laravel_session", "laravel-session", "_shop_session", "__Host-sessionid"] {
+            for (before, after) in [("Cookie: theme=dark; ", "; lang=en"), ("Set-Cookie: ", "; Path=/; HttpOnly"), ("curl -b '", "' https://app.example.test/")] {
+                let input = format!("{before}{name}={v}{after}");
+                assert_eq!(text_of(&input), (format!("{before}{name}=[REDACTED]{after}"), vec![("session-cookie", 1)]), "{input:?}");
+            }
+        }
+        // The Servlet URL parameter, and the values Rails and express-session
+        // write (URL escapes, `--`, `.`).
+        for (before, value, after) in [
+            ("GET /shop/cart;jsessionid=", format!("{}0A1B", made_up(1241).to_uppercase()), "?page=2 HTTP/1.1"),
+            ("Cookie: _shop_session=", format!("{}%3D%3D--0a1b2c3d4e5f", made_up(1242)), ""),
+            ("Cookie: connect.sid=", format!("s%3A{}.{}", made_up(1243), made_up(1244)), "; theme=dark"),
+        ] {
+            let input = format!("{before}{value}{after}");
+            assert_eq!(text_of(&input), (format!("{before}[REDACTED]{after}"), vec![("session-cookie", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_jwk_s_private_members_go_and_its_public_ones_stay() {
+        let g = Gen::new(1250);
+        let b = |n: usize| g.text(URLSAFE, n);
+        let (x, y, d) = (b(43), b(43), b(43));
+        // EC in RFC 7517 appendix A.2's member order; OKP as RFC 8037's
+        // example lays it out; a symmetric key's `k`; inside a JSON string.
+        for input in [
+            format!("{{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"{x}\",\"y\":\"{y}\",\"d\":\"{d}\",\"use\":\"enc\",\"kid\":\"1\"}}"),
+            format!("{{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\n\"d\":\"{d}\",\n\"x\":\"{x}\"}}"),
+            format!("{{\n  \"kty\": \"oct\",\n  \"k\": \"{d}\",\n  \"alg\": \"HS256\"\n}}"),
+            format!("\"{{\\\"kty\\\":\\\"EC\\\",\\\"crv\\\":\\\"P-256\\\",\\\"d\\\":\\\"{d}\\\",\\\"x\\\":\\\"{x}\\\"}}\""),
+        ] {
+            assert_eq!(text_of(&input), (input.replace(&d, "[REDACTED]"), vec![("jwk-private-key", 1)]), "{input:?}");
+        }
+        // RSA: in the RFC's order the private members run from `d` to `qi`
+        // and go as one secret; sorted by name (`jq -S`), `kty` falls
+        // between them, so the members before it and those after it are two.
+        let (n, rd, p, q, dp, dq, qi) = (b(86), b(86), b(43), b(43), b(43), b(43), b(43));
+        let rfc = format!("{{\"kty\":\"RSA\",\"n\":\"{n}\",\"e\":\"AQAB\",\"d\":\"{rd}\",\"p\":\"{p}\",\"q\":\"{q}\",\"dp\":\"{dp}\",\"dq\":\"{dq}\",\"qi\":\"{qi}\",\"alg\":\"RS256\",\"kid\":\"2011-04-29\"}}");
+        let want = format!("{{\"kty\":\"RSA\",\"n\":\"{n}\",\"e\":\"AQAB\",\"d\":\"[REDACTED]\",\"alg\":\"RS256\",\"kid\":\"2011-04-29\"}}");
+        assert_eq!(text_of(&rfc), (want, vec![("jwk-private-key", 1)]));
+        let sorted = format!("{{\"d\":\"{rd}\",\"dp\":\"{dp}\",\"dq\":\"{dq}\",\"e\":\"AQAB\",\"kty\":\"RSA\",\"n\":\"{n}\",\"p\":\"{p}\",\"q\":\"{q}\",\"qi\":\"{qi}\"}}");
+        let want = format!("{{\"d\":\"[REDACTED]\",\"e\":\"AQAB\",\"kty\":\"RSA\",\"n\":\"{n}\",\"p\":\"[REDACTED]\"}}");
+        assert_eq!(text_of(&sorted), (want, vec![("jwk-private-key", 2)]));
+        // A key set of two private keys.
+        let d2 = b(43);
+        let set = format!("{{\"keys\":[{{\"kty\":\"EC\",\"d\":\"{d}\",\"x\":\"{x}\"}},{{\"kty\":\"OKP\",\"d\":\"{d2}\",\"x\":\"{y}\"}}]}}");
+        let want = format!("{{\"keys\":[{{\"kty\":\"EC\",\"d\":\"[REDACTED]\",\"x\":\"{x}\"}},{{\"kty\":\"OKP\",\"d\":\"[REDACTED]\",\"x\":\"{y}\"}}]}}");
+        assert_eq!(text_of(&set), (want, vec![("jwk-private-key", 2)]));
+    }
+
+    #[test]
+    fn f_b11c_an_aws_secret_beside_its_id_goes() {
+        let g = Gen::new(1260);
+        let id = format!("AKIA{}", g.text(UPPER, 16));
+        let secret = format!("{}/{}+{}", g.text(BASE64, 13), g.text(BASE64, 13), g.text(BASE64, 12));
+        for (input, want) in [
+            (format!("Access key ID,Secret access key\n{id},{secret}\n"), "Access key ID,Secret access key\n[REDACTED],[REDACTED]\n".to_string()),
+            (
+                format!("User name,Password,Access key ID,Secret access key,Console login link\nci-bot,,{id},{secret},https://123456789012.signin.aws.amazon.com/console"),
+                "User name,Password,Access key ID,Secret access key,Console login link\nci-bot,,[REDACTED],[REDACTED],https://123456789012.signin.aws.amazon.com/console".to_string(),
+            ),
+            (format!("{id}\t{secret}"), "[REDACTED]\t[REDACTED]".to_string()),
+            (format!("\"{id}\",\"{secret}\""), "\"[REDACTED]\",\"[REDACTED]\"".to_string()),
+            (format!("| {id} | {secret} |"), "| [REDACTED] | [REDACTED] |".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("aws-access-key-id", 1), ("aws-secret-access-key", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_an_odbc_password_goes() {
+        let v = made_up(1270);
+        for (input, want) in [
+            (
+                format!("Driver={{ODBC Driver 18 for SQL Server}};Server=tcp:db.example.test,1433;Database=app;Uid=sa;Pwd={v};Encrypt=yes;"),
+                "Driver={ODBC Driver 18 for SQL Server};Server=tcp:db.example.test,1433;Database=app;Uid=sa;Pwd=[REDACTED];Encrypt=yes;".to_string(),
+            ),
+            (format!("DRIVER={{SQL Server}};SERVER=db1;UID=sa;PWD={{{v};x}}}}y}};APP=x"), "DRIVER={SQL Server};SERVER=db1;UID=sa;PWD=[REDACTED];APP=x".to_string()),
+            (format!("dsn=reports; uid=app; pwd={v}"), "dsn=reports; uid=app; pwd=[REDACTED]".to_string()),
+            (format!("pyodbc.connect(\"DSN=reports;UID=app;PWD={v}\")"), "pyodbc.connect(\"DSN=reports;UID=app;PWD=[REDACTED]\")".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("odbc-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_secret_named_env_pair_goes_and_other_pairs_stay() {
+        let v = made_up(1280);
+        for (input, want) in [
+            (
+                format!("    env:\n    - name: DB_PASSWORD\n      value: {v}\n    - name: LOG_LEVEL\n      value: debug\n"),
+                "    env:\n    - name: DB_PASSWORD\n      value: [REDACTED]\n    - name: LOG_LEVEL\n      value: debug\n".to_string(),
+            ),
+            (format!("- name: \"API_KEY\"\n  value: \"{v}\"\n"), "- name: \"API_KEY\"\n  value: \"[REDACTED]\"\n".to_string()),
+            (format!("- name: github_token\n  value: '{v}'\n"), "- name: github_token\n  value: '[REDACTED]'\n".to_string()),
+            (format!("\"env\":[{{\"name\":\"GITHUB_TOKEN\",\"value\":\"{v}\"}}]"), "\"env\":[{\"name\":\"GITHUB_TOKEN\",\"value\":\"[REDACTED]\"}]".to_string()),
+            (
+                format!("\"env\": [\n    {{\n        \"name\": \"DB_PASSWORD\",\n        \"value\": \"{v}\"\n    }}\n]"),
+                "\"env\": [\n    {\n        \"name\": \"DB_PASSWORD\",\n        \"value\": \"[REDACTED]\"\n    }\n]".to_string(),
+            ),
+            (format!("\"environment\": [{{\"name\": \"API_SECRET\", \"value\": \"{v}\"}}, {{\"name\": \"REGION\", \"value\": \"eu-west-1\"}}]"), "\"environment\": [{\"name\": \"API_SECRET\", \"value\": \"[REDACTED]\"}, {\"name\": \"REGION\", \"value\": \"eu-west-1\"}]".to_string()),
+            (format!("{{\\\"name\\\":\\\"DB_PASSWORD\\\",\\\"value\\\":\\\"{v}\\\"}}"), "{\\\"name\\\":\\\"DB_PASSWORD\\\",\\\"value\\\":\\\"[REDACTED]\\\"}".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("name-value-secret", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_near_misses_come_back_byte_for_byte() {
+        // The costs F-B11c's rules must not pay: each comes back as it
+        // went in, with nothing counted, before the rules and after.
+        let g = Gen::new(1290);
+        let v = made_up(1291);
+        let cert = f_b11c_base64(f_b11c_pem("CERTIFICATE", 1292, 4).as_bytes());
+        let public = f_b11c_base64(f_b11c_pem("PUBLIC KEY", 1293, 3).as_bytes());
+        let request = f_b11c_base64(f_b11c_pem("CERTIFICATE REQUEST", 1294, 3).as_bytes());
+        let config = f_b11c_base64(b"{\"listen\": \"0.0.0.0:8080\", \"workers\": 4, \"log\": \"info\"}");
+        let auth_none = f_b11c_base64(b"foobar-no-colon");
+        let hex40 = g.text(LOWER_HEX, 40);
+        let b40 = g.text(BASE64, 40);
+        let near = [
+            // Base64 that is not a private key: a certificate, a public
+            // key, a certificate request, a config file.
+            format!("client-certificate-data: {cert}\ncertificate-authority-data: {cert}"),
+            format!("tls.crt: {cert}\npublic.pem: {public}\ncsr: {request}"),
+            format!("data:\n  config.json: {config}\n"),
+            // `sig=` that is not a SHA-256 HMAC in base64: short, hex, 43
+            // characters with no `=`, and other names.
+            "https://example.test/img?sig=abc123&w=200".to_string(),
+            format!("https://cdn.example.test/a.png?sig={}", g.text(LOWER_HEX, 64)),
+            format!("https://cdn.example.test/a.png?sig={}&x=1", g.text(ALNUM, 43)),
+            format!("https://bucket.example.test/o?X-Amz-Signature={}", g.text(LOWER_HEX, 64)),
+            format!("signature={}=", g.text(BASE64, 43)),
+            // `auth` that is not base64 of `user:password`.
+            format!("{{\"auth\": \"none\", \"a\": {{\"auth\": \"true\"}}, \"b\": {{\"auth\": \"basic\"}}, \"c\": {{\"auth\": \"oauth2\"}}, \"d\": {{\"auth\": \"{auth_none}\"}}}}"),
+            "auth: required\nauth_type: \"jwt\"".to_string(),
+            // A cookie with no session-like name; a session name with no
+            // digit in its value (code); a framework setting.
+            "Cookie: theme=dark; lang=en-GB; consent=accepted-all-2026".to_string(),
+            format!("Cookie: session={v}; sid={v}; session_id={v}"),
+            "client.get(url, cookies={\"x\": 1}); sessionid=request.session.session_key".to_string(),
+            "SESSION_COOKIE_NAME = \"sessionid\"\nini_set('session.name', 'PHPSESSID');".to_string(),
+            // `"d"` outside a JWK, a public JWK, and a short `"d"`.
+            format!("{{\"type\":\"point\",\"d\":\"{}\",\"x\":1}}", g.text(URLSAFE, 43)),
+            format!("{{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"{}\",\"y\":\"{}\"}}", g.text(URLSAFE, 43), g.text(URLSAFE, 43)),
+            format!("{{\"kty\":\"RSA\",\"n\":\"{}\",\"e\":\"AQAB\",\"alg\":\"RS256\"}}", g.text(URLSAFE, 86)),
+            "{\"kty\":\"EC\",\"d\":\"short-value\"}".to_string(),
+            format!("{{\"d\": \"2026-12-27\", \"p\": \"{}\", \"q\": \"{}\"}}", g.text(URLSAFE, 20), g.text(URLSAFE, 20)),
+            // A 40-character column with no access key id beside it.
+            format!("id,checksum\n1,{hex40}\n2,{b40}\n"),
+            format!("name,token\nci,{b40}\n"),
+            // `value` under names that hold no secret, and a secret name
+            // whose value comes from elsewhere.
+            "env:\n- name: LOG_LEVEL\n  value: debug\n- name: frontend\n  value: web\n".to_string(),
+            "- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef:\n      name: db\n      key: password\n".to_string(),
+            "- name: DB_PASSWORD\n  value: $(DB_PASS_FROM_SECRET)\n".to_string(),
+            "[{\"name\": \"LOG_LEVEL\", \"value\": \"debug\"}, {\"name\": \"REGION\", \"value\": \"eu-west-1\"}]".to_string(),
+            // A shell's `PWD`, and `PWD=` with no `;` before it.
+            "cd /srv; PWD=/srv ls; export PWD=$HOME; x;PWD=~deploy/a".to_string(),
+            "PWD=/home/app\nOLDPWD=/home".to_string(),
+        ];
+        for input in near {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_an_access_key_id_with_no_secret_after_it_keeps_the_rest() {
+        // The id goes as on `main` (`aws-access-key-id`); a run after it
+        // that is not 40 characters of the secret's alphabet stays.
+        let g = Gen::new(1295);
+        let id = format!("AKIA{}", g.text(UPPER, 16));
+        for tail in [g.text(BASE64, 41), g.text(BASE64, 39), format!("{}=", g.text(BASE64, 40)), "us-east-1".to_string()] {
+            let input = format!("{id},{tail}\n");
+            assert_eq!(text_of(&input), (format!("[REDACTED],{tail}\n"), vec![("aws-access-key-id", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_an_azure_account_key_was_already_taken_and_its_limits_stay() {
+        // An Azure Storage connection string's `AccountKey` (Azure's
+        // "Configure a connection string" page, read live 2026-12-27) is
+        // taken by `key-assignment` since F-B11b, its camel-case `…Key`
+        // list; a Service Bus `SharedAccessKey` by `secret-assignment`.
+        // F-B11c adds no rule for them.
+        let key = format!("{}{}==", made_up(1296), Gen::new(1297).text(BASE64, 70));
+        let input = format!("DefaultEndpointsProtocol=https;AccountName=acct1;AccountKey={key};EndpointSuffix=core.windows.net");
+        assert_eq!(
+            text_of(&input),
+            ("DefaultEndpointsProtocol=https;AccountName=acct1;AccountKey=[REDACTED];EndpointSuffix=core.windows.net".to_string(), vec![("key-assignment", 1)])
+        );
+        let input = format!("Endpoint=sb://ns1.servicebus.windows.net/;SharedAccessKeyName=reader;SharedAccessKey={key}");
+        assert_eq!(text_of(&input).1, vec![("secret-assignment", 2)]);
+        assert!(leaks(&text_of(&input).0, &key).is_none());
+        // Stated limits, pinned so a change shows: the name in lower case,
+        // a JWK written as a JavaScript object, a pair with `value` before
+        // `name`, and a Docker config Secret's `.dockerconfigjson` (the
+        // whole file in base64, so its `auth` is base64 twice).
+        let d = Gen::new(1298).text(URLSAFE, 43);
+        let docker = f_b11c_base64(format!("{{\"auths\":{{\"r.example.test\":{{\"auth\":\"{}\"}}}}}}", f_b11c_base64(b"ci:pw-1298")).as_bytes());
+        for input in [
+            format!("accountkey={key}"),
+            format!("const jwk = {{ kty: 'EC', crv: 'P-256', d: '{d}' }};"),
+            format!("- value: {d}\n  name: DB_PASSWORD\n"),
+            format!("data:\n  .dockerconfigjson: {docker}\n"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    /// Not a test. F-B11c's rule ids, in `RULES`' order.
+    const F_B11C: [&str; 8] = [
+        "base64-private-key", "azure-sas-signature", "docker-config-auth", "session-cookie", "jwk-private-key",
+        "aws-secret-access-key", "odbc-password", "name-value-secret",
+    ];
+
+    #[test]
+    fn f_b11c_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // The property `redact`'s search loop relies on (F-51.3b), for the
+        // eight F-B11c rules: a match that starts before a secret finds the
+        // same secret or none. Glued layouts of their fakes, with and
+        // without the term, give the same text and counts. Each fake's
+        // value passes the checks `redact_with` runs (a cookie's digit, a
+        // Docker `auth` of `user:password`), which the loop without the
+        // term does not run.
+        let rules = compile(RULES).expect("the rules compile");
+        let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", ";", ",", "'", "\"", "-", "é", "\\\"", "{", "}", "|"];
+        let mut changed = 0;
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 14_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(4) {
+                input.push_str(glue[g.below(glue.len())]);
+                input.push_str(&fake(F_B11C[g.below(F_B11C.len())], &g).0);
+            }
+            let (text, counts) = text_of(&input);
+            if text != input {
+                changed += 1;
+            }
+            assert_eq!((text, counts), redact_without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        assert!(changed >= 2900, "{changed}");
+    }
+
+    #[test]
+    fn f_b11c_a_value_between_two_of_the_same_shape_is_not_hidden() {
+        // F-B11a's lesson, for F-B11c's rules: two values of each new rule
+        // on one text, with a value of another listed rule between them,
+        // glued in turn by nothing, a space and a line break: none of the
+        // three may survive.
+        for rule in F_B11C {
+            for seed in 0..60u64 {
+                let g = Gen::new(seed * 37 + 1400);
+                let (first, first_secret) = fake(rule, &g);
+                let (second, second_secret) = fake(rule, &g);
+                let other = EXPECTED[g.below(EXPECTED.len())];
+                let (middle, middle_secret) = fake(other, &g);
+                let glue = ["", " ", "\n"][g.below(3)];
+                let input = format!("{first}{glue}{middle}{glue}{second}");
+                let out = text_of(&input).0;
+                for secret in [&first_secret, &middle_secret, &second_secret] {
+                    assert!(leaks(&out, secret).is_none(), "{rule} seed {seed} ({other}): {input:?} -> {out:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11c_a_wrapped_key_s_short_last_line_stays() {
+        // A key wrapped at 76 columns whose last line is shorter than 16
+        // characters keeps that line: it lies inside the base64 of the END
+        // line (25 bytes or more), so it holds none of the key.
+        let wrapped = f_b11c_base64(f_b11c_pem("PRIVATE KEY", 1299, 8).as_bytes());
+        let lines: Vec<&str> = wrapped.as_bytes().chunks(76).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+        let last = lines[lines.len() - 1];
+        assert!(last.len() < 16, "{}", last.len());
+        assert_eq!(text_of(&format!("{}\n", lines.join("\n"))), (format!("[REDACTED]\n{last}\n"), vec![("base64-private-key", 1)]));
+    }
+
+    #[test]
+    fn f_b11c_a_pwd_with_a_space_after_its_equals_sign_stays() {
+        // Found by the corpus run over this repository: prose that names
+        // the shell's `PWD=` after a `;` lost the rest of its sentence.
+        // ODBC writes `attribute-keyword=attribute-value` with nothing
+        // after `=`, so a value that starts with a space is not taken.
+        for input in [
+            "MYSQL_PWD of the _PWD names (DB_PWD= keeps its value; PWD= is the working folder and stays)",
+            "Server=db1;Uid=sa; Pwd = see the vault entry",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_attack_a_base64_key_after_other_text_goes_at_every_offset() {
+        // Attack round A1: the base64 of `-----BEGIN ` was read only when the
+        // BEGIN line starts at a byte offset divisible by 3. `openssl ecparam
+        // -genkey` writes 71 bytes of EC PARAMETERS first (secp384r1), a key
+        // file may start with a line break, and a bundle puts a certificate
+        // first. The text before the key, and the one or two base64
+        // characters that mix its last byte with the key's first, stay; the
+        // key from its BEGIN line on goes.
+        let key = f_b11c_pem("EC PRIVATE KEY", 1401, 3);
+        let params = "-----BEGIN EC PARAMETERS-----\nBgUrgQQAIg==\n-----END EC PARAMETERS-----\n";
+        assert_eq!(params.len(), 71);
+        let mut prefixes = vec![params.to_string(), "\n".to_string(), f_b11c_pem("CERTIFICATE", 1402, 3)];
+        prefixes.extend((0..6).map(|n| "x".repeat(n)));
+        for prefix in prefixes {
+            let encoded = f_b11c_base64(format!("{prefix}{key}").as_bytes());
+            let cut = (prefix.len() * 4).div_ceil(3);
+            let want = (format!("  tls.key: {}[REDACTED]\n", &encoded[..cut]), vec![("base64-private-key", 1)]);
+            assert_eq!(text_of(&format!("  tls.key: {encoded}\n")), want, "{prefix:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_attack_a_json_key_login_goes_and_other_control_bytes_stay() {
+        // Attack round A2: a Google Artifact Registry login with the user
+        // `_json_key` has the key file, line breaks and all, as its password.
+        // Decoded text with a line break or a tab still counts; decoded text
+        // with another control byte is still not a user and password.
+        let g = Gen::new(1410);
+        let body = g.text(BASE64, 64);
+        for (project, end, indent) in [("fake-proj", "\n", "  "), ("fake-projx", "\n", "  "), ("fake-projxx", "\n", "  "), ("fake-proj", "\r\n", "\t")] {
+            let json = format!(
+                "{{{end}{indent}\"type\": \"service_account\",{end}{indent}\"project_id\": \"{project}\",{end}{indent}\"private_key\": \"-----BEGIN PRIVATE KEY-----\\n{body}\\n-----END PRIVATE KEY-----\\n\",{end}{indent}\"client_email\": \"ci@{project}.iam.gserviceaccount.com\"{end}}}{end}"
+            );
+            let auth = f_b11c_base64(format!("_json_key:{json}").as_bytes());
+            let (out, counts) = text_of(&format!("{{\"auths\": {{\"us-docker.pkg.dev\": {{\"auth\": \"{auth}\"}}}}}}"));
+            assert_eq!(out, "{\"auths\": {\"us-docker.pkg.dev\": {\"auth\": \"[REDACTED]\"}}}", "{project} {end:?}");
+            assert!(counts.contains(&("docker-config-auth", 1)), "{counts:?}");
+        }
+        let bell = format!("{{\"auth\": \"{}\"}}", f_b11c_base64(b"ab:\x07cdefgh"));
+        assert_eq!(text_of(&bell), (bell.clone(), vec![]));
+    }
+
+    #[test]
+    fn f_b11c_attack_an_aws_secret_in_the_cli_s_text_output_goes() {
+        // Attack round A3: the AWS CLI's `--output text` sorts each object's
+        // members by name, so `iam create-access-key` writes the id, then
+        // `CreateDate`, then the secret, and `sts assume-role` the id, then
+        // `Expiration`, then the secret; s3fs's password file joins the two
+        // with `:`. The session token after an `sts` secret is not taken.
+        let g = Gen::new(1420);
+        let id = format!("AKIA{}", g.text(UPPER, 16));
+        let temporary = format!("ASIA{}", g.text(UPPER, 16));
+        let secret = format!("{}/{}+{}", g.text(BASE64, 13), g.text(BASE64, 13), g.text(BASE64, 12));
+        let token = g.text(ALNUM, 120);
+        for (input, want) in [
+            (format!("ACCESSKEY\t{id}\t2026-12-27T10:00:00+00:00\t{secret}\tActive\tci-bot\n"), "ACCESSKEY\t[REDACTED]\t2026-12-27T10:00:00+00:00\t[REDACTED]\tActive\tci-bot\n".to_string()),
+            (format!("ACCESSKEY\t{id}\t2015-03-09T18:39:23.411Z\t{secret}\tActive\tci-bot"), "ACCESSKEY\t[REDACTED]\t2015-03-09T18:39:23.411Z\t[REDACTED]\tActive\tci-bot".to_string()),
+            (format!("CREDENTIALS\t{temporary}\t2026-12-27T11:00:00Z\t{secret}\t{token}\n"), format!("CREDENTIALS\t[REDACTED]\t2026-12-27T11:00:00Z\t[REDACTED]\t{token}\n")),
+            (format!("{id}   2026-12-27T10:00:00+00:00   {secret}"), "[REDACTED]   2026-12-27T10:00:00+00:00   [REDACTED]".to_string()),
+            (format!("echo {id}:{secret} > passwd-s3fs"), "echo [REDACTED]:[REDACTED] > passwd-s3fs".to_string()),
+        ] {
+            let (out, counts) = text_of(&input);
+            assert_eq!(out, want, "{input:?}");
+            assert!(counts.contains(&("aws-secret-access-key", 1)), "{counts:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_attack_a_sas_signature_after_an_escaped_ampersand_goes() {
+        // Attack round A4: Go's JSON encoder writes `&` as `\u0026` (kubectl,
+        // Terraform state), so no word edge comes before `sig`.
+        let g = Gen::new(1430);
+        let sig = format!("{}%2B{}%3D", g.text(ALNUM, 21), g.text(ALNUM, 21));
+        for (input, want) in [
+            (format!(r#""sas": "?sv=2022-11-02\u0026ss=b\u0026srt=sco\u0026sp=rl\u0026sig={sig}""#), r#""sas": "?sv=2022-11-02\u0026ss=b\u0026srt=sco\u0026sp=rl\u0026sig=[REDACTED]""#.to_string()),
+            (format!(r#"{{\"url\": \"https://acct1.blob.core.windows.net/c/a.vhd?sv=2022-11-02\\u0026sr=b\\u0026sig={sig}\"}}"#), r#"{\"url\": \"https://acct1.blob.core.windows.net/c/a.vhd?sv=2022-11-02\\u0026sr=b\\u0026sig=[REDACTED]\"}"#.to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("azure-sas-signature", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_attack_asp_net_core_and_codeigniter_session_cookies_go() {
+        // Attack round A5: ASP.NET Core's session cookie and its cookie
+        // authentication cookie (split into `C1`, `C2`, … when long) and
+        // CodeIgniter's session cookie. The name stays; another
+        // `.AspNetCore.` cookie (the culture setting) stays.
+        let v = format!("CfDJ8{}", made_up(1440));
+        for (input, want) in [
+            (format!("Cookie: .AspNetCore.Session={v}; theme=dark"), "Cookie: .AspNetCore.Session=[REDACTED]; theme=dark".to_string()),
+            (format!("set-cookie: .AspNetCore.Cookies={v}; path=/; samesite=lax; httponly"), "set-cookie: .AspNetCore.Cookies=[REDACTED]; path=/; samesite=lax; httponly".to_string()),
+            (format!("Cookie: .AspNetCore.CookiesC1={v}"), "Cookie: .AspNetCore.CookiesC1=[REDACTED]".to_string()),
+            (format!("Cookie: ci_session={v}"), "Cookie: ci_session=[REDACTED]".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (want, vec![("session-cookie", 1)]), "{input:?}");
+        }
+        let culture = "Cookie: .AspNetCore.Culture=c%3Den-US%7Cuic%3Den-US2";
+        assert_eq!(text_of(culture), (culture.to_string(), vec![]));
+    }
+
+    /// Not a test. What `base64-private-key` leaves of `prefix` and a key
+    /// after it, written in base64 and wrapped at `width` columns: the lines
+    /// before the key's BEGIN line, and the base64 characters before the
+    /// first one that mixes the prefix's last byte with the key's first,
+    /// stay; the rest of the run goes, but a last line of fewer than 16
+    /// characters, which lies inside the base64 of the END line.
+    fn f_b11c_wrapped(prefix: &str, key: &str, width: usize) -> (String, String) {
+        let encoded = f_b11c_base64(format!("{prefix}{key}").as_bytes());
+        let lines: Vec<&str> = encoded.as_bytes().chunks(width).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+        let cut = (prefix.len() * 4).div_ceil(3);
+        let mut want = String::new();
+        for line in &lines[..cut / width] {
+            want.push_str(line);
+            want.push('\n');
+        }
+        want.push_str(&lines[cut / width][..cut % width]);
+        want.push_str("[REDACTED]\n");
+        let last = lines[lines.len() - 1];
+        if last.trim_end_matches('=').len() < 16 {
+            want.push_str(last);
+            want.push('\n');
+        }
+        (format!("{}\n", lines.join("\n")), want)
+    }
+
+    #[test]
+    fn f_b11c_review_a_wrapped_key_goes_wherever_a_line_break_falls() {
+        // Senior review B1: GNU `base64` wraps at 76 columns and `openssl
+        // base64` at 64, so after text of some lengths a line break falls
+        // inside the base64 of `-----BEGIN … PRIVATE KEY`, and the whole key
+        // was stored. Every length from 0 to 119 bytes puts the break at
+        // every place in that span at both widths.
+        for label in ["EC PRIVATE KEY", "PRIVATE KEY", "ENCRYPTED PRIVATE KEY"] {
+            let key = f_b11c_pem(label, 1501, 3);
+            for width in [64, 76] {
+                for n in 0..120 {
+                    let (input, want) = f_b11c_wrapped(&"x".repeat(n), &key, width);
+                    assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{label} {width} {n}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11c_review_wrapped_key_files_from_openssl_go() {
+        // Senior review B1's files: `openssl ecparam -genkey -name
+        // prime256v1` output (75 bytes of EC PARAMETERS first) and a
+        // certificate then its key, each through `openssl base64` (64
+        // columns), and `openssl pkcs12 -nodes` output (Bag Attributes
+        // first) through GNU `base64` (76 columns). The certificate stays.
+        let params = "-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n";
+        assert_eq!(params.len(), 75);
+        let bag = "Bag Attributes\n    friendlyName: api.example.test\n    localKeyId: 3A 7F 01 C2 5D 9E 44 B8 10 6A 2F 93 E7 0B 58 CD 21 F4 8A 66 \nKey Attributes: <No Attributes>\n";
+        for (prefix, key, width) in [
+            (params.to_string(), f_b11c_pem("EC PRIVATE KEY", 1511, 3), 64),
+            (f_b11c_pem("CERTIFICATE", 1512, 10), f_b11c_pem("PRIVATE KEY", 1513, 26), 64),
+            (bag.to_string(), f_b11c_pem("PRIVATE KEY", 1514, 26), 76),
+        ] {
+            let (input, want) = f_b11c_wrapped(&prefix, &key, width);
+            // The base64 of `-----BEGIN … KEY` runs over a line break.
+            let (cut, end) = ((prefix.len() * 4).div_ceil(3), ((prefix.len() + key.find(" KEY").expect("label") + 4) * 4).div_ceil(3));
+            assert_ne!(cut / width, (end - 1) / width, "{prefix:?}");
+            assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{prefix:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_review_an_aws_secret_after_an_sso_expiration_goes() {
+        // Senior review m1: `aws sso get-role-credentials --output text`
+        // sorts `roleCredentials` by name (`accessKeyId`, `expiration`,
+        // `secretAccessKey`, `sessionToken`), and `expiration` is a Long of
+        // milliseconds since 1970.
+        let g = Gen::new(1520);
+        let temporary = format!("ASIA{}", g.text(UPPER, 16));
+        let secret = format!("{}/{}+{}", g.text(BASE64, 13), g.text(BASE64, 13), g.text(BASE64, 12));
+        let token = g.text(ALNUM, 120);
+        let input = format!("ROLECREDENTIALS\t{temporary}\t1798761600000\t{secret}\t{token}\n");
+        let (out, counts) = text_of(&input);
+        assert_eq!(out, format!("ROLECREDENTIALS\t[REDACTED]\t1798761600000\t[REDACTED]\t{token}\n"));
+        assert!(counts.contains(&("aws-secret-access-key", 1)), "{counts:?}");
+    }
+
+    #[test]
+    fn f_b11c_review_a_session_name_given_a_call_stays() {
+        // Senior review m3: the Rails branch's `_…_session=` took Python
+        // code. A value a `(` follows is a call, not a cookie's value.
+        for input in [
+            "_aws_session=boto3.session.Session(profile_name=\"dev\")",
+            "sessionid=make_session_2024(request)",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        let input = "Cookie: _shop_session=Zq7Xw3Kp9Lm2Nb5Vc8Tr4Ys1; path=/";
+        assert_eq!(text_of(input), ("Cookie: _shop_session=[REDACTED]; path=/".to_string(), vec![("session-cookie", 1)]));
+    }
+
+    #[test]
+    fn f_b11c_review_a_wrapped_certificate_or_public_key_stays_at_every_offset() {
+        // Near misses for B1: the base64 of a certificate or a public key
+        // after other text, wrapped at 64 or 76 columns, and wrapped base64
+        // whose line ends with part of the base64 of `-----BEGIN ` that the
+        // next line does not go on with, stay as they are.
+        for label in ["CERTIFICATE", "PUBLIC KEY", "RSA PUBLIC KEY"] {
+            let block = f_b11c_pem(label, 1531, 3);
+            for width in [64, 76] {
+                for n in 0..120 {
+                    let encoded = f_b11c_base64(format!("{}{block}", "x".repeat(n)).as_bytes());
+                    let lines: Vec<&str> = encoded.as_bytes().chunks(width).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+                    let input = format!("{}\n", lines.join("\n"));
+                    assert_eq!(text_of(&input), (input.clone(), vec![]), "{label} {width} {n}");
+                }
+            }
+        }
+        let g = Gen::new(1532);
+        let lines: Vec<String> = (0..6).map(|_| format!("{}LS0tLS1CRUdJ", g.text(ALNUM, 64))).collect();
+        let input = format!("{}\n{}\n", lines.join("\n"), g.text(ALNUM, 76));
+        assert_eq!(text_of(&input), (input.clone(), vec![]));
+    }
+
+    #[test]
+    fn f_b11c_review_a_docker_auth_with_plus_and_slash_goes() {
+        // Senior review m5: an `auth` value whose base64 holds both `+` and
+        // `/`, so each of those two decoding arms has a test.
+        let auth = f_b11c_base64(b"ci-bot:???>>>~~~");
+        assert!(auth.contains('+') && auth.contains('/'), "{auth}");
+        let input = format!("{{\"auths\":{{\"r.example.test\":{{\"auth\":\"{auth}\"}}}}}}");
+        assert_eq!(text_of(&input), ("{\"auths\":{\"r.example.test\":{\"auth\":\"[REDACTED]\"}}}".to_string(), vec![("docker-config-auth", 1)]));
+    }
+
+    #[test]
+    fn f_b11c_review_a_wrapped_key_behind_a_line_prefix_or_in_short_lines_is_missed() {
+        // Named limits of B1's fix, pinned so a change to them is seen: a
+        // wrapped key whose BEGIN line's base64 runs over a line break is
+        // kept whole when every line starts with something other than
+        // spaces or tabs (a diff's `+`, `cat -n`'s number), when the lines
+        // hold fewer than 16 characters, and when the breaks are written
+        // as `\n` inside one quoted string.
+        let key = f_b11c_pem("EC PRIVATE KEY", 1541, 3);
+        let encoded = f_b11c_base64(format!("{}{key}", "x".repeat(24)).as_bytes());
+        let lines = |width: usize| -> Vec<&str> { encoded.as_bytes().chunks(width).map(|line| std::str::from_utf8(line).expect("ascii")).collect() };
+        let diff: Vec<String> = lines(64).iter().map(|line| format!("+{line}")).collect();
+        let numbered: Vec<String> = lines(64).iter().enumerate().map(|(i, line)| format!("{:>6}\t{line}", i + 1)).collect();
+        for input in [
+            format!("{}\n", diff.join("\n")),
+            format!("{}\n", numbered.join("\n")),
+            format!("{}\n", lines(12).join("\n")),
+            format!("\"{}\\n\"", lines(64).join("\\n")),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11c_review_a_crlf_or_indented_wrapped_key_goes_wherever_a_line_break_falls() {
+        // Senior review round 2, m7: B1's copy leaves out the `\r` before a
+        // joined line break and the spaces or tabs after it, and no test
+        // wrapped base64 that way. The round-1 sweep again, with CRLF line
+        // ends and with every line indented (as under a YAML `tls.key: |`):
+        // the indent and line end before the key stay, the key goes.
+        let key = f_b11c_pem("EC PRIVATE KEY", 1601, 3);
+        for (eol, indent) in [("\r\n", ""), ("\n", "    "), ("\n", "\t"), ("\r\n", "  ")] {
+            for width in [64, 76] {
+                for n in 0..120 {
+                    let encoded = f_b11c_base64(format!("{}{key}", "x".repeat(n)).as_bytes());
+                    let lines: Vec<&str> = encoded.as_bytes().chunks(width).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+                    let cut = (n * 4).div_ceil(3);
+                    let mut want: String = lines[..cut / width].iter().map(|line| format!("{indent}{line}{eol}")).collect();
+                    want.push_str(&format!("{indent}{}[REDACTED]{eol}", &lines[cut / width][..cut % width]));
+                    let last = lines[lines.len() - 1];
+                    if last.trim_end_matches('=').len() < 16 {
+                        want.push_str(&format!("{indent}{last}{eol}"));
+                    }
+                    let input: String = lines.iter().map(|line| format!("{indent}{line}{eol}")).collect();
+                    assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{eol:?} {indent:?} {width} {n}");
+                }
+            }
+        }
     }
 }
