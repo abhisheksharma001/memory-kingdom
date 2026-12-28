@@ -1129,7 +1129,8 @@ const RULES: &[Rule] = &[
             r#"|\\?"name\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?i:"#, secret_name!(), r#")\\?"[ \t\r\n]*,[ \t\r\n]*\\?"value\\?"[ \t\r\n]*:[ \t\r\n]*"#,
             r#"(?:"(?P<v>[^"\n]+)"|\\"(?P<a>"#, escaped_value!(), r#")\\")"#,
         ),
-    },    // F-B11d: an Atlassian API token (Jira, Confluence, Bitbucket Cloud).
+    },
+    // F-B11d: an Atlassian API token (Jira, Confluence, Bitbucket Cloud).
     // Atlassian publishes no format; its page says only "We use a varied API
     // token length tokens rather than fixed length"
     // (https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/,
