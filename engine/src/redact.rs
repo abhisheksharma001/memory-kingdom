@@ -49,10 +49,15 @@
 //! name/value pair written with `value` first, written on one line in HCL
 //! (`{ name = …, value = … }`) or as a YAML flow pair, held as YAML inside
 //! a JSON string with `\n` escapes, written as SSM's `Name` and `Value`
-//! output, or held as two members of a structured tool result), and a
-//! secret glued inside an earlier match of the same rule that starts more
-//! than `RESCAN_BYTES` (1,024) bytes before that match's end. Personal
-//! data (names, email addresses) is not touched at all.
+//! output, or held as two members of a structured tool result), the part
+//! of an Atlassian API token after a `+` or `/` in it (the match ends
+//! there), a Bitbucket access token (`ATCTT3x…`) or app password
+//! (`ATBB…`), an Atlassian token from before the `ATATT3x` header, an
+//! OpenAI key that starts `sk-` with no `T3BlbkFJ` in it and no listed
+//! prefix (F-B11d), and a secret glued inside an earlier match of the same
+//! rule that starts more than `RESCAN_BYTES` (1,024) bytes before that
+//! match's end. Personal data (names, email addresses) is not touched at
+//! all.
 //!
 //! It also removes text that is not a secret: the costs each rule's
 //! comment and §11 of docs/intentions-v1.md name. Among them, a value
@@ -62,7 +67,11 @@
 //! (`secret-assignment`) and as a name/value pair (`name-value-secret`);
 //! code that sets `;pwd=` loses its value (`odbc-password`); and code that
 //! sets a `…_session` name to a dotted name holding a digit, with no call
-//! after it, loses that name (`session-cookie`).
+//! after it, loses that name (`session-cookie`); a placeholder of 20 or
+//! more letters, digits, `_`, `-` or `=` after `ATATT3x` goes
+//! (`atlassian-api-token`), and so does a run of 20 or more letters,
+//! digits, `_` or `-`, `T3BlbkFJ` and 20 more after any `sk-`, a
+//! hyphenated name's `…sk-` included (`openai-key`).
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
@@ -75,6 +84,11 @@
 //! secondary sources (an OpenAI community forum post, the maskflare.com
 //! detector page and trivy issue #10794), and that trivy issue proposes the
 //! same `sk-(?:proj|svcacct|admin)-` alternation `openai-key` starts with.
+//! F-B11d's two shapes are on no vendor page either: Atlassian publishes no
+//! token format, so `atlassian-api-token`'s `ATATT3x` header rests on a
+//! user's report on Atlassian's community forum, and `openai-key`'s legacy
+//! form (`T3BlbkFJ` inside) on OpenAI's own open-source code and users'
+//! reports on OpenAI's forum (the two comments give each source and date).
 //! No other rule text was taken from another scanner.
 
 use regex::Regex;
