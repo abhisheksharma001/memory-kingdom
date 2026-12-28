@@ -1664,7 +1664,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 51] = [
+    const EXPECTED: [&str; 52] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -1675,7 +1675,7 @@ mod tests {
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
         "netrc-password", "python-auth-password", "yaml-secret-block", "base64-private-key", "azure-sas-signature",
         "docker-config-auth", "session-cookie", "jwk-private-key", "aws-secret-access-key", "odbc-password",
-        "name-value-secret",
+        "name-value-secret", "atlassian-api-token",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -1805,7 +1805,15 @@ mod tests {
                 };
                 (line, secret)
             }
-            "openai-key" => token(g, pick(g, &["sk-proj-", "sk-svcacct-", "sk-admin-"]), URLSAFE, 20),
+            "openai-key" => match g.below(4) {
+                // F-B11d: a legacy user key, `sk-`, 20 letters and digits,
+                // `T3BlbkFJ` (the base64 of `OpenAI`), and 20 more.
+                0 => {
+                    let t = format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+                    (t.clone(), t)
+                }
+                _ => token(g, pick(g, &["sk-proj-", "sk-svcacct-", "sk-admin-"]), URLSAFE, 20),
+            },
             "bearer-token" => {
                 // A quote before the word: `contexts` glues an `x` in front,
                 // and `xBearer` has no word boundary.
@@ -2014,6 +2022,14 @@ mod tests {
                 };
                 (text, value)
             }
+            "atlassian-api-token" => {
+                // F-B11d: an Atlassian API token as users report it, the
+                // header `ATATT3xFfGF0`, base64url characters (171 in every
+                // report; Atlassian calls the length varied), `=` and 8
+                // capital hex digits.
+                let t = format!("ATATT3xFfGF0{}={}", g.body(URLSAFE, 171), g.text("0123456789ABCDEF", 8));
+                (t.clone(), t)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -2067,7 +2083,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 51 rules, 8 contexts, 40 generated secrets each.
+        // 52 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -2264,7 +2280,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (16_320, 16_320));
+        assert_eq!((caught, planted_n), (16_640, 16_640));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
