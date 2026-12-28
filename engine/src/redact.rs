@@ -5350,4 +5350,31 @@ mod tests {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11c_review_a_crlf_or_indented_wrapped_key_goes_wherever_a_line_break_falls() {
+        // Senior review round 2, m7: B1's copy leaves out the `\r` before a
+        // joined line break and the spaces or tabs after it, and no test
+        // wrapped base64 that way. The round-1 sweep again, with CRLF line
+        // ends and with every line indented (as under a YAML `tls.key: |`):
+        // the indent and line end before the key stay, the key goes.
+        let key = f_b11c_pem("EC PRIVATE KEY", 1601, 3);
+        for (eol, indent) in [("\r\n", ""), ("\n", "    "), ("\n", "\t"), ("\r\n", "  ")] {
+            for width in [64, 76] {
+                for n in 0..120 {
+                    let encoded = f_b11c_base64(format!("{}{key}", "x".repeat(n)).as_bytes());
+                    let lines: Vec<&str> = encoded.as_bytes().chunks(width).map(|line| std::str::from_utf8(line).expect("ascii")).collect();
+                    let cut = (n * 4).div_ceil(3);
+                    let mut want: String = lines[..cut / width].iter().map(|line| format!("{indent}{line}{eol}")).collect();
+                    want.push_str(&format!("{indent}{}[REDACTED]{eol}", &lines[cut / width][..cut % width]));
+                    let last = lines[lines.len() - 1];
+                    if last.trim_end_matches('=').len() < 16 {
+                        want.push_str(&format!("{indent}{last}{eol}"));
+                    }
+                    let input: String = lines.iter().map(|line| format!("{indent}{line}{eol}")).collect();
+                    assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{eol:?} {indent:?} {width} {n}");
+                }
+            }
+        }
+    }
 }
