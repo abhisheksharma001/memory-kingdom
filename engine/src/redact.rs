@@ -1106,7 +1106,27 @@ const RULES: &[Rule] = &[
             r#"|\\?"name\\?"[ \t\r\n]*:[ \t\r\n]*\\?"(?i:"#, secret_name!(), r#")\\?"[ \t\r\n]*,[ \t\r\n]*\\?"value\\?"[ \t\r\n]*:[ \t\r\n]*"#,
             r#"(?:"(?P<v>[^"\n]+)"|\\"(?P<a>"#, escaped_value!(), r#")\\")"#,
         ),
-    },
+    },    // F-B11d: an Atlassian API token (Jira, Confluence, Bitbucket Cloud).
+    // Atlassian publishes no format; its page says only "We use a varied API
+    // token length tokens rather than fixed length"
+    // (https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/,
+    // read live 2026-12-28). The prefix is a user's report on Atlassian's own
+    // forum, not Atlassian's word: API tokens "(scoped and non-scoped) start
+    // with 'ATATT3xFfGF0'"
+    // (https://community.atlassian.com/forums/discussion/3093481/can-we-confirm-bitbuckets-token-prefixes,
+    // read live 2026-12-28; a staff reply there, "API Token: ATAT", is
+    // quoted elsewhere but was not in the page as read). Low confidence.
+    // Every report shows 171 base64url characters, `=` and 8 capital hex
+    // digits after that header. The rule takes `ATATT3x` (not `ATAT`, which
+    // DNA text is full of) and 20 or more letters, digits, `_`, `-` and `=`
+    // after it, this module's choice, so the header alone in a document
+    // stays. No left edge, as for the other prefixes. A rule of its own: no
+    // listed rule reads this vendor. Missed: a `+` or `/` in a token ends
+    // the match there (no report shows one); a Bitbucket access token
+    // (`ATCTT3x…`) or app password (`ATBB…`); a token from before the
+    // prefix. Cost: a placeholder of 20 or more such characters after
+    // `ATATT3x`, and a run of them glued after a token, go.
+    Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}" },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
