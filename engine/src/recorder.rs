@@ -2549,4 +2549,30 @@ mod tests {
         assert!(holds_part(&body, &v), "{body:?}");
         assert_eq!(counts, json!({}));
     }
+
+    #[test]
+    fn f_b11d_the_two_token_prefixes_are_not_stored_through_either_channel() {
+        // Bug F-B11d (the New check): an Atlassian API token and a legacy
+        // OpenAI key, each built here, are stored through the real `prepare`
+        // as a prompt and as a `Bash` result; no 8 characters in a row of
+        // either are in the body or the trace, and the trace counts the
+        // rule. Each near miss comes back byte for byte as a prompt, and
+        // neither channel counts a rule for it.
+        const URLSAFE: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+        let g = Gen::new(1510);
+        let token = format!("ATATT3xFfGF0{}={}", g.text(URLSAFE, 171), g.text("0123456789ABCDEF", 8));
+        let key = format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+        f_b11a_stored_through_both_channels(
+            &[format!("jira --server https://team.example.test --token {token}"), format!("{{\"email\": \"dev@example.test\", \"token\": \"{token}\"}}")],
+            &token,
+            "atlassian-api-token",
+            "Atlassian API tokens start with ATATT3xFfGF0 (see the docs).",
+        );
+        f_b11a_stored_through_both_channels(
+            &[format!("export OPENAI_API_KEY={key}"), format!("the old key {key} still works")],
+            &key,
+            "openai-key",
+            "a legacy key looks like sk-...T3BlbkFJ... (51 characters)",
+        );
+    }
 }

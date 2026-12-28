@@ -5405,4 +5405,95 @@ mod tests {
             }
         }
     }
+
+    /// Not a test. A made-up Atlassian API token (F-B11d): `ATATT3x`,
+    /// `header`, `body` base64url characters, then `=` and 8 capital hex
+    /// digits when `suffix` is set.
+    fn f_b11d_atlassian(g: &Gen, header: &str, body: usize, suffix: bool) -> String {
+        let tail = if suffix { format!("={}", g.text("0123456789ABCDEF", 8)) } else { String::new() };
+        format!("ATATT3x{header}{}{tail}", g.text(URLSAFE, body))
+    }
+
+    #[test]
+    fn f_b11d_an_atlassian_api_token_goes_and_the_text_around_it_stays() {
+        // Bug F-B11d: an Atlassian API token, as users report it (the header
+        // `ATATT3xFfGF0`, 171 base64url characters, `=` and 8 capital hex
+        // digits; Atlassian calls the length varied), goes whole wherever it
+        // stands and is counted as `atlassian-api-token`: with and without
+        // the `=` part, at the rule's shortest (20 characters after
+        // `ATATT3x`), longer, and with another header after `ATATT3x`.
+        let g = Gen::new(1501);
+        for (header, body, suffix) in [("FfGF0", 171, true), ("FfGF0", 171, false), ("FfGF0", 15, false), ("FfGF0", 300, true), ("Q7zK2", 171, true), ("", 20, false)] {
+            let t = f_b11d_atlassian(&g, header, body, suffix);
+            assert_eq!(text_of(&format!("token {t} end")), ("token [REDACTED] end".to_string(), vec![("atlassian-api-token", 1)]), "{t}");
+            for input in contexts(&t).into_iter().chain([
+                format!("jira --server https://team.example.test --token {t}"),
+                format!("{{\"email\": \"dev@example.test\", \"api_token\": \"{t}\"}}"),
+                format!("export JIRA_API_TOKEN={t}"),
+                format!("curl -u dev@example.test:{t} https://team.example.test/rest/api/3/myself"),
+                format!("https://team.example.test/x?t={t}&y=1"),
+            ]) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, &t).is_none(), "{input:?} -> {out:?}");
+                assert!(counts.iter().any(|(id, n)| *id == "atlassian-api-token" && *n == 1), "{input:?}: {counts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11d_a_legacy_openai_key_goes_and_the_text_around_it_stays() {
+        // Bug F-B11d: a legacy OpenAI user key, `sk-` with `T3BlbkFJ` (the
+        // base64 of `OpenAI`) inside, goes whole wherever it stands and is
+        // counted as `openai-key`: the 20 + 20 form users report, the shape
+        // of OpenAI's own test with a `-` before the marker, a `sk-None-`
+        // user key, and longer runs on either side.
+        let g = Gen::new(1502);
+        let keys = [
+            format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20)),
+            format!("sk-{}-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 19), g.text(ALNUM, 20)),
+            format!("sk-None-{}T3BlbkFJ{}", g.text(URLSAFE, 40), g.text(URLSAFE, 40)),
+            format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 42), g.text(ALNUM, 42)),
+        ];
+        for k in &keys {
+            assert_eq!(text_of(&format!("key {k} end")), ("key [REDACTED] end".to_string(), vec![("openai-key", 1)]), "{k}");
+            for input in contexts(k).into_iter().chain([
+                format!("OPENAI_API_KEY={k} python app.py"),
+                format!("client = OpenAI(api_key=\"{k}\")"),
+                format!("curl https://api.openai.com/v1/models -H \"Authorization: Bearer {k}\""),
+                format!("openai.api_key = '{k}'"),
+            ]) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, k).is_none(), "{input:?} -> {out:?}");
+                assert!(counts.iter().any(|(id, n)| *id == "openai-key" && *n == 1), "{input:?}: {counts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11d_a_value_between_two_of_the_same_shape_is_not_hidden() {
+        // F-B11a's lesson, for F-B11d's rule and branch: two values of each
+        // on one text, with a value of another listed rule between them,
+        // glued by nothing, a space or a line break: none of the three may
+        // survive.
+        let legacy = |g: &Gen| {
+            let k = format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+            (k.clone(), k)
+        };
+        for shape in ["atlassian-api-token", "openai-key legacy"] {
+            for seed in 0..60u64 {
+                let g = Gen::new(seed * 41 + 1505);
+                let one = |g: &Gen| if shape == "openai-key legacy" { legacy(g) } else { fake(shape, g) };
+                let (first, first_secret) = one(&g);
+                let (second, second_secret) = one(&g);
+                let other = EXPECTED[g.below(EXPECTED.len())];
+                let (middle, middle_secret) = fake(other, &g);
+                let glue = ["", " ", "\n"][g.below(3)];
+                let input = format!("{first}{glue}{middle}{glue}{second}");
+                let out = text_of(&input).0;
+                for secret in [&first_secret, &middle_secret, &second_secret] {
+                    assert!(leaks(&out, secret).is_none(), "{shape} seed {seed} ({other}): {input:?} -> {out:?}");
+                }
+            }
+        }
+    }
 }
