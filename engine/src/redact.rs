@@ -26,11 +26,15 @@
 //! YAML block under a name at column 17 or more, indented with tabs, or
 //! behind a `grep -n` prefix whose file name holds a space, a private key
 //! in DER form or in base64 of base64, the last line of a wrapped base64
-//! key when it is shorter than 16 characters, a wrapped base64 key whose
-//! BEGIN line's base64 runs over a line break when the lines start with
-//! something other than spaces or tabs (a diff's `+`, a line number), hold
-//! fewer than 16 characters, or are joined by `\n` escapes in one string,
-//! an Azure `accountkey=` in
+//! key when it is shorter than 16 characters, every line after the first
+//! of a wrapped base64 key whose lines hold anything but base64 after
+//! leading spaces or tabs (a `> ` quote, a line number, a trailing space,
+//! blank lines between them) wherever its line breaks fall, and all of a
+//! wrapped key whose BEGIN line's base64 a line break runs through when its
+//! lines are such lines, start with a diff's `+`, hold fewer than 16
+//! characters, or are joined by `\n` escapes in one string (`main` stores
+//! all of these whole), a session cookie's value right before a `(`
+//! (`PHPSESSID=…(expired)`, kept as a call is), an Azure `accountkey=` in
 //! lower case, a JWK written as a JavaScript object or as YAML and the
 //! `oth` members of a multi-prime RSA key, npm's `_auth` and a Docker
 //! `identitytoken`, a JWK or a Docker `auth` member written as a Python
@@ -873,12 +877,17 @@ const RULES: &[Rule] = &[
     // match at the same byte. A rule of its own, not a branch of
     // `pem-private-key`, whose key lines F-B8's block marks read. Missed: a
     // key in DER form (`MII…`) or in base64 of base64; a last wrapped line
-    // shorter than 16 characters (it lies in the END line's base64); and,
-    // when a break falls in the BEGIN line's base64, wrapped lines that
-    // start with anything but spaces or tabs (a diff's `+`, `cat -n`'s
-    // number), lines shorter than 16 characters, and breaks written as
-    // `\n` inside one quoted string
+    // shorter than 16 characters (it lies in the END line's base64); every
+    // line after the first when the wrapped lines hold anything but base64
+    // after leading spaces or tabs (a `> ` quote, `cat -n`'s number, a
+    // trailing space, blank lines between them), wherever the breaks fall
+    // (senior review round 2, m8); and all of the key when a break falls in
+    // the BEGIN line's base64 and the lines are such lines, start with a
+    // diff's `+` (a base64 character, so those lines are joined, but it
+    // splits the BEGIN line's base64), hold fewer than 16 characters, or
+    // are joined by `\n` inside one quoted string
     // (`f_b11c_review_a_wrapped_key_behind_a_line_prefix_or_in_short_lines_is_missed`).
+    // `main` stores all of these whole.
     // Cost: a line of 16 or more letters and digits right after such a run
     // goes with it, after a line that ends in `=` too.
     Rule {
@@ -967,7 +976,10 @@ const RULES: &[Rule] = &[
     // `.AspNetCore.Identity.Application` among them); a quoted value; a
     // name and value in a cookie jar's tab-separated line, a JSON or
     // Python name and value (a browser state file, a `cookies={…}` dict)
-    // or a HAR entry.
+    // or a HAR entry; and a value right before a `(` (`PHPSESSID=…(expired)`),
+    // which `redact_with` keeps as a call (senior review m3) though RFC 6265
+    // allows `(` in a value (`cookie-octet` holds %x23-2B; read live
+    // 2026-12-28; senior review round 2, n2).
     Rule {
         id: "session-cookie",
         pattern: r"(?:(?-u:\b)(?i:sessionid|phpsessid|jsessionid|asp\.net_sessionid|connect\.sid|laravel[_-]session|ci_session|_[a-z0-9_]*_session)|\.(?i:aspnetcore\.(?:session|cookies(?:c[0-9]+)?)))=(?P<s>[A-Za-z0-9!#$%*+./:=@^_|~-]{16,})",
