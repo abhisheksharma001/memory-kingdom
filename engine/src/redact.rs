@@ -5496,4 +5496,72 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn f_b11d_near_misses_come_back_byte_for_byte() {
+        // The costs F-B11d's rule and branch must not pay: each comes back as
+        // it went in, with nothing counted, before them and after.
+        let g = Gen::new(1503);
+        let near = [
+            // Atlassian: the header alone or cut short in a document, one
+            // character short of the rule's 20 after `ATATT3x`, another digit,
+            // letter case or letter after `ATATT`, and DNA, which is written
+            // with A, C, G and T only.
+            "Atlassian API tokens start with ATATT3xFfGF0 (see the docs).".to_string(),
+            "a token looks like ATATT3xFfGF0...=ABCD1234".to_string(),
+            format!("ATATT3x{}", g.text(URLSAFE, 19)),
+            format!("ATATT2x{}", g.text(URLSAFE, 171)),
+            format!("atatt3x{}", g.text(URLSAFE, 171)),
+            format!("ATATT3X{}", g.text(URLSAFE, 171)),
+            format!("ATATT3{}", g.text(URLSAFE, 171)),
+            format!("{}ATATTTATATCGATATT{}", g.text("ACGT", 200), g.text("ACGT", 200)),
+            // OpenAI: a marker one letter off, 19 characters on either side
+            // of it, the marker in base64 text with no `sk-`, a document's
+            // shortened key, and hyphenated names that hold `sk-`.
+            format!("sk-{}T3BlbkFI{}", g.text(ALNUM, 20), g.text(ALNUM, 20)),
+            format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 19), g.text(ALNUM, 20)),
+            format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 19)),
+            format!("sk-{}t3blbkfj{}", g.text(ALNUM, 20), g.text(ALNUM, 20)),
+            "OpenAI in base64 is T3BlbkFJ, and \"OpenAI rocks\" is T3BlbkFJIHJvY2tz".to_string(),
+            "a legacy key looks like sk-...T3BlbkFJ... (51 characters)".to_string(),
+            "desk-booking-service-config-loader task-runner-harness-for-everything-T3BlbkFJ".to_string(),
+        ];
+        for input in near {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11d_the_named_limits_stay() {
+        // Secrets of these two families that the rule and the branch do not
+        // take, named in the module doc and §11 of docs/intentions-v1.md and
+        // pinned so a change shows: a Bitbucket access token
+        // (`ATCTT3xFfGN0…`) and app password (`ATBB…`), as users report
+        // them, and an `sk-` key with no `T3BlbkFJ` (a secondary source says
+        // some legacy keys had none; `main` keeps all three as well).
+        let g = Gen::new(1504);
+        for input in [
+            format!("ATCTT3xFfGN0{}={}", g.text(URLSAFE, 171), g.text("0123456789ABCDEF", 8)),
+            format!("ATBB{}", g.text(ALNUM, 28)),
+            format!("sk-{}", g.text(ALNUM, 48)),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11d_long_runs_of_the_new_prefixes_are_searched_in_bounded_time() {
+        // The new rule starts at `ATATT3x` and the new branch at `sk-`; 256
+        // KiB runs of those words, with and without what follows them, must
+        // not cost a search per word to the end of the run.
+        let g = Gen::new(1506);
+        let key = format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+        let token = format!("{} ", fake("atlassian-api-token", &g).0);
+        for unit in ["sk-".to_string(), "sk-a".to_string(), format!("sk-{}", g.text(ALNUM, 20)), format!("sk-{}T3BlbkFJ", g.text(ALNUM, 20)), "T3BlbkFJ".to_string(), key, "ATATT3x".to_string(), "ATATT3xFfGF0=".to_string(), token] {
+            let input = unit.repeat(256 * 1024 / unit.len());
+            let started = std::time::Instant::now();
+            let _ = text_of(&input);
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit:?}: {:?}", started.elapsed());
+        }
+    }
 }
