@@ -2575,4 +2575,113 @@ mod tests {
             "a legacy key looks like sk-...T3BlbkFJ... (51 characters)",
         );
     }
+
+    /// Not a test. The CPU time this thread has used, in seconds (F-B11d's
+    /// attack round): other tests and the machine's load do not count, as
+    /// they would with `Instant`. It calls `clock_gettime` with the thread's
+    /// CPU clock (16 on macOS, `_time.h`; 3 on Linux, `linux/time.h`) in the
+    /// C library the standard library already links, so no crate is added.
+    /// On other targets it reads wall time, which is never less.
+    fn f_b11d_attack_cpu_seconds() -> f64 {
+        #[cfg(all(any(target_os = "macos", target_os = "linux"), target_pointer_width = "64"))]
+        {
+            #[repr(C)]
+            struct Timespec {
+                seconds: i64,
+                nanoseconds: i64,
+            }
+            #[cfg(target_os = "macos")]
+            type ClockId = u32;
+            #[cfg(target_os = "linux")]
+            type ClockId = i32;
+            #[cfg(target_os = "macos")]
+            const THREAD_CPU: ClockId = 16;
+            #[cfg(target_os = "linux")]
+            const THREAD_CPU: ClockId = 3;
+            extern "C" {
+                fn clock_gettime(clock: ClockId, now: *mut Timespec) -> i32;
+            }
+            let mut now = Timespec { seconds: 0, nanoseconds: 0 };
+            // SAFETY: `now` is a writable `struct timespec` (two 64-bit
+            // fields on these targets), and the clock is the platform's
+            // thread CPU clock.
+            let done = unsafe { clock_gettime(THREAD_CPU, &mut now) };
+            assert_eq!(done, 0, "clock_gettime");
+            now.seconds as f64 + now.nanoseconds as f64 / 1e9
+        }
+        #[cfg(not(all(any(target_os = "macos", target_os = "linux"), target_pointer_width = "64")))]
+        {
+            static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()
+        }
+    }
+
+    #[test]
+    fn f_b11d_attack_nested_lines_cost_little_cpu_through_the_recorder() {
+        // F-B11d's attack round, S1 and S2: lines of about 1 KB of glued
+        // `sk-` units ending in a legacy key, through `prepare`, as a
+        // megabyte prompt, as a megabyte `Bash` result, and as the keys of a
+        // structured result near the 4 MiB hook limit (the recorder asks
+        // `redact` about each key up to three times, outside the 1 MiB
+        // limit). Each is timed against a control of the same size and
+        // output: each line starts with `sk-` and its units are written with
+        // `xk-`, so one match takes the whole line and nothing nests inside
+        // it. The nested input may cost at most 0.3 s of this thread's CPU
+        // time per megabyte of input more than its control: at `b19ecdd` it
+        // cost 0.86, 1.80 and 11.5 s more (0.86, 1.80 and 2.7 s per MB) in a
+        // test build at load 25 to 41, and with the fix it is within 0.1 s
+        // of its control (3.2 s for the structured one).
+        let g = Gen::new(1521);
+        let units = ["sk-", "sk-_", "-sk-", "sk--", "_sk-"];
+        let line = || {
+            let mut line: String = (0..263).map(|_| units[g.below(units.len())]).collect();
+            line.push_str(&format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20)));
+            line
+        };
+        let mut lines = Vec::new();
+        let mut size = 0;
+        while size < HOOK_INPUT_MAX_BYTES - 32_768 {
+            let line = line();
+            size += line.len() + 6;
+            lines.push(line);
+        }
+        let inputs = |lines: &[String]| {
+            let mut text = String::new();
+            for line in lines {
+                if text.len() >= 1_000_000 - 2_000 {
+                    break;
+                }
+                text.push_str(line);
+                text.push('\n');
+            }
+            let keys: serde_json::Map<String, serde_json::Value> = lines.iter().map(|line| (line.clone(), json!(0))).collect();
+            let structured = json!({"session_id": "ses_1", "tool_use_id": "t-keys", "cwd": "/w/proj",
+                                    "hook_event_name": "PostToolUse", "tool_name": "mcp__data__get",
+                                    "tool_input": {}, "tool_response": serde_json::Value::Object(keys)})
+            .to_string()
+            .into_bytes();
+            assert!(structured.len() <= HOOK_INPUT_MAX_BYTES, "{}", structured.len());
+            [
+                ("prompt", prompt_input("p-nested", &text), Channel::Prompt),
+                ("Bash result", tool_input("t-nested", "Bash", "cat lines", &text), Channel::Tool),
+                ("structured keys", structured, Channel::Tool),
+            ]
+        };
+        let control: Vec<String> = lines.iter().map(|line| {
+            let (units, key) = line.split_at(line.len() - 51);
+            format!("sk-{}{key}", units.replace("sk-", "xk-"))
+        }).collect();
+        for ((name, input, channel), (_, plain, _)) in inputs(&lines).into_iter().zip(inputs(&control)) {
+            let started = f_b11d_attack_cpu_seconds();
+            let prepared = prepare(&plain, channel).expect("prepare");
+            let base = f_b11d_attack_cpu_seconds() - started;
+            assert!(matches!(prepared, Prepared::Event { .. }), "{name} control");
+            let started = f_b11d_attack_cpu_seconds();
+            let prepared = prepare(&input, channel).expect("prepare");
+            let spent = f_b11d_attack_cpu_seconds() - started;
+            assert!(matches!(prepared, Prepared::Event { .. }), "{name}");
+            let megabytes = input.len() as f64 / 1e6;
+            assert!(spent - base < 0.3 * megabytes, "{name}: {spent:.3} s of CPU, control {base:.3} s, {megabytes:.2} MB");
+        }
+    }
 }

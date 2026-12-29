@@ -5622,4 +5622,89 @@ mod tests {
             assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit:?}: {:?}", started.elapsed());
         }
     }
+
+    /// Not a test. The CPU time this thread has used, in seconds (F-B11d's
+    /// attack round): other tests and the machine's load do not count, as
+    /// they would with `Instant`. It calls `clock_gettime` with the thread's
+    /// CPU clock (16 on macOS, `_time.h`; 3 on Linux, `linux/time.h`) in the
+    /// C library the standard library already links, so no crate is added.
+    /// On other targets it reads wall time, which is never less.
+    fn f_b11d_attack_cpu_seconds() -> f64 {
+        #[cfg(all(any(target_os = "macos", target_os = "linux"), target_pointer_width = "64"))]
+        {
+            #[repr(C)]
+            struct Timespec {
+                seconds: i64,
+                nanoseconds: i64,
+            }
+            #[cfg(target_os = "macos")]
+            type ClockId = u32;
+            #[cfg(target_os = "linux")]
+            type ClockId = i32;
+            #[cfg(target_os = "macos")]
+            const THREAD_CPU: ClockId = 16;
+            #[cfg(target_os = "linux")]
+            const THREAD_CPU: ClockId = 3;
+            extern "C" {
+                fn clock_gettime(clock: ClockId, now: *mut Timespec) -> i32;
+            }
+            let mut now = Timespec { seconds: 0, nanoseconds: 0 };
+            // SAFETY: `now` is a writable `struct timespec` (two 64-bit
+            // fields on these targets), and the clock is the platform's
+            // thread CPU clock.
+            let done = unsafe { clock_gettime(THREAD_CPU, &mut now) };
+            assert_eq!(done, 0, "clock_gettime");
+            now.seconds as f64 + now.nanoseconds as f64 / 1e9
+        }
+        #[cfg(not(all(any(target_os = "macos", target_os = "linux"), target_pointer_width = "64")))]
+        {
+            static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()
+        }
+    }
+
+    /// Not a test. About a megabyte of lines of about 1 KB: `unit()` written
+    /// `n` times, then `end()` (the shape of F-B11d's attack round, S2).
+    fn f_b11d_attack_nested_lines(unit: impl Fn() -> String, n: usize, end: impl Fn() -> String) -> String {
+        let mut text = String::new();
+        while text.len() < 1_000_000 - 2_000 {
+            for _ in 0..n {
+                text.push_str(&unit());
+            }
+            text.push_str(&end());
+            text.push('\n');
+        }
+        text
+    }
+
+    #[test]
+    fn f_b11d_attack_nested_lines_of_the_new_prefixes_cost_little_cpu() {
+        // F-B11d's attack round, S2: lines of about 1 KB of glued `sk-`
+        // units, or of `ATATT3x`, ending in a key or a token. Each unit
+        // starts a match that runs to the line's end, inside the 1,024-byte
+        // rescan window, so a search per unit cost about a second per
+        // megabyte. Each rule alone must search a megabyte of them in
+        // little CPU time: at `b19ecdd` each took 0.28 to 0.96 s of this
+        // thread's CPU time in a test build (load 25 to 41), and with the
+        // fix 0.005 to 0.013 s, so the bound of 0.1 s is wide on both sides.
+        // The `sk-proj-` lines are `main`'s own shape of the same rule.
+        let g = Gen::new(1520);
+        let key = || format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+        let units = ["sk-", "sk-_", "-sk-", "sk--", "_sk-"];
+        let texts = [
+            ("openai-key", "sk- 325 times", f_b11d_attack_nested_lines(|| "sk-".to_string(), 325, key)),
+            ("openai-key", "mixed units 263 times", f_b11d_attack_nested_lines(|| units[g.below(units.len())].to_string(), 263, key)),
+            ("atlassian-api-token", "ATATT3x 146 times", f_b11d_attack_nested_lines(|| "ATATT3x".to_string(), 146, || fake("atlassian-api-token", &g).0)),
+            ("openai-key", "sk-proj- 128 times", f_b11d_attack_nested_lines(|| "sk-proj-".to_string(), 128, String::new)),
+        ];
+        for (id, name, text) in texts {
+            let rule = RULES.iter().find(|rule| rule.id == id).expect(id);
+            let one = compile(&[Rule { id: rule.id, pattern: rule.pattern }]).expect(id);
+            let started = f_b11d_attack_cpu_seconds();
+            let out = redact_with(&text, Some(&one));
+            let spent = f_b11d_attack_cpu_seconds() - started;
+            assert!(matches!(&out, Redacted::Text { counts, .. } if counts.first().is_some_and(|(found, _)| *found == id)), "{name}");
+            assert!(spent < 0.1, "{name}: {spent:.3} s of CPU");
+        }
+    }
 }
