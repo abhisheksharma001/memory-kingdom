@@ -5774,4 +5774,62 @@ mod tests {
             assert!(nested > 200, "{id}: only {nested} nested matches");
         }
     }
+
+    #[test]
+    fn f_b11d_attack_an_encoded_equals_sign_does_not_keep_the_suffix() {
+        // F-B11d's attack round, A2: an Atlassian token whose `=` is written
+        // `%3D` (a URL's query) or `\u003d` (JSON that escapes HTML
+        // characters, as Gson does by default) loses its 8 hex digits too,
+        // in either letter case. Seven hex digits after it stay, as text
+        // that is not this shape. The search still starts again at a
+        // match's end: a match that starts inside another, encoded suffix
+        // or not, ends where that one ends.
+        let g = Gen::new(1522);
+        for eq in ["%3D", "%3d", "\\u003d", "\\u003D"] {
+            let token = fake("atlassian-api-token", &g).0;
+            let (head, suffix) = token.split_at(token.len() - 9);
+            assert!(suffix.starts_with('='), "{token}");
+            let encoded = format!("{head}{eq}{}", &suffix[1..]);
+            for text in [
+                format!("GET https://x.example/rest/api/3/search?t={encoded}&jql=x"),
+                format!("{{\"value\":\"{encoded}\",\"n\":1}}"),
+                format!("{encoded}\n"),
+            ] {
+                let want = text.replace(&encoded, REDACTED);
+                assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 1)]), "{text:?}");
+            }
+            let short = format!("{head}{eq}{}", &suffix[1..8]);
+            let text = format!("t={short}&x");
+            let want = format!("t={REDACTED}{eq}{}&x", &suffix[1..8]);
+            assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 1)]), "{text:?}");
+        }
+        let rule = RULES.iter().find(|rule| rule.id == "atlassian-api-token").expect("rule");
+        let compiled = compile(&[Rule { id: rule.id, pattern: rule.pattern }]).expect("rule");
+        let regex = &compiled[0].1;
+        let mut nested = 0;
+        for seed in 0..300u64 {
+            let g = Gen::new(seed + 27_000);
+            let mut text = String::new();
+            for _ in 0..2 + g.below(10) {
+                let piece = match g.below(6) {
+                    0 => fake("atlassian-api-token", &g).0,
+                    1 => "ATATT3x".repeat(1 + g.below(12)),
+                    2 => format!("{}{}", ["%3D", "%3d", "\\u003d", "\\u003D", "="][g.below(5)], g.text("0123456789ABCDEFabcdef", 6 + g.below(4))),
+                    3 => g.text(URLSAFE, g.below(30)),
+                    _ => ["", "", " ", "&", "\\", "%", "\""][g.below(7)].to_string(),
+                };
+                text.push_str(&piece);
+            }
+            let starts: Vec<(usize, usize)> = (0..text.len())
+                .filter_map(|at| regex.find_at(&text, at).filter(|found| found.start() == at).map(|found| (found.start(), found.end())))
+                .collect();
+            for &(start, end) in &starts {
+                for &(inner, inner_end) in starts.iter().filter(|(inner, _)| start < *inner && *inner < end) {
+                    nested += 1;
+                    assert_eq!(inner_end, end, "seed {seed}: {inner} in {start}..{end} of {text:?}");
+                }
+            }
+        }
+        assert!(nested > 200, "only {nested} nested matches");
+    }
 }
