@@ -105,16 +105,21 @@ const RESCAN_BYTES: usize = 1024;
 
 /// Rules whose search starts again at the end of each match, not one byte
 /// into it (F-B11d's attack round, S1 and S2). Every character such a
-/// pattern can match, its prefix's included, is in one class, and its last
-/// part is an unbounded greedy repetition of that class, so a match ends
-/// where the run of that class it starts in ends. A match that starts
-/// inside it ends at the same byte: it adds no span, and as its secret ends
-/// where the one counted ends, no count. `openai-key` is `sk-` and its
-/// `proj-`, `svcacct-` or `admin-` prefix or a legacy key, all
-/// `[A-Za-z0-9_-]`; `atlassian-api-token` is `ATATT3x` and
-/// `[A-Za-z0-9_=-]`. Starting again from each glued `sk-` or `ATATT3x` of a
-/// line of about 1 KB cost a search to the line's end each, about a second
-/// per megabyte. A test checks the property for each id here.
+/// pattern can match up to its last unbounded greedy repetition, its
+/// prefix's included, is in that repetition's class, so that part of a
+/// match ends where the run of that class it starts in ends; after it comes
+/// at most a tail that starts with a character outside the class and in
+/// which no match can start. A match that starts inside another therefore
+/// ends at the same byte: it adds no span, and as its secret ends where the
+/// one counted ends, no count. `openai-key` is `sk-` and its `proj-`,
+/// `svcacct-` or `admin-` prefix or a legacy key, all `[A-Za-z0-9_-]`, with
+/// no tail; `atlassian-api-token` is `ATATT3x` and `[A-Za-z0-9_=-]`, with a
+/// tail of `%3D` or `\u003d` and 8 hex digits that must end at a word edge,
+/// so an `A` among them cannot start `ATATT3x` (without the edge,
+/// `…\u003Da4E3aB7ATATT3x…` took the `A` and hid the token after it).
+/// Starting again from each glued `sk-` or `ATATT3x` of a line of about 1 KB
+/// cost a search to the line's end each, about a second per megabyte. A
+/// test checks the property for each id here.
 const RESUME_AT_MATCH_END: [&str; 2] = ["openai-key", "atlassian-api-token"];
 
 /// What a removed secret is replaced with. It matches no rule, so `redact`
@@ -1172,13 +1177,17 @@ const RULES: &[Rule] = &[
     // digits after that header. The rule takes `ATATT3x` (not `ATAT`, which
     // DNA text is full of) and 20 or more letters, digits, `_`, `-` and `=`
     // after it, this module's choice, so the header alone in a document
-    // stays. No left edge, as for the other prefixes. A rule of its own: no
-    // listed rule reads this vendor. Missed: a `+` or `/` in a token ends
+    // stays. When the run is followed by an `=` written `%3D` (a URL's
+    // query) or `\u003d` (JSON that escapes HTML characters), in either
+    // letter case, and 8 hex digits that end at a word edge, those go too
+    // (F-B11d's attack round, A2); with a letter, digit or `_` right after
+    // the 8, they stay, as before. No left edge, as for the other prefixes.
+    // A rule of its own: no listed rule reads this vendor. Missed: a `+` or `/` in a token ends
     // the match there (no report shows one); a Bitbucket access token
     // (`ATCTT3x…`) or app password (`ATBB…`); a token from before the
     // prefix. Cost: a placeholder of 20 or more such characters after
     // `ATATT3x`, and a run of them glued after a token, go.
-    Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}" },
+    Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}(?:(?:%3[Dd]|\\u003[Dd])[0-9A-Fa-f]{8}(?-u:\b))?" },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
@@ -5831,5 +5840,24 @@ mod tests {
             }
         }
         assert!(nested > 200, "only {nested} nested matches");
+    }
+
+    #[test]
+    fn f_b11d_attack_an_encoded_suffix_ends_at_a_word_edge() {
+        // The suffix after an encoded `=` is taken only when its 8 hex
+        // digits end at a word edge. A token right after a suffix whose last
+        // digit is `A` goes too (taking that `A` hid it), and 8 hex digits
+        // followed by a letter, digit or `_` stay.
+        let g = Gen::new(1523);
+        let token = fake("atlassian-api-token", &g).0;
+        let head = format!("ATATT3x{}", g.text(URLSAFE, 30));
+        let text = format!("{head}\\u003Da4E3aB7{token}\n");
+        let want = format!("{REDACTED}\\u003Da4E3aB7{REDACTED}\n");
+        assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 2)]), "{text:?}");
+        for after in ["x", "9", "_"] {
+            let text = format!("{head}%3D031D38D6{after} ok");
+            let want = format!("{REDACTED}%3D031D38D6{after} ok");
+            assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 1)]), "{text:?}");
+        }
     }
 }
