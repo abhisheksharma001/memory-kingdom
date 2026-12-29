@@ -103,6 +103,20 @@ pub const REDACT_SCAN_MAX_BYTES: usize = 1 << 20;
 /// is found when it starts at most this many bytes before that end.
 const RESCAN_BYTES: usize = 1024;
 
+/// Rules whose search starts again at the end of each match, not one byte
+/// into it (F-B11d's attack round, S1 and S2). Every character such a
+/// pattern can match, its prefix's included, is in one class, and its last
+/// part is an unbounded greedy repetition of that class, so a match ends
+/// where the run of that class it starts in ends. A match that starts
+/// inside it ends at the same byte: it adds no span, and as its secret ends
+/// where the one counted ends, no count. `openai-key` is `sk-` and its
+/// `proj-`, `svcacct-` or `admin-` prefix or a legacy key, all
+/// `[A-Za-z0-9_-]`; `atlassian-api-token` is `ATATT3x` and
+/// `[A-Za-z0-9_=-]`. Starting again from each glued `sk-` or `ATATT3x` of a
+/// line of about 1 KB cost a search to the line's end each, about a second
+/// per megabyte. A test checks the property for each id here.
+const RESUME_AT_MATCH_END: [&str; 2] = ["openai-key", "atlassian-api-token"];
+
 /// What a removed secret is replaced with. It matches no rule, so `redact`
 /// of its own output changes nothing, except in one class of inputs
 /// (F-51.3a, issue #230): when the first pass removes text that had stopped
@@ -1274,6 +1288,12 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // 2026-12-25).
             reach = reach.max(whole.1);
             at = (whole.0 + 1).max(resume).max(reach.saturating_sub(RESCAN_BYTES));
+            // A rule on `RESUME_AT_MATCH_END` has no match that starts
+            // inside this one and ends anywhere else, so its search starts
+            // again at this match's end (F-B11d's attack round).
+            if RESUME_AT_MATCH_END.contains(id) {
+                at = at.max(whole.1);
+            }
             // Only a rule that matches the empty text at the end can move
             // `at` past the end, and then only to one byte past it. The
             // `regex` 1.13.1 docs say `captures_at` panics when the start is
