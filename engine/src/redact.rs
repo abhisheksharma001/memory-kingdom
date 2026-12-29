@@ -5727,4 +5727,51 @@ mod tests {
             assert!(spent < 0.1, "{name}: {spent:.3} s of CPU");
         }
     }
+
+    #[test]
+    fn f_b11d_attack_a_match_of_a_rule_that_resumes_at_its_end_holds_every_match_inside_it() {
+        // `RESUME_AT_MATCH_END` (F-B11d's attack round): for each rule on
+        // it, a match that starts inside another of its matches ends where
+        // that one ends, so the search may start again at its end. Every
+        // match is found by starting at every byte of texts made of the
+        // rules' fakes (each `openai-key` prefix and the legacy key,
+        // Atlassian tokens) and of glued `sk-`, `sk-proj-` and `ATATT3x`
+        // units, the marker, `_`, `-`, `=` and runs of base64url, apart or
+        // run together.
+        use super::RESUME_AT_MATCH_END;
+        let ids: Vec<&str> = RULES.iter().map(|rule| rule.id).collect();
+        assert!(RESUME_AT_MATCH_END.iter().all(|id| ids.contains(id)), "{RESUME_AT_MATCH_END:?}");
+        for id in RESUME_AT_MATCH_END {
+            let rule = RULES.iter().find(|rule| rule.id == id).expect(id);
+            let compiled = compile(&[Rule { id: rule.id, pattern: rule.pattern }]).expect(id);
+            let regex = &compiled[0].1;
+            let mut nested = 0;
+            for seed in 0..300u64 {
+                let g = Gen::new(seed + 26_000);
+                let mut text = String::new();
+                for _ in 0..2 + g.below(10) {
+                    let piece = match g.below(8) {
+                        0 => fake("openai-key", &g).0,
+                        1 => fake("atlassian-api-token", &g).0,
+                        2 => ["sk-", "sk-_", "-sk-", "sk--", "_sk-", "sk-proj-", "sk-svcacct-", "sk-admin-", "ATATT3x"][g.below(9)].repeat(1 + g.below(12)),
+                        3 => "T3BlbkFJ".to_string(),
+                        4 => g.text(URLSAFE, g.below(30)),
+                        5 => ["=", "_", "-", "=-_"][g.below(4)].to_string(),
+                        _ => ["", "", " ", "\n", ".", "+", "/"][g.below(7)].to_string(),
+                    };
+                    text.push_str(&piece);
+                }
+                let starts: Vec<(usize, usize)> = (0..text.len())
+                    .filter_map(|at| regex.find_at(&text, at).filter(|found| found.start() == at).map(|found| (found.start(), found.end())))
+                    .collect();
+                for &(start, end) in &starts {
+                    for &(inner, inner_end) in starts.iter().filter(|(inner, _)| start < *inner && *inner < end) {
+                        nested += 1;
+                        assert_eq!(inner_end, end, "{id} seed {seed}: {inner} in {start}..{end} of {text:?}");
+                    }
+                }
+            }
+            assert!(nested > 200, "{id}: only {nested} nested matches");
+        }
+    }
 }
