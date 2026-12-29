@@ -51,12 +51,20 @@
 //! a JSON string with `\n` escapes, written as SSM's `Name` and `Value`
 //! output, or held as two members of a structured tool result), the part
 //! of an Atlassian API token after a `+` or `/` in it (the match ends
-//! there), a Bitbucket access token (`ATCTT3x…`) or app password
-//! (`ATBB…`), an Atlassian token from before the `ATATT3x` header, an
-//! OpenAI key that starts `sk-` with no `T3BlbkFJ` in it and no listed
-//! prefix (F-B11d), and a secret glued inside an earlier match of the same
-//! rule that starts more than `RESCAN_BYTES` (1,024) bytes before that
-//! match's end. Personal data (names, email addresses) is not touched at
+//! there), or the whole token, with nothing counted, when fewer than 20 of
+//! its characters come before the first one (F-B11d's attack round, A4),
+//! every part but the first of such a token split by a line break, a shell
+//! `\` continuation, a zero-width character or a `/`, though the token is
+//! counted (A1), such a token in base64 (`echo -n email:token | base64`,
+//! as Atlassian's Basic-auth page has users write it, or a Kubernetes
+//! Secret's `data` under a name that is not a secret name; A3), the 8 hex
+//! digits after a token's `=` written `%3D` or `\u003d` when a letter,
+//! digit or `_` follows them, a Bitbucket access token (`ATCTT3x…`) or app
+//! password (`ATBB…`), an Atlassian token from before the `ATATT3x`
+//! header, an OpenAI key that starts `sk-` with no `T3BlbkFJ` in it and no
+//! listed prefix (F-B11d), and a secret glued inside an earlier match of
+//! the same rule that starts more than `RESCAN_BYTES` (1,024) bytes before
+//! that match's end. Personal data (names, email addresses) is not touched at
 //! all.
 //!
 //! It also removes text that is not a secret: the costs each rule's
@@ -71,7 +79,14 @@
 //! more letters, digits, `_`, `-` or `=` after `ATATT3x` goes
 //! (`atlassian-api-token`), and so does a run of 20 or more letters,
 //! digits, `_` or `-`, `T3BlbkFJ` and 20 more after any `sk-`, a
-//! hyphenated name's `…sk-` included (`openai-key`).
+//! hyphenated name's `…sk-` included, and so does base64 or base64url text
+//! that holds `T3BlbkFJ` with an `sk-` 20 or more characters before it in
+//! the same run, from that `sk-` on, counted as a key (`openai-key`;
+//! F-B11d's attack round, O1). The counts are per rule and can overlap: one
+//! secret can be counted under more than one rule (an Atlassian token after
+//! `export JIRA_API_TOKEN=` under `atlassian-api-token` and
+//! `secret-assignment`, a legacy key after `Authorization: Bearer` under
+//! three), so they are not to be added up (O2).
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
@@ -482,8 +497,10 @@ const RULES: &[Rule] = &[
     // the key from its `sk-`, so the search loop's property holds (F-51.3b),
     // and the trace names the vendor's rule as for the other prefixes.
     // Missed: an `sk-` key with no marker. Cost: 20 or more such characters,
-    // the marker and 20 more after any `sk-` (as in `task-`), and a `-` or
-    // `_` run glued after a key.
+    // the marker and 20 more after any `sk-` (as in `task-`), a `-` or `_`
+    // run glued after a key, and base64 or base64url text that holds the
+    // marker with an `sk-` 20 or more characters before it in the same run,
+    // from that `sk-` on (F-B11d's attack round, O1).
     Rule { id: "openai-key", pattern: r"sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,})" },
     Rule { id: "supabase-secret-key", pattern: r"sb_secret_[A-Za-z0-9_-]{10,}" },
     Rule { id: "digitalocean-token", pattern: r"do[por]_v1_[A-Za-z0-9]{20,}" },
@@ -1182,11 +1199,17 @@ const RULES: &[Rule] = &[
     // letter case, and 8 hex digits that end at a word edge, those go too
     // (F-B11d's attack round, A2); with a letter, digit or `_` right after
     // the 8, they stay, as before. No left edge, as for the other prefixes.
-    // A rule of its own: no listed rule reads this vendor. Missed: a `+` or `/` in a token ends
-    // the match there (no report shows one); a Bitbucket access token
-    // (`ATCTT3x…`) or app password (`ATBB…`); a token from before the
-    // prefix. Cost: a placeholder of 20 or more such characters after
-    // `ATATT3x`, and a run of them glued after a token, go.
+    // A rule of its own: no listed rule reads this vendor. Missed: a `+` or
+    // `/` in a token ends the match there, and with fewer than 20 characters
+    // before it the token stays whole, uncounted (no report shows one;
+    // TruffleHog's Jira v2 detector takes both, but taking them would take a
+    // `/path` or `+`-joined text glued after a token; attack round, A4); a
+    // token split by a line break, a `\` continuation, a zero-width
+    // character or a `/` loses only its first part, though counted (A1); a
+    // token in base64 (A3); a Bitbucket access token (`ATCTT3x…`) or app
+    // password (`ATBB…`); a token from before the prefix. Cost: a
+    // placeholder of 20 or more such characters after `ATATT3x`, and a run
+    // of them glued after a token, go.
     Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}(?:(?:%3[Dd]|\\u003[Dd])[0-9A-Fa-f]{8}(?-u:\b))?" },
 ];
 
