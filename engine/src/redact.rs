@@ -59,13 +59,18 @@
 //! as Atlassian's Basic-auth page has users write it, or a Kubernetes
 //! Secret's `data` under a name that is not a secret name; A3), the 8 hex
 //! digits after a token's `=` written `%3D` or `\u003d` when a letter,
-//! digit or `_` follows them, a Bitbucket access token (`ATCTT3x…`) or app
-//! password (`ATBB…`), an Atlassian token from before the `ATATT3x`
-//! header, an OpenAI key that starts `sk-` with no `T3BlbkFJ` in it and no
-//! listed prefix (F-B11d), and a secret glued inside an earlier match of
+//! digit or `_` follows them, and after an `=` written any other way
+//! (`%253D`, encoded twice, or the HTML entity `&#61;`; F-B11d's senior
+//! review, n4; `main` keeps the whole token), a Bitbucket access token
+//! (`ATCTT3x…`) or app password (`ATBB…`), an Atlassian token from before
+//! the `ATATT3x` header, an OpenAI key that starts `sk-` with no `T3BlbkFJ`
+//! in it and no listed prefix (F-B11d), a legacy OpenAI key split by a line
+//! break before the 20th character after its `T3BlbkFJ` (anywhere in a key
+//! of the reported 51 characters) or with a `-` written `\u002d`, kept
+//! whole as on `main` (n5), and a secret glued inside an earlier match of
 //! the same rule that starts more than `RESCAN_BYTES` (1,024) bytes before
-//! that match's end. Personal data (names, email addresses) is not touched at
-//! all.
+//! that match's end. Personal data (names, email addresses) is not touched
+//! at all.
 //!
 //! It also removes text that is not a secret: the costs each rule's
 //! comment and §11 of docs/intentions-v1.md name. Among them, a value
