@@ -49,10 +49,28 @@
 //! name/value pair written with `value` first, written on one line in HCL
 //! (`{ name = …, value = … }`) or as a YAML flow pair, held as YAML inside
 //! a JSON string with `\n` escapes, written as SSM's `Name` and `Value`
-//! output, or held as two members of a structured tool result), and a
-//! secret glued inside an earlier match of the same rule that starts more
-//! than `RESCAN_BYTES` (1,024) bytes before that match's end. Personal
-//! data (names, email addresses) is not touched at all.
+//! output, or held as two members of a structured tool result), the part
+//! of an Atlassian API token after a `+` or `/` in it (the match ends
+//! there), or the whole token, with nothing counted, when fewer than 20 of
+//! its characters come before the first one (F-B11d's attack round, A4),
+//! every part but the first of such a token split by a line break, a shell
+//! `\` continuation, a zero-width character or a `/`, though the token is
+//! counted (A1), such a token in base64 (`echo -n email:token | base64`,
+//! as Atlassian's Basic-auth page has users write it, or a Kubernetes
+//! Secret's `data` under a name that is not a secret name; A3), the 8 hex
+//! digits after a token's `=` written `%3D` or `\u003d` when a letter,
+//! digit or `_` follows them, and after an `=` written any other way
+//! (`%253D`, encoded twice, or the HTML entity `&#61;`; F-B11d's senior
+//! review, n4; `main` keeps the whole token), a Bitbucket access token
+//! (`ATCTT3x…`) or app password (`ATBB…`), an Atlassian token from before
+//! the `ATATT3x` header, an OpenAI key that starts `sk-` with no `T3BlbkFJ`
+//! in it and no listed prefix (F-B11d), a legacy OpenAI key split by a line
+//! break before the 20th character after its `T3BlbkFJ` (anywhere in a key
+//! of the reported 51 characters) or with a `-` written `\u002d`, kept
+//! whole as on `main` (n5), and a secret glued inside an earlier match of
+//! the same rule that starts more than `RESCAN_BYTES` (1,024) bytes before
+//! that match's end. Personal data (names, email addresses) is not touched
+//! at all.
 //!
 //! It also removes text that is not a secret: the costs each rule's
 //! comment and §11 of docs/intentions-v1.md name. Among them, a value
@@ -62,7 +80,18 @@
 //! (`secret-assignment`) and as a name/value pair (`name-value-secret`);
 //! code that sets `;pwd=` loses its value (`odbc-password`); and code that
 //! sets a `…_session` name to a dotted name holding a digit, with no call
-//! after it, loses that name (`session-cookie`).
+//! after it, loses that name (`session-cookie`); a placeholder of 20 or
+//! more letters, digits, `_`, `-` or `=` after `ATATT3x` goes
+//! (`atlassian-api-token`), and so does a run of 20 or more letters,
+//! digits, `_` or `-`, `T3BlbkFJ` and 20 more after any `sk-`, a
+//! hyphenated name's `…sk-` included, and so does base64 or base64url text
+//! that holds `T3BlbkFJ` with an `sk-` 20 or more characters before it in
+//! the same run, from that `sk-` on, counted as a key (`openai-key`;
+//! F-B11d's attack round, O1). The counts are per rule and can overlap: one
+//! secret can be counted under more than one rule (an Atlassian token after
+//! `export JIRA_API_TOKEN=` under `atlassian-api-token` and
+//! `secret-assignment`, a legacy key after `Authorization: Bearer` under
+//! three), so they are not to be added up (O2).
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
@@ -75,6 +104,11 @@
 //! secondary sources (an OpenAI community forum post, the maskflare.com
 //! detector page and trivy issue #10794), and that trivy issue proposes the
 //! same `sk-(?:proj|svcacct|admin)-` alternation `openai-key` starts with.
+//! F-B11d's two shapes are on no vendor page either: Atlassian publishes no
+//! token format, so `atlassian-api-token`'s `ATATT3x` header rests on a
+//! user's report on Atlassian's community forum, and `openai-key`'s legacy
+//! form (`T3BlbkFJ` inside) on OpenAI's own open-source code and users'
+//! reports on OpenAI's forum (the two comments give each source and date).
 //! No other rule text was taken from another scanner.
 
 use regex::Regex;
@@ -88,6 +122,25 @@ pub const REDACT_SCAN_MAX_BYTES: usize = 1 << 20;
 /// (F-51.3b). A match that starts inside an earlier match of the same rule
 /// is found when it starts at most this many bytes before that end.
 const RESCAN_BYTES: usize = 1024;
+
+/// Rules whose search starts again at the end of each match, not one byte
+/// into it (F-B11d's attack round, S1 and S2). Every character such a
+/// pattern can match up to its last unbounded greedy repetition, its
+/// prefix's included, is in that repetition's class, so that part of a
+/// match ends where the run of that class it starts in ends; after it comes
+/// at most a tail that starts with a character outside the class and in
+/// which no match can start. A match that starts inside another therefore
+/// ends at the same byte: it adds no span, and as its secret ends where the
+/// one counted ends, no count. `openai-key` is `sk-` and its `proj-`,
+/// `svcacct-` or `admin-` prefix or a legacy key, all `[A-Za-z0-9_-]`, with
+/// no tail; `atlassian-api-token` is `ATATT3x` and `[A-Za-z0-9_=-]`, with a
+/// tail of `%3D` or `\u003d` and 8 hex digits that must end at a word edge,
+/// so an `A` among them cannot start `ATATT3x` (without the edge,
+/// `…\u003Da4E3aB7ATATT3x…` took the `A` and hid the token after it).
+/// Starting again from each glued `sk-` or `ATATT3x` of a line of about 1 KB
+/// cost a search to the line's end each, about a second per megabyte. A
+/// test checks the property for each id here.
+const RESUME_AT_MATCH_END: [&str; 2] = ["openai-key", "atlassian-api-token"];
 
 /// What a removed secret is replaced with. It matches no rule, so `redact`
 /// of its own output changes nothing, except in one class of inputs
@@ -428,7 +481,32 @@ const RULES: &[Rule] = &[
     // edge, as for `anthropic-key`: a key glued to a letter in front still
     // goes. Cost (pinned): a hyphenated name holding `sk-proj-`, `sk-admin-`
     // or `sk-svcacct-` and 20 more name characters loses that part.
-    Rule { id: "openai-key", pattern: r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}" },
+    // F-B11d: and a legacy user key, `sk-` with `T3BlbkFJ` (the base64 of
+    // `OpenAI`) inside, 20 or more letters, digits, `_` or `-` on each side.
+    // No OpenAI page states that form either. OpenAI's own code reads an
+    // OpenAI key that way: its open-source coding agent on GitHub (the
+    // `openai` organisation) at commit
+    // 966b4b198f0ab6743ef3b98460abec5cd198d910 (read 2026-12-28), in
+    // network-proxy/src/credential_broker/providers/openai.rs, lists the
+    // prefixes `sk-proj-`, `sk-svcacct-`, `sk-admin-` and `sk-`, the
+    // `credential_watermark` `T3BlbkFJ` and a shortest key of 51 characters
+    // (`sk-`, 20, the marker, 20); credential_broker/matching.rs asks for the
+    // marker; and credential_broker_tests.rs builds a legacy key with a `-`
+    // before the marker, so a `-` is allowed there, and `sk-None-` user keys
+    // (https://community.openai.com/t/incorrect-api-is-generated-in-the-openai-account/879912,
+    // read live 2026-12-28) that hold the marker go too. The 20 and 20 are
+    // users' reports on OpenAI's forum
+    // (https://community.openai.com/t/what-are-the-valid-characters-for-the-apikey/288643,
+    // read live 2026-12-28: "sk-[20 characters]T3BlbkFJ[20 characters]").
+    // Low confidence, as for `sk-proj-`. A branch, not a rule: the match is
+    // the key from its `sk-`, so the search loop's property holds (F-51.3b),
+    // and the trace names the vendor's rule as for the other prefixes.
+    // Missed: an `sk-` key with no marker. Cost: 20 or more such characters,
+    // the marker and 20 more after any `sk-` (as in `task-`), a `-` or `_`
+    // run glued after a key, and base64 or base64url text that holds the
+    // marker with an `sk-` 20 or more characters before it in the same run,
+    // from that `sk-` on (F-B11d's attack round, O1).
+    Rule { id: "openai-key", pattern: r"sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,})" },
     Rule { id: "supabase-secret-key", pattern: r"sb_secret_[A-Za-z0-9_-]{10,}" },
     Rule { id: "digitalocean-token", pattern: r"do[por]_v1_[A-Za-z0-9]{20,}" },
     Rule { id: "shopify-token", pattern: r"shp(?:at|pa)_[A-Za-z0-9]{20,}" },
@@ -1107,6 +1185,37 @@ const RULES: &[Rule] = &[
             r#"(?:"(?P<v>[^"\n]+)"|\\"(?P<a>"#, escaped_value!(), r#")\\")"#,
         ),
     },
+    // F-B11d: an Atlassian API token (Jira, Confluence, Bitbucket Cloud).
+    // Atlassian publishes no format; its page says only "We use a varied API
+    // token length tokens rather than fixed length"
+    // (https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/,
+    // read live 2026-12-28). The prefix is a user's report on Atlassian's own
+    // forum, not Atlassian's word: API tokens "(scoped and non-scoped) start
+    // with 'ATATT3xFfGF0'"
+    // (https://community.atlassian.com/forums/discussion/3093481/can-we-confirm-bitbuckets-token-prefixes,
+    // read live 2026-12-28; a staff reply there, "API Token: ATAT", is
+    // quoted elsewhere but was not in the page as read). Low confidence.
+    // Every report shows 171 base64url characters, `=` and 8 capital hex
+    // digits after that header. The rule takes `ATATT3x` (not `ATAT`, which
+    // DNA text is full of) and 20 or more letters, digits, `_`, `-` and `=`
+    // after it, this module's choice, so the header alone in a document
+    // stays. When the run is followed by an `=` written `%3D` (a URL's
+    // query) or `\u003d` (JSON that escapes HTML characters), in either
+    // letter case, and 8 hex digits that end at a word edge, those go too
+    // (F-B11d's attack round, A2); with a letter, digit or `_` right after
+    // the 8, they stay, as before. No left edge, as for the other prefixes.
+    // A rule of its own: no listed rule reads this vendor. Missed: a `+` or
+    // `/` in a token ends the match there, and with fewer than 20 characters
+    // before it the token stays whole, uncounted (no report shows one;
+    // TruffleHog's Jira v2 detector takes both, but taking them would take a
+    // `/path` or `+`-joined text glued after a token; attack round, A4); a
+    // token split by a line break, a `\` continuation, a zero-width
+    // character or a `/` loses only its first part, though counted (A1); a
+    // token in base64 (A3); a Bitbucket access token (`ATCTT3x…`) or app
+    // password (`ATBB…`); a token from before the prefix. Cost: a
+    // placeholder of 20 or more such characters after `ATATT3x`, and a run
+    // of them glued after a token, go.
+    Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}(?:(?:%3[Dd]|\\u003[Dd])[0-9A-Fa-f]{8}(?-u:\b))?" },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
@@ -1216,6 +1325,12 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // 2026-12-25).
             reach = reach.max(whole.1);
             at = (whole.0 + 1).max(resume).max(reach.saturating_sub(RESCAN_BYTES));
+            // A rule on `RESUME_AT_MATCH_END` has no match that starts
+            // inside this one and ends anywhere else, so its search starts
+            // again at this match's end (F-B11d's attack round).
+            if RESUME_AT_MATCH_END.contains(id) {
+                at = at.max(whole.1);
+            }
             // Only a rule that matches the empty text at the end can move
             // `at` past the end, and then only to one byte past it. The
             // `regex` 1.13.1 docs say `captures_at` panics when the start is
@@ -1664,7 +1779,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 51] = [
+    const EXPECTED: [&str; 52] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -1675,7 +1790,7 @@ mod tests {
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
         "netrc-password", "python-auth-password", "yaml-secret-block", "base64-private-key", "azure-sas-signature",
         "docker-config-auth", "session-cookie", "jwk-private-key", "aws-secret-access-key", "odbc-password",
-        "name-value-secret",
+        "name-value-secret", "atlassian-api-token",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -1805,7 +1920,15 @@ mod tests {
                 };
                 (line, secret)
             }
-            "openai-key" => token(g, pick(g, &["sk-proj-", "sk-svcacct-", "sk-admin-"]), URLSAFE, 20),
+            "openai-key" => match g.below(4) {
+                // F-B11d: a legacy user key, `sk-`, 20 letters and digits,
+                // `T3BlbkFJ` (the base64 of `OpenAI`), and 20 more.
+                0 => {
+                    let t = format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+                    (t.clone(), t)
+                }
+                _ => token(g, pick(g, &["sk-proj-", "sk-svcacct-", "sk-admin-"]), URLSAFE, 20),
+            },
             "bearer-token" => {
                 // A quote before the word: `contexts` glues an `x` in front,
                 // and `xBearer` has no word boundary.
@@ -2014,6 +2137,14 @@ mod tests {
                 };
                 (text, value)
             }
+            "atlassian-api-token" => {
+                // F-B11d: an Atlassian API token as users report it, the
+                // header `ATATT3xFfGF0`, base64url characters (171 in every
+                // report; Atlassian calls the length varied), `=` and 8
+                // capital hex digits.
+                let t = format!("ATATT3xFfGF0{}={}", g.body(URLSAFE, 171), g.text("0123456789ABCDEF", 8));
+                (t.clone(), t)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -2067,7 +2198,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 51 rules, 8 contexts, 40 generated secrets each.
+        // 52 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -2264,7 +2395,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (16_320, 16_320));
+        assert_eq!((caught, planted_n), (16_640, 16_640));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
@@ -5387,6 +5518,374 @@ mod tests {
                     assert_eq!(text_of(&input), (want, vec![("base64-private-key", 1)]), "{eol:?} {indent:?} {width} {n}");
                 }
             }
+        }
+    }
+
+    /// Not a test. A made-up Atlassian API token (F-B11d): `ATATT3x`,
+    /// `header`, `body` base64url characters, then `=` and 8 capital hex
+    /// digits when `suffix` is set.
+    fn f_b11d_atlassian(g: &Gen, header: &str, body: usize, suffix: bool) -> String {
+        let tail = if suffix { format!("={}", g.text("0123456789ABCDEF", 8)) } else { String::new() };
+        format!("ATATT3x{header}{}{tail}", g.text(URLSAFE, body))
+    }
+
+    #[test]
+    fn f_b11d_an_atlassian_api_token_goes_and_the_text_around_it_stays() {
+        // Bug F-B11d: an Atlassian API token, as users report it (the header
+        // `ATATT3xFfGF0`, 171 base64url characters, `=` and 8 capital hex
+        // digits; Atlassian calls the length varied), goes whole wherever it
+        // stands and is counted as `atlassian-api-token`: with and without
+        // the `=` part, at the rule's shortest (20 characters after
+        // `ATATT3x`), longer, and with another header after `ATATT3x`.
+        let g = Gen::new(1501);
+        for (header, body, suffix) in [("FfGF0", 171, true), ("FfGF0", 171, false), ("FfGF0", 15, false), ("FfGF0", 300, true), ("Q7zK2", 171, true), ("", 20, false)] {
+            let t = f_b11d_atlassian(&g, header, body, suffix);
+            assert_eq!(text_of(&format!("token {t} end")), ("token [REDACTED] end".to_string(), vec![("atlassian-api-token", 1)]), "{t}");
+            for input in contexts(&t).into_iter().chain([
+                format!("jira --server https://team.example.test --token {t}"),
+                format!("{{\"email\": \"dev@example.test\", \"api_token\": \"{t}\"}}"),
+                format!("export JIRA_API_TOKEN={t}"),
+                format!("curl -u dev@example.test:{t} https://team.example.test/rest/api/3/myself"),
+                format!("https://team.example.test/x?t={t}&y=1"),
+            ]) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, &t).is_none(), "{input:?} -> {out:?}");
+                assert!(counts.iter().any(|(id, n)| *id == "atlassian-api-token" && *n == 1), "{input:?}: {counts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11d_a_legacy_openai_key_goes_and_the_text_around_it_stays() {
+        // Bug F-B11d: a legacy OpenAI user key, `sk-` with `T3BlbkFJ` (the
+        // base64 of `OpenAI`) inside, goes whole wherever it stands and is
+        // counted as `openai-key`: the 20 + 20 form users report, the shape
+        // of OpenAI's own test with a `-` before the marker, a `sk-None-`
+        // user key, and longer runs on either side.
+        let g = Gen::new(1502);
+        let keys = [
+            format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20)),
+            format!("sk-{}-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 19), g.text(ALNUM, 20)),
+            format!("sk-None-{}T3BlbkFJ{}", g.text(URLSAFE, 40), g.text(URLSAFE, 40)),
+            format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 42), g.text(ALNUM, 42)),
+        ];
+        for k in &keys {
+            assert_eq!(text_of(&format!("key {k} end")), ("key [REDACTED] end".to_string(), vec![("openai-key", 1)]), "{k}");
+            for input in contexts(k).into_iter().chain([
+                format!("OPENAI_API_KEY={k} python app.py"),
+                format!("client = OpenAI(api_key=\"{k}\")"),
+                format!("curl https://api.openai.com/v1/models -H \"Authorization: Bearer {k}\""),
+                format!("openai.api_key = '{k}'"),
+            ]) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, k).is_none(), "{input:?} -> {out:?}");
+                assert!(counts.iter().any(|(id, n)| *id == "openai-key" && *n == 1), "{input:?}: {counts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11d_a_value_between_two_of_the_same_shape_is_not_hidden() {
+        // F-B11a's lesson, for F-B11d's rule and branch: two values of each
+        // on one text, with a value of another listed rule between them,
+        // glued by nothing, a space or a line break: none of the three may
+        // survive.
+        let legacy = |g: &Gen| {
+            let k = format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+            (k.clone(), k)
+        };
+        for shape in ["atlassian-api-token", "openai-key legacy"] {
+            for seed in 0..60u64 {
+                let g = Gen::new(seed * 41 + 1505);
+                let one = |g: &Gen| if shape == "openai-key legacy" { legacy(g) } else { fake(shape, g) };
+                let (first, first_secret) = one(&g);
+                let (second, second_secret) = one(&g);
+                let other = EXPECTED[g.below(EXPECTED.len())];
+                let (middle, middle_secret) = fake(other, &g);
+                let glue = ["", " ", "\n"][g.below(3)];
+                let input = format!("{first}{glue}{middle}{glue}{second}");
+                let out = text_of(&input).0;
+                for secret in [&first_secret, &middle_secret, &second_secret] {
+                    assert!(leaks(&out, secret).is_none(), "{shape} seed {seed} ({other}): {input:?} -> {out:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11d_near_misses_come_back_byte_for_byte() {
+        // The costs F-B11d's rule and branch must not pay: each comes back as
+        // it went in, with nothing counted, before them and after.
+        let g = Gen::new(1503);
+        let near = [
+            // Atlassian: the header alone or cut short in a document, one
+            // character short of the rule's 20 after `ATATT3x`, another digit,
+            // letter case or letter after `ATATT`, and DNA, which is written
+            // with A, C, G and T only.
+            "Atlassian API tokens start with ATATT3xFfGF0 (see the docs).".to_string(),
+            "a token looks like ATATT3xFfGF0...=ABCD1234".to_string(),
+            format!("ATATT3x{}", g.text(URLSAFE, 19)),
+            format!("ATATT2x{}", g.text(URLSAFE, 171)),
+            format!("atatt3x{}", g.text(URLSAFE, 171)),
+            format!("ATATT3X{}", g.text(URLSAFE, 171)),
+            format!("ATATT3{}", g.text(URLSAFE, 171)),
+            format!("{}ATATTTATATCGATATT{}", g.text("ACGT", 200), g.text("ACGT", 200)),
+            // OpenAI: a marker one letter off, 19 characters on either side
+            // of it, the marker in base64 text with no `sk-`, a document's
+            // shortened key, and hyphenated names that hold `sk-`.
+            format!("sk-{}T3BlbkFI{}", g.text(ALNUM, 20), g.text(ALNUM, 20)),
+            format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 19), g.text(ALNUM, 20)),
+            format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 19)),
+            format!("sk-{}t3blbkfj{}", g.text(ALNUM, 20), g.text(ALNUM, 20)),
+            "OpenAI in base64 is T3BlbkFJ, and \"OpenAI rocks\" is T3BlbkFJIHJvY2tz".to_string(),
+            "a legacy key looks like sk-...T3BlbkFJ... (51 characters)".to_string(),
+            "desk-booking-service-config-loader task-runner-harness-for-everything-T3BlbkFJ".to_string(),
+        ];
+        for input in near {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11d_the_named_limits_stay() {
+        // Secrets of these two families that the rule and the branch do not
+        // take, named in the module doc and §11 of docs/intentions-v1.md and
+        // pinned so a change shows: a Bitbucket access token
+        // (`ATCTT3xFfGN0…`) and app password (`ATBB…`), as users report
+        // them, and an `sk-` key with no `T3BlbkFJ` (a secondary source says
+        // some legacy keys had none; `main` keeps all three as well).
+        let g = Gen::new(1504);
+        for input in [
+            format!("ATCTT3xFfGN0{}={}", g.text(URLSAFE, 171), g.text("0123456789ABCDEF", 8)),
+            format!("ATBB{}", g.text(ALNUM, 28)),
+            format!("sk-{}", g.text(ALNUM, 48)),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11d_long_runs_of_the_new_prefixes_are_searched_in_bounded_time() {
+        // The new rule starts at `ATATT3x` and the new branch at `sk-`; 256
+        // KiB runs of those words, with and without what follows them, must
+        // not cost a search per word to the end of the run.
+        let g = Gen::new(1506);
+        let key = format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+        let token = format!("{} ", fake("atlassian-api-token", &g).0);
+        for unit in ["sk-".to_string(), "sk-a".to_string(), format!("sk-{}", g.text(ALNUM, 20)), format!("sk-{}T3BlbkFJ", g.text(ALNUM, 20)), "T3BlbkFJ".to_string(), key, "ATATT3x".to_string(), "ATATT3xFfGF0=".to_string(), token] {
+            let input = unit.repeat(256 * 1024 / unit.len());
+            let started = std::time::Instant::now();
+            let _ = text_of(&input);
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{unit:?}: {:?}", started.elapsed());
+        }
+    }
+
+    /// Not a test. The CPU time this thread has used, in seconds (F-B11d's
+    /// attack round): other tests and the machine's load do not count, as
+    /// they would with `Instant`. It calls `clock_gettime` with the thread's
+    /// CPU clock (16 on macOS, `_time.h`; 3 on Linux, `linux/time.h`) in the
+    /// C library the standard library already links, so no crate is added.
+    /// On other targets it reads wall time, which is never less.
+    fn f_b11d_attack_cpu_seconds() -> f64 {
+        #[cfg(all(any(target_os = "macos", target_os = "linux"), target_pointer_width = "64"))]
+        {
+            #[repr(C)]
+            struct Timespec {
+                seconds: i64,
+                nanoseconds: i64,
+            }
+            #[cfg(target_os = "macos")]
+            type ClockId = u32;
+            #[cfg(target_os = "linux")]
+            type ClockId = i32;
+            #[cfg(target_os = "macos")]
+            const THREAD_CPU: ClockId = 16;
+            #[cfg(target_os = "linux")]
+            const THREAD_CPU: ClockId = 3;
+            extern "C" {
+                fn clock_gettime(clock: ClockId, now: *mut Timespec) -> i32;
+            }
+            let mut now = Timespec { seconds: 0, nanoseconds: 0 };
+            // SAFETY: `now` is a writable `struct timespec` (two 64-bit
+            // fields on these targets), and the clock is the platform's
+            // thread CPU clock.
+            let done = unsafe { clock_gettime(THREAD_CPU, &mut now) };
+            assert_eq!(done, 0, "clock_gettime");
+            now.seconds as f64 + now.nanoseconds as f64 / 1e9
+        }
+        #[cfg(not(all(any(target_os = "macos", target_os = "linux"), target_pointer_width = "64")))]
+        {
+            static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()
+        }
+    }
+
+    /// Not a test. About a megabyte of lines of about 1 KB: `unit()` written
+    /// `n` times, then `end()` (the shape of F-B11d's attack round, S2).
+    fn f_b11d_attack_nested_lines(unit: impl Fn() -> String, n: usize, end: impl Fn() -> String) -> String {
+        let mut text = String::new();
+        while text.len() < 1_000_000 - 2_000 {
+            for _ in 0..n {
+                text.push_str(&unit());
+            }
+            text.push_str(&end());
+            text.push('\n');
+        }
+        text
+    }
+
+    #[test]
+    fn f_b11d_attack_nested_lines_of_the_new_prefixes_cost_little_cpu() {
+        // F-B11d's attack round, S2: lines of about 1 KB of glued `sk-`
+        // units, or of `ATATT3x`, ending in a key or a token. Each unit
+        // starts a match that runs to the line's end, inside the 1,024-byte
+        // rescan window, so a search per unit cost about a second per
+        // megabyte. Each rule alone must search a megabyte of them in
+        // little CPU time: at `b19ecdd` each took 0.28 to 0.96 s of this
+        // thread's CPU time in a test build (load 25 to 41), and with the
+        // fix 0.005 to 0.013 s, so the bound of 0.1 s is wide on both sides.
+        // The `sk-proj-` lines are `main`'s own shape of the same rule.
+        let g = Gen::new(1520);
+        let key = || format!("sk-{}T3BlbkFJ{}", g.text(ALNUM, 20), g.text(ALNUM, 20));
+        let units = ["sk-", "sk-_", "-sk-", "sk--", "_sk-"];
+        let texts = [
+            ("openai-key", "sk- 325 times", f_b11d_attack_nested_lines(|| "sk-".to_string(), 325, key)),
+            ("openai-key", "mixed units 263 times", f_b11d_attack_nested_lines(|| units[g.below(units.len())].to_string(), 263, key)),
+            ("atlassian-api-token", "ATATT3x 146 times", f_b11d_attack_nested_lines(|| "ATATT3x".to_string(), 146, || fake("atlassian-api-token", &g).0)),
+            ("openai-key", "sk-proj- 128 times", f_b11d_attack_nested_lines(|| "sk-proj-".to_string(), 128, String::new)),
+        ];
+        for (id, name, text) in texts {
+            let rule = RULES.iter().find(|rule| rule.id == id).expect(id);
+            let one = compile(&[Rule { id: rule.id, pattern: rule.pattern }]).expect(id);
+            let started = f_b11d_attack_cpu_seconds();
+            let out = redact_with(&text, Some(&one));
+            let spent = f_b11d_attack_cpu_seconds() - started;
+            assert!(matches!(&out, Redacted::Text { counts, .. } if counts.first().is_some_and(|(found, _)| *found == id)), "{name}");
+            assert!(spent < 0.1, "{name}: {spent:.3} s of CPU");
+        }
+    }
+
+    #[test]
+    fn f_b11d_attack_a_match_of_a_rule_that_resumes_at_its_end_holds_every_match_inside_it() {
+        // `RESUME_AT_MATCH_END` (F-B11d's attack round): for each rule on
+        // it, a match that starts inside another of its matches ends where
+        // that one ends, so the search may start again at its end. Every
+        // match is found by starting at every byte of texts made of the
+        // rules' fakes (each `openai-key` prefix and the legacy key,
+        // Atlassian tokens) and of glued `sk-`, `sk-proj-` and `ATATT3x`
+        // units, the marker, `_`, `-`, `=` and runs of base64url, apart or
+        // run together.
+        use super::RESUME_AT_MATCH_END;
+        let ids: Vec<&str> = RULES.iter().map(|rule| rule.id).collect();
+        assert!(RESUME_AT_MATCH_END.iter().all(|id| ids.contains(id)), "{RESUME_AT_MATCH_END:?}");
+        for id in RESUME_AT_MATCH_END {
+            let rule = RULES.iter().find(|rule| rule.id == id).expect(id);
+            let compiled = compile(&[Rule { id: rule.id, pattern: rule.pattern }]).expect(id);
+            let regex = &compiled[0].1;
+            let mut nested = 0;
+            for seed in 0..300u64 {
+                let g = Gen::new(seed + 26_000);
+                let mut text = String::new();
+                for _ in 0..2 + g.below(10) {
+                    let piece = match g.below(8) {
+                        0 => fake("openai-key", &g).0,
+                        1 => fake("atlassian-api-token", &g).0,
+                        2 => ["sk-", "sk-_", "-sk-", "sk--", "_sk-", "sk-proj-", "sk-svcacct-", "sk-admin-", "ATATT3x"][g.below(9)].repeat(1 + g.below(12)),
+                        3 => "T3BlbkFJ".to_string(),
+                        4 => g.text(URLSAFE, g.below(30)),
+                        5 => ["=", "_", "-", "=-_"][g.below(4)].to_string(),
+                        _ => ["", "", " ", "\n", ".", "+", "/"][g.below(7)].to_string(),
+                    };
+                    text.push_str(&piece);
+                }
+                let starts: Vec<(usize, usize)> = (0..text.len())
+                    .filter_map(|at| regex.find_at(&text, at).filter(|found| found.start() == at).map(|found| (found.start(), found.end())))
+                    .collect();
+                for &(start, end) in &starts {
+                    for &(inner, inner_end) in starts.iter().filter(|(inner, _)| start < *inner && *inner < end) {
+                        nested += 1;
+                        assert_eq!(inner_end, end, "{id} seed {seed}: {inner} in {start}..{end} of {text:?}");
+                    }
+                }
+            }
+            assert!(nested > 200, "{id}: only {nested} nested matches");
+        }
+    }
+
+    #[test]
+    fn f_b11d_attack_an_encoded_equals_sign_does_not_keep_the_suffix() {
+        // F-B11d's attack round, A2: an Atlassian token whose `=` is written
+        // `%3D` (a URL's query) or `\u003d` (JSON that escapes HTML
+        // characters, as Gson does by default) loses its 8 hex digits too,
+        // in either letter case. Seven hex digits after it stay, as text
+        // that is not this shape. The search still starts again at a
+        // match's end: a match that starts inside another, encoded suffix
+        // or not, ends where that one ends.
+        let g = Gen::new(1522);
+        for eq in ["%3D", "%3d", "\\u003d", "\\u003D"] {
+            let token = fake("atlassian-api-token", &g).0;
+            let (head, suffix) = token.split_at(token.len() - 9);
+            assert!(suffix.starts_with('='), "{token}");
+            let encoded = format!("{head}{eq}{}", &suffix[1..]);
+            for text in [
+                format!("GET https://x.example/rest/api/3/search?t={encoded}&jql=x"),
+                format!("{{\"value\":\"{encoded}\",\"n\":1}}"),
+                format!("{encoded}\n"),
+            ] {
+                let want = text.replace(&encoded, REDACTED);
+                assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 1)]), "{text:?}");
+            }
+            let short = format!("{head}{eq}{}", &suffix[1..8]);
+            let text = format!("t={short}&x");
+            let want = format!("t={REDACTED}{eq}{}&x", &suffix[1..8]);
+            assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 1)]), "{text:?}");
+        }
+        let rule = RULES.iter().find(|rule| rule.id == "atlassian-api-token").expect("rule");
+        let compiled = compile(&[Rule { id: rule.id, pattern: rule.pattern }]).expect("rule");
+        let regex = &compiled[0].1;
+        let mut nested = 0;
+        for seed in 0..300u64 {
+            let g = Gen::new(seed + 27_000);
+            let mut text = String::new();
+            for _ in 0..2 + g.below(10) {
+                let piece = match g.below(6) {
+                    0 => fake("atlassian-api-token", &g).0,
+                    1 => "ATATT3x".repeat(1 + g.below(12)),
+                    2 => format!("{}{}", ["%3D", "%3d", "\\u003d", "\\u003D", "="][g.below(5)], g.text("0123456789ABCDEFabcdef", 6 + g.below(4))),
+                    3 => g.text(URLSAFE, g.below(30)),
+                    _ => ["", "", " ", "&", "\\", "%", "\""][g.below(7)].to_string(),
+                };
+                text.push_str(&piece);
+            }
+            let starts: Vec<(usize, usize)> = (0..text.len())
+                .filter_map(|at| regex.find_at(&text, at).filter(|found| found.start() == at).map(|found| (found.start(), found.end())))
+                .collect();
+            for &(start, end) in &starts {
+                for &(inner, inner_end) in starts.iter().filter(|(inner, _)| start < *inner && *inner < end) {
+                    nested += 1;
+                    assert_eq!(inner_end, end, "seed {seed}: {inner} in {start}..{end} of {text:?}");
+                }
+            }
+        }
+        assert!(nested > 200, "only {nested} nested matches");
+    }
+
+    #[test]
+    fn f_b11d_attack_an_encoded_suffix_ends_at_a_word_edge() {
+        // The suffix after an encoded `=` is taken only when its 8 hex
+        // digits end at a word edge. A token right after a suffix whose last
+        // digit is `A` goes too (taking that `A` hid it), and 8 hex digits
+        // followed by a letter, digit or `_` stay.
+        let g = Gen::new(1523);
+        let token = fake("atlassian-api-token", &g).0;
+        let head = format!("ATATT3x{}", g.text(URLSAFE, 30));
+        let text = format!("{head}\\u003Da4E3aB7{token}\n");
+        let want = format!("{REDACTED}\\u003Da4E3aB7{REDACTED}\n");
+        assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 2)]), "{text:?}");
+        for after in ["x", "9", "_"] {
+            let text = format!("{head}%3D031D38D6{after} ok");
+            let want = format!("{REDACTED}%3D031D38D6{after} ok");
+            assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 1)]), "{text:?}");
         }
     }
 }
