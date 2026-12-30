@@ -1779,7 +1779,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 52] = [
+    const EXPECTED: [&str; 53] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -1790,7 +1790,7 @@ mod tests {
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
         "netrc-password", "python-auth-password", "yaml-secret-block", "base64-private-key", "azure-sas-signature",
         "docker-config-auth", "session-cookie", "jwk-private-key", "aws-secret-access-key", "odbc-password",
-        "name-value-secret", "atlassian-api-token",
+        "name-value-secret", "atlassian-api-token", "sql-replace-password",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -2145,6 +2145,19 @@ mod tests {
                 let t = format!("ATATT3xFfGF0{}={}", g.body(URLSAFE, 171), g.text("0123456789ABCDEF", 8));
                 (t.clone(), t)
             }
+            "sql-replace-password" => {
+                // F-B11e1: MySQL's current password after `REPLACE`, in
+                // `ALTER USER … IDENTIFIED BY` or `SET PASSWORD`, after other
+                // words, so the glued letter of `contexts` stays outside them.
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let new = g.text(ALNUM, 12);
+                let line = match g.below(3) {
+                    0 => format!("ALTER USER USER() IDENTIFIED BY '{new}' REPLACE '{secret}' RETAIN CURRENT PASSWORD;"),
+                    1 => format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE \"{secret}\";"),
+                    _ => format!("mysql> SET PASSWORD = '{new}' REPLACE '{secret}';"),
+                };
+                (line, secret)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -2198,7 +2211,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 52 rules, 8 contexts, 40 generated secrets each.
+        // 53 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -2395,7 +2408,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (16_640, 16_640));
+        assert_eq!((caught, planted_n), (16_960, 16_960));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
