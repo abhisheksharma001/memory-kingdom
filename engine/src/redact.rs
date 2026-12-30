@@ -1380,13 +1380,30 @@ const RULES: &[Rule] = &[
     // library's `password('…')`); missed: MariaDB's `using password('…')`
     // in lower case. Not a branch of `secret-assignment`, for speed (that
     // rule's comment says why).
+    // F-B11e1's attack round (2026-12-31): a quoted value passes over a
+    // `\` and the character after it, as MySQL reads `\'` as a quote unless
+    // `NO_BACKSLASH_ESCAPES` is on (MySQL 8.4 manual, section 11.1.1,
+    // https://dev.mysql.com/doc/refman/8.4/en/string-literals.html, read
+    // live 2026-12-31; m2); every value may also be in backslash-escaped
+    // quotes (`PASSWORD(\"…\")`, `REPLACE \"…\"`, as a command's JSON output
+    // writes them; RFC 8259 section 7; m3), as F-B11b's forms read them.
+    // The account after `FOR` is at most four words without `=` or `;`
+    // (`'app'@'%'`, `CURRENT_USER()`): read as any run of characters up to
+    // `=` or `;`, it kept a search alive to the end of a line with neither,
+    // so a line of `SET PASSWORD FOR x PASSWORD('…') ` again and again cost a
+    // search to the line's end per match (300 KB took about 2.4 s of CPU;
+    // M2). Missed: an account of more than four words. Still missed, as on
+    // `main`: `secret-assignment`'s `IDENTIFIED BY` value ends at the first
+    // quote, so the part of a new password after a `\'` stays.
     Rule {
         id: "sql-password",
         pattern: concat!(
-            r#"(?i)(?-u:\b)(?:(?:identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'[^'\n]*'|"[^"\n]*"|random[ \t\r\n]+password)"#,
-            r#"|set[ \t\r\n]+password(?:[ \t\r\n]+for[ \t\r\n]+[^=;\n]*?)?(?:[ \t\r\n]*=[ \t\r\n]*(?:'[^'\n]*'|"[^"\n]*")|[ \t\r\n]+to[ \t\r\n]+random))"#,
-            r#"[ \t\r\n]+replace[ \t\r\n]+(?:'(?P<s>[^'\s][^'\n]*)'|"(?P<t>[^"\s][^"\n]*)")"#,
-            r#"|(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>[^'\n]+)'|"(?P<l>[^"\n]+)"))"#,
+            r#"(?i)(?-u:\b)(?:(?:identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+"#,
+            r#"(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\\"(?:"#, escaped_value!(), r#")\\"|random[ \t\r\n]+password)"#,
+            r#"|set[ \t\r\n]+password(?:[ \t\r\n]+for[ \t\r\n]+[^\s=;]+(?:[ \t]+[^\s=;]+){0,3}?)?"#,
+            r#"(?:[ \t\r\n]*=[ \t\r\n]*(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\\"(?:"#, escaped_value!(), r#")\\")|[ \t\r\n]+to[ \t\r\n]+random))"#,
+            r#"[ \t\r\n]+replace[ \t\r\n]+(?:'(?P<s>(?:[^'\\\s]|\\.)(?:[^'\\\n]|\\.)*)'|"(?P<t>(?:[^"\\\s]|\\.)(?:[^"\\\n]|\\.)*)"|\\"(?P<e>"#, escaped_value!(), r#")\\")"#,
+            r#"|(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>(?:[^'\\\n]|\\.)+)'|"(?P<l>(?:[^"\\\n]|\\.)+)"|\\"(?P<k>"#, escaped_value!(), r#")\\"))"#,
         ),
     },
     // F-B11e1: a secret set by a shell command, then its value, in quotes,
