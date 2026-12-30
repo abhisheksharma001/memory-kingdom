@@ -724,7 +724,9 @@ const RULES: &[Rule] = &[
     //   `ENV`, `setenv` or `set` and a space (`ENV MYSQL_ROOT_PASSWORD …`;
     //   its `=` forms are taken); a name not in capitals; Dockerfile's
     //   `env` in lower case; and fish's `set` with no flag;
-    // - the `--password` form takes one dash too, and a name whose words
+    // - the `--password` form takes one dash too, after a space or tab (so
+    //   a diff's removed line `-password …` stays, as F-B16's locked test
+    //   asks), and a name whose words
     //   are joined by `_`, by nothing or in camel case (L7: `-password`,
     //   `--db_password`, `--dbpassword`, `--adminPassword`; Go's flag
     //   package: "One or two dashes may be used; they are equivalent", and
@@ -740,6 +742,17 @@ const RULES: &[Rule] = &[
     //   configure set varname value [--profile profile-name]`, AWS CLI
     //   2.44.10, https://docs.aws.amazon.com/cli/latest/reference/configure/set.html);
     //   the name may hold a profile (`profile.dev.aws_secret_access_key`).
+    // - in the `--password`, `docker login -p`, `_PASS=` and `MYSQL_PWD=`
+    //   forms and those above, a bare value may start with a `\` before a
+    //   character that is not a letter or digit (`\!…`, `\$…`; POSIX: "A
+    //   <backslash> that is not quoted shall preserve the literal value of
+    //   the following character",
+    //   https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html;
+    //   F-B11a's senior review). It still cannot start with `-` (the next
+    //   flag; Python's argparse takes a value that starts with `-` as an
+    //   option, https://docs.python.org/3/library/argparse.html; and
+    //   Docker's `-p -` reads standard input), `=`, `<`, `[`, `{`, `$` or a
+    //   backtick, and a `\` before a letter or digit (`\n`) is not taken.
     // Each of these matches starts at the name, flag or command word before
     // its value, and no other match of this rule can start between them.
     Rule {
@@ -755,10 +768,10 @@ const RULES: &[Rule] = &[
             r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
             r#"|(?-i:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]*=[ \t]*"#,
             r#"|(?:(?m:^)[ \t]*ENV|(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-[-A-Za-z]+)+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+)"#,
-            r#"|(?:^|[^A-Za-z0-9_-])--?(?:[a-mo-z0-9][a-z0-9_-]*|n(?:[a-np-z0-9_-][a-z0-9_-]*)?|no[a-z0-9][a-z0-9_-]*)?passw(?:or)?d[ \t]+"#,
+            r#"|(?:(?:^|[^A-Za-z0-9_-])--|[ \t]-)(?:[a-mo-z0-9][a-z0-9_-]*|n(?:[a-np-z0-9_-][a-z0-9_-]*)?|no[a-z0-9][a-z0-9_-]*)?passw(?:or)?d[ \t]+"#,
             r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+"#,
             r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#, secret_name!(), r#"[ \t]+)"#,
-            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[^\sA-Za-z0-9"'])[^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
             r#"|(?-u:\b)(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>[^'\n]+)'|"(?P<l>[^"\n]+)")"#,
             r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
@@ -843,13 +856,17 @@ const RULES: &[Rule] = &[
     // backslash-escaped quotes (`-u \"admin:…\"`, `admin:\"…\"`), as a
     // command inside a JSON string writes them (RFC 8259 section 7, read
     // live 2026-12-24).
+    // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
+    // start with `-` or `=` (after `user:`, nothing else can be meant), or
+    // with a `\` before a character that is not a letter or digit, as
+    // `mysql-password`'s.
     Rule {
         id: "curl-user-password",
         pattern: concat!(
             r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
             r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|\\"[^"\\:\n]*:(?P<e>"#, escaped_value!(), r#")\\""#,
             r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^\s'":]*):"#,
-            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*)))"#,
+            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[^\sA-Za-z0-9'"])[^\s'"]*)))"#,
         ),
     },
     // F-B11a: `-p` and a password with no space after `mysql…` or
@@ -878,15 +895,44 @@ const RULES: &[Rule] = &[
     // section 7, read live 2026-12-24). Cost of the double quote: prose that
     // quotes `"mysql … -p"` before another double quote on the line loses
     // the text between the two quotes.
+    // F-B11e1 (2026-12-30; F-B11a's senior review), each source read live
+    // that day: the program may also follow `docker compose` or
+    // `docker-compose` with global flags before `exec` (`docker compose
+    // exec [OPTIONS] SERVICE COMMAND [ARGS...]`,
+    // https://docs.docker.com/reference/cli/docker/compose/exec/), and
+    // `docker run` (`[OPTIONS] IMAGE [COMMAND] [ARG...]`,
+    // https://docs.docker.com/reference/cli/docker/container/run/), `ssh`
+    // (`[destination] [command [argument ...]]`, https://man.openbsd.org/ssh)
+    // or `timeout` (`timeout [option]… duration command [arg]…`, GNU
+    // Coreutils, https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html)
+    // and their words up to one that is not a flag (the image, the
+    // destination, the duration). Cost: a host named `mysql…` after another
+    // flag's value, with a port glued to `-p` (`ssh -l root mysql -p2222`),
+    // loses the port. Missed: a remote command in quotes (`ssh db1 'mysql
+    // -p…'`). A bare password may now start with `-` or `=` (glued to
+    // `-p`, it is the password: "there must be no space"), or with a `\`
+    // before a character that is not a letter or digit (POSIX: "A
+    // <backslash> that is not quoted shall preserve the literal value of
+    // the following character",
+    // https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html);
+    // it still cannot start with `<`, `[`, `{`, `$` or a backtick (a
+    // placeholder, a variable, a command's output), and a `\` before a
+    // letter or digit (`\n`) is not taken. Missed, on `main` too (found by
+    // F-B11e1's property test): the search for `-p` pairs quotes, so a stray
+    // quote on the line pairs with the quote after a later command's `-p`,
+    // and the match runs on to a `-p` after that, over the later command's
+    // password (`$ mysql -u root app "x$ mysqldump -p"…" app $ mysqldump
+    // -p"…"` keeps the first `…`).
     Rule {
         id: "mysql-password",
         pattern: concat!(
             r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
             r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+"#,
-            r#"|(?:docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+)*"#,
+            r#"|(?:docker(?:[ \t]+compose|-compose)(?:[ \t]+[^\s;&|]+)*?|docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+"#,
+            r#"|(?:docker[ \t]+run|ssh|timeout)(?:[ \t]+[^\s;&|]+)*?[ \t]+[^\s;&|-][^\s;&|]*[ \t]+)*"#,
             r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
-            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[^\sA-Za-z0-9'"])[^\s'"]*))"#,
         ),
     },
     // F-B11a: a `.netrc` entry's `password` token, after `machine <name>`, or
@@ -6533,5 +6579,17 @@ mod tests {
             }
         }
         eprintln!("worst {:.3} s of CPU for {:?}", worst.0, worst.1);
+    }
+
+    #[test]
+    fn f_b11e1_a_stray_quote_between_two_mysql_commands_hides_the_second() {
+        // Stated miss, as on `main` (found by F-B11e1's property test):
+        // `mysql-password`'s search for `-p` pairs quotes, so a stray `"`
+        // pairs with the `"` after a later command's `-p`, and the first
+        // match runs on to the `-p` after that, over the later password.
+        let (a, b) = (made_up(1610), made_up(1611));
+        let input = format!("$ mysql -u root app \"x$ mysqldump -h db -p\"{a}\" app $ mysqldump -u root -p\"{b}\" app");
+        let out = format!("$ mysql -u root app \"x$ mysqldump -h db -p\"{a}\" app $ mysqldump -u root -p\"[REDACTED]\" app");
+        assert_eq!(text_of(&input), (out, vec![("mysql-password", 1)]));
     }
 }
