@@ -681,11 +681,37 @@ const RULES: &[Rule] = &[
     //   `passwords` (`'passwords' => 'users'`, a password broker) stays and
     //   is not counted (B2; checked in `redact_with`); cost: a password
     //   written as a cast name, or under the name `passwords`, stays.
+    // F-B11e1 (2026-12-30) adds these, each source read live that day:
+    // - SQL Server's Unicode string `N'…'` after a secret name and `=`
+    //   (CREATE LOGIN, `PASSWORD = { 'password' | hashed_password HASHED }`,
+    //   https://learn.microsoft.com/en-us/sql/t-sql/statements/create-login-transact-sql?view=sql-server-ver17;
+    //   ALTER LOGIN's `OLD_PASSWORD = 'oldpassword'`,
+    //   https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-login-transact-sql?view=sql-server-ver17;
+    //   "The `N` prefix must be uppercase",
+    //   https://learn.microsoft.com/en-us/sql/t-sql/data-types/constants-transact-sql?view=sql-server-ver17):
+    //   the text between the quotes goes and the `N` stays (L2; `main` took
+    //   the `N` as a bare value and kept the text); an empty `N''` is as on
+    //   `main`;
+    // - the function form `PASSWORD('…')` or `OLD_PASSWORD('…')`, in single
+    //   or double quotes (MariaDB SET PASSWORD: "the literal text of the
+    //   password should be given",
+    //   https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/set-password;
+    //   CREATE USER's `{USING|AS} PASSWORD('password')`,
+    //   https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/create-user):
+    //   as the value after a secret name and `=` in any letter case
+    //   (`SET PASSWORD = PASSWORD('…')`), and anywhere with the function's
+    //   name in capitals (`SET PASSWORD FOR … = PASSWORD('…')`, `USING
+    //   PASSWORD('…')`, `SELECT PASSWORD('…')`); the quoted text goes (L3).
+    //   A lower-case call elsewhere stays, as code calls one
+    //   (`Form::password('password')`, a prompt library's
+    //   `password('…')`); missed: MariaDB's `using password('…')` in lower
+    //   case.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
             r#"(?i)"#, secret_name!(), r#"(?:\\?["'])?[ \t]*(?:(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
             r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|\\"(?P<a>"#, escaped_value!(), r#")\\""#,
+            r#"|(?-i:N)'(?P<n>[^'\n]+)'|(?:old_)?password[ \t]*\([ \t]*(?:'(?P<o>[^'\n]+)'|"(?P<p>[^"\n]+)")"#,
             r#"|(?P<u>(?:[^\s"',;=>:|\\]|\\[^\s"',;]|\|(?:[^\s"',;+1-9-]|[-+1-9][^\s"',;+1-9-]|[1-9]{2}|[-+]{2}|[-+1-9]{2}[^\s"',;]))[^\s"',;]*)))"#,
             r#"|(?:(?:^|[^:A-Za-z0-9_]):|\\?["'])"#, secret_name!(), r#"(?:\\?["'])?[ \t]*=>[ \t]*"#,
             r#"(?:"(?P<b>[^"\n]+)"|'(?P<c>[^'\n]+)'|\\"(?P<d>"#, escaped_value!(), r#")\\")"#,
@@ -695,6 +721,7 @@ const RULES: &[Rule] = &[
             r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+)"#,
             r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
+            r#"|(?-u:\b)(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>[^'\n]+)'|"(?P<l>[^"\n]+)")"#,
             r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
             r#"|\\"(?P<g>(?:[^"\\\s]|\\[^"\\\s]|\\\\(?:[^"\\\s]|\\[^\s]))(?:[^"\\\n]|\\[^"\\\n]|\\\\(?:[^"\\\n]|\\[^\n]))*)\\")"#,
             r#"|(?-u:\b)(?:key|name)[ \t]*=[ \t]*["']"#, secret_name!(), r#"["']"#,
