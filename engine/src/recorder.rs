@@ -2713,7 +2713,7 @@ mod tests {
                 "wrapped-mysql-password",
                 "docker run -d --name mysql -p3306:3306 mysql:8",
             ),
-            (vec![format!("mysql -uroot -p-{v} app"), format!("mysql -p\\${v} app")], "mysql-password", "mysql -u root -p$MYSQL_PWD app"),
+            (vec![format!("mysql -uroot -p-{v} app"), format!("mysql -p\\%{v} app")], "mysql-password", "mysql -u root -p$MYSQL_PWD app"),
             (vec![format!("curl -u admin:={v} https://x.example.test")], "curl-user-password", "curl -u admin:$TOKEN https://x.example.test"),
             (vec![format!("aws configure set aws_secret_access_key {v}")], "shell-secret-setting", "aws configure set region us-east-1"),
         ];

@@ -6264,8 +6264,8 @@ mod tests {
                 (text, secret, "wrapped-mysql-password")
             }
             6 => {
-                let any = pick(g, &["-", "=", "\\!", "\\$", "\\&"]);
-                let escaped = pick(g, &["\\!", "\\$", "\\&", "\\#"]);
+                let any = pick(g, &["-", "=", "\\!", "\\%", "\\&"]);
+                let escaped = pick(g, &["\\!", "\\%", "\\&", "\\#"]);
                 match g.below(5) {
                     0 => {
                         let v = format!("{any}{secret}");
@@ -6555,11 +6555,11 @@ mod tests {
         let exact = vec![
             (format!("mysql -uroot -p-{v} app"), "mysql -uroot -p[REDACTED] app".to_string(), vec![("mysql-password", 1)]),
             (format!("mysql -p={v}"), "mysql -p[REDACTED]".to_string(), vec![("mysql-password", 1)]),
-            (format!("mysql -p\\${v} app"), "mysql -p[REDACTED] app".to_string(), vec![("mysql-password", 1)]),
+            (format!("mysql -p\\%{v} app"), "mysql -p[REDACTED] app".to_string(), vec![("mysql-password", 1)]),
             (format!("curl -u admin:={v} https://x.test"), "curl -u admin:[REDACTED] https://x.test".to_string(), vec![("curl-user-password", 1)]),
             (format!("curl -u admin:-{v} https://x.test"), "curl -u admin:[REDACTED] https://x.test".to_string(), vec![("curl-user-password", 1)]),
             (format!("tool --password \\!{v}"), "tool --password [REDACTED]".to_string(), vec![("secret-assignment", 1)]),
-            (format!("docker login -u me -p \\${v} reg.example.test"), "docker login -u me -p [REDACTED] reg.example.test".to_string(), vec![("secret-assignment", 1)]),
+            (format!("docker login -u me -p \\%{v} reg.example.test"), "docker login -u me -p [REDACTED] reg.example.test".to_string(), vec![("secret-assignment", 1)]),
             (format!("export DB_PASS=\\&{v}"), "export DB_PASS=[REDACTED]".to_string(), vec![("secret-assignment", 1)]),
         ];
         // Stated misses, as on `main`: a variable, a placeholder, a
@@ -6787,7 +6787,7 @@ mod tests {
         let v = made_up(1614);
         for (input, out) in [
             (format!("% setenv DB_PASS \\!{v}"), "% setenv DB_PASS [REDACTED]"),
-            (format!("$ aws configure set aws_secret_access_key \\${v}"), "$ aws configure set aws_secret_access_key [REDACTED]"),
+            (format!("$ aws configure set aws_secret_access_key \\%{v}"), "$ aws configure set aws_secret_access_key [REDACTED]"),
         ] {
             assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
         }
