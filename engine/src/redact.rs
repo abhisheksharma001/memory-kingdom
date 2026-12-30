@@ -706,6 +706,42 @@ const RULES: &[Rule] = &[
     //   (`Form::password('password')`, a prompt library's
     //   `password('…')`); missed: MariaDB's `using password('…')` in lower
     //   case.
+    // - a `_PASS` or `MYSQL_PWD` name, in capitals, with a space instead of
+    //   `=` (L8): after PowerShell's `$env:`, in any letter case, with
+    //   spaces around `=` (`$Env:<variable-name> = "<new-value>"`,
+    //   https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables);
+    //   and then a space and the value after Dockerfile's `ENV` at a line's
+    //   start (`ENV <key> <value>`, https://docs.docker.com/reference/dockerfile/),
+    //   csh's `setenv` (`setenv [name [value]]`, tcsh(1),
+    //   https://man.freebsd.org/cgi/man.cgi?query=tcsh&sektion=1), and
+    //   fish's `set` with one or more flags (`set -gx NAME VALUE`,
+    //   https://fishshell.com/docs/current/cmds/set.html). Missed: a
+    //   dotenv line's spaces around `=` (`DB_PASS = …`; python-dotenv:
+    //   "Spaces before and after keys, equal signs, and values are
+    //   ignored", https://github.com/theskumar/python-dotenv), which F-B11a
+    //   keeps as a constant in code (`FIRST_PASS = 1`, a locked near miss);
+    //   a secret-named name that is not a `_PASS` or `MYSQL_PWD` name after
+    //   `ENV`, `setenv` or `set` and a space (`ENV MYSQL_ROOT_PASSWORD …`;
+    //   its `=` forms are taken); a name not in capitals; Dockerfile's
+    //   `env` in lower case; and fish's `set` with no flag;
+    // - the `--password` form takes one dash too, and a name whose words
+    //   are joined by `_`, by nothing or in camel case (L7: `-password`,
+    //   `--db_password`, `--dbpassword`, `--adminPassword`; Go's flag
+    //   package: "One or two dashes may be used; they are equivalent", and
+    //   `-flag x  // non-boolean flags only`, https://pkg.go.dev/flag); a
+    //   name that is `no` before the password word, with or without `-` or
+    //   `_`, is still a switch (`--no-password`, `--nopassword`,
+    //   `--noPassword`); cost, as for `--password`: a help line's type word
+    //   (Go's usage, `  -password string`), the next word of prose that
+    //   names the flag (`the -password option`), and the first word of a
+    //   PowerShell expression (`-Password (ConvertTo-SecureString …`);
+    // - `aws configure set`, `--…` options with their values, and a secret
+    //   name, then a space and the value (F-B11c's senior review, m4: `aws
+    //   configure set varname value [--profile profile-name]`, AWS CLI
+    //   2.44.10, https://docs.aws.amazon.com/cli/latest/reference/configure/set.html);
+    //   the name may hold a profile (`profile.dev.aws_secret_access_key`).
+    // Each of these matches starts at the name, flag or command word before
+    // its value, and no other match of this rule can start between them.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
@@ -717,8 +753,11 @@ const RULES: &[Rule] = &[
             r#"(?:"(?P<b>[^"\n]+)"|'(?P<c>[^'\n]+)'|\\"(?P<d>"#, escaped_value!(), r#")\\")"#,
             r#"|(?:(?-i:(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*_PASS=)"#,
             r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
-            r#"|(?:^|[^A-Za-z0-9_-])--(?:(?:[a-mo-z0-9][a-z0-9]*|n(?:[a-np-z0-9][a-z0-9]*)?|no[a-z0-9]+)-(?:[a-z0-9]+-)*)?passw(?:or)?d[ \t]+"#,
-            r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+)"#,
+            r#"|(?-i:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]*=[ \t]*"#,
+            r#"|(?:(?m:^)[ \t]*ENV|(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-[-A-Za-z]+)+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+)"#,
+            r#"|(?:^|[^A-Za-z0-9_-])--?(?:[a-mo-z0-9][a-z0-9_-]*|n(?:[a-np-z0-9_-][a-z0-9_-]*)?|no[a-z0-9][a-z0-9_-]*)?passw(?:or)?d[ \t]+"#,
+            r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+"#,
+            r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#, secret_name!(), r#"[ \t]+)"#,
             r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
             r#"|(?-u:\b)(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>[^'\n]+)'|"(?P<l>[^"\n]+)")"#,
