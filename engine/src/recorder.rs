@@ -2704,7 +2704,7 @@ mod tests {
             (vec![format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{v}';")], "sql-replace-password", "replace 'foo' with 'bar'"),
             (vec![format!("./tool -password {v} -host db1"), format!("app --adminPassword {v}")], "secret-assignment", "pg_dump --no-password appdb"),
             (
-                vec![format!("$env:DB_PASS = \"{v}\""), format!("FROM mysql:8\nENV MYSQL_PWD {v}"), format!("setenv DB_PASS {v}"), format!("set -gx DB_PASS {v}"), format!("DB_PASS = {v}")],
+                vec![format!("$env:DB_PASS = \"{v}\""), format!("FROM mysql:8\nENV MYSQL_PWD {v}"), format!("setenv DB_PASS {v}"), format!("set -gx DB_PASS {v}"), format!("$Env:MYSQL_PWD = '{v}'")],
                 "secret-assignment",
                 "ENV NODE_ENV production",
             ),

@@ -5960,7 +5960,8 @@ mod tests {
     /// it alone. Shapes: 0 SQL Server's `PASSWORD = N'…'` (L2); 1 the
     /// function form `PASSWORD('…')` (L3); 2 MySQL's `REPLACE '…'` (L4); 3
     /// single-dash, joined and camel-case password flags (L7); 4 a `_PASS`
-    /// or `MYSQL_PWD` name and a space (L8); 5 `mysql` behind `docker
+    /// or `MYSQL_PWD` name and a space after `$env:`, `ENV`, `setenv` or
+    /// `set` (L8); 5 `mysql` behind `docker
     /// compose exec`, `docker run`, `ssh` or `timeout`; 6 a bare value that
     /// starts with a symbol; 7 `aws configure set`. A text that a rule reads
     /// at a line's start has a line before it, so the contexts' prefixes
@@ -6024,8 +6025,8 @@ mod tests {
                     1 => format!("# Dockerfile\nENV {name} {quoted}\n"),
                     2 => format!("% setenv {name} {quoted}"),
                     3 => format!("~> set {} {name} {quoted}", pick(g, &["-gx", "-x", "-Ux", "--global --export"])),
-                    4 => format!("$ cat .env\n{name} = {quoted}\n"),
-                    _ => format!("$ cat .env\nexport {name} = {quoted}\n"),
+                    4 => format!("#!/bin/csh\nsetenv {name} {quoted}\n"),
+                    _ => format!("PS C:\\> $Env:{name} ='{secret}'"),
                 };
                 (text, secret, "secret-assignment")
             }
@@ -6240,9 +6241,8 @@ mod tests {
     fn f_b11e1_a_pass_name_and_a_space_goes() {
         // L8: a `_PASS` or `MYSQL_PWD` name with a space instead of `=`:
         // PowerShell's `$Env:<variable-name> = "<new-value>"`, Dockerfile's
-        // `ENV <key> <value>`, csh's `setenv name value`, fish's `set -gx
-        // NAME VALUE` and dotenv's spaces around `=`. The name stays in
-        // capitals; a dotenv line starts at the line's start.
+        // `ENV <key> <value>`, csh's `setenv name value` and fish's `set -gx
+        // NAME VALUE`. The name stays in capitals.
         let v = made_up(1607);
         let exact = f_b11e1_exact("secret-assignment", &[
             (format!("$env:DB_PASS = \"{v}\""), "$env:DB_PASS = \"[REDACTED]\""),
@@ -6250,8 +6250,6 @@ mod tests {
             (format!("FROM mysql:8\nENV MYSQL_PWD {v}\n"), "FROM mysql:8\nENV MYSQL_PWD [REDACTED]\n"),
             (format!("setenv DB_PASS {v}"), "setenv DB_PASS [REDACTED]"),
             (format!("set -gx DB_PASS {v}"), "set -gx DB_PASS [REDACTED]"),
-            (format!("DB_PASS = {v}\n"), "DB_PASS = [REDACTED]\n"),
-            (format!("export SMTP_PASS = \"{v}\""), "export SMTP_PASS = \"[REDACTED]\""),
         ]);
         // Other names, no value, a variable, a name not in capitals, and a
         // constant in indented code.
@@ -6265,14 +6263,19 @@ mod tests {
             "FIRST_PASS: u32",
         ]);
         check_f_b11e1_shape(4, &exact, &near);
-        // Stated miss: a secret-named name (not `_PASS` or `MYSQL_PWD`) after
-        // `ENV`, `setenv` or `set -gx` and a space stays, as on `main`.
-        for input in [format!("ENV MYSQL_ROOT_PASSWORD {v}"), format!("setenv API_TOKEN {v}"), format!("set -gx GITHUB_TOKEN {v}")] {
+        // Stated misses, as on `main`: a secret-named name (not `_PASS` or
+        // `MYSQL_PWD`) after `ENV`, `setenv` or `set -gx` and a space; and a
+        // dotenv line's spaces around `=`, which F-B11a's locked near miss
+        // `FIRST_PASS = 1` keeps (a constant in code).
+        for input in [
+            format!("ENV MYSQL_ROOT_PASSWORD {v}"),
+            format!("setenv API_TOKEN {v}"),
+            format!("set -gx GITHUB_TOKEN {v}"),
+            format!("DB_PASS = {v}\n"),
+            format!("export SMTP_PASS = \"{v}\""),
+        ] {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
-        // Pinned cost: a dotenv-shaped line of code at a line's start loses
-        // the start of its value.
-        assert_eq!(text_of("DB_PASS = os.getenv(\"DB_PASS\")"), ("DB_PASS = [REDACTED]\"DB_PASS\")".to_string(), vec![("secret-assignment", 1)]));
     }
 
     #[test]
