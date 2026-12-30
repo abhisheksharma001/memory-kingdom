@@ -6768,7 +6768,7 @@ mod tests {
         let v = made_up(1613);
         for (input, out, rule) in [
             (format!("ssh db1 /usr/bin/mysql -uroot -p{v} app"), "ssh db1 /usr/bin/mysql -uroot -p[REDACTED] app", "wrapped-mysql-password"),
-            (format!("timeout 10 ./mysql -p{v} app"), "timeout 10 ./mysql -p[REDACTED] app", "wrapped-mysql-password"),
+            (format!("timeout 10 ./bin/mysql -p{v} app"), "timeout 10 ./bin/mysql -p[REDACTED] app", "wrapped-mysql-password"),
             (format!("$ /opt/-x/mysql -p{v} app"), "$ /opt/-x/mysql -p[REDACTED] app", "mysql-password"),
         ] {
             assert_eq!(text_of(&input), (out.to_string(), vec![(rule, 1)]), "{input:?}");
