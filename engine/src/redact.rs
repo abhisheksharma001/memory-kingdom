@@ -2597,8 +2597,18 @@ mod tests {
                 for (rule, secret, range) in planted {
                     if let Some(piece) = leaks(&out, &secret) {
                         let mut elsewhere = input.clone();
-                        elsewhere.replace_range(range, " ");
-                        assert!(elsewhere.contains(piece.as_str()), "{rule} seed {seed} {alphabet:?}: {piece:?} survives in {out:?}");
+                        elsewhere.replace_range(range.clone(), " ");
+                        // A session cookie's value that a `(` follows is kept
+                        // as a call, a stated cost (F-B11c's senior review,
+                        // m3 and n2); since a 53rd id moved the draws
+                        // (F-B11e1), glued text can run a fake's value into a
+                        // `(` (seed 585).
+                        let kept_as_call = rule == "session-cookie" && {
+                            let pattern = RULES.iter().find(|r| r.id == "session-cookie").expect("listed").pattern;
+                            let caps = regex::Regex::new(pattern).expect("compiles").captures_at(&input, range.start).expect("the fake matches");
+                            input[caps.name("s").expect("the value").end()..].starts_with('(')
+                        };
+                        assert!(elsewhere.contains(piece.as_str()) || kept_as_call, "{rule} seed {seed} {alphabet:?}: {piece:?} survives in {out:?}");
                     }
                 }
             }
@@ -6426,24 +6436,38 @@ mod tests {
         // F-B11e1 rule and branches, whose matches start at a word before
         // their secret: glued layouts of the new shapes and F-B11a's, with
         // and without the term, give the same text and counts.
+        // `mysql-password` is checked on its own, with no quote glued
+        // between two shapes: its program's search for `-p` pairs quotes, so
+        // a stray quote between two commands on one line lets one match run
+        // over the next command and hide its password, on `main` too (a
+        // stated miss, pinned by
+        // `f_b11e1_a_stray_quote_between_two_mysql_commands_hides_the_second`).
         let rules = compile(RULES).expect("the rules compile");
+        let (mysql, others): (Vec<_>, Vec<_>) = rules.into_iter().partition(|(id, _)| *id == "mysql-password");
         let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", "'", "\"", "-", "é", "$ ", "; ", " | ", "N", "(", "\\"];
-        let mut changed = 0;
-        for seed in 0..3000u64 {
-            let g = Gen::new(seed + 16_000);
-            let mut input = String::new();
-            for _ in 0..2 + g.below(4) {
-                input.push_str(glue[g.below(glue.len())]);
-                let planted = if g.below(4) == 0 { fake_f_b11a(g.below(8), &g).0 } else { fake_f_b11e1(g.below(8), &g).0 };
-                input.push_str(&planted);
+        let mut changed = [0, 0];
+        for (n, rules, quotes) in [(0, &others, true), (1, &mysql, false)] {
+            for seed in 0..3000u64 {
+                let g = Gen::new(seed + 16_000);
+                let mut input = String::new();
+                for _ in 0..2 + g.below(4) {
+                    let mut piece = glue[g.below(glue.len())];
+                    if !quotes && (piece == "'" || piece == "\"") {
+                        piece = " ";
+                    }
+                    input.push_str(piece);
+                    let planted = if g.below(4) == 0 { fake_f_b11a(g.below(8), &g).0 } else { fake_f_b11e1(g.below(8), &g).0 };
+                    input.push_str(&planted);
+                }
+                let Redacted::Text { text, counts } = super::redact_with(&input, Some(rules.as_slice())) else { panic!("withheld: {input:?}") };
+                if text != input {
+                    changed[n] += 1;
+                }
+                assert_eq!((text, counts), redact_without_the_term(&input, rules), "seed {seed}: {input:?}");
             }
-            let (text, counts) = text_of(&input);
-            if text != input {
-                changed += 1;
-            }
-            assert_eq!((text, counts), redact_without_the_term(&input, &rules), "seed {seed}: {input:?}");
         }
-        assert!(changed >= 2900, "{changed}");
+        eprintln!("changed {changed:?}");
+        assert!(changed[0] >= 2900 && changed[1] >= 900, "{changed:?}");
     }
 
     #[test]
@@ -6462,8 +6486,15 @@ mod tests {
                 let glue = ["", " ", "\n"][g.below(3)];
                 let input = format!("{first}{glue}{middle}{glue}{second}");
                 let out = text_of(&input).0;
+                // As in `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`,
+                // 8 characters that are also in the input outside the three
+                // secrets are not a leak (`supabase-secret-key`'s `_secret_`
+                // is in `aws_secret_access_key`).
+                let rest = input.replace(first_secret.as_str(), " ").replace(middle_secret.as_str(), " ").replace(second_secret.as_str(), " ");
                 for secret in [&first_secret, &middle_secret, &second_secret] {
-                    assert!(leaks(&out, secret).is_none(), "shape {shape} seed {seed} ({other}): {input:?} -> {out:?}");
+                    let chars: Vec<char> = secret.chars().collect();
+                    let piece = chars.windows(8).map(|w| w.iter().collect::<String>()).find(|p| out.contains(p.as_str()) && !rest.contains(p.as_str()));
+                    assert!(piece.is_none(), "shape {shape} seed {seed} ({other}): {piece:?} of {input:?} -> {out:?}");
                 }
             }
         }
