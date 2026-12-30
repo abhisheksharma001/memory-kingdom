@@ -2698,14 +2698,14 @@ mod tests {
             (vec![format!("CREATE LOGIN app WITH PASSWORD = N'{v}';")], "secret-assignment", "SELECT N'abc' AS name;"),
             (
                 vec![format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{v}');"), format!("CREATE USER app@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{v}');")],
-                "secret-assignment",
+                "sql-password",
                 "{!! Form::password('password') !!}",
             ),
-            (vec![format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{v}';")], "sql-replace-password", "replace 'foo' with 'bar'"),
+            (vec![format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{v}';")], "sql-password", "replace 'foo' with 'bar'"),
             (vec![format!("./tool -password {v} -host db1"), format!("app --adminPassword {v}")], "secret-assignment", "pg_dump --no-password appdb"),
             (
                 vec![format!("$env:DB_PASS = \"{v}\""), format!("FROM mysql:8\nENV MYSQL_PWD {v}"), format!("setenv DB_PASS {v}"), format!("set -gx DB_PASS {v}"), format!("$Env:MYSQL_PWD = '{v}'")],
-                "secret-assignment",
+                "shell-secret-setting",
                 "ENV NODE_ENV production",
             ),
             (
@@ -2715,7 +2715,7 @@ mod tests {
             ),
             (vec![format!("mysql -uroot -p-{v} app"), format!("mysql -p\\${v} app")], "mysql-password", "mysql -u root -p$MYSQL_PWD app"),
             (vec![format!("curl -u admin:={v} https://x.example.test")], "curl-user-password", "curl -u admin:$TOKEN https://x.example.test"),
-            (vec![format!("aws configure set aws_secret_access_key {v}")], "secret-assignment", "aws configure set region us-east-1"),
+            (vec![format!("aws configure set aws_secret_access_key {v}")], "shell-secret-setting", "aws configure set region us-east-1"),
         ];
         for (texts, rule, near) in cases {
             f_b11a_stored_through_both_channels(&texts, &v, rule, near);

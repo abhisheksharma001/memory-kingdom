@@ -1936,7 +1936,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 53] = [
+    const EXPECTED: [&str; 54] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -1947,7 +1947,7 @@ mod tests {
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
         "netrc-password", "python-auth-password", "yaml-secret-block", "base64-private-key", "azure-sas-signature",
         "docker-config-auth", "session-cookie", "jwk-private-key", "aws-secret-access-key", "odbc-password",
-        "name-value-secret", "atlassian-api-token", "sql-replace-password",
+        "name-value-secret", "atlassian-api-token", "sql-password", "shell-secret-setting",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -2302,16 +2302,33 @@ mod tests {
                 let t = format!("ATATT3xFfGF0{}={}", g.body(URLSAFE, 171), g.text("0123456789ABCDEF", 8));
                 (t.clone(), t)
             }
-            "sql-replace-password" => {
+            "sql-password" => {
                 // F-B11e1: MySQL's current password after `REPLACE`, in
-                // `ALTER USER … IDENTIFIED BY` or `SET PASSWORD`, after other
-                // words, so the glued letter of `contexts` stays outside them.
+                // `ALTER USER … IDENTIFIED BY` or `SET PASSWORD`, or the text
+                // of `PASSWORD('…')` in capitals, after other words, so the
+                // glued letter of `contexts` stays outside them.
                 let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
                 let new = g.text(ALNUM, 12);
-                let line = match g.below(3) {
+                let line = match g.below(4) {
                     0 => format!("ALTER USER USER() IDENTIFIED BY '{new}' REPLACE '{secret}' RETAIN CURRENT PASSWORD;"),
                     1 => format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE \"{secret}\";"),
-                    _ => format!("mysql> SET PASSWORD = '{new}' REPLACE '{secret}';"),
+                    2 => format!("mysql> SET PASSWORD = '{new}' REPLACE '{secret}';"),
+                    _ => format!("mysql> SET PASSWORD FOR 'app'@'%' = PASSWORD('{secret}');"),
+                };
+                (line, secret)
+            }
+            "shell-secret-setting" => {
+                // F-B11e1: a `_PASS` or `MYSQL_PWD` name set by PowerShell's
+                // `$env:`, csh's `setenv` or fish's `set -gx`, or an AWS
+                // secret set by `aws configure set`, after a prompt, so the
+                // glued letter of `contexts` stays outside them.
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let name = pick(g, &["DB_PASS", "SMTP_PASS", "MYSQL_PWD"]);
+                let line = match g.below(4) {
+                    0 => format!("PS C:\\> $env:{name} = '{secret}'"),
+                    1 => format!("% setenv {name} {secret}"),
+                    2 => format!("> set -gx {name} {secret}"),
+                    _ => format!("$ aws configure set {} {secret}", pick(g, &["aws_secret_access_key", "profile.dev.aws_secret_access_key", "aws_session_token"])),
                 };
                 (line, secret)
             }
@@ -2368,7 +2385,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 53 rules, 8 contexts, 40 generated secrets each.
+        // 54 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -2565,7 +2582,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (16_960, 16_960));
+        assert_eq!((caught, planted_n), (17_280, 17_280));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
@@ -6101,15 +6118,15 @@ mod tests {
                 (text, secret, "secret-assignment")
             }
             1 => {
-                let text = match g.below(6) {
-                    0 => format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{secret}');"),
-                    1 => format!("SET PASSWORD = PASSWORD('{secret}');"),
-                    2 => format!("CREATE USER app@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{secret}');"),
-                    3 => format!("ALTER USER app IDENTIFIED VIA mysql_native_password AS PASSWORD(\"{secret}\");"),
-                    4 => format!("SET PASSWORD FOR app@localhost = OLD_PASSWORD('{secret}');"),
-                    _ => format!("set password = password('{secret}');"),
+                let (text, rule) = match g.below(6) {
+                    0 => (format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{secret}');"), "sql-password"),
+                    1 => (format!("SET PASSWORD = PASSWORD('{secret}');"), "sql-password"),
+                    2 => (format!("CREATE USER app@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{secret}');"), "sql-password"),
+                    3 => (format!("ALTER USER app IDENTIFIED VIA mysql_native_password AS PASSWORD(\"{secret}\");"), "sql-password"),
+                    4 => (format!("SET PASSWORD FOR app@localhost = OLD_PASSWORD('{secret}');"), "sql-password"),
+                    _ => (format!("set password = password('{secret}');"), "secret-assignment"),
                 };
-                (text, secret, "secret-assignment")
+                (text, secret, rule)
             }
             2 => {
                 let new = value(g);
@@ -6121,7 +6138,7 @@ mod tests {
                     4 => format!("mysql> SET PASSWORD TO RANDOM REPLACE \"{secret}\";"),
                     _ => format!("mysql -e \"ALTER USER USER() IDENTIFIED BY '{new}' REPLACE '{secret}'\""),
                 };
-                (text, secret, "sql-replace-password")
+                (text, secret, "sql-password")
             }
             3 => {
                 let flag = pick(g, &["-password", "--db_password", "--dbpassword", "--adminPassword", "-adminPassword", "--DB-PASSWORD", "-passwd"]);
@@ -6142,7 +6159,7 @@ mod tests {
                     4 => format!("#!/bin/csh\nsetenv {name} {quoted}\n"),
                     _ => format!("PS C:\\> $Env:{name} ='{secret}'"),
                 };
-                (text, secret, "secret-assignment")
+                (text, secret, "shell-secret-setting")
             }
             5 => {
                 let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb"]);
@@ -6192,7 +6209,7 @@ mod tests {
                     2 => format!("$ aws configure set default.aws_secret_access_key {key}"),
                     _ => format!("$ aws configure set --profile ci aws_secret_access_key {key}"),
                 };
-                (text, key, "secret-assignment")
+                (text, key, "shell-secret-setting")
             }
         }
     }
@@ -6259,14 +6276,20 @@ mod tests {
         // USER `{USING|AS} PASSWORD('password')`). In capitals anywhere; in
         // any letter case after a secret name and `=`.
         let v = made_up(1603);
-        let exact = f_b11e1_exact("secret-assignment", &[
+        let mut exact = f_b11e1_exact("sql-password", &[
             (format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{v}');"), "SET PASSWORD FOR 'app'@'%' = PASSWORD('[REDACTED]');"),
-            (format!("SET PASSWORD = PASSWORD('{v}');"), "SET PASSWORD = PASSWORD('[REDACTED]');"),
             (format!("CREATE USER safe@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{v}');"), "CREATE USER safe@'%' IDENTIFIED VIA ed25519 USING PASSWORD('[REDACTED]');"),
-            (format!("set password = password('{v}');"), "set password = password('[REDACTED]');"),
             (format!("SELECT PASSWORD(\"{v}\");"), "SELECT PASSWORD(\"[REDACTED]\");"),
             (format!("SET PASSWORD FOR app = OLD_PASSWORD( '{v}' );"), "SET PASSWORD FOR app = OLD_PASSWORD( '[REDACTED]' );"),
         ]);
+        // After a secret name and `=`, any letter case, under
+        // `secret-assignment`; in capitals there, under both rules.
+        exact.push((format!("set password = password('{v}');"), "set password = password('[REDACTED]');".to_string(), vec![("secret-assignment", 1)]));
+        exact.push((
+            format!("SET PASSWORD = PASSWORD('{v}');"),
+            "SET PASSWORD = PASSWORD('[REDACTED]');".to_string(),
+            vec![("secret-assignment", 1), ("sql-password", 1)],
+        ));
         // A call in code with a lower-case name stays (a form field, a
         // prompt), and so does an empty call; stated miss: MariaDB's
         // lower-case `using password('…')`.
@@ -6287,7 +6310,7 @@ mod tests {
         // '…'` and `TO RANDOM`: "the account current password to be
         // replaced, as a cleartext (unencrypted) string".
         let (v, w) = (made_up(1604), made_up(1605));
-        let both = vec![("secret-assignment", 1), ("sql-replace-password", 1)];
+        let both = vec![("secret-assignment", 1), ("sql-password", 1)];
         let exact = vec![
             (
                 format!("ALTER USER CURRENT_USER() IDENTIFIED BY '{w}' REPLACE '{v}' RETAIN CURRENT PASSWORD;"),
@@ -6298,14 +6321,14 @@ mod tests {
             (
                 format!("SET PASSWORD FOR 'app'@'%' = '{w}' REPLACE \"{v}\";"),
                 format!("SET PASSWORD FOR 'app'@'%' = '{w}' REPLACE \"[REDACTED]\";"),
-                vec![("sql-replace-password", 1)],
+                vec![("sql-password", 1)],
             ),
             (
                 format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{v}';"),
                 "ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '[REDACTED]';".to_string(),
-                vec![("sql-replace-password", 1)],
+                vec![("sql-password", 1)],
             ),
-            (format!("SET PASSWORD TO RANDOM REPLACE '{v}';"), "SET PASSWORD TO RANDOM REPLACE '[REDACTED]';".to_string(), vec![("sql-replace-password", 1)]),
+            (format!("SET PASSWORD TO RANDOM REPLACE '{v}';"), "SET PASSWORD TO RANDOM REPLACE '[REDACTED]';".to_string(), vec![("sql-password", 1)]),
         ];
         // `REPLACE` as a word, a statement or a function, and in prose.
         let near = owned(&[
@@ -6358,7 +6381,7 @@ mod tests {
         // `ENV <key> <value>`, csh's `setenv name value` and fish's `set -gx
         // NAME VALUE`. The name stays in capitals.
         let v = made_up(1607);
-        let exact = f_b11e1_exact("secret-assignment", &[
+        let exact = f_b11e1_exact("shell-secret-setting", &[
             (format!("$env:DB_PASS = \"{v}\""), "$env:DB_PASS = \"[REDACTED]\""),
             (format!("$Env:MYSQL_PWD = '{v}'"), "$Env:MYSQL_PWD = '[REDACTED]'"),
             (format!("FROM mysql:8\nENV MYSQL_PWD {v}\n"), "FROM mysql:8\nENV MYSQL_PWD [REDACTED]\n"),
@@ -6467,7 +6490,7 @@ mod tests {
         // variable with no access key id beside it.
         let g = Gen::new(1610);
         let (k, t) = (g.text(BASE64, 40), g.text(ALNUM, 60));
-        let exact = f_b11e1_exact("secret-assignment", &[
+        let exact = f_b11e1_exact("shell-secret-setting", &[
             (format!("aws configure set aws_secret_access_key {k}"), "aws configure set aws_secret_access_key [REDACTED]"),
             (format!("aws configure set profile.dev.aws_secret_access_key {k} --profile dev"), "aws configure set profile.dev.aws_secret_access_key [REDACTED] --profile dev"),
             (format!("aws configure set --profile ci aws_session_token {t}"), "aws configure set --profile ci aws_session_token [REDACTED]"),
