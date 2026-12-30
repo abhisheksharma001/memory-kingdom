@@ -316,7 +316,7 @@ The body's own drop order (#284) is left open; this step does not change `word_s
 
 ### F-B11 — Redaction misses common secret shapes (split into F-B11a to F-B11d)
 
-**Status:** F-B11a fixed by PR #494 (its Status below); F-B11b fixed by this PR, PR #495 (its Status below); F-B11c fixed by this PR, PR #497 (its Status below); F-B11d fixed by this PR, PR #498 (its Status below); F-B11e and F-B11f planned, not built (F-B11e added 2026-12-24, F-B11f 2026-12-25). Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
+**Status:** F-B11a fixed by PR #494 (its Status below); F-B11b fixed by this PR, PR #495 (its Status below); F-B11c fixed by this PR, PR #497 (its Status below); F-B11d fixed by this PR, PR #498 (its Status below); F-B11e split on 2026-12-30 into F-B11e1 to F-B11e4, one PR each (owner, D-105), planned, not built; F-B11f planned, not built (F-B11e added 2026-12-24, F-B11f 2026-12-25). Logged 2026-12-23 from the whole-project review at `102768f`; the owner approved the order on 2026-12-23.
 **Evidence (shared by the four parts):** the review tried 28 shapes and lists 27; each leaked in both prompts and tool results, and in a tool result the secret was kept as a lowercase word (for example `fakepassw0rdxyz`). Repro, with a scratch `HOME` (`T`): `printf '%s' '{"hook_event_name":"UserPromptSubmit","session_id":"s","cwd":"/w","prompt_id":"p1","prompt":"curl -u admin:FakePassw0rdXYZ https://x.test"}' | HOME=$T fieldjay-coding event prompt`, then `sqlite3 $T/.fieldjay/coding.db 'select body,trace_ids from source_event'` shows the body unchanged and `"redactions":{}`. The controls were caught: `password=`, JSON `"password"`, and a postgres URL. The rules are `../engine/src/redact.rs:128-259` (`RULES`); `secret-assignment` is at 237 and `key-assignment` at 250-258. False comfort: a YAML block `password: |` stores `password: [REDACTED]` and the real value on the next line, while the trace counts it as redacted. Related: issues #420 and #252, and F-B2's "Still open" list above.
 **Why four parts:** 27 shapes and the YAML case in one PR would be several rule changes with different false-hit costs; one part is one family whose rules share a shape. All four edit `redact.rs` and its tests, so they run one after another, in this order: **a** (command lines: the commands F-B10 stores carry them), **b** (secret-named assignments in other syntaxes), **c** (values in cloud and config formats), **d** (two token prefixes).
 **Shared by the four parts:**
@@ -608,16 +608,28 @@ The body's own drop order (#284) is left open; this step does not change `word_s
 
 #### F-B11e — attack-round variants
 
-**Status:** planned, not built; added 2026-12-24 from F-B11a's attack round, and widened on 2026-12-25 from F-B11b's attack round and on 2026-12-29 from F-B11d's senior review (three test-only follow-ups); runs after F-B11d. The shared F-B11 lines apply.
-**Shapes (each stored on `main` too, found with fake values by the fresh attack session of F-B11a):**
+**Status:** split on 2026-12-30 into four parts, one PR each, in this order: F-B11e1, F-B11e2, F-B11e3, F-B11e4 (owner, D-105, as F-B11 was split into F-B11a to F-B11d); the shared F-B11 lines apply to each. History: added 2026-12-24 from F-B11a's attack round, and widened on 2026-12-25 from F-B11b's attack round and on 2026-12-29 from F-B11d's senior review (three test-only follow-ups); runs after F-B11d.
+
+#### F-B11e1 — command-line and SQL variants
+
+**Status:** planned, not built. **Depends on:** the previous part merged (F-B11d, merged 2026-12-29 as `857e26d`). **Model:** opus — secret handling. **Senior review:** required — secret handling (the rule list); plus a fresh attack agent (the shared lines).
+**Shapes (each stored on `main` too, found with fake values by the fresh attack session of F-B11a, or by the round a bullet names):**
 - L2: SQL Server `PASSWORD = N'<value>'` (`main` stores `[REDACTED]'<value>'`: the bare value takes the `N`).
 - L3: the function form `PASSWORD('<value>')` (`SET PASSWORD … = PASSWORD('…')`, MariaDB's `USING PASSWORD('…')`).
 - L4: MySQL's `REPLACE '<current>'` after `IDENTIFIED BY '…'` or `SET PASSWORD = '…'`.
 - L7, the rest: single-dash `-password <value>`, `--db_password <value>`, `--dbpassword <value>`, `--adminPassword <value>`.
 - L8: a `_PASS` or `MYSQL_PWD` name with a space instead of `=`: PowerShell `$env:DB_PASS = "<value>"`, Dockerfile `ENV MYSQL_PWD <value>`, csh `setenv DB_PASS <value>`, fish `set -gx DB_PASS <value>`, dotenv `DB_PASS = <value>`.
-- L9: a `.netrc` with `#` comment lines between its tokens, or with `cat -n` or `grep -n` line-number prefixes.
 - F-B11a's senior review, `mysql` behind a wrapper: `docker compose exec db mysql … -p<v>` and `docker-compose exec …` (the common local-development form, and the cheap one to add), `docker run … mysql:8 mysql … -p<v>`, an unquoted `ssh db1 mysql … -p<v>`, `timeout 10 mysql … -p<v>`.
 - F-B11a's senior review: a bare value that starts with `-`, `=`, `<`, `[`, `{`, `$`, `\` or a backtick, in the curl, `mysql`, `--password` and `docker login` forms (`mysql -uroot -p-<v>`, `curl -u admin:=<v>`).
+- (from F-B11c's senior review, 2026-12-27) m4 (its other half, the `.dockerconfigjson` value, is in F-B11e2): `aws configure set aws_secret_access_key <value>`, a secret after its name and a space with no access key id beside it (the command-line family, not F-B11c's). Both stored on `main` and on F-B11c's branch.
+**Known costs to weigh:** a single-dash `-password` and joined or camel-case flag names widen the `--password` form's name rule (help texts and tests name such flags often); `ENV`, `setenv` and `set -gx` need the name to stay in capitals.
+**Confidence:** 0.7 — each shape is a verified leak on a fake value; the false-hit cost of each is unmeasured.
+
+#### F-B11e2 — config-file variants
+
+**Status:** planned, not built. **Depends on:** the previous part merged (F-B11e1). **Model:** opus — secret handling. **Senior review:** required — secret handling (the rule list); plus a fresh attack agent (the shared lines).
+**Shapes (each stored on `main` too, found with fake values by the fresh attack session of F-B11a, or by the round a bullet names):**
+- L9: a `.netrc` with `#` comment lines between its tokens, or with `cat -n` or `grep -n` line-number prefixes.
 - (from F-B11b's attack round, 2026-12-25) L4: a YAML block indented with tabs.
 - (from F-B11b's attack round, 2026-12-25) L5, the rest: a value escaped twice more (`\\\"`) or with its quotes written `\u0022`.
 - (from F-B11b's attack round, 2026-12-25) L7: a `.netrc` inside a JSON string with literal `\n` between its tokens.
@@ -627,18 +639,33 @@ The body's own drop order (#284) is left open; this step does not change `word_s
 - (from F-B11b's attack round, 2026-12-25) multi-line YAML plain and double-quoted scalars under a secret name.
 - (from F-B11b's attack round, 2026-12-25) a Python `# comment` inside a multi-line `auth=(…)` pair.
 - (from F-B11b's attack round, 2026-12-25) ODBC `…;Uid=sa;Pwd=<value>;` is logged with F-B11c, whose entry covers connection strings.
-- (from F-B11b's senior review, 2026-12-25) minor 2: a call as the user of a Python pair, `auth=(BasicAuth("u", "<value>"), "<other>")`, keeps `<value>`: the call-form user takes the whole inner `BasicAuth(…)` (`python-auth-password`; stored on `main` too; unrealistic).
 - (from F-B11b's senior review, 2026-12-25) minor 3: YAML blocks nested in mixed forms past the 1,024-byte window: `password: |`, then ` token: |`, then over 1 KB of lines indented by two spaces, then `- <value>`; the last line is stored, as the inner diff-form header starts more than `RESCAN_BYTES` before the outer match's end (inside the module's stated window limit; unrealistic).
 - (from F-B11b's senior review, 2026-12-25) minor 7, over-redactions to state or narrow: Spring's `value="#{…}"` (an expression, as the `${…}` already kept) and `<add key="PasswordMinLength" value="8"/>` (the class of `main`'s `password_min_length=8`) lose their values. Its two other items, `<input name="password" type="password"> Show password</label>` and a `.resx` `<data name="PasswordLabel"><value>…`, came back as on `main` after F-B11b's B2 fix (element text is read only inside a settings element).
-- (from F-B11b's senior review, 2026-12-25) minor 8, leaks outside the F-B11 families, each stored on `main` too: positional logins (`smtplib`'s `server.login("me@x.test", "<value>")`, `FTP(host, user, "<value>")`); urllib3's `make_headers(basic_auth='admin:<value>')`; .NET's `<machineKey validationKey="…" decryptionKey="…">` (the stated "word not on the list" class). Its YAML `- name:` / `value:` pair is logged with F-B11c.
 - (from F-B11b's senior review round 2, 2026-12-27) minor 3: read any element's text when it is shaped like a key (no spaces, 16 or more characters, a digit, as `key_value!`), so `<string name="api_key">…</string>`, a `…_client_token` string resource and Jetty's `<Set name="KeyStorePassword">…</Set>` lose a key-shaped value again, while Android's prose strings stay. F-B11b reads element text only inside `<property>`, `<prop>`, `<entry>`, `<setting>` and `<constructor-arg>`, so these are kept, as on `main`.
+- (from F-B11c's senior review, 2026-12-27) m4 (its other half, `aws configure set aws_secret_access_key <value>`, is in F-B11e1): a Kubernetes docker-registry Secret's `.dockerconfigjson` value, the base64 of a whole Docker `config.json` as `kubectl get secret <name> -o yaml` prints it, so its `auth` is base64 inside base64 (`docker-config-auth` reads the JSON text only; a code check like `user_and_password` could decode the value and look for `"auth"`). Both stored on `main` and on F-B11c's branch.
+- (from F-B11b's senior review, 2026-12-25) minor 8 (its other items are in F-B11e3), leaks outside the F-B11 families, each stored on `main` too: .NET's `<machineKey validationKey="…" decryptionKey="…">` (the stated "word not on the list" class).
+**Known costs to weigh:** a `.netrc` comment or line-number prefix needs the token loop to skip it, which reaches further into prose.
+**Confidence:** 0.7 — each shape is a verified leak on a fake value; the false-hit cost of each is unmeasured.
+
+#### F-B11e3 — code calls and rare forms
+
+**Status:** planned, not built. **Depends on:** the previous part merged (F-B11e2). **Model:** opus — secret handling. **Senior review:** required — secret handling (the rule list); plus a fresh attack agent (the shared lines).
+**Shapes (each stored on `main` too, found with fake values by the fresh attack session of F-B11a, or by the round a bullet names):**
+- (from F-B11b's senior review, 2026-12-25) minor 2: a call as the user of a Python pair, `auth=(BasicAuth("u", "<value>"), "<other>")`, keeps `<value>`: the call-form user takes the whole inner `BasicAuth(…)` (`python-auth-password`; stored on `main` too; unrealistic).
+- (from F-B11b's senior review, 2026-12-25) minor 8 (its .NET `<machineKey>` item is in F-B11e2), leaks outside the F-B11 families, each stored on `main` too: positional logins (`smtplib`'s `server.login("me@x.test", "<value>")`, `FTP(host, user, "<value>")`); urllib3's `make_headers(basic_auth='admin:<value>')`. Its YAML `- name:` / `value:` pair is logged with F-B11c.
+- Lower realism: bash `$'…'` quoting; Windows `^` and PowerShell backtick line continuations; `.curlrc` `user = "admin:<value>"`; `MYSQL` in capitals; PostgreSQL `E'…'` and `$$…$$` strings; `mysqladmin … password <value>` (bare); `os.environ["MYSQL_PWD"] = "<value>"`.
+**Known costs to weigh:** `$'…'` and `E'…'` need quoted forms of their own.
+**Confidence:** 0.7 — each shape is a verified leak on a fake value; the false-hit cost of each is unmeasured.
+
+#### F-B11e4 — tests and docs only
+
+**Status:** planned, not built. **Depends on:** the previous part merged (F-B11e3). **Model:** sonnet is enough, unless a `test-change` commit touches a test yardstick; then the senior review stays required. **Senior review:** required — the test yardstick.
+**Items (tests and docs only; from the senior reviews named):**
 - (from F-B11b's senior review round 2, 2026-12-27) minor 4: the test `f_b11b_review_key_assignment_on_nested_names_costs_about_what_f51_12_s_pattern_did` now checks the rule's compiled size and group count, not its cost (`c8ea0e5`); its comment says so. Renaming it is a `test-change` commit of its own.
-- (from F-B11c's senior review, 2026-12-27) m4: a Kubernetes docker-registry Secret's `.dockerconfigjson` value, the base64 of a whole Docker `config.json` as `kubectl get secret <name> -o yaml` prints it, so its `auth` is base64 inside base64 (`docker-config-auth` reads the JSON text only; a code check like `user_and_password` could decode the value and look for `"auth"`); and `aws configure set aws_secret_access_key <value>`, a secret after its name and a space with no access key id beside it (the command-line family, not F-B11c's). Both stored on `main` and on F-B11c's branch.
 - (from F-B11d's senior review, 2026-12-29) m1, tests only: `f_b11d_attack_a_match_of_a_rule_that_resumes_at_its_end_holds_every_match_inside_it` checks that a nested match ends where the outer one ends, not its secret span or its count. That is enough while no rule on `RESUME_AT_MATCH_END` has a named group, but a listed rule with one could pass it and still change the output. Add a test that compares `redact_with` with and without the skip on the generated texts (text and counts), or one that asserts every listed rule has no named group, or both.
 - (from F-B11d's senior review, 2026-12-29) n1, tests only: the thread CPU-clock helper `f_b11d_attack_cpu_seconds` is written twice (in `redact.rs`'s and `recorder.rs`'s test modules); one shared test helper if a later step touches both files. Its "load does not count" is a little strong on a machine with two kinds of cores, as thread CPU time depends on which kind runs the thread (the measured margins make this harmless). Its Linux branch (clock 3) has never run, as there is no Linux CI. A move to edition 2024 will need `unsafe extern`.
 - (from F-B11d's senior review, 2026-12-29) n2, tests only: `f_b11d_long_runs_of_the_new_prefixes_are_searched_in_bounded_time` times with the wall clock (`Instant`, 5 s per unit), the kind of test that fails under load (two older wall-clock tests failed in F-B11d's own break run and passed alone); move it to the CPU clock in a later `test-change` commit, or watch it.
-- Lower realism: bash `$'…'` quoting; Windows `^` and PowerShell backtick line continuations; `.curlrc` `user = "admin:<value>"`; `MYSQL` in capitals; PostgreSQL `E'…'` and `$$…$$` strings; `mysqladmin … password <value>` (bare); `os.environ["MYSQL_PWD"] = "<value>"`.
-**Known costs to weigh:** a single-dash `-password` and joined or camel-case flag names widen the `--password` form's name rule (help texts and tests name such flags often); `ENV`, `setenv` and `set -gx` need the name to stay in capitals; a `.netrc` comment or line-number prefix needs the token loop to skip it, which reaches further into prose; `$'…'` and `E'…'` need quoted forms of their own.
+- (from F-B11d's merge, 2026-12-29) docs note: `redact.rs` says a `sk-None-` key holding `T3BlbkFJ` is redacted, but only when 15 or more characters follow `sk-None-` before the marker; the real length of such keys is unknown (low confidence); state the condition or check it.
 **Confidence:** 0.7 — each shape is a verified leak on a fake value; the false-hit cost of each is unmeasured.
 
 #### F-B11f — secret-named subscript assignments and call-argument forms
