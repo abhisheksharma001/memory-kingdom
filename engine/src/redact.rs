@@ -7000,7 +7000,8 @@ mod tests {
         // a megabyte of shorter matches, per byte: the median of 7 runs of
         // this thread's CPU time; 1.3, not 1.15, for noise, as the slow
         // engine costs twice as much and more here. The whole program's
-        // paired times are in the step's Status.
+        // paired times are in the step's Status. A JSON member's match ends
+        // before its closing quote.
         let g = Gen::new(1622);
         let rules = compile(RULES).expect("the rules compile");
         let regex = |id: &str| rules.iter().find(|(rule, _)| *rule == id).map(|(_, regex)| regex).expect("listed");
@@ -7024,7 +7025,7 @@ mod tests {
                 .map(|_| {
                     let started = f_b11d_attack_cpu_seconds();
                     for line in lines {
-                        assert_eq!(regex.captures(line).map(|caps| caps.get(0).expect("whole").len()), Some(line.len()), "{id}");
+                        assert_eq!(regex.captures(line).map(|caps| caps.get(0).expect("whole").len()), Some(line.trim_end_matches('"').len()), "{id}");
                     }
                     f_b11d_attack_cpu_seconds() - started
                 })
