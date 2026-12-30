@@ -6946,4 +6946,174 @@ mod tests {
             assert!(ratio < 1.3, "{id}, {what}: {ratio:.2} times the CPU per byte");
         }
     }
+
+    #[test]
+    fn f_b11e1_attack_a_flag_s_expression_or_path_is_not_its_password() {
+        // F-B11e1's attack round, m1: a flag whose first argument is not
+        // the password lost that argument with a count, so the trace said
+        // a secret was removed while it stayed. A value that starts with
+        // `(` (a PowerShell subexpression, fish's command substitution) is
+        // not taken after a password flag or a shell setting, nor one that
+        // starts with `/` after a single-dash flag (dscl's `-passwd
+        // user_path [old_password | new_password]`, a record's path). They
+        // stay with no count; the password after them stays too, as on
+        // `main`. A quoted value, and a two-dash flag's path, still go.
+        // Cost: a password that starts with `/` after a single-dash flag
+        // stays (`tool -password /…`).
+        let v = made_up(1624);
+        for input in [
+            format!("New-LocalUser -Name app -Password (ConvertTo-SecureString '{v}' -AsPlainText -Force)"),
+            format!("tool --password (get-secret {v})"),
+            format!("dscl . -passwd /Local/Default/app OldPw1x {v}"),
+            format!("set -gx DB_PASS (pass show db/{v})"),
+            format!("tool -password /{v}"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+        for (input, out) in [
+            (format!("tool --password /{v}"), "tool --password [REDACTED]"),
+            (format!("tool -password '({v}'"), "tool -password '[REDACTED]'"),
+            (format!("tool -password {v} -host db1"), "tool -password [REDACTED] -host db1"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        // Stated cost: an argument before the password still goes with a
+        // count, and the password stays (macOS `networksetup
+        // -setpppoepassword service password`).
+        let input = format!("networksetup -setpppoepassword Ethernet {v}");
+        assert_eq!(text_of(&input), (format!("networksetup -setpppoepassword [REDACTED] {v}"), vec![("secret-assignment", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_attack_an_escaped_quote_does_not_end_a_sql_value() {
+        // F-B11e1's attack round, m2: MySQL reads `\'` inside a string as a
+        // quote unless `NO_BACKSLASH_ESCAPES` is on (MySQL 8.4 manual,
+        // section 11.1.1, String Literals), so `sql-password`'s quoted
+        // values pass over a backslash and the character after it.
+        let v = made_up(1625);
+        for (input, out, counts) in [
+            (format!("SELECT PASSWORD('ab\\'{v}');"), "SELECT PASSWORD('[REDACTED]');", vec![("sql-password", 1)]),
+            (format!("SELECT PASSWORD(\"ab\\\"{v}\");"), "SELECT PASSWORD(\"[REDACTED]\");", vec![("sql-password", 1)]),
+            (
+                format!("ALTER USER USER() IDENTIFIED BY 'Nn1x' REPLACE 'ab\\'{v}';"),
+                "ALTER USER USER() IDENTIFIED BY '[REDACTED]' REPLACE '[REDACTED]';",
+                vec![("secret-assignment", 1), ("sql-password", 1)],
+            ),
+            // `secret-assignment`'s `IDENTIFIED BY` value still ends at the
+            // first quote (F-B11a's form, as on `main`): `cd` stays.
+            (
+                format!("ALTER USER USER() IDENTIFIED BY 'ab\\'cd' REPLACE '{v}';"),
+                "ALTER USER USER() IDENTIFIED BY '[REDACTED]'cd' REPLACE '[REDACTED]';",
+                vec![("secret-assignment", 1), ("sql-password", 1)],
+            ),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_the_new_sql_and_dockerfile_forms_go_inside_a_json_string() {
+        // F-B11e1's attack round, m3: a Bash result that prints JSON
+        // (`kubectl get … -o json`, `docker inspect`, `jq .`) writes a quote
+        // as `\"` and a line break as `\n` (RFC 8259 section 7). Like
+        // F-B11b's forms, `sql-password` reads a value in `\"…\"`, and
+        // `shell-secret-setting` reads `ENV` after a written `\n` as well
+        // as at a line's start, its value ending at the next `\n`, `\"` or
+        // `"`.
+        let v = made_up(1626);
+        for (input, out, counts) in [
+            (
+                format!(r#"{{"q": "SET PASSWORD FOR 'app'@'%' = PASSWORD(\"{v}\")"}}"#),
+                r#"{"q": "SET PASSWORD FOR 'app'@'%' = PASSWORD(\"[REDACTED]\")"}"#,
+                vec![("sql-password", 1)],
+            ),
+            (
+                format!(r#"{{"q": "ALTER USER USER() IDENTIFIED BY \"Nn1x\" REPLACE \"{v}\""}}"#),
+                r#"{"q": "ALTER USER USER() IDENTIFIED BY \"[REDACTED]\" REPLACE \"[REDACTED]\""}"#,
+                vec![("secret-assignment", 1), ("sql-password", 1)],
+            ),
+            (
+                format!(r#"{{"dockerfile": "FROM mysql:8\nENV MYSQL_PWD {v}\n"}}"#),
+                r#"{"dockerfile": "FROM mysql:8\nENV MYSQL_PWD [REDACTED]\n"}"#,
+                vec![("shell-secret-setting", 1)],
+            ),
+            (
+                format!(r#"{{"dockerfile": "FROM app\nENV DB_PASS \"{v}\""}}"#),
+                r#"{"dockerfile": "FROM app\nENV DB_PASS \"[REDACTED]\""}"#,
+                vec![("shell-secret-setting", 1)],
+            ),
+            (
+                format!(r#"{{"dockerfile": "FROM app\nENV DB_PASS {v}"}}"#),
+                r#"{"dockerfile": "FROM app\nENV DB_PASS [REDACTED]"}"#,
+                vec![("shell-secret-setting", 1)],
+            ),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_a_dockerfile_env_value_runs_to_the_line_s_end() {
+        // F-B11e1's attack round, m4: the legacy `ENV <key> <value>` form
+        // takes the rest of the line as the value (Dockerfile reference:
+        // `ENV ONE TWO= THREE=world` sets `ONE` to `"TWO= THREE=world"`).
+        // The `$env:`, `setenv` and `set` forms keep one word.
+        let v = made_up(1627);
+        for (input, out) in [
+            (format!("FROM app\nENV DB_PASS correct horse {v}\nRUN make"), "FROM app\nENV DB_PASS [REDACTED]\nRUN make"),
+            (format!("ENV MYSQL_PWD {v} x\r\nUSER app"), "ENV MYSQL_PWD [REDACTED]\r\nUSER app"),
+            (format!("setenv DB_PASS {v} more"), "setenv DB_PASS [REDACTED] more"),
+            (format!("set -gx DB_PASS {v} more"), "set -gx DB_PASS [REDACTED] more"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_an_escaped_dollar_is_a_variable_and_stays() {
+        // F-B11e1's attack round, m5: in `sh -c "… -p\$VAR"` the outer
+        // shell's double quotes turn `\$` back into `$`, and the inner shell
+        // reads a variable. `$` is not in the set of symbols a `\` may come
+        // before at a bare value's start, so these stay, as on `main`.
+        // Cost: a password whose first character is a `$` written `\$`
+        // stays too.
+        for input in [
+            "docker exec db sh -c \"mysqldump -uroot -p\\$MYSQL_ROOT_PASSWORD app\" > a.sql",
+            "bash -c \"mysql -uroot -p\\${MYSQL_PWD} -e 'select 1'\"",
+            "sh -c \"curl -u admin:\\$TOKEN https://x.test\"",
+            "sh -c \"tool --password \\$DB_SECRET\"",
+            "sh -c \"aws configure set aws_secret_access_key \\$AWS_SECRET\"",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        let v = made_up(1628);
+        let input = format!("mysql -p\\!{v} app; curl -u admin:\\&{v} https://x.test");
+        let out = "mysql -p[REDACTED] app; curl -u admin:[REDACTED] https://x.test".to_string();
+        assert_eq!(text_of(&input), (out, vec![("curl-user-password", 1), ("mysql-password", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_attack_a_data_folder_after_a_wrapper_is_not_a_program() {
+        // F-B11e1's attack round, m6: in the wrapper forms a path before
+        // `mysql…` is the program's only when its last folder is `bin/`, so
+        // a data folder (`/var/lib/mysql`) is not one, and `find`'s later
+        // `-print`, `-perm` and `-path` keep their letters. Cost: a program
+        // in another folder behind a wrapper (`timeout 10 ./mysql -p…`)
+        // stays.
+        let v = made_up(1629);
+        for input in [
+            "ssh db1 find /var/lib/mysql -name '*.ibd' -print".to_string(),
+            "timeout 60 find /var/lib/mysql -perm 600 -type f".to_string(),
+            "docker run --rm -v data:/var/lib/mysql alpine find /var/lib/mysql -path '*/cache' -prune".to_string(),
+            format!("timeout 10 ./mysql -p{v} app"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+        for (input, out) in [
+            (format!("ssh db1 /usr/local/mysql/bin/mysqldump -p{v} app"), "ssh db1 /usr/local/mysql/bin/mysqldump -p[REDACTED] app"),
+            (format!("timeout 10 bin/mysql -p{v}"), "timeout 10 bin/mysql -p[REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
+        }
+    }
 }
