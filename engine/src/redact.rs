@@ -6449,7 +6449,7 @@ mod tests {
         // constant in indented code.
         let near = owned(&[
             "ENV NODE_ENV production\nENV PATH /usr/local/bin:$PATH",
-            "setenv PATH /usr/bin; set -gx EDITOR vim; set -gx PATH $PATH ~/bin",
+            "setenv PATH /usr/bin; set -gx EDITOR vim; set -gx PATH $PATH $HOME/bin",
             "$env:Path = \"C:\\bin\"",
             "set -gx DB_PASS\nENV DB_PASS $DB_PASS",
             "setenv db_pass x1; ENV Db_Pass x2",
@@ -6532,7 +6532,7 @@ mod tests {
         // standard input, and an escape of a letter (`\n` in escaped text).
         let near = owned(&[
             "mysql -u root -p$MYSQL_PWD app; mysql -p<password> app; mysql -p[password] app",
-            "mysql -p{password} app; mysql -p`cat ~/.pw` app",
+            "mysql -p{password} app; mysql -p`cat $HOME/.pw` app",
             "curl -u admin:$TOKEN https://x.test; curl -u admin:<password> https://x.test",
             "tool --password -v; docker login -u me -p - registry.example.test",
             "tool --password \\nnext line",
