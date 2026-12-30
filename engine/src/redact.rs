@@ -6735,4 +6735,31 @@ mod tests {
             assert_eq!(text_of(&input), (out.to_string(), vec![("mysql-password", 1)]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_a_shell_setting_s_value_may_start_with_an_escaped_symbol() {
+        // `shell-secret-setting` reads a bare value as the flag forms do: a
+        // `\` before an ASCII punctuation character other than a quote or a
+        // `\` may start it (POSIX: "A <backslash> that is not quoted shall
+        // preserve the literal value of the following character"), and a
+        // `\` before a letter or a character outside ASCII may not, there
+        // and in the other three rules' bare values (stated misses, as on
+        // `main`).
+        let v = made_up(1614);
+        for (input, out) in [
+            (format!("% setenv DB_PASS \\!{v}"), "% setenv DB_PASS [REDACTED]"),
+            (format!("$ aws configure set aws_secret_access_key \\${v}"), "$ aws configure set aws_secret_access_key [REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
+        }
+        for input in [
+            format!("% setenv DB_PASS \\n{v}"),
+            format!("% setenv DB_PASS \\é{v}"),
+            format!("$ mysql -u root -p\\é{v} app"),
+            format!("curl -u admin:\\é{v} https://x.test"),
+            format!("tool --password \\é{v}"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
 }
