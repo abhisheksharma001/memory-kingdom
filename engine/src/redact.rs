@@ -895,8 +895,9 @@ const RULES: &[Rule] = &[
     // a space), `;`, `&`, `|`, `(`, a backtick, a double quote (F-B11b: a
     // command inside a JSON string or `ssh host "…"`) or `-c '`, then
     // after any of `sudo`, `exec`, `env`, `nohup` or `time` with their `-`
-    // flags, `NAME=value`, and `docker`, `podman` or `kubectl exec …`, and
-    // as a path's last part; the search for `-p` ends at `;`, `&` or `|`
+    // flags and `NAME=value`, and as a path's last part (after `docker`,
+    // `podman` or `kubectl exec …`, `wrapped-mysql-password`'s since
+    // F-B11e1's attack round); the search for `-p` ends at `;`, `&` or `|`
     // outside quotes. A rule of its own, for the reason
     // `curl-user-password` gives: a `secret-assignment` value between the
     // program and `-p` (`mysql -e "… IDENTIFIED BY '…'" -p…`) would be
@@ -907,27 +908,8 @@ const RULES: &[Rule] = &[
     // section 7, read live 2026-12-24). Cost of the double quote: prose that
     // quotes `"mysql … -p"` before another double quote on the line loses
     // the text between the two quotes.
-    // F-B11e1 (2026-12-30; F-B11a's senior review), each source read live
-    // that day: the program may also follow `docker compose` or
-    // `docker-compose` with global flags before `exec` (`docker compose
-    // exec [OPTIONS] SERVICE COMMAND [ARGS...]`,
-    // https://docs.docker.com/reference/cli/docker/compose/exec/), and
-    // `docker run` (`[OPTIONS] IMAGE [COMMAND] [ARG...]`,
-    // https://docs.docker.com/reference/cli/docker/container/run/), `ssh`
-    // (`[destination] [command [argument ...]]`, https://man.openbsd.org/ssh)
-    // or `timeout` (`timeout [option]… duration command [arg]…`, GNU
-    // Coreutils, https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html)
-    // and their words up to one that is not a flag (the image, the
-    // destination, the duration). Cost: a host named `mysql…` after another
-    // flag's value, with a port glued to `-p` (`ssh -l root mysql -p2222`),
-    // loses the port; as any later word that is not a flag may come before
-    // the program, so does an argument named `mysql…`, or a path ending in
-    // one, with a value glued to a later `-p` in the same command (`ssh db1
-    // ls /var/lib/mysql -pX`). The program's path may not start with `-`:
-    // that word is a flag (`ssh build gcc -I/usr/include/mysql main.c
-    // -pthread` stays, as F-B11a's near miss does with no wrapper; found by
-    // F-B11e1's corpus run). Missed: a remote command in quotes (`ssh db1 'mysql
-    // -p…'`). A bare password may now start with `-` or `=` (glued to
+    // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
+    // now start with `-` or `=` (glued to
     // `-p`, it is the password: "there must be no space"), or with a `\`
     // before an ASCII punctuation character other than a quote or a `\`
     // (POSIX: "A
@@ -943,14 +925,30 @@ const RULES: &[Rule] = &[
     // a later command's `-p`, and the match runs on to a `-p` after that,
     // over the later command's password (`$ mysql -u root app "x$ mysqldump
     // -p"…" app $ mysqldump -p"…"` keeps the first `…`).
+    // F-B11e1's attack round (2026-12-31): the program behind a wrapper is
+    // `wrapped-mysql-password`'s (at the end of the list), `main`'s
+    // `docker|podman|kubectl exec` form here included. As branches of this
+    // rule, the wrappers' runs of words, unbounded, made a line of many
+    // short commands cost a search to the line's end per command (300 KB
+    // of `# ssh -x "mysql -p…" ` took about 3 s of CPU, and `main`'s `docker
+    // exec` form did the same; M1), and their states lowered the length up
+    // to which `regex` 1.13.1 reads this rule's groups with its bounded
+    // backtracker, 2,097,152 bits / its NFA states (`secret-assignment`'s
+    // comment says why that matters; M3). This rule is now `main`'s
+    // without that form: 270 states (311 on `main`, 452 at F-B11e1's first
+    // state), so matches up to 7,767 bytes (6,743 on `main`), counted with
+    // `regex-automata` 0.4.18's Thompson NFA and measured. Missed, on `main`
+    // too: a line of many commands with `sudo`'s flags glued to the next
+    // word's quote (`-x"sudo -y"mysql -p…"`, 100 KB costs about 0.4 s) keeps
+    // a search alive to the line's end per command, as the `sudo` flags'
+    // run is not bounded (bounding it costs states; logged for a later
+    // step).
     Rule {
         id: "mysql-password",
         pattern: concat!(
             r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
-            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+"#,
-            r#"|(?:docker(?:[ \t]+compose|-compose)(?:[ \t]+[^\s;&|]+)*?|docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+"#,
-            r#"|(?:docker[ \t]+run|ssh|timeout)(?:[ \t]+[^\s;&|]+)*?[ \t]+[^\s;&|-][^\s;&|]*[ \t]+)*"#,
-            r#"(?:(?:[^\s'";&|`(-][^\s'";&|`(]*)?/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+)*"#,
+            r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
             r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#-&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
         ),
@@ -1436,6 +1434,66 @@ const RULES: &[Rule] = &[
             r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#,
             r#"(?:[A-Za-z0-9_-]+\.)*aws_(?:secret_access_key|session_token|security_token)[ \t]+)"#,
             r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])[^\s"']*))"#,
+        ),
+    },
+    // F-B11e1's attack round (2026-12-31): `mysql-password`'s value glued
+    // to `-p`, when the program follows a wrapper and its words, at a
+    // command's start as `mysql-password` reads it (after `sudo`, `exec`,
+    // `env`, `nohup`, `time` and `NAME=value`): `docker`, `docker-compose`,
+    // `podman`, `kubectl`, `ssh` or `timeout`, any words, a word that is
+    // not a flag (the container, image, service, pod, destination or
+    // duration) or `--`, then the program, whose path, if any, ends in
+    // `bin/`. Each source read live on 2026-12-30 or 2026-12-31: `docker
+    // container exec [OPTIONS] CONTAINER COMMAND [ARG...]`, alias `docker
+    // exec`, https://docs.docker.com/reference/cli/docker/container/exec/;
+    // `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`,
+    // https://docs.docker.com/reference/cli/docker/container/run/; `docker
+    // compose exec [OPTIONS] SERVICE COMMAND [ARGS...]`,
+    // https://docs.docker.com/reference/cli/docker/compose/exec/, and
+    // `docker compose run [OPTIONS] SERVICE [COMMAND] [ARGS...]`,
+    // https://docs.docker.com/reference/cli/docker/compose/run/; `podman
+    // run [options] image [command [arg …]]`,
+    // https://docs.podman.io/en/latest/markdown/podman-run.1.html;
+    // `kubectl run NAME --image=image … -- [COMMAND] [args...]`,
+    // https://kubernetes.io/docs/reference/kubectl/generated/kubectl_run/;
+    // ssh's `[destination] [command [argument ...]]`,
+    // https://man.openbsd.org/ssh; and `timeout [option]… duration command
+    // [arg]…`, GNU Coreutils,
+    // https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html.
+    // So `docker container exec` and `run`, `docker compose run`,
+    // `docker-compose run`, `podman run` and `kubectl run … --` go too (the
+    // attack round's m7). A rule of its own, not branches of
+    // `mysql-password`: there, a wrapper's run of words kept a search
+    // alive from the wrapper to the line's end while that rule found a
+    // program glued to a quote inside it (`# ssh -x "mysql -p…" `, again
+    // and again), so each match cost a search to the line's end (M1). Here
+    // every match has a wrapper, a space and the program, and a search
+    // alive from an earlier wrapper can take a later match's words as its
+    // own, so it ends at the first match after it: the run needs no bound
+    // (the attack round suggested 16 words; a bound unrolls into states).
+    // Bounding it instead in `mysql-password` would have cost that rule's
+    // states (M3). 386 NFA states, so matches up to 5,433 bytes are read
+    // with the bounded backtracker (`main`'s `docker exec` form, in
+    // `mysql-password`, up to 6,743). Cost: a host or argument named `mysql…` after
+    // another flag's value, with a port or value glued to a later `-p`
+    // (`ssh -l root mysql -p2222`), loses it; a program in a folder other
+    // than `bin/` (`timeout 10 ./mysql -p…`) stays, so a data folder
+    // (`ssh db1 find /var/lib/mysql … -print`) is not read as one (m6).
+    // The program's path may not start with `-`: that word is a flag (`ssh
+    // build gcc -I/usr/include/mysql main.c -pthread` stays, as F-B11a's
+    // near miss does with no wrapper). Missed: a remote command in quotes
+    // (`ssh db1 'mysql -p…'`; in double quotes `mysql-password` takes it),
+    // and the wrappers `nice`,
+    // `flock`, `xargs` and `gcloud compute ssh` (logged for F-B11e2).
+    Rule {
+        id: "wrapped-mysql-password",
+        pattern: concat!(
+            r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
+            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+)*"#,
+            r#"(?:docker(?:-compose)?|podman|kubectl|ssh|timeout)(?:[ \t]+[^\s;&|]+)*?[ \t]+(?:[^\s;&|-][^\s;&|]*|--)[ \t]+"#,
+            r#"(?:(?:[^\s'";&|`(-][^\s'";&|`(]*/)?bin/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#-&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
         ),
     },
 ];
