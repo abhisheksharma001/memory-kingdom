@@ -6861,4 +6861,65 @@ mod tests {
             assert!(spent < 0.5, "{unit:?}: {spent:.3} s of CPU for {} bytes", line.len());
         }
     }
+
+    #[test]
+    fn f_b11e1_attack_old_shapes_a_little_longer_cost_what_shorter_ones_do() {
+        // F-B11e1's attack round, M3: `regex` 1.13.1 reads a match's groups
+        // with its bounded backtracker only when the match is at most
+        // 2,097,152 bits / the rule's NFA states long (`regex-automata`
+        // 0.4.18, `nfa/thompson/backtrack.rs`), and with the PikeVM, about
+        // twice as slow, when it is longer. F-B11e1's first states lowered
+        // that length for `secret-assignment` (2,056 states on `main`, 1,020
+        // bytes; 2,080, 1,008) and `mysql-password` (311, 6,743; 452,
+        // 4,639), so `main`'s shapes in between (a 1 KB JWT in a callback
+        // URL, a `mysql -e` with a long query) cost 1.5 to 3.6 times `main`
+        // (D-103 allows 1.15). Reading the groups of each line's one match
+        // with the rule's own regex, a megabyte of lines whose match is past
+        // the first lengths but within `main`'s must cost under 1.3 times
+        // a megabyte of shorter matches, per byte: the median of 7 runs of
+        // this thread's CPU time; 1.3, not 1.15, for noise, as the slow
+        // engine costs twice as much and more here. The whole program's
+        // paired times are in the step's Status.
+        let g = Gen::new(1622);
+        let rules = compile(RULES).expect("the rules compile");
+        let regex = |id: &str| rules.iter().find(|(rule, _)| *rule == id).map(|(_, regex)| regex).expect("listed");
+        let lines = |make: &dyn Fn() -> String| (0..).map(|_| make()).scan(0, |size, line| (*size < 1_000_000).then(|| { *size += line.len(); line })).collect::<Vec<_>>();
+        let password = |n: usize| lines(&|| format!("password={}", g.text(ALNUM, n - 9)));
+        let json = |n: usize| lines(&|| format!("\"password\": \"{}\"", g.text(ALNUM, n - 14)));
+        let mysql = |n: usize| {
+            lines(&|| {
+                let (head, tail) = ("mysql -u root -e \"INSERT INTO t VALUES (", format!(")\" -p{}", g.text(ALNUM, 16)));
+                let mut values = String::new();
+                while values.len() < n - head.len() - tail.len() {
+                    values.push_str(&format!("{},", g.text("123456789", 6)));
+                }
+                values.truncate(n - head.len() - tail.len());
+                format!("{head}{values}{tail}")
+            })
+        };
+        let cost = |id: &str, lines: &[String]| {
+            let regex = regex(id);
+            let mut runs: Vec<f64> = (0..7)
+                .map(|_| {
+                    let started = f_b11d_attack_cpu_seconds();
+                    for line in lines {
+                        assert_eq!(regex.captures(line).map(|caps| caps.get(0).expect("whole").len()), Some(line.len()), "{id}");
+                    }
+                    f_b11d_attack_cpu_seconds() - started
+                })
+                .collect();
+            runs.sort_by(f64::total_cmp);
+            runs[3] / lines.iter().map(String::len).sum::<usize>() as f64
+        };
+        for (id, what, short, long) in [
+            ("secret-assignment", "password=, 1,000 and 1,013 bytes", password(1_000), password(1_013)),
+            ("secret-assignment", "a JSON member, 1,000 and 1,013 bytes", json(1_000), json(1_013)),
+            ("mysql-password", "mysql -e, 4,600 and 5,600 bytes", mysql(4_600), mysql(5_600)),
+            ("mysql-password", "mysql -e, 4,600 and 6,700 bytes", mysql(4_600), mysql(6_700)),
+        ] {
+            let ratio = cost(id, &long) / cost(id, &short);
+            eprintln!("{id}, {what}: {ratio:.2}");
+            assert!(ratio < 1.3, "{id}, {what}: {ratio:.2} times the CPU per byte");
+        }
+    }
 }
