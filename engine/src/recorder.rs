@@ -2684,4 +2684,41 @@ mod tests {
             assert!(spent - base < 0.3 * megabytes, "{name}: {spent:.3} s of CPU, control {base:.3} s, {megabytes:.2} MB");
         }
     }
+
+    #[test]
+    fn f_b11e1_the_command_line_and_sql_shapes_are_not_stored_through_either_channel() {
+        // Bug F-B11e1 (the New check): each shape, its value built here, is
+        // stored through the real `prepare` as a prompt and as a `Bash`
+        // result; no 8 characters in a row of the value are in the body or
+        // the trace, and the trace counts the rule. Each near miss comes
+        // back byte for byte as a prompt, and neither channel counts a rule
+        // for it.
+        let v = Gen::new(1601).text(ALNUM, 24);
+        let cases: Vec<(Vec<String>, &str, &str)> = vec![
+            (vec![format!("CREATE LOGIN app WITH PASSWORD = N'{v}';")], "secret-assignment", "SELECT N'abc' AS name;"),
+            (
+                vec![format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{v}');"), format!("CREATE USER app@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{v}');")],
+                "secret-assignment",
+                "{!! Form::password('password') !!}",
+            ),
+            (vec![format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{v}';")], "sql-replace-password", "replace 'foo' with 'bar'"),
+            (vec![format!("./tool -password {v} -host db1"), format!("app --adminPassword {v}")], "secret-assignment", "pg_dump --no-password appdb"),
+            (
+                vec![format!("$env:DB_PASS = \"{v}\""), format!("FROM mysql:8\nENV MYSQL_PWD {v}"), format!("setenv DB_PASS {v}"), format!("set -gx DB_PASS {v}"), format!("DB_PASS = {v}")],
+                "secret-assignment",
+                "ENV NODE_ENV production",
+            ),
+            (
+                vec![format!("docker compose exec db mysql -uroot -p{v} app"), format!("ssh db1 mysql -uroot -p{v} app"), format!("timeout 10 mysql -p{v} app")],
+                "mysql-password",
+                "docker run -d --name mysql -p3306:3306 mysql:8",
+            ),
+            (vec![format!("mysql -uroot -p-{v} app"), format!("mysql -p\\${v} app")], "mysql-password", "mysql -u root -p$MYSQL_PWD app"),
+            (vec![format!("curl -u admin:={v} https://x.example.test")], "curl-user-password", "curl -u admin:$TOKEN https://x.example.test"),
+            (vec![format!("aws configure set aws_secret_access_key {v}")], "secret-assignment", "aws configure set region us-east-1"),
+        ];
+        for (texts, rule, near) in cases {
+            f_b11a_stored_through_both_channels(&texts, &v, rule, near);
+        }
+    }
 }

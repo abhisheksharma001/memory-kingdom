@@ -5888,4 +5888,511 @@ mod tests {
             assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 1)]), "{text:?}");
         }
     }
+
+    /// Not a test. One fake of an F-B11e1 shape, built here at test time:
+    /// the text, the value that must not survive, and the rule that counts
+    /// it alone. Shapes: 0 SQL Server's `PASSWORD = N'…'` (L2); 1 the
+    /// function form `PASSWORD('…')` (L3); 2 MySQL's `REPLACE '…'` (L4); 3
+    /// single-dash, joined and camel-case password flags (L7); 4 a `_PASS`
+    /// or `MYSQL_PWD` name and a space (L8); 5 `mysql` behind `docker
+    /// compose exec`, `docker run`, `ssh` or `timeout`; 6 a bare value that
+    /// starts with a symbol; 7 `aws configure set`. A text that a rule reads
+    /// at a line's start has a line before it, so the contexts' prefixes
+    /// leave that line's start in place.
+    fn fake_f_b11e1(shape: usize, g: &Gen) -> (String, String, &'static str) {
+        const REST: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%*+-./:=?@^_~";
+        let pick = |g: &Gen, items: &[&str]| items[g.below(items.len())].to_string();
+        let value = |g: &Gen| format!("{}{}", g.text(ALNUM, 1), g.text(REST, 11 + g.below(30)));
+        let secret = value(g);
+        let quoted = match g.below(3) {
+            0 => secret.clone(),
+            1 => format!("'{secret}'"),
+            _ => format!("\"{secret}\""),
+        };
+        match shape {
+            0 => {
+                let text = match g.below(4) {
+                    0 => format!("CREATE LOGIN app_user WITH PASSWORD = N'{secret}';"),
+                    1 => format!("ALTER LOGIN app_user WITH PASSWORD = N'{secret}' OLD_PASSWORD = N'{}';", value(g)),
+                    2 => format!("sqlcmd -S db1 -Q \"CREATE LOGIN app WITH PASSWORD=N'{secret}', CHECK_POLICY=OFF\""),
+                    _ => format!("ALTER LOGIN [app] WITH PASSWORD = N'{secret}' MUST_CHANGE, CHECK_EXPIRATION = ON;"),
+                };
+                (text, secret, "secret-assignment")
+            }
+            1 => {
+                let text = match g.below(6) {
+                    0 => format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{secret}');"),
+                    1 => format!("SET PASSWORD = PASSWORD('{secret}');"),
+                    2 => format!("CREATE USER app@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{secret}');"),
+                    3 => format!("ALTER USER app IDENTIFIED VIA mysql_native_password AS PASSWORD(\"{secret}\");"),
+                    4 => format!("SET PASSWORD FOR app@localhost = OLD_PASSWORD('{secret}');"),
+                    _ => format!("set password = password('{secret}');"),
+                };
+                (text, secret, "secret-assignment")
+            }
+            2 => {
+                let new = value(g);
+                let text = match g.below(6) {
+                    0 => format!("ALTER USER CURRENT_USER() IDENTIFIED BY '{new}' REPLACE '{secret}' RETAIN CURRENT PASSWORD;"),
+                    1 => format!("mysql> SET PASSWORD = '{new}' REPLACE '{secret}';"),
+                    2 => format!("alter user app identified with caching_sha2_password by '{new}'\n  replace '{secret}';"),
+                    3 => format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{secret}';"),
+                    4 => format!("mysql> SET PASSWORD TO RANDOM REPLACE \"{secret}\";"),
+                    _ => format!("mysql -e \"ALTER USER USER() IDENTIFIED BY '{new}' REPLACE '{secret}'\""),
+                };
+                (text, secret, "sql-replace-password")
+            }
+            3 => {
+                let flag = pick(g, &["-password", "--db_password", "--dbpassword", "--adminPassword", "-adminPassword", "--DB-PASSWORD", "-passwd"]);
+                let text = match g.below(3) {
+                    0 => format!("$ ./tool connect {flag} {quoted} -host db1"),
+                    1 => format!("$ app serve {flag}\t{quoted}"),
+                    _ => format!("$ java -jar admin.jar -user admin {flag} {quoted}"),
+                };
+                (text, secret, "secret-assignment")
+            }
+            4 => {
+                let name = pick(g, &["DB_PASS", "SMTP_PASS", "RABBITMQ_DEFAULT_PASS", "MYSQL_PWD"]);
+                let text = match g.below(6) {
+                    0 => format!("PS> ${}:{name} = \"{secret}\"", pick(g, &["env", "Env", "ENV"])),
+                    1 => format!("# Dockerfile\nENV {name} {quoted}\n"),
+                    2 => format!("% setenv {name} {quoted}"),
+                    3 => format!("~> set {} {name} {quoted}", pick(g, &["-gx", "-x", "-Ux", "--global --export"])),
+                    4 => format!("$ cat .env\n{name} = {quoted}\n"),
+                    _ => format!("$ cat .env\nexport {name} = {quoted}\n"),
+                };
+                (text, secret, "secret-assignment")
+            }
+            5 => {
+                let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb"]);
+                let text = match g.below(8) {
+                    0 => format!("$ docker compose exec db {prog} -uroot -p{quoted} app_db"),
+                    1 => format!("$ docker-compose exec -T db {prog} -u root -p{quoted} app_db < dump.sql"),
+                    2 => format!("$ docker compose -f compose.dev.yml exec db {prog} -p{quoted} app_db"),
+                    3 => format!("$ docker run --rm -it mysql:8 {prog} -h db.internal -uroot -p{quoted}"),
+                    4 => format!("$ ssh db1 {prog} -uroot -p{quoted} app_db"),
+                    5 => format!("$ ssh -p 2222 deploy@db1 {prog} -p{quoted} app_db"),
+                    6 => format!("$ timeout 10 {prog} -uroot -p{quoted} -e 'select 1'"),
+                    _ => format!("$ timeout -s KILL 30s {prog} -p{quoted} ping"),
+                };
+                (text, secret, "mysql-password")
+            }
+            6 => {
+                let any = pick(g, &["-", "=", "\\!", "\\$", "\\&"]);
+                let escaped = pick(g, &["\\!", "\\$", "\\&", "\\#"]);
+                match g.below(5) {
+                    0 => {
+                        let v = format!("{any}{secret}");
+                        (format!("$ mysql -uroot -p{v} app_db"), v, "mysql-password")
+                    }
+                    1 => {
+                        let v = format!("{any}{secret}");
+                        (format!("$ curl -s -u admin:{v} https://api.example.test/v1"), v, "curl-user-password")
+                    }
+                    2 => {
+                        let v = format!("{escaped}{secret}");
+                        (format!("$ tool connect --password {v}"), v, "secret-assignment")
+                    }
+                    3 => {
+                        let v = format!("{escaped}{secret}");
+                        (format!("$ docker login -u someone -p {v} registry.example.test"), v, "secret-assignment")
+                    }
+                    _ => {
+                        let v = format!("{escaped}{secret}");
+                        (format!("export DB_PASS={v}"), v, "secret-assignment")
+                    }
+                }
+            }
+            _ => {
+                let key = g.text(BASE64, 40);
+                let text = match g.below(4) {
+                    0 => format!("$ aws configure set aws_secret_access_key {key}"),
+                    1 => format!("$ aws configure set profile.dev.aws_secret_access_key {key} --profile dev"),
+                    2 => format!("$ aws configure set default.aws_secret_access_key {key}"),
+                    _ => format!("$ aws configure set --profile ci aws_secret_access_key {key}"),
+                };
+                (text, key, "secret-assignment")
+            }
+        }
+    }
+
+    /// Not a test. As `check_f_b11a_shape`, for one F-B11e1 shape: 40 fakes
+    /// in the 8 contexts lose every 8 characters in a row of their value,
+    /// and alone are counted by the shape's rule; each exact case gives its
+    /// text and counts, and a second pass leaves that text; each near miss
+    /// and stated miss comes back byte for byte with no count.
+    fn check_f_b11e1_shape(shape: usize, exact: &[(String, String, Vec<(&'static str, usize)>)], near: &[String]) {
+        for seed in 0..40u64 {
+            let g = Gen::new(seed * 1000 + 15 + shape as u64);
+            let (planted, secret, rule) = fake_f_b11e1(shape, &g);
+            for input in contexts(&planted) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, &secret).is_none(), "shape {shape} seed {seed}: {input:?} -> {out:?}");
+                assert!(!counts.is_empty(), "shape {shape} seed {seed}: {input:?}");
+            }
+            let (_, counts) = text_of(&planted);
+            assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "shape {shape} seed {seed}: {planted:?} {counts:?}");
+        }
+        for (input, output, counts) in exact {
+            assert_eq!(text_of(input), (output.clone(), counts.clone()), "shape {shape}: {input:?}");
+            assert_eq!(&text_of(output).0, output, "shape {shape}, a second pass: {input:?}");
+        }
+        for input in near {
+            assert_eq!(text_of(input), (input.clone(), vec![]), "shape {shape}: {input:?}");
+        }
+    }
+
+    /// Not a test. Each `(input, output, counts)` with one count of `rule`,
+    /// as owned strings.
+    fn f_b11e1_exact(rule: &'static str, list: &[(String, &str)]) -> Vec<(String, String, Vec<(&'static str, usize)>)> {
+        list.iter().map(|(input, output)| (input.clone(), output.to_string(), vec![(rule, 1)])).collect()
+    }
+
+    #[test]
+    fn f_b11e1_a_sql_server_unicode_password_goes_and_its_n_stays() {
+        // L2 (F-B11a's attack round): SQL Server writes a Unicode string
+        // `N'…'` (CREATE LOGIN `PASSWORD = { 'password' | hashed_password
+        // HASHED }`, ALTER LOGIN's `OLD_PASSWORD = 'oldpassword'`; "the `N`
+        // prefix must be uppercase"). `main` took the `N` as a bare value
+        // and kept the quoted text after it.
+        let (v, w) = (made_up(1601), made_up(1602));
+        let mut exact = f_b11e1_exact("secret-assignment", &[
+            (format!("CREATE LOGIN app WITH PASSWORD = N'{v}';"), "CREATE LOGIN app WITH PASSWORD = N'[REDACTED]';"),
+            (format!("PASSWORD=N'{v}', CHECK_POLICY=OFF"), "PASSWORD=N'[REDACTED]', CHECK_POLICY=OFF"),
+        ]);
+        exact.push((
+            format!("ALTER LOGIN app WITH PASSWORD = N'{v}' OLD_PASSWORD = N'{w}';"),
+            "ALTER LOGIN app WITH PASSWORD = N'[REDACTED]' OLD_PASSWORD = N'[REDACTED]';".to_string(),
+            vec![("secret-assignment", 2)],
+        ));
+        let near = owned(&["SELECT N'abc' AS name;", "WHERE login = N'app_user'", "PASSWORD = N''"]);
+        check_f_b11e1_shape(0, &exact, &near[..2]);
+        // An empty `N''` is as on `main`: the `N` goes and is counted.
+        assert_eq!(text_of(&near[2]), ("PASSWORD = [REDACTED]''".to_string(), vec![("secret-assignment", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_a_password_function_s_value_goes() {
+        // L3: MySQL's and MariaDB's `PASSWORD('…')` and `OLD_PASSWORD('…')`
+        // hold the password's literal text (MariaDB SET PASSWORD, CREATE
+        // USER `{USING|AS} PASSWORD('password')`). In capitals anywhere; in
+        // any letter case after a secret name and `=`.
+        let v = made_up(1603);
+        let exact = f_b11e1_exact("secret-assignment", &[
+            (format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{v}');"), "SET PASSWORD FOR 'app'@'%' = PASSWORD('[REDACTED]');"),
+            (format!("SET PASSWORD = PASSWORD('{v}');"), "SET PASSWORD = PASSWORD('[REDACTED]');"),
+            (format!("CREATE USER safe@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{v}');"), "CREATE USER safe@'%' IDENTIFIED VIA ed25519 USING PASSWORD('[REDACTED]');"),
+            (format!("set password = password('{v}');"), "set password = password('[REDACTED]');"),
+            (format!("SELECT PASSWORD(\"{v}\");"), "SELECT PASSWORD(\"[REDACTED]\");"),
+            (format!("SET PASSWORD FOR app = OLD_PASSWORD( '{v}' );"), "SET PASSWORD FOR app = OLD_PASSWORD( '[REDACTED]' );"),
+        ]);
+        // A call in code with a lower-case name stays (a form field, a
+        // prompt), and so does an empty call; stated miss: MariaDB's
+        // lower-case `using password('…')`.
+        let near = vec![
+            "Form::password('password')".to_string(),
+            "{!! Form::password('password', ['class' => 'form-control']) !!}".to_string(),
+            "const pw = await prompts.password('Your password?');".to_string(),
+            "SELECT PASSWORD(); SELECT PASSWORD('');".to_string(),
+            format!("create user safe@'%' identified via ed25519 using password('{v}');"),
+        ];
+        check_f_b11e1_shape(1, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11e1_a_replace_clause_s_current_password_goes() {
+        // L4: MySQL 8.4's `REPLACE 'current_auth_string'` after `IDENTIFIED
+        // BY '…'`, `IDENTIFIED BY RANDOM PASSWORD` or SET PASSWORD's `=
+        // '…'` and `TO RANDOM`: "the account current password to be
+        // replaced, as a cleartext (unencrypted) string".
+        let (v, w) = (made_up(1604), made_up(1605));
+        let both = vec![("secret-assignment", 1), ("sql-replace-password", 1)];
+        let exact = vec![
+            (
+                format!("ALTER USER CURRENT_USER() IDENTIFIED BY '{w}' REPLACE '{v}' RETAIN CURRENT PASSWORD;"),
+                "ALTER USER CURRENT_USER() IDENTIFIED BY '[REDACTED]' REPLACE '[REDACTED]' RETAIN CURRENT PASSWORD;".to_string(),
+                both.clone(),
+            ),
+            (format!("SET PASSWORD = '{w}' REPLACE '{v}';"), "SET PASSWORD = '[REDACTED]' REPLACE '[REDACTED]';".to_string(), both.clone()),
+            (
+                format!("SET PASSWORD FOR 'app'@'%' = '{w}' REPLACE \"{v}\";"),
+                format!("SET PASSWORD FOR 'app'@'%' = '{w}' REPLACE \"[REDACTED]\";"),
+                vec![("sql-replace-password", 1)],
+            ),
+            (
+                format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{v}';"),
+                "ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '[REDACTED]';".to_string(),
+                vec![("sql-replace-password", 1)],
+            ),
+            (format!("SET PASSWORD TO RANDOM REPLACE '{v}';"), "SET PASSWORD TO RANDOM REPLACE '[REDACTED]';".to_string(), vec![("sql-replace-password", 1)]),
+        ];
+        // `REPLACE` as a word, a statement or a function, and in prose.
+        let near = owned(&[
+            "replace 'foo' with 'bar' in every file",
+            "SELECT REPLACE('a-b', '-', '_'); REPLACE INTO t VALUES ('x');",
+            "sorted by 'name', then replace 'a' by 'b'",
+            "s.replace('identified', 'by')",
+        ]);
+        check_f_b11e1_shape(2, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11e1_single_dash_joined_and_camel_case_password_flags_go() {
+        // L7, the rest: Go's flag package reads `-flag x` as `--flag x`
+        // ("One or two dashes may be used; they are equivalent"), and a
+        // flag's name may join its words with `_`, with nothing or in camel
+        // case. `--no-password` and its joined forms are switches, and a
+        // name glued to `-file`, `-stdin` or `less` is another flag.
+        let v = made_up(1606);
+        let exact = f_b11e1_exact("secret-assignment", &[
+            (format!("tool -password {v} -host db1"), "tool -password [REDACTED] -host db1"),
+            (format!("app --db_password {v}"), "app --db_password [REDACTED]"),
+            (format!("app --dbpassword '{v}'"), "app --dbpassword '[REDACTED]'"),
+            (format!("app --adminPassword \"{v}\""), "app --adminPassword \"[REDACTED]\""),
+            (format!("New-Thing -AdminPassword {v}"), "New-Thing -AdminPassword [REDACTED]"),
+            (format!("tool -passwd {v}"), "tool -passwd [REDACTED]"),
+        ]);
+        let near = owned(&[
+            "tool -password",
+            "tool -password=",
+            "pg_dump --no-password appdb; tool --nopassword host; tool --no_password host; tool --noPassword host",
+            "tool --password-file /run/secrets/db --password-stdin",
+            "use --passwordless login; a one-time-password generator; x-password y",
+            "tool -password $DB_PASS",
+        ]);
+        check_f_b11e1_shape(3, &exact, &near);
+        // Pinned costs (the step's known cost): a help line's type word, and
+        // the first word of a PowerShell expression, go.
+        assert_eq!(text_of("  -password string\n    \tthe database password"), ("  -password [REDACTED]\n    \tthe database password".to_string(), vec![("secret-assignment", 1)]));
+        assert_eq!(
+            text_of("New-LocalUser -Name app -Password (ConvertTo-SecureString $p -AsPlainText -Force)"),
+            ("New-LocalUser -Name app -Password [REDACTED] $p -AsPlainText -Force)".to_string(), vec![("secret-assignment", 1)])
+        );
+    }
+
+    #[test]
+    fn f_b11e1_a_pass_name_and_a_space_goes() {
+        // L8: a `_PASS` or `MYSQL_PWD` name with a space instead of `=`:
+        // PowerShell's `$Env:<variable-name> = "<new-value>"`, Dockerfile's
+        // `ENV <key> <value>`, csh's `setenv name value`, fish's `set -gx
+        // NAME VALUE` and dotenv's spaces around `=`. The name stays in
+        // capitals; a dotenv line starts at the line's start.
+        let v = made_up(1607);
+        let exact = f_b11e1_exact("secret-assignment", &[
+            (format!("$env:DB_PASS = \"{v}\""), "$env:DB_PASS = \"[REDACTED]\""),
+            (format!("$Env:MYSQL_PWD = '{v}'"), "$Env:MYSQL_PWD = '[REDACTED]'"),
+            (format!("FROM mysql:8\nENV MYSQL_PWD {v}\n"), "FROM mysql:8\nENV MYSQL_PWD [REDACTED]\n"),
+            (format!("setenv DB_PASS {v}"), "setenv DB_PASS [REDACTED]"),
+            (format!("set -gx DB_PASS {v}"), "set -gx DB_PASS [REDACTED]"),
+            (format!("DB_PASS = {v}\n"), "DB_PASS = [REDACTED]\n"),
+            (format!("export SMTP_PASS = \"{v}\""), "export SMTP_PASS = \"[REDACTED]\""),
+        ]);
+        // Other names, no value, a variable, a name not in capitals, and a
+        // constant in indented code.
+        let near = owned(&[
+            "ENV NODE_ENV production\nENV PATH /usr/local/bin:$PATH",
+            "setenv PATH /usr/bin; set -gx EDITOR vim; set -gx PATH $PATH ~/bin",
+            "$env:Path = \"C:\\bin\"",
+            "set -gx DB_PASS\nENV DB_PASS $DB_PASS",
+            "setenv db_pass x1; ENV Db_Pass x2",
+            "    DEVSTAT_MATCH_PASS = 0x04,\n        const FLAGS_PASS = sys::IORING_MSG_RING_FLAGS_PASS;",
+            "FIRST_PASS: u32",
+        ]);
+        check_f_b11e1_shape(4, &exact, &near);
+        // Stated miss: a secret-named name (not `_PASS` or `MYSQL_PWD`) after
+        // `ENV`, `setenv` or `set -gx` and a space stays, as on `main`.
+        for input in [format!("ENV MYSQL_ROOT_PASSWORD {v}"), format!("setenv API_TOKEN {v}"), format!("set -gx GITHUB_TOKEN {v}")] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+        // Pinned cost: a dotenv-shaped line of code at a line's start loses
+        // the start of its value.
+        assert_eq!(text_of("DB_PASS = os.getenv(\"DB_PASS\")"), ("DB_PASS = [REDACTED]\"DB_PASS\")".to_string(), vec![("secret-assignment", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_mysql_behind_a_wrapper_goes() {
+        // F-B11a's senior review: `docker compose exec SERVICE COMMAND`
+        // (with the global flags before `exec`), `docker-compose`, `docker
+        // run [OPTIONS] IMAGE [COMMAND]`, ssh's `destination [command]` and
+        // `timeout [option]... duration command`. For `docker run`, `ssh` and
+        // `timeout`, the program follows a word that is not a flag (the
+        // image, the destination or the duration).
+        let v = made_up(1608);
+        let exact = f_b11e1_exact("mysql-password", &[
+            (format!("docker compose exec db mysql -uroot -p{v} app"), "docker compose exec db mysql -uroot -p[REDACTED] app"),
+            (format!("docker-compose exec -T db mysqldump -p{v} app > a.sql"), "docker-compose exec -T db mysqldump -p[REDACTED] app > a.sql"),
+            (format!("docker compose -f compose.yml exec db mysql -p'{v}'"), "docker compose -f compose.yml exec db mysql -p'[REDACTED]'"),
+            (format!("docker run --rm -it mysql:8 mysql -h db -uroot -p{v}"), "docker run --rm -it mysql:8 mysql -h db -uroot -p[REDACTED]"),
+            (format!("ssh db1 mysql -uroot -p{v} app"), "ssh db1 mysql -uroot -p[REDACTED] app"),
+            (format!("ssh -p 2222 deploy@db1 mysqldump -p{v} app"), "ssh -p 2222 deploy@db1 mysqldump -p[REDACTED] app"),
+            (format!("timeout 10 mysql -uroot -p{v} app"), "timeout 10 mysql -uroot -p[REDACTED] app"),
+            (format!("sudo timeout -s KILL 30s mysqladmin -p{v} ping"), "sudo timeout -s KILL 30s mysqladmin -p[REDACTED] ping"),
+        ]);
+        // A port or a name after a flag, a host named `mysql`, a password
+        // prompt, and a quoted remote command (stated miss).
+        let near = vec![
+            "docker run --name db -p 3306:3306 -d mysql:8".to_string(),
+            "docker run -d -p3306:3306 --name mysql mysql:8".to_string(),
+            "docker compose up -d mysql && docker compose ps -a".to_string(),
+            "ssh mysql -p2222; ssh -p 2222 mysql".to_string(),
+            "docker compose exec db mysql -uroot -p app".to_string(),
+            "timeout 10 mysql -uroot -p app".to_string(),
+            format!("ssh db1 'mysql -uroot -p{v} app'"),
+        ];
+        check_f_b11e1_shape(5, &exact, &near);
+        // Pinned cost: a host named `mysql` after another flag's value, with
+        // a port glued to `-p` after it, loses the port.
+        assert_eq!(text_of("ssh -l root mysql -p2222"), ("ssh -l root mysql -p[REDACTED]".to_string(), vec![("mysql-password", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_a_bare_value_that_starts_with_a_symbol_goes() {
+        // F-B11a's senior review: in `mysql`'s `-p` (the value is glued to
+        // the flag) and after curl's `user:`, a value may start with `-` or
+        // `=`; in those two and the `--password`, `docker login -p` and
+        // `_PASS=` forms, with a backslash before a symbol (POSIX: "A
+        // <backslash> that is not quoted shall preserve the literal value of
+        // the following character").
+        let v = made_up(1609);
+        let exact = vec![
+            (format!("mysql -uroot -p-{v} app"), "mysql -uroot -p[REDACTED] app".to_string(), vec![("mysql-password", 1)]),
+            (format!("mysql -p={v}"), "mysql -p[REDACTED]".to_string(), vec![("mysql-password", 1)]),
+            (format!("mysql -p\\${v} app"), "mysql -p[REDACTED] app".to_string(), vec![("mysql-password", 1)]),
+            (format!("curl -u admin:={v} https://x.test"), "curl -u admin:[REDACTED] https://x.test".to_string(), vec![("curl-user-password", 1)]),
+            (format!("curl -u admin:-{v} https://x.test"), "curl -u admin:[REDACTED] https://x.test".to_string(), vec![("curl-user-password", 1)]),
+            (format!("tool --password \\!{v}"), "tool --password [REDACTED]".to_string(), vec![("secret-assignment", 1)]),
+            (format!("docker login -u me -p \\${v} reg.example.test"), "docker login -u me -p [REDACTED] reg.example.test".to_string(), vec![("secret-assignment", 1)]),
+            (format!("export DB_PASS=\\&{v}"), "export DB_PASS=[REDACTED]".to_string(), vec![("secret-assignment", 1)]),
+        ];
+        // Stated misses, as on `main`: a variable, a placeholder, a
+        // template, a command's output, a next flag, Docker's `-` for
+        // standard input, and an escape of a letter (`\n` in escaped text).
+        let near = owned(&[
+            "mysql -u root -p$MYSQL_PWD app; mysql -p<password> app; mysql -p[password] app",
+            "mysql -p{password} app; mysql -p`cat ~/.pw` app",
+            "curl -u admin:$TOKEN https://x.test; curl -u admin:<password> https://x.test",
+            "tool --password -v; docker login -u me -p - registry.example.test",
+            "tool --password \\nnext line",
+        ]);
+        check_f_b11e1_shape(6, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11e1_aws_configure_set_s_secret_goes() {
+        // F-B11c's senior review, m4: `aws configure set varname value
+        // [--profile profile-name]` (AWS CLI 2.44.10), a secret-named
+        // variable with no access key id beside it.
+        let g = Gen::new(1610);
+        let (k, t) = (g.text(BASE64, 40), g.text(ALNUM, 60));
+        let exact = f_b11e1_exact("secret-assignment", &[
+            (format!("aws configure set aws_secret_access_key {k}"), "aws configure set aws_secret_access_key [REDACTED]"),
+            (format!("aws configure set profile.dev.aws_secret_access_key {k} --profile dev"), "aws configure set profile.dev.aws_secret_access_key [REDACTED] --profile dev"),
+            (format!("aws configure set --profile ci aws_session_token {t}"), "aws configure set --profile ci aws_session_token [REDACTED]"),
+        ]);
+        let near = owned(&[
+            "aws configure set region us-east-1",
+            "aws configure set default.s3.max_concurrent_requests 20",
+            "aws configure get aws_secret_access_key",
+            "aws configure set aws_secret_access_key",
+        ]);
+        check_f_b11e1_shape(7, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11e1_the_f_b14_near_misses_are_redacted_as_before() {
+        // Must not (F-B11): no more redaction than on `main` on F-B14's
+        // near misses, here with the new forms' words around them.
+        for (input, output, counts) in [
+            ("task_test_RunnerHarness", "ta[REDACTED]", vec![("stripe-key", 1)]),
+            ("token:refresh_success", "token:[REDACTED]", vec![("secret-assignment", 1)]),
+            ("password: string;", "password: [REDACTED];", vec![("secret-assignment", 1)]),
+            ("-password: string;", "-password: [REDACTED];", vec![("secret-assignment", 1)]),
+        ] {
+            assert_eq!(text_of(input), (output.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // The property `redact`'s search loop relies on (F-51.3b), for the
+        // F-B11e1 rule and branches, whose matches start at a word before
+        // their secret: glued layouts of the new shapes and F-B11a's, with
+        // and without the term, give the same text and counts.
+        let rules = compile(RULES).expect("the rules compile");
+        let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", "'", "\"", "-", "é", "$ ", "; ", " | ", "N", "(", "\\"];
+        let mut changed = 0;
+        for seed in 0..3000u64 {
+            let g = Gen::new(seed + 16_000);
+            let mut input = String::new();
+            for _ in 0..2 + g.below(4) {
+                input.push_str(glue[g.below(glue.len())]);
+                let planted = if g.below(4) == 0 { fake_f_b11a(g.below(8), &g).0 } else { fake_f_b11e1(g.below(8), &g).0 };
+                input.push_str(&planted);
+            }
+            let (text, counts) = text_of(&input);
+            if text != input {
+                changed += 1;
+            }
+            assert_eq!((text, counts), redact_without_the_term(&input, &rules), "seed {seed}: {input:?}");
+        }
+        assert!(changed >= 2900, "{changed}");
+    }
+
+    #[test]
+    fn f_b11e1_a_value_between_two_of_the_same_shape_is_not_hidden() {
+        // F-B11a's lesson, for each F-B11e1 shape: two of its values on one
+        // text, with a value of another listed rule between them, glued in
+        // turn by nothing, a space and a line break: none of the three may
+        // survive.
+        for shape in 0..8 {
+            for seed in 0..60u64 {
+                let g = Gen::new(seed * 41 + 1600 + shape as u64);
+                let (first, first_secret, _) = fake_f_b11e1(shape, &g);
+                let (second, second_secret, _) = fake_f_b11e1(shape, &g);
+                let other = EXPECTED[g.below(EXPECTED.len())];
+                let (middle, middle_secret) = fake(other, &g);
+                let glue = ["", " ", "\n"][g.below(3)];
+                let input = format!("{first}{glue}{middle}{glue}{second}");
+                let out = text_of(&input).0;
+                for secret in [&first_secret, &middle_secret, &second_secret] {
+                    assert!(leaks(&out, secret).is_none(), "shape {shape} seed {seed} ({other}): {input:?} -> {out:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11e1_long_runs_of_the_new_words_cost_little_cpu() {
+        // Each new form starts at a word or a line's start before its value:
+        // 256 KiB runs of those words with no value, and a megabyte of lines
+        // of about 1 KB of them that end in a value, must cost little of
+        // this thread's CPU time through all the rules (D-103: about a
+        // second per megabyte at most). Measured in the step's Status.
+        let g = Gen::new(1611);
+        let units = [
+            "-password ", "--a_b_c_password ", "--xpassword --", "PASSWORD(", "PASSWORD = N", "set password = password(",
+            "IDENTIFIED BY 'x' REPLACE ", "SET PASSWORD FOR x ", "$env:A_PASS = ", "ENV A_PASS \n", "setenv A_PASS ",
+            "set -gx A_PASS ", "A_PASS = \n", "docker compose exec x ", "docker compose -f a ", "docker run x ", "ssh h ",
+            "timeout 1 ", "aws configure set --profile p ", "aws configure set aws_secret_access_key ",
+        ];
+        let mut worst = (0.0, "");
+        for unit in units {
+            let run = unit.repeat(256 * 1024 / unit.len());
+            let line = || format!("{}{} -p{}\n", unit.repeat(1000 / unit.len()), "mysql", g.text(ALNUM, 16));
+            let mut lines = String::new();
+            while lines.len() < 1_000_000 - 2_000 {
+                lines.push_str(&line());
+            }
+            for text in [run, lines] {
+                let started = f_b11d_attack_cpu_seconds();
+                let _ = text_of(&text);
+                let spent = f_b11d_attack_cpu_seconds() - started;
+                if spent > worst.0 {
+                    worst = (spent, unit);
+                }
+                assert!(spent < 1.0, "{unit:?}: {spent:.3} s of CPU for {} bytes", text.len());
+            }
+        }
+        eprintln!("worst {:.3} s of CPU for {:?}", worst.0, worst.1);
+    }
 }
