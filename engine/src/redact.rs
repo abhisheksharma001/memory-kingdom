@@ -67,9 +67,20 @@
 //! in it and no listed prefix (F-B11d), a legacy OpenAI key split by a line
 //! break before the 20th character after its `T3BlbkFJ` (anywhere in a key
 //! of the reported 51 characters) or with a `-` written `\u002d`, kept
-//! whole as on `main` (n5), and a secret glued inside an earlier match of
-//! the same rule that starts more than `RESCAN_BYTES` (1,024) bytes before
-//! that match's end. Personal data (names, email addresses) is not touched
+//! whole as on `main` (n5), the F-B11e1 forms its rules' comments name as
+//! missed (MariaDB's `password('…')` in lower case outside a `password =`
+//! value, a dotenv line's spaces around `=` after a `_PASS` name, a
+//! secret-named name other than a `_PASS` or `MYSQL_PWD` name after
+//! Dockerfile's `ENV`, csh's `setenv` or fish's `set` and a space, a remote
+//! command in quotes after `ssh`, a bare password that starts with `<`,
+//! `[`, `{`, `$`, a backtick or a `\` before a letter or digit, or, after
+//! a password flag or `docker login -p`, with `-` or `=`, a MySQL
+//! `REPLACE` value holding a doubled `''`, `SET PASSWORD FOR … = '…'`'s
+//! new password, and a later `mysql` command's password when a stray quote
+//! between it and an earlier `mysql` command on the line pairs with the
+//! quote after its `-p`; `main` stores all of these too), and a secret
+//! glued inside an earlier match of the same rule that starts more than
+//! `RESCAN_BYTES` (1,024) bytes before that match's end. Personal data (names, email addresses) is not touched
 //! at all.
 //!
 //! It also removes text that is not a secret: the costs each rule's
@@ -87,7 +98,13 @@
 //! hyphenated name's `…sk-` included, and so does base64 or base64url text
 //! that holds `T3BlbkFJ` with an `sk-` 20 or more characters before it in
 //! the same run, from that `sk-` on, counted as a key (`openai-key`;
-//! F-B11d's attack round, O1). The counts are per rule and can overlap: one
+//! F-B11d's attack round, O1). Since F-B11e1, a single-dash or joined
+//! password flag's next word goes (a Go help line's type word,
+//! `  -password string`, the next word of prose naming the flag, the
+//! first word of PowerShell's `-Password (ConvertTo-SecureString …)`), a
+//! host named `mysql…` after another flag's value loses a port glued to
+//! `-p` (`ssh -l root mysql -p2222`), and `aws configure set` loses the
+//! value of any secret name. The counts are per rule and can overlap: one
 //! secret can be counted under more than one rule (an Atlassian token after
 //! `export JIRA_API_TOKEN=` under `atlassian-api-token` and
 //! `secret-assignment`, a legacy key after `Authorization: Bearer` under
@@ -95,8 +112,8 @@
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
-//! F-B11b and F-B11c added or widened, give each source and the date it was
-//! read), except as follows. `secret-assignment`, `key-assignment`,
+//! F-B11b, F-B11c and F-B11e1 added or widened, give each source and the
+//! date it was read), except as follows. `secret-assignment`, `key-assignment`,
 //! `yaml-secret-block` and `name-value-secret` are this module's own rules,
 //! not formats anyone publishes (the forms they read are published; which
 //! names hold a secret is this module's choice). `openai-key`'s
@@ -752,7 +769,8 @@ const RULES: &[Rule] = &[
     //   flag; Python's argparse takes a value that starts with `-` as an
     //   option, https://docs.python.org/3/library/argparse.html; and
     //   Docker's `-p -` reads standard input), `=`, `<`, `[`, `{`, `$` or a
-    //   backtick, and a `\` before a letter or digit (`\n`) is not taken.
+    //   backtick, and a `\` before a letter, a digit or another `\` (`\n`,
+    //   `\\\"`) is not taken.
     // Each of these matches starts at the name, flag or command word before
     // its value, and no other match of this rule can start between them.
     Rule {
@@ -771,7 +789,7 @@ const RULES: &[Rule] = &[
             r#"|(?:(?:^|[^A-Za-z0-9_-])--|[ \t]-)(?:[a-mo-z0-9][a-z0-9_-]*|n(?:[a-np-z0-9_-][a-z0-9_-]*)?|no[a-z0-9][a-z0-9_-]*)?passw(?:or)?d[ \t]+"#,
             r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+"#,
             r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#, secret_name!(), r#"[ \t]+)"#,
-            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[^\sA-Za-z0-9"'])[^\s"']*))"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[^\sA-Za-z0-9"'\\])[^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
             r#"|(?-u:\b)(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>[^'\n]+)'|"(?P<l>[^"\n]+)")"#,
             r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
@@ -858,15 +876,15 @@ const RULES: &[Rule] = &[
     // live 2026-12-24).
     // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
     // start with `-` or `=` (after `user:`, nothing else can be meant), or
-    // with a `\` before a character that is not a letter or digit, as
-    // `mysql-password`'s.
+    // with a `\` before a character that is not a letter, a digit or a
+    // `\`, as `mysql-password`'s.
     Rule {
         id: "curl-user-password",
         pattern: concat!(
             r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
             r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|\\"[^"\\:\n]*:(?P<e>"#, escaped_value!(), r#")\\""#,
             r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^\s'":]*):"#,
-            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[^\sA-Za-z0-9'"])[^\s'"]*)))"#,
+            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[^\sA-Za-z0-9'"\\])[^\s'"]*)))"#,
         ),
     },
     // F-B11a: `-p` and a password with no space after `mysql…` or
@@ -917,12 +935,13 @@ const RULES: &[Rule] = &[
     // https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html);
     // it still cannot start with `<`, `[`, `{`, `$` or a backtick (a
     // placeholder, a variable, a command's output), and a `\` before a
-    // letter or digit (`\n`) is not taken. Missed, on `main` too (found by
-    // F-B11e1's property test): the search for `-p` pairs quotes, so a stray
-    // quote on the line pairs with the quote after a later command's `-p`,
-    // and the match runs on to a `-p` after that, over the later command's
-    // password (`$ mysql -u root app "x$ mysqldump -p"…" app $ mysqldump
-    // -p"…"` keeps the first `…`).
+    // letter, a digit or another `\` (`\n`, a quote escaped twice in a
+    // JSON string or in code, `\\\"`, F-B11e2's) is not taken. Missed, on
+    // `main` too (found by F-B11e1's property test): the search for `-p`
+    // pairs quotes, so a stray quote on the line pairs with the quote after
+    // a later command's `-p`, and the match runs on to a `-p` after that,
+    // over the later command's password (`$ mysql -u root app "x$ mysqldump
+    // -p"…" app $ mysqldump -p"…"` keeps the first `…`).
     Rule {
         id: "mysql-password",
         pattern: concat!(
@@ -932,7 +951,7 @@ const RULES: &[Rule] = &[
             r#"|(?:docker[ \t]+run|ssh|timeout)(?:[ \t]+[^\s;&|]+)*?[ \t]+[^\s;&|-][^\s;&|]*[ \t]+)*"#,
             r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
-            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[^\sA-Za-z0-9'"])[^\s'"]*))"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[^\sA-Za-z0-9'"\\])[^\s'"]*))"#,
         ),
     },
     // F-B11a: a `.netrc` entry's `password` token, after `machine <name>`, or
@@ -6591,5 +6610,24 @@ mod tests {
         let input = format!("$ mysql -u root app \"x$ mysqldump -h db -p\"{a}\" app $ mysqldump -u root -p\"{b}\" app");
         let out = format!("$ mysql -u root app \"x$ mysqldump -h db -p\"{a}\" app $ mysqldump -u root -p\"[REDACTED]\" app");
         assert_eq!(text_of(&input), (out, vec![("mysql-password", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_a_backslash_run_after_a_flag_stays() {
+        // A `\` before another `\` does not start a bare value: test code
+        // and JSON write a command's quoted password with its quotes escaped
+        // twice (`-p\\\"…\\\"`), and taking the backslashes kept the
+        // password and removed only them (this repository's own sources,
+        // F-B11e1's corpus run). The twice-escaped value itself is F-B11e2's
+        // (L5, the rest), kept as on `main`.
+        let v = made_up(1612);
+        for input in [
+            format!("$ mysql -u root -p\\\\\\\"{v}\\\\\\\" app"),
+            format!("curl -u admin:\\\\\\\"{v}\\\\\\\" https://x.test"),
+            format!("tool --password \\\\\\\"{v}\\\\\\\""),
+            "mysql -p\\\\x app".to_string(),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
     }
 }
