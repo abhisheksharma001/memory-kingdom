@@ -6272,7 +6272,11 @@ mod tests {
     /// and alone are counted by the shape's rule; each exact case gives its
     /// text and counts, and a second pass leaves that text; each near miss
     /// and stated miss comes back byte for byte with no count.
-    fn check_f_b11e1_shape(shape: usize, exact: &[(String, String, Vec<(&'static str, usize)>)], near: &[String]) {
+    /// One exact case of an F-B11e1 shape: the input, the output and the
+    /// counts.
+    type F11e1Case = (String, String, Vec<(&'static str, usize)>);
+
+    fn check_f_b11e1_shape(shape: usize, exact: &[F11e1Case], near: &[String]) {
         for seed in 0..40u64 {
             let g = Gen::new(seed * 1000 + 15 + shape as u64);
             let (planted, secret, rule) = fake_f_b11e1(shape, &g);
@@ -6295,7 +6299,7 @@ mod tests {
 
     /// Not a test. Each `(input, output, counts)` with one count of `rule`,
     /// as owned strings.
-    fn f_b11e1_exact(rule: &'static str, list: &[(String, &str)]) -> Vec<(String, String, Vec<(&'static str, usize)>)> {
+    fn f_b11e1_exact(rule: &'static str, list: &[(String, &str)]) -> Vec<F11e1Case> {
         list.iter().map(|(input, output)| (input.clone(), output.to_string(), vec![(rule, 1)])).collect()
     }
 
