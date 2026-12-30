@@ -1215,7 +1215,33 @@ const RULES: &[Rule] = &[
     // password (`ATBB…`); a token from before the prefix. Cost: a
     // placeholder of 20 or more such characters after `ATATT3x`, and a run
     // of them glued after a token, go.
-    Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}(?:(?:%3[Dd]|\\u003[Dd])[0-9A-Fa-f]{8}(?-u:\b))?" },
+    Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}(?:(?:%3[Dd]|\\u003[Dd])[0-9A-Fa-f]{8}(?-u:\b))?" },    // F-B11e1: MySQL's current password after `REPLACE` (MySQL 8.4 ALTER
+    // USER, `IDENTIFIED BY 'auth_string' [REPLACE 'current_auth_string']`,
+    // also after `IDENTIFIED WITH auth_plugin BY …` and `BY RANDOM
+    // PASSWORD`, https://dev.mysql.com/doc/refman/8.4/en/alter-user.html;
+    // SET PASSWORD, `= 'auth_string'` or `TO RANDOM` and then `[REPLACE
+    // 'current_auth_string']`, https://dev.mysql.com/doc/refman/8.4/en/set-password.html;
+    // both read live 2026-12-30: "REPLACE specifies the account current
+    // password to be replaced, as a cleartext (unencrypted) string"), in
+    // any letter case, across spaces, tabs and line breaks; only that
+    // password goes (`secret-assignment` takes the new one). A rule of its
+    // own, for the reason `curl-user-password` gives: its match runs from
+    // `IDENTIFIED` or `SET` over the new password, which a
+    // `secret-assignment` match starting at the same word takes, so as a
+    // branch of that rule one of the two would be hidden. The quoted text
+    // may not start with a space, as `IDENTIFIED BY`'s. `REPLACE` alone (a
+    // statement, a function, prose) is not this form. Missed: a value
+    // holding a doubled `''`. `SET PASSWORD FOR … = '…'`'s new password is
+    // still F-B11a's stated miss of `secret-assignment`; this rule passes
+    // over it to the `REPLACE` value.
+    Rule {
+        id: "sql-replace-password",
+        pattern: concat!(
+            r#"(?i)(?-u:\b)(?:identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'[^'\n]*'|"[^"\n]*"|random[ \t\r\n]+password)"#,
+            r#"|set[ \t\r\n]+password(?:[ \t\r\n]+for[ \t\r\n]+[^=;\n]*?)?(?:[ \t\r\n]*=[ \t\r\n]*(?:'[^'\n]*'|"[^"\n]*")|[ \t\r\n]+to[ \t\r\n]+random))"#,
+            r#"[ \t\r\n]+replace[ \t\r\n]+(?:'(?P<s>[^'\s][^'\n]*)'|"(?P<t>[^"\s][^"\n]*)")"#,
+        ),
+    },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
