@@ -6835,4 +6835,30 @@ mod tests {
             assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_attack_set_password_for_calls_on_one_long_line_cost_little_cpu() {
+        // F-B11e1's attack round, M2: `SET PASSWORD FOR x PASSWORD('…') `
+        // again and again on one line. `sql-password`'s account after `FOR`
+        // was any run of characters up to an `=` or a `;`, so with neither
+        // on the line it kept a search alive to the line's end, and every
+        // later `PASSWORD('…')` or `REPLACE` match scanned the rest of the
+        // line: about 2.4 s of CPU for 300 KB. Each line of 256 KiB must
+        // cost under half a second of this thread's CPU time, and every
+        // value must go.
+        let g = Gen::new(1621);
+        for unit in ["SET PASSWORD FOR x PASSWORD('{v}') ", "SET PASSWORD FOR x IDENTIFIED BY 'a' REPLACE '{v}' "] {
+            let (mut line, mut values) = (String::new(), Vec::new());
+            while line.len() < 256 * 1024 {
+                let v = g.text(ALNUM, 12);
+                line.push_str(&unit.replace("{v}", &v));
+                values.push(v);
+            }
+            let started = f_b11d_attack_cpu_seconds();
+            let out = text_of(&line).0;
+            let spent = f_b11d_attack_cpu_seconds() - started;
+            assert!(values.iter().all(|v| !out.contains(v.as_str())), "{unit:?}");
+            assert!(spent < 0.5, "{unit:?}: {spent:.3} s of CPU for {} bytes", line.len());
+        }
+    }
 }
