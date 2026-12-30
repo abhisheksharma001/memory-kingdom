@@ -7248,4 +7248,59 @@ mod tests {
             assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_attack_main_s_docker_exec_and_curl_shapes_a_little_longer_cost_what_shorter_ones_do() {
+        // F-B11e1's fix round, after M3: `main`'s `docker exec … mysql …
+        // -p…` form moved to `wrapped-mysql-password`, whose 386 NFA states
+        // read groups with the bounded backtracker only up to 5,433-byte
+        // matches, where `main`'s `mysql-password` (311 states) read them
+        // up to 6,743; and `curl-user-password` grew from 309 states (6,786
+        // bytes) to 312 (6,721). `main`'s matches in between (a `docker
+        // exec` with a long `-e` query, a `curl` with a long header) took
+        // the PikeVM: 1 MB of 5,600-byte `docker exec` lines cost 0.17 s of
+        // CPU in process against 0.03 s on `main`. As
+        // `f_b11e1_attack_old_shapes_a_little_longer_cost_what_shorter_ones_do`
+        // does, each line is one match of the rule's own regex, and a
+        // megabyte of the longer lines must cost under 1.3 times a megabyte
+        // of shorter ones per byte (the median of 7 runs of this thread's
+        // CPU time).
+        let g = Gen::new(1630);
+        let rules = compile(RULES).expect("the rules compile");
+        let regex = |id: &str| rules.iter().find(|(rule, _)| *rule == id).map(|(_, regex)| regex).expect("listed");
+        let lines = |make: &dyn Fn() -> String| (0..).map(|_| make()).scan(0, |size, line| (*size < 1_000_000).then(|| { *size += line.len(); line })).collect::<Vec<_>>();
+        let padded = |n: usize, head: &str, tail: String| {
+            let mut middle = String::new();
+            while middle.len() < n - head.len() - tail.len() {
+                middle.push_str(&format!("{},", g.text("123456789", 6)));
+            }
+            middle.truncate(n - head.len() - tail.len());
+            format!("{head}{middle}{tail}")
+        };
+        let docker = |n: usize| lines(&|| padded(n, "docker exec db mysql -u root -e \"INSERT INTO t VALUES (", format!(")\" -p{}", g.text(ALNUM, 16))));
+        let curl = |n: usize| lines(&|| padded(n, "curl -H \"X-Trace: ", format!("\" -u admin:{} https://x.test", g.text(ALNUM, 16))));
+        let cost = |id: &str, lines: &[String]| {
+            let regex = regex(id);
+            let mut runs: Vec<f64> = (0..7)
+                .map(|_| {
+                    let started = f_b11d_attack_cpu_seconds();
+                    for line in lines {
+                        assert_eq!(regex.captures(line).map(|caps| caps.get(0).expect("whole").len()), Some(line.trim_end_matches(" https://x.test").len()), "{id}");
+                    }
+                    f_b11d_attack_cpu_seconds() - started
+                })
+                .collect();
+            runs.sort_by(f64::total_cmp);
+            runs[3] / lines.iter().map(String::len).sum::<usize>() as f64
+        };
+        for (id, what, short, long) in [
+            ("wrapped-mysql-password", "docker exec, 4,600 and 5,600 bytes", docker(4_600), docker(5_600)),
+            ("wrapped-mysql-password", "docker exec, 4,600 and 6,700 bytes", docker(4_600), docker(6_700)),
+            ("curl-user-password", "curl, 6,000 and 6,770 bytes", curl(6_000), curl(6_770)),
+        ] {
+            let ratio = cost(id, &long) / cost(id, &short);
+            eprintln!("{id}, {what}: {ratio:.2}");
+            assert!(ratio < 1.3, "{id}, {what}: {ratio:.2} times the CPU per byte");
+        }
+    }
 }
