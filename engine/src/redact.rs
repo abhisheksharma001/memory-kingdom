@@ -908,7 +908,13 @@ const RULES: &[Rule] = &[
     // and their words up to one that is not a flag (the image, the
     // destination, the duration). Cost: a host named `mysql…` after another
     // flag's value, with a port glued to `-p` (`ssh -l root mysql -p2222`),
-    // loses the port. Missed: a remote command in quotes (`ssh db1 'mysql
+    // loses the port; as any later word that is not a flag may come before
+    // the program, so does an argument named `mysql…`, or a path ending in
+    // one, with a value glued to a later `-p` in the same command (`ssh db1
+    // ls /var/lib/mysql -pX`). The program's path may not start with `-`:
+    // that word is a flag (`ssh build gcc -I/usr/include/mysql main.c
+    // -pthread` stays, as F-B11a's near miss does with no wrapper; found by
+    // F-B11e1's corpus run). Missed: a remote command in quotes (`ssh db1 'mysql
     // -p…'`). A bare password may now start with `-` or `=` (glued to
     // `-p`, it is the password: "there must be no space"), or with a `\`
     // before an ASCII punctuation character other than a quote or a `\`
@@ -932,7 +938,7 @@ const RULES: &[Rule] = &[
             r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+"#,
             r#"|(?:docker(?:[ \t]+compose|-compose)(?:[ \t]+[^\s;&|]+)*?|docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+"#,
             r#"|(?:docker[ \t]+run|ssh|timeout)(?:[ \t]+[^\s;&|]+)*?[ \t]+[^\s;&|-][^\s;&|]*[ \t]+)*"#,
-            r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"(?:(?:[^\s'";&|`(-][^\s'";&|`(]*)?/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
             r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#-&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
         ),
