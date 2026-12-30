@@ -2710,7 +2710,7 @@ mod tests {
             ),
             (
                 vec![format!("docker compose exec db mysql -uroot -p{v} app"), format!("ssh db1 mysql -uroot -p{v} app"), format!("timeout 10 mysql -p{v} app")],
-                "mysql-password",
+                "wrapped-mysql-password",
                 "docker run -d --name mysql -p3306:3306 mysql:8",
             ),
             (vec![format!("mysql -uroot -p-{v} app"), format!("mysql -p\\${v} app")], "mysql-password", "mysql -u root -p$MYSQL_PWD app"),

@@ -2001,7 +2001,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 54] = [
+    const EXPECTED: [&str; 55] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -2012,7 +2012,7 @@ mod tests {
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
         "netrc-password", "python-auth-password", "yaml-secret-block", "base64-private-key", "azure-sas-signature",
         "docker-config-auth", "session-cookie", "jwk-private-key", "aws-secret-access-key", "odbc-password",
-        "name-value-secret", "atlassian-api-token", "sql-password", "shell-secret-setting",
+        "name-value-secret", "atlassian-api-token", "sql-password", "shell-secret-setting", "wrapped-mysql-password",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -2203,7 +2203,7 @@ mod tests {
                         let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump"]);
                         match g.below(3) {
                             0 => format!("$ {prog} -u root -p{quoted} app_db"),
-                            1 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{quoted} -e 'select 1'"),
+                            1 => format!("$ sudo {prog} -h 127.0.0.1 -P 3306 -p{quoted} -e 'select 1'"),
                             _ => format!("$ {prog} -u root \\\n  -p{quoted} app_db"),
                         }
                     }
@@ -2397,6 +2397,28 @@ mod tests {
                 };
                 (line, secret)
             }
+            "wrapped-mysql-password" => {
+                // F-B11e1's attack round: `mysql-password`'s value glued to
+                // `-p`, with the program behind `docker`, `docker-compose`,
+                // `podman`, `kubectl`, `ssh` or `timeout` and their words,
+                // after a prompt, so the glued letter of `contexts` stays
+                // outside them.
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump"]);
+                let quoted = match g.below(3) {
+                    0 => secret.clone(),
+                    1 => format!("'{secret}'"),
+                    _ => format!("\"{secret}\""),
+                };
+                let line = match g.below(5) {
+                    0 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{quoted} -e 'select 1'"),
+                    1 => format!("$ docker compose exec db {prog} -uroot -p{quoted} app_db"),
+                    2 => format!("$ ssh db1 {prog} -uroot -p{quoted} app_db"),
+                    3 => format!("$ kubectl exec -it db-0 -- {prog} -uroot -p{quoted}"),
+                    _ => format!("$ timeout 10 {prog} -uroot -p{quoted} -e 'select 1'"),
+                };
+                (line, secret)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -2450,7 +2472,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 54 rules, 8 contexts, 40 generated secrets each.
+        // 55 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -2647,7 +2669,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (17_280, 17_280));
+        assert_eq!((caught, planted_n), (17_600, 17_600));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
@@ -3451,7 +3473,7 @@ mod tests {
                 let pw = quoted(g);
                 match g.below(3) {
                     0 => format!("$ {prog} -u root -p{pw} app_db"),
-                    1 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{pw} -e 'select 1'"),
+                    1 => format!("$ sudo {prog} -h 127.0.0.1 -P 3306 -p{pw} -e 'select 1'"),
                     _ => format!("$ {prog} -u root \\\n  -p{pw} app_db"),
                 }
             }
@@ -3874,12 +3896,13 @@ mod tests {
             (format!("/usr/local/bin/mysqldump -p'{v}' app"), "/usr/local/bin/mysqldump -p'[REDACTED]' app".to_string()),
             (format!("out=$(mysqldump -p{v} app)"), "out=$(mysqldump -p[REDACTED] app)".to_string()),
             (format!("env -i HOST=db mysql -p{v} app"), "env -i HOST=db mysql -p[REDACTED] app".to_string()),
-            (format!("docker exec -it db mysql -uroot -p\"{v}\""), "docker exec -it db mysql -uroot -p\"[REDACTED]\"".to_string()),
             (format!("x; MYSQL_HOST=db exec mysql -h db -p{v}"), "x; MYSQL_HOST=db exec mysql -h db -p[REDACTED]".to_string()),
             (format!("run `mysql -e 'select 1; select 2' -p{v} app`"), "run `mysql -e 'select 1; select 2' -p[REDACTED] app`".to_string()),
         ] {
             assert_eq!(text_of(&input), (output, vec![("mysql-password", 1)]), "{input:?}");
         }
+        let input = format!("docker exec -it db mysql -uroot -p\"{v}\"");
+        assert_eq!(text_of(&input), ("docker exec -it db mysql -uroot -p\"[REDACTED]\"".to_string(), vec![("wrapped-mysql-password", 1)]));
     }
 
     #[test]
@@ -6238,7 +6261,7 @@ mod tests {
                     6 => format!("$ timeout 10 {prog} -uroot -p{quoted} -e 'select 1'"),
                     _ => format!("$ timeout -s KILL 30s {prog} -p{quoted} ping"),
                 };
-                (text, secret, "mysql-password")
+                (text, secret, "wrapped-mysql-password")
             }
             6 => {
                 let any = pick(g, &["-", "=", "\\!", "\\$", "\\&"]);
@@ -6493,7 +6516,7 @@ mod tests {
         // `timeout`, the program follows a word that is not a flag (the
         // image, the destination or the duration).
         let v = made_up(1608);
-        let exact = f_b11e1_exact("mysql-password", &[
+        let exact = f_b11e1_exact("wrapped-mysql-password", &[
             (format!("docker compose exec db mysql -uroot -p{v} app"), "docker compose exec db mysql -uroot -p[REDACTED] app"),
             (format!("docker-compose exec -T db mysqldump -p{v} app > a.sql"), "docker-compose exec -T db mysqldump -p[REDACTED] app > a.sql"),
             (format!("docker compose -f compose.yml exec db mysql -p'{v}'"), "docker compose -f compose.yml exec db mysql -p'[REDACTED]'"),
@@ -6517,7 +6540,7 @@ mod tests {
         check_f_b11e1_shape(5, &exact, &near);
         // Pinned cost: a host named `mysql` after another flag's value, with
         // a port glued to `-p` after it, loses the port.
-        assert_eq!(text_of("ssh -l root mysql -p2222"), ("ssh -l root mysql -p[REDACTED]".to_string(), vec![("mysql-password", 1)]));
+        assert_eq!(text_of("ssh -l root mysql -p2222"), ("ssh -l root mysql -p[REDACTED]".to_string(), vec![("wrapped-mysql-password", 1)]));
     }
 
     #[test]
@@ -6600,7 +6623,7 @@ mod tests {
         // stated miss, pinned by
         // `f_b11e1_a_stray_quote_between_two_mysql_commands_hides_the_second`).
         let rules = compile(RULES).expect("the rules compile");
-        let (mysql, others): (Vec<_>, Vec<_>) = rules.into_iter().partition(|(id, _)| *id == "mysql-password");
+        let (mysql, others): (Vec<_>, Vec<_>) = rules.into_iter().partition(|(id, _)| *id == "mysql-password" || *id == "wrapped-mysql-password");
         let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", "'", "\"", "-", "é", "$ ", "; ", " | ", "N", "(", "\\"];
         let mut changed = [0, 0];
         for (n, rules, quotes) in [(0, &others, true), (1, &mysql, false)] {
@@ -6743,12 +6766,12 @@ mod tests {
             assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
         }
         let v = made_up(1613);
-        for (input, out) in [
-            (format!("ssh db1 /usr/bin/mysql -uroot -p{v} app"), "ssh db1 /usr/bin/mysql -uroot -p[REDACTED] app"),
-            (format!("timeout 10 ./mysql -p{v} app"), "timeout 10 ./mysql -p[REDACTED] app"),
-            (format!("$ /opt/-x/mysql -p{v} app"), "$ /opt/-x/mysql -p[REDACTED] app"),
+        for (input, out, rule) in [
+            (format!("ssh db1 /usr/bin/mysql -uroot -p{v} app"), "ssh db1 /usr/bin/mysql -uroot -p[REDACTED] app", "wrapped-mysql-password"),
+            (format!("timeout 10 ./mysql -p{v} app"), "timeout 10 ./mysql -p[REDACTED] app", "wrapped-mysql-password"),
+            (format!("$ /opt/-x/mysql -p{v} app"), "$ /opt/-x/mysql -p[REDACTED] app", "mysql-password"),
         ] {
-            assert_eq!(text_of(&input), (out.to_string(), vec![("mysql-password", 1)]), "{input:?}");
+            assert_eq!(text_of(&input), (out.to_string(), vec![(rule, 1)]), "{input:?}");
         }
     }
 
