@@ -73,8 +73,10 @@
 //! secret-named name other than a `_PASS` or `MYSQL_PWD` name after
 //! Dockerfile's `ENV`, csh's `setenv` or fish's `set` and a space, a remote
 //! command in quotes after `ssh`, a bare password that starts with `<`,
-//! `[`, `{`, `$`, a backtick or a `\` before a letter or digit, or, after
-//! a password flag or `docker login -p`, with `-` or `=`, a MySQL
+//! `[`, `{`, `$`, a backtick or a `\` before a letter, a digit, another
+//! `\` or a character outside ASCII, or, after a password flag, `docker
+//! login -p` or a shell's setting of a secret, with `-` or `=`, an `aws
+//! configure set` value under a name that is not an AWS secret's, a MySQL
 //! `REPLACE` value holding a doubled `''`, `SET PASSWORD FOR … = '…'`'s
 //! new password, and a later `mysql` command's password when a stray quote
 //! between it and an earlier `mysql` command on the line pairs with the
@@ -101,14 +103,19 @@
 //! F-B11d's attack round, O1). Since F-B11e1, a single-dash or joined
 //! password flag's next word goes (a Go help line's type word,
 //! `  -password string`, the next word of prose naming the flag, the
-//! first word of PowerShell's `-Password (ConvertTo-SecureString …)`), a
+//! first word of PowerShell's `-Password (ConvertTo-SecureString …)`, the
+//! word after `-p` glued to a value that ends in `password`, as in
+//! `mysql -ppassword app`), and after `docker run`, `ssh` or `timeout` a
 //! host named `mysql…` after another flag's value loses a port glued to
-//! `-p` (`ssh -l root mysql -p2222`), and `aws configure set` loses the
-//! value of any secret name. The counts are per rule and can overlap: one
-//! secret can be counted under more than one rule (an Atlassian token after
-//! `export JIRA_API_TOKEN=` under `atlassian-api-token` and
-//! `secret-assignment`, a legacy key after `Authorization: Bearer` under
-//! three), so they are not to be added up (O2).
+//! `-p` (`ssh -l root mysql -p2222`), as an argument named `mysql…` or a
+//! path ending in one loses a value glued to a later `-p` in the same
+//! command (`ssh db1 ls /var/lib/mysql -pX`). The counts are per rule and can
+//! overlap: one secret can be counted under more than one rule (an
+//! Atlassian token after `export JIRA_API_TOKEN=` under
+//! `atlassian-api-token` and `secret-assignment`, a legacy key after
+//! `Authorization: Bearer` under three, `SET PASSWORD = PASSWORD('…')`
+//! under `secret-assignment` and `sql-password`), so they are not to be
+//! added up (O2).
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
@@ -730,8 +737,12 @@ const RULES: &[Rule] = &[
     //   `_`, is still a switch (`--no-password`, `--nopassword`,
     //   `--noPassword`); cost, as for `--password`: a help line's type word
     //   (Go's usage, `  -password string`), the next word of prose that
-    //   names the flag (`the -password option`), and the first word of a
-    //   PowerShell expression (`-Password (ConvertTo-SecureString …`);
+    //   names the flag (`the -password option`), the first word of a
+    //   PowerShell expression (`-Password (ConvertTo-SecureString …`), and,
+    //   as a name may join its words with nothing, the next word after a
+    //   word glued to a single dash that ends in `password` or `passwd`
+    //   (`mysql -ppassword app` loses `app` too; prose in this repository's
+    //   docs, F-B11e1's corpus run);
     // - in the `--password`, `docker login -p`, `_PASS=` and `MYSQL_PWD=`
     //   forms, a bare value may start with a `\` before an ASCII
     //   punctuation character (`\!…`, `\$…`; POSIX: "A
@@ -742,8 +753,9 @@ const RULES: &[Rule] = &[
     //   flag; Python's argparse takes a value that starts with `-` as an
     //   option, https://docs.python.org/3/library/argparse.html; and
     //   Docker's `-p -` reads standard input), `=`, `<`, `[`, `{`, `$` or a
-    //   backtick, and a `\` before a letter, a digit, a space, another
-    //   `\`, a quote or any other character (`\n`, `\\\"`) is not taken.
+    //   backtick, and a `\` before anything else (a letter, a digit, a
+    //   space, another `\`, a quote, a character outside ASCII: `\n`,
+    //   `\\\"`) is not taken.
     // Each of these matches starts at the name, flag or command word before
     // its value, and no other match of this rule can start between them.
     // F-B11e1's other forms, which need no secret name before them (a
