@@ -1621,7 +1621,12 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // senior review m3), and a Docker `auth` value that is not
             // base64 of `user:password` is not a credential. None is removed
             // or counted.
+            // F-B11e1's attack round (m1): after a password flag, a bare
+            // value that starts with `(` is an expression, and after a
+            // single-dash flag one that starts with `/` is a path; neither
+            // is removed or counted.
             let kept = rule_list
+                || (*id == "secret-assignment" && group == "x" && not_a_flag_s_password(&text[whole.0..secret.0], &text[secret.0..secret.1]))
                 || (*id == "session-cookie" && (!text[secret.0..secret.1].bytes().any(|byte| byte.is_ascii_digit()) || text[secret.1..].starts_with('(')))
                 || (*id == "docker-config-auth" && !user_and_password(&text[secret.0..secret.1]));
             if !kept {
@@ -1727,6 +1732,25 @@ impl<'r> Found<'r> {
             .unwrap_or(("", whole));
         Some(Found { whole: (whole.start(), whole.end()), secret: (secret.start(), secret.end()), resume: secret.start(), group })
     }
+}
+
+/// F-B11e1's attack round (m1): whether `secret-assignment`'s bare value
+/// after a password flag (`before`, from the match's start to the value:
+/// `--password `, ` -passwd `, ` -adminPassword `) is not its password: a
+/// value that starts with `(` (a PowerShell subexpression, `-Password
+/// (ConvertTo-SecureString …)`), or, after a single-dash flag, with `/`
+/// (dscl's `-passwd user_path [old_password | new_password]`, a record's
+/// path). The other forms that share the value (`NAME_PASS=`,
+/// `MYSQL_PWD=`, `docker login -p`) do not end in a password word, and
+/// keep theirs. Cost: a password that starts with `/` after a single-dash
+/// flag stays.
+fn not_a_flag_s_password(before: &str, value: &str) -> bool {
+    let flag = before.trim_matches([' ', '\t']);
+    let name = flag.to_ascii_lowercase();
+    if !(name.ends_with("password") || name.ends_with("passwd")) {
+        return false;
+    }
+    value.starts_with('(') || (value.starts_with('/') && flag.starts_with('-') && !flag.starts_with("--"))
 }
 
 /// Whether `value` is made only of Laravel validation rules joined by `|`
