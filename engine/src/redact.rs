@@ -745,7 +745,7 @@ const RULES: &[Rule] = &[
     //   docs, F-B11e1's corpus run);
     // - in the `--password`, `docker login -p`, `_PASS=` and `MYSQL_PWD=`
     //   forms, a bare value may start with a `\` before an ASCII
-    //   punctuation character (`\!…`, `\$…`; POSIX: "A
+    //   punctuation character other than `$` (`\!…`, `\&…`; POSIX: "A
     //   <backslash> that is not quoted shall preserve the literal value of
     //   the following character",
     //   https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html;
@@ -755,7 +755,10 @@ const RULES: &[Rule] = &[
     //   Docker's `-p -` reads standard input), `=`, `<`, `[`, `{`, `$` or a
     //   backtick, and a `\` before anything else (a letter, a digit, a
     //   space, another `\`, a quote, a character outside ASCII: `\n`,
-    //   `\\\"`) is not taken.
+    //   `\\\"`) is not taken. F-B11e1's attack round (m5): nor is `\$`, as in
+    //   `sh -c "tool --password \$DB_SECRET"` an outer shell's double quotes
+    //   turn `\$` back into `$` and the inner shell reads a variable; cost: a
+    //   password whose first character is a `$` written `\$` stays.
     // Each of these matches starts at the name, flag or command word before
     // its value, and no other match of this rule can start between them.
     // F-B11e1's other forms, which need no secret name before them (a
@@ -784,7 +787,7 @@ const RULES: &[Rule] = &[
             r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
             r#"|(?:(?:^|[^A-Za-z0-9_-])--|[ \t]-)(?:[a-mo-z0-9][a-z0-9_-]*|n(?:[a-np-z0-9_-][a-z0-9_-]*)?|no[a-z0-9][a-z0-9_-]*)?passw(?:or)?d[ \t]+"#,
             r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+)"#,
-            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])[^\s"']*))"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[!#%&(-/:-@\[\]-`{-~])[^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
             r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
             r#"|\\"(?P<g>(?:[^"\\\s]|\\[^"\\\s]|\\\\(?:[^"\\\s]|\\[^\s]))(?:[^"\\\n]|\\[^"\\\n]|\\\\(?:[^"\\\n]|\\[^\n]))*)\\")"#,
@@ -870,15 +873,15 @@ const RULES: &[Rule] = &[
     // live 2026-12-24).
     // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
     // start with `-` or `=` (after `user:`, nothing else can be meant), or
-    // with a `\` before an ASCII punctuation character other than a quote
-    // or a `\`, as `mysql-password`'s.
+    // with a `\` before an ASCII punctuation character other than a quote,
+    // a `\` or `$`, as `mysql-password`'s.
     Rule {
         id: "curl-user-password",
         pattern: concat!(
             r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
             r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|\\"[^"\\:\n]*:(?P<e>"#, escaped_value!(), r#")\\""#,
             r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^\s'":]*):"#,
-            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#-&(-/:-@\[\]-`{-~])[^\s'"]*)))"#,
+            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^\s'"]*)))"#,
         ),
     },
     // F-B11a: `-p` and a password with no space after `mysql…` or
@@ -911,15 +914,19 @@ const RULES: &[Rule] = &[
     // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
     // now start with `-` or `=` (glued to
     // `-p`, it is the password: "there must be no space"), or with a `\`
-    // before an ASCII punctuation character other than a quote or a `\`
-    // (POSIX: "A
+    // before an ASCII punctuation character other than a quote, a `\` or
+    // `$` (POSIX: "A
     // <backslash> that is not quoted shall preserve the literal value of
     // the following character",
     // https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html);
     // it still cannot start with `<`, `[`, `{`, `$` or a backtick (a
     // placeholder, a variable, a command's output), and a `\` before any
     // other character (`\n`, a quote escaped twice in a JSON string or in
-    // code, `\\\"`, F-B11e2's) is not taken. Missed, on
+    // code, `\\\"`, F-B11e2's) is not taken, nor `\$` (F-B11e1's attack
+    // round, m5: in `sh -c "mysqldump -p\$MYSQL_PWD"` an outer shell's
+    // double quotes turn `\$` back into `$`, and the inner shell reads a
+    // variable; cost: a password whose first character is a `$` written
+    // `\$` stays). Missed, on
     // `main` too (found by F-B11e1's property test): the search for `-p`
     // pairs quotes, so a stray quote on the line pairs with the quote after
     // a later command's `-p`, and the match runs on to a `-p` after that,
@@ -950,7 +957,7 @@ const RULES: &[Rule] = &[
             r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+)*"#,
             r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
-            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#-&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
         ),
     },
     // F-B11a: a `.netrc` entry's `password` token, after `machine <name>`, or
@@ -1410,7 +1417,7 @@ const RULES: &[Rule] = &[
     // in backslash-escaped quotes or bare, as `secret-assignment`'s flag
     // forms read it (a bare value may not start with `-`, `=`, `<`, `[`,
     // `{`, `$` or a backtick, and may start with a `\` before an ASCII
-    // punctuation character other than a quote or a `\`). Its forms:
+    // punctuation character other than a quote, a `\` or `$`). Its forms:
     // - a `_PASS` or `MYSQL_PWD` name, in capitals, with a space instead of
     //   `=` (L8): after PowerShell's `$env:`, in any letter case, with
     //   spaces around `=` (`$Env:<variable-name> = "<new-value>"`,
@@ -1461,11 +1468,11 @@ const RULES: &[Rule] = &[
             r#"|(?:(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-[-A-Za-z]+)+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
             r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#,
             r#"(?:[A-Za-z0-9_-]+\.)*aws_(?:secret_access_key|session_token|security_token)[ \t]+)"#,
-            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=(-]|\\[!#-&(-/:-@\[\]-`{-~])[^\s"']*))"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=(-]|\\[!#%&(-/:-@\[\]-`{-~])[^\s"']*))"#,
             r#"|(?m:^)[ \t]*ENV[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
-            r#"(?:"(?P<n>[^"\n]+)"|'(?P<o>[^'\n]+)'|(?P<r>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])[^\r\n]*))"#,
+            r#"(?:"(?P<n>[^"\n]+)"|'(?P<o>[^'\n]+)'|(?P<r>(?:[^\s"'<\[{$\\`=-]|\\[!#%&(-/:-@\[\]-`{-~])[^\r\n]*))"#,
             r#"|\\n[ \t]*ENV[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
-            r#"(?:\\"(?P<e>"#, escaped_value!(), r#")\\"|'(?P<g>[^'\n]+)'|(?P<y>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])(?:[^\\"\r\n]|\\[^n\r\n])*))"#,
+            r#"(?:\\"(?P<e>"#, escaped_value!(), r#")\\"|'(?P<g>[^'\n]+)'|(?P<y>(?:[^\s"'<\[{$\\`=-]|\\[!#%&(-/:-@\[\]-`{-~])(?:[^\\"\r\n]|\\[^n\r\n])*))"#,
         ),
     },
     // F-B11e1's attack round (2026-12-31): `mysql-password`'s value glued
@@ -1525,7 +1532,7 @@ const RULES: &[Rule] = &[
             r#"(?:docker(?:-compose)?|podman|kubectl|ssh|timeout)(?:[ \t]+[^\s;&|]+)*?[ \t]+(?:[^\s;&|-][^\s;&|]*|--)[ \t]+"#,
             r#"(?:(?:[^\s'";&|`(-][^\s'";&|`(]*/)?bin/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
-            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#-&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
         ),
     },
 ];
