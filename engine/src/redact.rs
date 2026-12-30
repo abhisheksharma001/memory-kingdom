@@ -6778,4 +6778,61 @@ mod tests {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_attack_wrapped_commands_on_one_long_line_cost_little_cpu() {
+        // F-B11e1's attack round, M1: one line of many short commands behind
+        // a wrapper word (`# ssh -x "mysql -p…" `, again and again), as a
+        // Read of a minified file or one long log line can hold. A wrapper's
+        // run of words kept a search alive to the line's end, so every match
+        // scanned the rest of the line: about 3 s of CPU for 300 KB, and
+        // past the hook's 5 s as a tool result. `main`'s `docker exec` form
+        // did the same. Each line of 256 KiB must cost under half a second
+        // of this thread's CPU time, and every value must go.
+        let g = Gen::new(1620);
+        let wrappers = [
+            "ssh -x", "timeout -x", "docker run -x", "docker compose exec -x", "docker-compose exec -x", "docker exec -x",
+            "podman exec -x", "kubectl exec -x",
+        ];
+        for wrapper in wrappers {
+            let (mut line, mut values) = (String::new(), Vec::new());
+            while line.len() < 256 * 1024 {
+                let v = g.text(ALNUM, 12);
+                line.push_str(&format!("# {wrapper} \"mysql -p{v}\" "));
+                values.push(v);
+            }
+            let started = f_b11d_attack_cpu_seconds();
+            let out = text_of(&line).0;
+            let spent = f_b11d_attack_cpu_seconds() - started;
+            assert!(values.iter().all(|v| !out.contains(v.as_str())), "{wrapper:?}");
+            assert!(spent < 0.5, "{wrapper:?}: {spent:.3} s of CPU for {} bytes", line.len());
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_more_wrapper_words_before_the_program_go() {
+        // F-B11e1's attack round, m7: `docker` and `podman` subcommands
+        // other than `exec` and `run` before them (`docker container exec`,
+        // an alias of `docker exec`; `docker compose run`), `podman run`
+        // and `kubectl run … --` put the program after more words. The
+        // wrapper forms read the program up to 16 words after `docker`,
+        // `docker-compose`, `podman`, `kubectl`, `ssh` or `timeout`, after a
+        // word that is not a flag or after `--`, so these go too.
+        let v = made_up(1623);
+        for (input, out) in [
+            (format!("docker container exec -it db mysql -uroot -p{v}"), "docker container exec -it db mysql -uroot -p[REDACTED]"),
+            (format!("docker container run --rm mysql:8 mysql -h db -p{v}"), "docker container run --rm mysql:8 mysql -h db -p[REDACTED]"),
+            (format!("docker compose run --rm db mysql -h db -uroot -p{v} app"), "docker compose run --rm db mysql -h db -uroot -p[REDACTED] app"),
+            (format!("docker-compose run db mysqldump -p{v} app > a.sql"), "docker-compose run db mysqldump -p[REDACTED] app > a.sql"),
+            (format!("podman run --rm mysql:8 mysql -h db -p{v}"), "podman run --rm mysql:8 mysql -h db -p[REDACTED]"),
+            (format!("kubectl run -it --rm client --image=mysql:8 -- mysql -h db -p{v}"), "kubectl run -it --rm client --image=mysql:8 -- mysql -h db -p[REDACTED]"),
+            (format!("kubectl -n prod exec -it db-0 -- mysql -uroot -p{v}"), "kubectl -n prod exec -it db-0 -- mysql -uroot -p[REDACTED]"),
+            (
+                format!("ssh -i k -o A=1 -J j -p 22 -l u host sudo -u mysql mysql -p{v}"),
+                "ssh -i k -o A=1 -J j -p 22 -l u host sudo -u mysql mysql -p[REDACTED]",
+            ),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
+        }
+    }
 }
