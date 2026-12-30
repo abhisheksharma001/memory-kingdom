@@ -884,13 +884,20 @@ const RULES: &[Rule] = &[
     // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
     // start with `-` or `=` (after `user:`, nothing else can be meant), or
     // with a `\` before an ASCII punctuation character other than a quote,
-    // a `\` or `$`, as `mysql-password`'s.
+    // a `\` or `$`, as `mysql-password`'s. That made 312 NFA states (309 on
+    // `main`), so `regex` read this rule's groups with its bounded
+    // backtracker only up to 6,721-byte matches (6,786 on `main`;
+    // `secret-assignment`'s comment says why that matters). F-B11e1's fix
+    // round: the user before `:` ends at an ASCII space, tab or line break,
+    // not at any Unicode space, which saves more states than the value
+    // start added: 305, so up to 6,875 bytes. Cost: none known (a user
+    // name holding a Unicode space is now read whole).
     Rule {
         id: "curl-user-password",
         pattern: concat!(
             r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
             r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|\\"[^"\\:\n]*:(?P<e>"#, escaped_value!(), r#")\\""#,
-            r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^\s'":]*):"#,
+            r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^ \t\n\r\f\x0B'":]*):"#,
             r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^\s'"]*)))"#,
         ),
     },
@@ -1521,9 +1528,20 @@ const RULES: &[Rule] = &[
     // own, so it ends at the first match after it: the run needs no bound
     // (the attack round suggested 16 words; a bound unrolls into states).
     // Bounding it instead in `mysql-password` would have cost that rule's
-    // states (M3). 386 NFA states, so matches up to 5,433 bytes are read
-    // with the bounded backtracker (`main`'s `docker exec` form, in
-    // `mysql-password`, up to 6,743). Cost: a host or argument named `mysql…` after
+    // states (M3). Its words, flags and `NAME=value` end at an ASCII
+    // space, tab or line break, and so does a bare value, not at any
+    // Unicode space, and a path before `bin/` holds only ASCII letters,
+    // digits and `_.~/+@%${}:-`: Unicode classes cost many more states,
+    // and with them this rule had 386, so `regex` read its groups with the
+    // bounded backtracker only up to 5,433-byte matches, where `main`'s
+    // `mysql-password` (311 states) read its `docker exec` form up to
+    // 6,743, and 1 MB of 5,600-byte `docker exec … -e "…" -p…` lines cost
+    // 0.17 s of CPU against `main`'s 0.03 s (F-B11e1's fix round). Now 309
+    // states, so up to 6,786 bytes, counted with `regex-automata` 0.4.18's
+    // Thompson NFA. Costs: a value glued to `-p` runs on over a Unicode
+    // space (`-pabc` U+00A0 `def` loses `def` too), and a program whose
+    // path holds any other character before `bin/` (a letter outside
+    // ASCII, a space) stays. Cost: a host or argument named `mysql…` after
     // another flag's value, with a port or value glued to a later `-p`
     // (`ssh -l root mysql -p2222`), loses it; a program in a folder other
     // than `bin/` (`timeout 10 ./mysql -p…`) stays, so a data folder
@@ -1538,11 +1556,11 @@ const RULES: &[Rule] = &[
         id: "wrapped-mysql-password",
         pattern: concat!(
             r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
-            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+)*"#,
-            r#"(?:docker(?:-compose)?|podman|kubectl|ssh|timeout)(?:[ \t]+[^\s;&|]+)*?[ \t]+(?:[^\s;&|-][^\s;&|]*|--)[ \t]+"#,
-            r#"(?:(?:[^\s'";&|`(-][^\s'";&|`(]*/)?bin/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^ \t\n\r\f\x0B;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^ \t\n\r\f\x0B;&|]*[ \t]+)*"#,
+            r#"(?:docker(?:-compose)?|podman|kubectl|ssh|timeout)(?:[ \t]+[^ \t\n\r\f\x0B;&|]+)*?[ \t]+(?:[^ \t\n\r\f\x0B;&|-][^ \t\n\r\f\x0B;&|]*|--)[ \t]+"#,
+            r#"(?:(?:[A-Za-z0-9_.~/+@%${}:][A-Za-z0-9_.~/+@%${}:-]*/)?bin/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
-            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^ \t\n\r\f\x0B'"]*))"#,
         ),
     },
 ];
