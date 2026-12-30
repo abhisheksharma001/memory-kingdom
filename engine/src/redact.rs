@@ -6700,4 +6700,33 @@ mod tests {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_a_flag_s_path_after_a_wrapper_is_not_a_program() {
+        // A word that starts with `-` is a flag, never `mysql-password`'s
+        // program, even when it ends in a path's `/mysql`: after `ssh`,
+        // `timeout` or `docker run`, a compiler's `-I…/mysql` or
+        // `-L…/mysql` and a later `-pthread`, `-pipe` or `-pg` stay, as
+        // F-B11a's locked near miss `gcc -I/usr/include/mysql main.c
+        // -pthread -o app` stays with no wrapper (F-B11e1's corpus run
+        // found the cost in this repository's own docs, a `docker run`
+        // earlier on the line).
+        for input in [
+            "ssh build gcc -I/usr/include/mysql main.c -pthread -o app",
+            "timeout 60 gcc -I/usr/include/mysql main.c -pthread -o app",
+            "docker run --rm img gcc -I/usr/include/mysql main.c -pipe -o app",
+            "docker run --rm img cc -L/usr/lib/mysql -pg x.c",
+            "`docker run --name db img`, `gcc -I/usr/include/mysql … -pthread`",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        let v = made_up(1613);
+        for (input, out) in [
+            (format!("ssh db1 /usr/bin/mysql -uroot -p{v} app"), "ssh db1 /usr/bin/mysql -uroot -p[REDACTED] app"),
+            (format!("timeout 10 ./mysql -p{v} app"), "timeout 10 ./mysql -p[REDACTED] app"),
+            (format!("$ /opt/-x/mysql -p{v} app"), "$ /opt/-x/mysql -p[REDACTED] app"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("mysql-password", 1)]), "{input:?}");
+        }
+    }
 }
