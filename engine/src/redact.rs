@@ -1443,14 +1443,29 @@ const RULES: &[Rule] = &[
     // says why); none needs a secret name before it. Each match starts at
     // the command word before its value, and no other match of this rule
     // can start between them.
+    // F-B11e1's attack round (2026-12-31): after `ENV`, the value is the
+    // rest of the line, as the legacy form takes it (`ENV ONE TWO=
+    // THREE=world` sets `ONE` to `"TWO= THREE=world"`, Dockerfile
+    // reference, read live 2026-12-31; m4); `$env:`, `setenv`, `set` and
+    // `aws configure set` keep one word. `ENV` may also follow a written
+    // `\n`, as a command's JSON output writes a Dockerfile (RFC 8259
+    // section 7; m3), its value then ending at the next `\n`, `\"` or `"`,
+    // or in `\"…\"`. In the other forms a bare value may not start with
+    // `(`: fish's command substitution (`set -gx DB_PASS (pass show db)`)
+    // or a PowerShell expression, not a password (m1). Missed: a value on
+    // a continuation line (`ENV DB_PASS \` and the value on the next line).
     Rule {
         id: "shell-secret-setting",
         pattern: concat!(
             r#"(?:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]*=[ \t]*"#,
-            r#"|(?:(?m:^)[ \t]*ENV|(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-[-A-Za-z]+)+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
+            r#"|(?:(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-[-A-Za-z]+)+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
             r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#,
             r#"(?:[A-Za-z0-9_-]+\.)*aws_(?:secret_access_key|session_token|security_token)[ \t]+)"#,
-            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])[^\s"']*))"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=(-]|\\[!#-&(-/:-@\[\]-`{-~])[^\s"']*))"#,
+            r#"|(?m:^)[ \t]*ENV[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
+            r#"(?:"(?P<n>[^"\n]+)"|'(?P<o>[^'\n]+)'|(?P<r>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])[^\r\n]*))"#,
+            r#"|\\n[ \t]*ENV[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
+            r#"(?:\\"(?P<e>"#, escaped_value!(), r#")\\"|'(?P<g>[^'\n]+)'|(?P<y>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])(?:[^\\"\r\n]|\\[^n\r\n])*))"#,
         ),
     },
     // F-B11e1's attack round (2026-12-31): `mysql-password`'s value glued
