@@ -716,31 +716,9 @@ const RULES: &[Rule] = &[
     //   CREATE USER's `{USING|AS} PASSWORD('password')`,
     //   https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/create-user):
     //   as the value after a secret name and `=` in any letter case
-    //   (`SET PASSWORD = PASSWORD('…')`), and anywhere with the function's
-    //   name in capitals (`SET PASSWORD FOR … = PASSWORD('…')`, `USING
-    //   PASSWORD('…')`, `SELECT PASSWORD('…')`); the quoted text goes (L3).
-    //   A lower-case call elsewhere stays, as code calls one
-    //   (`Form::password('password')`, a prompt library's
-    //   `password('…')`); missed: MariaDB's `using password('…')` in lower
-    //   case.
-    // - a `_PASS` or `MYSQL_PWD` name, in capitals, with a space instead of
-    //   `=` (L8): after PowerShell's `$env:`, in any letter case, with
-    //   spaces around `=` (`$Env:<variable-name> = "<new-value>"`,
-    //   https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables);
-    //   and then a space and the value after Dockerfile's `ENV` at a line's
-    //   start (`ENV <key> <value>`, https://docs.docker.com/reference/dockerfile/),
-    //   csh's `setenv` (`setenv [name [value]]`, tcsh(1),
-    //   https://man.freebsd.org/cgi/man.cgi?query=tcsh&sektion=1), and
-    //   fish's `set` with one or more flags (`set -gx NAME VALUE`,
-    //   https://fishshell.com/docs/current/cmds/set.html). Missed: a
-    //   dotenv line's spaces around `=` (`DB_PASS = …`; python-dotenv:
-    //   "Spaces before and after keys, equal signs, and values are
-    //   ignored", https://github.com/theskumar/python-dotenv), which F-B11a
-    //   keeps as a constant in code (`FIRST_PASS = 1`, a locked near miss);
-    //   a secret-named name that is not a `_PASS` or `MYSQL_PWD` name after
-    //   `ENV`, `setenv` or `set` and a space (`ENV MYSQL_ROOT_PASSWORD …`;
-    //   its `=` forms are taken); a name not in capitals; Dockerfile's
-    //   `env` in lower case; and fish's `set` with no flag;
+    //   (`SET PASSWORD = PASSWORD('…')`); the quoted text goes (L3). With
+    //   the function's name in capitals it goes anywhere, under
+    //   `sql-password` (below).
     // - the `--password` form takes one dash too, after a space or tab (so
     //   a diff's removed line `-password …` stays, as F-B16's locked test
     //   asks), and a name whose words
@@ -754,14 +732,9 @@ const RULES: &[Rule] = &[
     //   (Go's usage, `  -password string`), the next word of prose that
     //   names the flag (`the -password option`), and the first word of a
     //   PowerShell expression (`-Password (ConvertTo-SecureString …`);
-    // - `aws configure set`, `--…` options with their values, and a secret
-    //   name, then a space and the value (F-B11c's senior review, m4: `aws
-    //   configure set varname value [--profile profile-name]`, AWS CLI
-    //   2.44.10, https://docs.aws.amazon.com/cli/latest/reference/configure/set.html);
-    //   the name may hold a profile (`profile.dev.aws_secret_access_key`).
     // - in the `--password`, `docker login -p`, `_PASS=` and `MYSQL_PWD=`
-    //   forms and those above, a bare value may start with a `\` before a
-    //   character that is not a letter or digit (`\!…`, `\$…`; POSIX: "A
+    //   forms, a bare value may start with a `\` before an ASCII
+    //   punctuation character (`\!…`, `\$…`; POSIX: "A
     //   <backslash> that is not quoted shall preserve the literal value of
     //   the following character",
     //   https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html;
@@ -769,29 +742,38 @@ const RULES: &[Rule] = &[
     //   flag; Python's argparse takes a value that starts with `-` as an
     //   option, https://docs.python.org/3/library/argparse.html; and
     //   Docker's `-p -` reads standard input), `=`, `<`, `[`, `{`, `$` or a
-    //   backtick, and a `\` before a letter, a digit or another `\` (`\n`,
-    //   `\\\"`) is not taken.
+    //   backtick, and a `\` before a letter, a digit, a space, another
+    //   `\`, a quote or any other character (`\n`, `\\\"`) is not taken.
     // Each of these matches starts at the name, flag or command word before
     // its value, and no other match of this rule can start between them.
+    // F-B11e1's other forms, which need no secret name before them (a
+    // `_PASS` or `MYSQL_PWD` name after `$env:`, `ENV`, `setenv` or `set`,
+    // `aws configure set`, and `PASSWORD('…')` in capitals), are rules of
+    // their own (`shell-secret-setting`, `sql-password`), for speed: each
+    // form makes this rule's automaton larger, and `regex` 1.13.1 reads a
+    // match's groups with its bounded backtracker only when the match is at
+    // most 2,097,152 bits / the automaton's states long (256 KiB, its
+    // default; `regex-automata` 0.4.18, `nfa/thompson/backtrack.rs`), and
+    // with the PikeVM, several times slower, when it is longer. This rule
+    // has 2,056 states on `main`, so up to 1,019 bytes; issue #247's
+    // `api_key=` lines are 1,001 bytes, and as branches here the new forms
+    // made them 1.3 times slower (D-103 allows 1.15). F-B11e1 adds 24
+    // states here (2,080, so up to 1,007 bytes; counted with
+    // `regex-automata`'s Thompson NFA for this step).
     Rule {
         id: "secret-assignment",
         pattern: concat!(
             r#"(?i)"#, secret_name!(), r#"(?:\\?["'])?[ \t]*(?:(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
-            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|\\"(?P<a>"#, escaped_value!(), r#")\\""#,
-            r#"|(?-i:N)'(?P<n>[^'\n]+)'|(?:old_)?password[ \t]*\([ \t]*(?:'(?P<o>[^'\n]+)'|"(?P<p>[^"\n]+)")"#,
+            r#"(?:(?:(?-u:(?:old_)?password)[ \t]*\([ \t]*)?(?:"(?P<s>[^"\n]+)"|(?-i:N)?'(?P<t>[^'\n]+)')|\\"(?P<a>"#, escaped_value!(), r#")\\""#,
             r#"|(?P<u>(?:[^\s"',;=>:|\\]|\\[^\s"',;]|\|(?:[^\s"',;+1-9-]|[-+1-9][^\s"',;+1-9-]|[1-9]{2}|[-+]{2}|[-+1-9]{2}[^\s"',;]))[^\s"',;]*)))"#,
             r#"|(?:(?:^|[^:A-Za-z0-9_]):|\\?["'])"#, secret_name!(), r#"(?:\\?["'])?[ \t]*=>[ \t]*"#,
             r#"(?:"(?P<b>[^"\n]+)"|'(?P<c>[^'\n]+)'|\\"(?P<d>"#, escaped_value!(), r#")\\")"#,
             r#"|(?:(?-i:(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*_PASS=)"#,
             r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
-            r#"|(?-i:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]*=[ \t]*"#,
-            r#"|(?:(?m:^)[ \t]*ENV|(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-[-A-Za-z]+)+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+)"#,
             r#"|(?:(?:^|[^A-Za-z0-9_-])--|[ \t]-)(?:[a-mo-z0-9][a-z0-9_-]*|n(?:[a-np-z0-9_-][a-z0-9_-]*)?|no[a-z0-9][a-z0-9_-]*)?passw(?:or)?d[ \t]+"#,
-            r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+"#,
-            r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#, secret_name!(), r#"[ \t]+)"#,
-            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[^\sA-Za-z0-9"'\\])[^\s"']*))"#,
+            r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+)"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])[^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
-            r#"|(?-u:\b)(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>[^'\n]+)'|"(?P<l>[^"\n]+)")"#,
             r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
             r#"|\\"(?P<g>(?:[^"\\\s]|\\[^"\\\s]|\\\\(?:[^"\\\s]|\\[^\s]))(?:[^"\\\n]|\\[^"\\\n]|\\\\(?:[^"\\\n]|\\[^\n]))*)\\")"#,
             r#"|(?-u:\b)(?:key|name)[ \t]*=[ \t]*["']"#, secret_name!(), r#"["']"#,
@@ -876,15 +858,15 @@ const RULES: &[Rule] = &[
     // live 2026-12-24).
     // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
     // start with `-` or `=` (after `user:`, nothing else can be meant), or
-    // with a `\` before a character that is not a letter, a digit or a
-    // `\`, as `mysql-password`'s.
+    // with a `\` before an ASCII punctuation character other than a quote
+    // or a `\`, as `mysql-password`'s.
     Rule {
         id: "curl-user-password",
         pattern: concat!(
             r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
             r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|\\"[^"\\:\n]*:(?P<e>"#, escaped_value!(), r#")\\""#,
             r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^\s'":]*):"#,
-            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[^\sA-Za-z0-9'"\\])[^\s'"]*)))"#,
+            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#-&(-/:-@\[\]-`{-~])[^\s'"]*)))"#,
         ),
     },
     // F-B11a: `-p` and a password with no space after `mysql…` or
@@ -929,14 +911,15 @@ const RULES: &[Rule] = &[
     // loses the port. Missed: a remote command in quotes (`ssh db1 'mysql
     // -p…'`). A bare password may now start with `-` or `=` (glued to
     // `-p`, it is the password: "there must be no space"), or with a `\`
-    // before a character that is not a letter or digit (POSIX: "A
+    // before an ASCII punctuation character other than a quote or a `\`
+    // (POSIX: "A
     // <backslash> that is not quoted shall preserve the literal value of
     // the following character",
     // https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html);
     // it still cannot start with `<`, `[`, `{`, `$` or a backtick (a
-    // placeholder, a variable, a command's output), and a `\` before a
-    // letter, a digit or another `\` (`\n`, a quote escaped twice in a
-    // JSON string or in code, `\\\"`, F-B11e2's) is not taken. Missed, on
+    // placeholder, a variable, a command's output), and a `\` before any
+    // other character (`\n`, a quote escaped twice in a JSON string or in
+    // code, `\\\"`, F-B11e2's) is not taken. Missed, on
     // `main` too (found by F-B11e1's property test): the search for `-p`
     // pairs quotes, so a stray quote on the line pairs with the quote after
     // a later command's `-p`, and the match runs on to a `-p` after that,
@@ -951,7 +934,7 @@ const RULES: &[Rule] = &[
             r#"|(?:docker[ \t]+run|ssh|timeout)(?:[ \t]+[^\s;&|]+)*?[ \t]+[^\s;&|-][^\s;&|]*[ \t]+)*"#,
             r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
-            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[^\sA-Za-z0-9'"\\])[^\s'"]*))"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#-&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
         ),
     },
     // F-B11a: a `.netrc` entry's `password` token, after `machine <name>`, or
@@ -1346,7 +1329,8 @@ const RULES: &[Rule] = &[
     // password (`ATBB…`); a token from before the prefix. Cost: a
     // placeholder of 20 or more such characters after `ATATT3x`, and a run
     // of them glued after a token, go.
-    Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}(?:(?:%3[Dd]|\\u003[Dd])[0-9A-Fa-f]{8}(?-u:\b))?" },    // F-B11e1: MySQL's current password after `REPLACE` (MySQL 8.4 ALTER
+    Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}(?:(?:%3[Dd]|\\u003[Dd])[0-9A-Fa-f]{8}(?-u:\b))?" },
+    // F-B11e1: MySQL's current password after `REPLACE` (MySQL 8.4 ALTER
     // USER, `IDENTIFIED BY 'auth_string' [REPLACE 'current_auth_string']`,
     // also after `IDENTIFIED WITH auth_plugin BY …` and `BY RANDOM
     // PASSWORD`, https://dev.mysql.com/doc/refman/8.4/en/alter-user.html;
@@ -1365,12 +1349,75 @@ const RULES: &[Rule] = &[
     // holding a doubled `''`. `SET PASSWORD FOR … = '…'`'s new password is
     // still F-B11a's stated miss of `secret-assignment`; this rule passes
     // over it to the `REPLACE` value.
+    // Also the text of the function form `PASSWORD('…')` or
+    // `OLD_PASSWORD('…')`, with the name in capitals, in single or double
+    // quotes, anywhere (MariaDB SET PASSWORD: "the literal text of the
+    // password should be given",
+    // https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/set-password;
+    // CREATE USER's `{USING|AS} PASSWORD('password')`,
+    // https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/create-user;
+    // L3): `SET PASSWORD FOR … = PASSWORD('…')`, `USING PASSWORD('…')`,
+    // `SELECT PASSWORD('…')`. After a secret name and `=` the call goes in
+    // any letter case under `secret-assignment`, so `SET PASSWORD =
+    // PASSWORD('…')` is counted under both. A lower-case call elsewhere
+    // stays, as code calls one (`Form::password('password')`, a prompt
+    // library's `password('…')`); missed: MariaDB's `using password('…')`
+    // in lower case. Not a branch of `secret-assignment`, for speed (that
+    // rule's comment says why).
     Rule {
-        id: "sql-replace-password",
+        id: "sql-password",
         pattern: concat!(
-            r#"(?i)(?-u:\b)(?:identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'[^'\n]*'|"[^"\n]*"|random[ \t\r\n]+password)"#,
+            r#"(?i)(?-u:\b)(?:(?:identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'[^'\n]*'|"[^"\n]*"|random[ \t\r\n]+password)"#,
             r#"|set[ \t\r\n]+password(?:[ \t\r\n]+for[ \t\r\n]+[^=;\n]*?)?(?:[ \t\r\n]*=[ \t\r\n]*(?:'[^'\n]*'|"[^"\n]*")|[ \t\r\n]+to[ \t\r\n]+random))"#,
             r#"[ \t\r\n]+replace[ \t\r\n]+(?:'(?P<s>[^'\s][^'\n]*)'|"(?P<t>[^"\s][^"\n]*)")"#,
+            r#"|(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>[^'\n]+)'|"(?P<l>[^"\n]+)"))"#,
+        ),
+    },
+    // F-B11e1: a secret set by a shell command, then its value, in quotes,
+    // in backslash-escaped quotes or bare, as `secret-assignment`'s flag
+    // forms read it (a bare value may not start with `-`, `=`, `<`, `[`,
+    // `{`, `$` or a backtick, and may start with a `\` before an ASCII
+    // punctuation character other than a quote or a `\`). Its forms:
+    // - a `_PASS` or `MYSQL_PWD` name, in capitals, with a space instead of
+    //   `=` (L8): after PowerShell's `$env:`, in any letter case, with
+    //   spaces around `=` (`$Env:<variable-name> = "<new-value>"`,
+    //   https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables);
+    //   and then a space and the value after Dockerfile's `ENV` at a line's
+    //   start (`ENV <key> <value>`, https://docs.docker.com/reference/dockerfile/),
+    //   csh's `setenv` (`setenv [name [value]]`, tcsh(1),
+    //   https://man.freebsd.org/cgi/man.cgi?query=tcsh&sektion=1), and
+    //   fish's `set` with one or more flags (`set -gx NAME VALUE`,
+    //   https://fishshell.com/docs/current/cmds/set.html). Missed: a
+    //   dotenv line's spaces around `=` (`DB_PASS = …`; python-dotenv:
+    //   "Spaces before and after keys, equal signs, and values are
+    //   ignored", https://github.com/theskumar/python-dotenv), which F-B11a
+    //   keeps as a constant in code (`FIRST_PASS = 1`, a locked near miss);
+    //   a secret-named name that is not a `_PASS` or `MYSQL_PWD` name after
+    //   `ENV`, `setenv` or `set` and a space (`ENV MYSQL_ROOT_PASSWORD …`;
+    //   its `=` forms are taken); a name not in capitals; Dockerfile's
+    //   `env` in lower case; and fish's `set` with no flag;
+    // - `aws configure set`, `--…` options with their values, and the name
+    //   of an AWS secret (`aws_secret_access_key`, `aws_session_token`, or
+    //   its older name `aws_security_token`, botocore's
+    //   `SharedCredentialProvider`, botocore/credentials.py at
+    //   `38c6ba6ff57c`, read with `gh api` 2026-12-30), which may hold a
+    //   profile (`profile.dev.aws_secret_access_key`), then a space and the
+    //   value (F-B11c's senior review, m4: `aws configure set varname value
+    //   [--profile profile-name]`, AWS CLI 2.44.10,
+    //   https://docs.aws.amazon.com/cli/latest/reference/configure/set.html);
+    //   other settings (`region`, `output`) stay.
+    // Not branches of `secret-assignment`, for speed (that rule's comment
+    // says why); none needs a secret name before it. Each match starts at
+    // the command word before its value, and no other match of this rule
+    // can start between them.
+    Rule {
+        id: "shell-secret-setting",
+        pattern: concat!(
+            r#"(?:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]*=[ \t]*"#,
+            r#"|(?:(?m:^)[ \t]*ENV|(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-[-A-Za-z]+)+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
+            r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#,
+            r#"(?:[A-Za-z0-9_-]+\.)*aws_(?:secret_access_key|session_token|security_token)[ \t]+)"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[!#-&(-/:-@\[\]-`{-~])[^\s"']*))"#,
         ),
     },
 ];
