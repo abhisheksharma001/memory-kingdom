@@ -6457,12 +6457,13 @@ mod tests {
             "tool -password $DB_PASS",
         ]);
         check_f_b11e1_shape(3, &exact, &near);
-        // Pinned costs (the step's known cost): a help line's type word, and
-        // the first word of a PowerShell expression, go.
+        // Pinned cost (the step's known cost): a help line's type word goes.
+        // A PowerShell expression after the flag stays, with no count (the
+        // attack round's m1).
         assert_eq!(text_of("  -password string\n    \tthe database password"), ("  -password [REDACTED]\n    \tthe database password".to_string(), vec![("secret-assignment", 1)]));
         assert_eq!(
             text_of("New-LocalUser -Name app -Password (ConvertTo-SecureString $p -AsPlainText -Force)"),
-            ("New-LocalUser -Name app -Password [REDACTED] $p -AsPlainText -Force)".to_string(), vec![("secret-assignment", 1)])
+            ("New-LocalUser -Name app -Password (ConvertTo-SecureString $p -AsPlainText -Force)".to_string(), vec![])
         );
     }
 
