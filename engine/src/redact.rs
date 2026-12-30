@@ -770,11 +770,21 @@ const RULES: &[Rule] = &[
     // most 2,097,152 bits / the automaton's states long (256 KiB, its
     // default; `regex-automata` 0.4.18, `nfa/thompson/backtrack.rs`), and
     // with the PikeVM, several times slower, when it is longer. This rule
-    // has 2,056 states on `main`, so up to 1,019 bytes; issue #247's
-    // `api_key=` lines are 1,001 bytes, and as branches here the new forms
-    // made them 1.3 times slower (D-103 allows 1.15). F-B11e1 adds 24
-    // states here (2,080, so up to 1,007 bytes; counted with
-    // `regex-automata`'s Thompson NFA for this step).
+    // has 2,056 states on `main`, so up to 1,020 bytes (2,097,152 / 2,056,
+    // rounded down; measured); issue #247's `api_key=` lines are 1,001
+    // bytes, and as branches here the new forms made them 1.3 times slower
+    // (D-103 allows 1.15). F-B11e1's first state added 24 states here
+    // (2,080, so up to 1,008 bytes), and `main`'s matches of 1,009 to 1,020
+    // bytes (a 1 KB JWT in a callback URL's `access_token=`) cost 1.5 to 2
+    // times `main` (F-B11e1's attack round, M3). Since that round the XML
+    // element form reads its two secret names in ASCII letter case only
+    // (`(?-u:…)`), which saves more states than F-B11e1 added: 2,010
+    // states, so up to 1,043 bytes (counted with `regex-automata` 0.4.18's
+    // Thompson NFA; `main`'s 1,013-byte matches now cost what 1,000-byte
+    // ones do, as a test checks). Cost: an
+    // element named with `ſ` or the Kelvin sign `K` for `s` or `k`
+    // (`<ſecret>…</ſecret>`) keeps its text; the other forms still read
+    // them, as `main`'s locked tests ask.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
@@ -797,7 +807,7 @@ const RULES: &[Rule] = &[
             r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?(?:property|prop|entry|setting|constructor-arg)[ \t\r\n]+(?:key|name)[ \t]*=[ \t]*["']"#, secret_name!(), r#"["']"#,
             r#"(?:[ \t\r\n]+(?:xdt:(?:Transform|Locator)|serializeAs|type)[ \t]*=[ \t]*(?:"[^"'\n=:<>\\-]*"|'[^"'\n=:<>\\-]*'))*?"#,
             r#"[ \t\r\n]*>\s*(?:<value>\s*)?(?P<k>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</"#,
-            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#"[ \t]*>\s*(?P<m>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#"[ \t]*>"#,
+            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?(?-u:"#, secret_name!(), r#")[ \t]*>\s*(?P<m>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?(?-u:"#, secret_name!(), r#")[ \t]*>"#,
         ),
     },
     // The module's own rule, not a vendor format (F-51.12): a name of
