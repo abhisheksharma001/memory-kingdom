@@ -1736,8 +1736,10 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
         let (mut at, mut reach) = (0, 0);
         let mut counted_to = 0;
         let variant = first_value_variant(id);
-        let (mut own, mut later): (Vec<(usize, usize)>, Vec<(usize, usize)>) = (Vec::new(), Vec::new());
-        let (mut past, mut last): (usize, Option<(usize, Option<Found>)>) = (0, None);
+        let mut own: Vec<(usize, usize)> = Vec::new();
+        let mut later: Vec<(usize, usize)> = Vec::new();
+        let mut past = 0;
+        let mut last: Option<(usize, Option<Found>)> = None;
         // `yaml-secret-block` is searched from header lines only (S1);
         // `YamlSearch` finds what its regex finds.
         let yaml = if regex.as_str() == YAML_SECRET_BLOCK { YamlSearch::get() } else { None };
