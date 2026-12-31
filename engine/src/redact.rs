@@ -7504,4 +7504,35 @@ mod tests {
             assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_3_main_s_password_flag_takes_a_value_that_starts_with_a_paren() {
+        // F-B11e1's senior review, major 2: `main` removed a bare value that
+        // starts with `(` after `--password` and after `--<words>-password`
+        // joined by `-`, in any letter case; since m1 the branch kept it as a
+        // PowerShell expression after every password flag. m1's rule applies
+        // to the flags `main` did not read (one dash, `_` or nothing between
+        // words, camel case) only.
+        let v = made_up(1635);
+        for (input, out) in [
+            (format!("mysqladmin --password ({v} status"), "mysqladmin --password [REDACTED] status"),
+            (format!("mysql --password ({v}"), "mysql --password [REDACTED]"),
+            (format!("tool --password ({v}x)"), "tool --password [REDACTED]"),
+            (format!("tool --db-password (x{v}"), "tool --db-password [REDACTED]"),
+            (format!("TOOL --DB-PASSWORD ({v}"), "TOOL --DB-PASSWORD [REDACTED]"),
+            (format!("x=\"--password ({v}\""), "x=\"--password [REDACTED]\""),
+            (format!("run(--passwd ({v}"), "run(--passwd [REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for input in [
+            format!("Set-Thing -Password (ConvertTo-SecureString {v})"),
+            format!("tool --db_password ({v}"),
+            format!("tool --adminPassword ({v}"),
+            format!("tool --dbpassword ({v}"),
+            format!("tool -passwd ({v}"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
 }
