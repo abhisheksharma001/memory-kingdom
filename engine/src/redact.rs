@@ -7373,4 +7373,39 @@ mod tests {
             assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_2_fish_s_set_that_sets_no_value_takes_none() {
+        // F-B11e1's second fix round, item 3: fish's `set` with `-e` or
+        // `--erase`, `-q` or `--query`, `-S` or `--show`, or `-n` or
+        // `--names` erases, tests or shows the names after it and sets no
+        // value (https://fishshell.com/docs/current/cmds/set.html, read live
+        // 2026-12-31), so the word after a `_PASS` name there is another
+        // name, kept, and nothing counts. Its other flags still set one.
+        let v = made_up(1632);
+        for input in [
+            "set -e DB_PASS DB_USER",
+            "set --erase DB_PASS DB_USER",
+            "set -q DB_PASS DB_USER",
+            "set --query DB_PASS DB_USER",
+            "set -S DB_PASS DB_USER",
+            "set --show DB_PASS DB_USER",
+            "set -n DB_PASS DB_USER",
+            "set --names DB_PASS DB_USER",
+            "set -ge DB_PASS DB_USER",
+            "set -g -e MYSQL_PWD DB_USER",
+            "set -qx DB_PASS DB_USER",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        for (input, out) in [
+            (format!("set -gx DB_PASS {v}"), "set -gx DB_PASS [REDACTED]"),
+            (format!("set --global --export DB_PASS {v}"), "set --global --export DB_PASS [REDACTED]"),
+            (format!("set -U MYSQL_PWD {v}"), "set -U MYSQL_PWD [REDACTED]"),
+            (format!("set -a DB_PASS {v}"), "set -a DB_PASS [REDACTED]"),
+            (format!("set --no-event -l DB_PASS {v}"), "set --no-event -l DB_PASS [REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
+        }
+    }
 }
