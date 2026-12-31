@@ -7888,4 +7888,39 @@ mod tests {
         }
         assert!(super::first_value_variant("secret-assignment").is_none());
     }
+
+    #[test]
+    fn f_b11e1_round_4_a_separator_is_not_the_value_of_a_flag_with_a_long_s_or_before_an_escaped_quote() {
+        // F-B11e1's fourth fix round, the second grammar sweep's mutation
+        // mode, finding D's other shapes: a flag word that holds `ſ` or the
+        // Kelvin sign, which `main`'s name form reads under `(?i)` as `s`
+        // and `k` (`-paſſword := '…'`), and a separator glued to an escaped
+        // quote (`--db_password :=\"…\"`, the value read was `:=\`). In
+        // both the separator was taken as the flag's value, and the
+        // password `main` removed stayed.
+        let v = made_up(1642);
+        for (input, out) in [
+            (format!("tool --db_password\t :\\\"{v}\\\" x"), "tool --db_password\t :\\\"[REDACTED]\\\" x"),
+            (format!("tool -pa\u{17f}\u{17f}word := {v} st"), "tool -pa\u{17f}\u{17f}word := [REDACTED] st"),
+            (format!("(--dbpa\u{17f}sword :\t'{v}' s"), "(--dbpa\u{17f}sword :\t'[REDACTED]' s"),
+            (format!("a\u{e9} --adminPas\u{17f}word : \\\"{v}\\\""), "a\u{e9} --adminPas\u{17f}word : \\\"[REDACTED]\\\""),
+            (format!("a\u{e9} -pas\u{17f}word ?=  '{v}' -"), "a\u{e9} -pas\u{17f}word ?=  '[REDACTED]' -"),
+            (format!("tool --\u{212a}ube-dbpa\u{17f}sword ?= \\\"{v}\\\" "), "tool --\u{212a}ube-dbpa\u{17f}sword ?= \\\"[REDACTED]\\\" "),
+            (format!("(tool --db_password :=\\\"{v}\\\")"), "(tool --db_password :=\\\"[REDACTED]\\\")"),
+            (format!("tool -Pa\u{17f}sword :\t{v} -h"), "tool -Pa\u{17f}sword :\t[REDACTED] -h"),
+            (format!("x=\"--\u{212a}ey-db_pas\u{17f}word\t:\t\"{v}\" -"), "x=\"--\u{212a}ey-db_pas\u{17f}word\t:\t\"[REDACTED]\" -"),
+            (format!("mysqladmin -db-pas\u{17f}word : '{v}' -"), "mysqladmin -db-pas\u{17f}word : '[REDACTED]' -"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        let input = format!("mysqladmin -pas\u{17f}word\t:\t\\\"{v}\\\" ");
+        let out = "mysqladmin -p[REDACTED]\t:\t\\\"[REDACTED]\\\" ".to_string();
+        assert_eq!(text_of(&input), (out, vec![("secret-assignment", 1), ("mysql-password", 1)]), "{input:?}");
+        // `main`'s own form reads a flag whose word holds `ſ` as it reads
+        // `--password`: the separator goes, as on `main`.
+        let input = format!("tool --pa\u{17f}\u{17f}word : \"{v}\"");
+        assert_eq!(text_of(&input), (format!("tool --pa\u{17f}\u{17f}word [REDACTED] \"{v}\""), vec![("secret-assignment", 1)]));
+        let input = format!("tool --db-pa\u{17f}\u{17f}word ({v}");
+        assert_eq!(text_of(&input), ("tool --db-pa\u{17f}\u{17f}word [REDACTED]".to_string(), vec![("secret-assignment", 1)]));
+    }
 }
