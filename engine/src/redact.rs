@@ -7453,4 +7453,39 @@ mod tests {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_3_main_s_exec_form_takes_a_program_at_any_path() {
+        // F-B11e1's senior review, major 1: `main`'s `docker|podman|kubectl
+        // exec` form took a program at any path, a folder outside ASCII
+        // included, and `exec -it mysql -p…` with no container word; since
+        // m6 asked a path's last folder to end in `bin` or be `.` or `..`,
+        // the branch kept those values. That form takes any path again; the
+        // new wrappers (`ssh`, `timeout`, `docker run`, the compose forms,
+        // `docker container exec`) keep m6's rule, so a data folder there is
+        // still not a program.
+        let v = made_up(1634);
+        for (input, out) in [
+            (format!("docker exec db /opt/mysql-8/mysql -uroot -p{v} app"), "docker exec db /opt/mysql-8/mysql -uroot -p[REDACTED] app"),
+            (format!("kubectl exec -it db-0 -- /opt/bitnami/mysql/mysql -uroot -p{v}"), "kubectl exec -it db-0 -- /opt/bitnami/mysql/mysql -uroot -p[REDACTED]"),
+            (format!("docker exec db ~/mysql -p{v}"), "docker exec db ~/mysql -p[REDACTED]"),
+            (format!("docker exec -it mysql -p{v}"), "docker exec -it mysql -p[REDACTED]"),
+            (format!("docker exec -it db /usr/local/mysql/mysql -p{v}"), "docker exec -it db /usr/local/mysql/mysql -p[REDACTED]"),
+            (format!("podman exec db /srv/mysql -p{v}"), "podman exec db /srv/mysql -p[REDACTED]"),
+            (format!("docker exec db tools/mysql -p{v}"), "docker exec db tools/mysql -p[REDACTED]"),
+            (format!("docker exec db /mysql -p{v}"), "docker exec db /mysql -p[REDACTED]"),
+            (format!("docker exec db /opt/\u{e9}t\u{e9}/mysql -p{v}"), "docker exec db /opt/\u{e9}t\u{e9}/mysql -p[REDACTED]"),
+            (format!("sudo docker exec -u 0 db /opt/mysql/bin/../mysql -p{v}"), "sudo docker exec -u 0 db /opt/mysql/bin/../mysql -p[REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
+        }
+        for input in [
+            "docker compose exec db find /var/lib/mysql -name '*.ibd' -print",
+            "docker-compose exec db find /var/lib/mysql -perm 600",
+            "docker container exec db find /var/lib/mysql -path '*/cache' -prune",
+            "podman run --rm img find /var/lib/mysql -print",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+    }
 }
