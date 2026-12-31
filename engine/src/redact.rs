@@ -7164,8 +7164,10 @@ mod tests {
         // the password lost that argument with a count, so the trace said
         // a secret was removed while it stayed. A value that starts with
         // `(` (a PowerShell subexpression, fish's command substitution) is
-        // not taken after a password flag or a shell setting, nor one that
-        // starts with `/` after a single-dash flag (dscl's `-passwd
+        // not taken after a password flag `main` did not read (one dash, `_`
+        // or nothing between words, camel case; after `main`'s `--password`
+        // it goes, as on `main`: the senior review's major 2) or a shell
+        // setting, nor one that starts with `/` after a single-dash flag (dscl's `-passwd
         // user_path [old_password | new_password]`, a record's path). They
         // stay with no count; the password after them stays too, as on
         // `main`. A quoted value, and a two-dash flag's path, still go.
@@ -7174,7 +7176,6 @@ mod tests {
         let v = made_up(1624);
         for input in [
             format!("New-LocalUser -Name app -Password (ConvertTo-SecureString '{v}' -AsPlainText -Force)"),
-            format!("tool --password (get-secret {v})"),
             format!("dscl . -passwd /Local/Default/app OldPw1x {v}"),
             format!("set -gx DB_PASS (pass show db/{v})"),
             format!("tool -password /{v}"),
@@ -7188,6 +7189,8 @@ mod tests {
         ] {
             assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
         }
+        let input = format!("tool --password (get-secret {v})");
+        assert_eq!(text_of(&input), (format!("tool --password [REDACTED] {v})"), vec![("secret-assignment", 1)]), "{input:?}");
         // Stated cost: an argument before the password still goes with a
         // count, and the password stays (macOS `networksetup
         // -setpppoepassword service password`).
