@@ -7931,4 +7931,26 @@ mod tests {
         let input = format!("tool --db-pa\u{17f}\u{17f}word ({v}");
         assert_eq!(text_of(&input), ("tool --db-pa\u{17f}\u{17f}word [REDACTED]".to_string(), vec![("secret-assignment", 1)]));
     }
+
+    #[test]
+    fn f_b11e1_round_4_a_first_value_that_starts_with_a_unicode_space_hides_no_later_password() {
+        // F-B11e1's fourth fix round, the second grammar sweep's pair mode:
+        // `wrapped-mysql-password`'s bare value ends at an ASCII space only,
+        // so it may start with another Unicode space (`-p` and a no-break
+        // space), which `main`'s `\s` did not take; as in finding C, taking
+        // it hid a later password of the same command that `main` removed.
+        let v = made_up(1643);
+        for (input, out) in [
+            (format!("docker exec db mysql -p\u{a0}x -p{v}"), "docker exec db mysql -p[REDACTED] -p[REDACTED]".to_string()),
+            (format!("docker exec -it db mysql -p\u{2003}x -h db -p'{v}' app"), "docker exec -it db mysql -p[REDACTED] -h db -p'[REDACTED]' app".to_string()),
+            (format!("ssh db1 mysql -p\u{3000}x -p\"{v}\""), "ssh db1 mysql -p[REDACTED] -p\"[REDACTED]\"".to_string()),
+            (
+                format!("sudo docker exec -it $HOME/bin/mysql.exe -p\u{a0}x --defaults-file=/etc/my.cnf -p{v} < dump.sql"),
+                "sudo docker exec -it $HOME/bin/mysql.exe -p[REDACTED] --defaults-file=/etc/my.cnf -p[REDACTED] < dump.sql".to_string(),
+            ),
+            (format!("kubectl exec db -- mariadb -p\u{2028}x -p{v}"), "kubectl exec db -- mariadb -p[REDACTED] -p[REDACTED]".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (out, vec![("wrapped-mysql-password", 2)]), "{input:?}");
+        }
+    }
 }
