@@ -1601,7 +1601,11 @@ const RULES: &[Rule] = &[
     // tail of its run of words, so it costs no class of its own, and each
     // word is read lazily, so the program after a `/` inside a word is
     // tried before the rest of the line (read whole first, a path word
-    // cost 2.9 times a bare `mysql` on a long line; third fix round). Costs: a
+    // cost 2.9 times a bare `mysql` on a long line; third fix round), and
+    // so is each run of blanks, so the program after two blanks is tried
+    // before it is read as one more word (read whole first, the match went
+    // on to a later `mysql…` word and its `-p`, and the value stayed; the
+    // senior review r2, finding A). Costs: a
     // value glued to `-p` runs on over a Unicode space (`-pabc` U+00A0
     // `def` loses `def` too); outside the `exec` form, a program whose path
     // holds any other character before its last `/` (a letter outside
@@ -1634,7 +1638,7 @@ const RULES: &[Rule] = &[
         pattern: concat!(
             r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
             r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^ \t\n\r\f\x0B;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^ \t\n\r\f\x0B;&|]*[ \t]+)*"#,
-            r#"(?:docker|podman|kubectl|ssh|timeout)(?:[ \t]+exec(?:[ \t]+[^ \t\n\r\f\x0B;&|]*?)*?[ \t/]"#,
+            r#"(?:docker|podman|kubectl|ssh|timeout)(?:[ \t]+exec(?:[ \t]+?[^ \t\n\r\f\x0B;&|]*?)*?[ \t/]"#,
             r#"|(?:-compose)?(?:[ \t]+[^ \t\n\r\f\x0B;&|]+)*?[ \t]+(?:[!-%'-,.-:<-{}~][!-%'-:<-{}~]*|--)[ \t]+"#,
             r#"(?:(?:[A-Za-z0-9_.~/+@%${}:][A-Za-z0-9_.~/+@%${}:-]*)?(?:bin|\.)/)?)(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
