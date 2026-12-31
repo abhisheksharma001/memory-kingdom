@@ -1462,7 +1462,11 @@ const RULES: &[Rule] = &[
     //   csh's `setenv` (`setenv [name [value]]`, tcsh(1),
     //   https://man.freebsd.org/cgi/man.cgi?query=tcsh&sektion=1), and
     //   fish's `set` with one or more flags (`set -gx NAME VALUE`,
-    //   https://fishshell.com/docs/current/cmds/set.html). Missed: a
+    //   https://fishshell.com/docs/current/cmds/set.html), none of them
+    //   `-e`, `--erase`, `-q`, `--query`, `-S`, `--show`, `-n` or
+    //   `--names`, alone or in a cluster (`-ge`), which erase, test or show
+    //   names and set no value (the same page, read live 2026-12-31;
+    //   F-B11e1's second fix round, item 3). Missed: a
     //   dotenv line's spaces around `=` (`DB_PASS = …`; python-dotenv:
     //   "Spaces before and after keys, equal signs, and values are
     //   ignored", https://github.com/theskumar/python-dotenv), which F-B11a
@@ -1500,7 +1504,7 @@ const RULES: &[Rule] = &[
         id: "shell-secret-setting",
         pattern: concat!(
             r#"(?:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]*=[ \t]*"#,
-            r#"|(?:(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-[-A-Za-z]+)+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
+            r#"|(?:(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-(?:[A-RT-Za-df-mo-pr-z]+|-(?:[a-df-mo-prt-z]|ex|no)[-A-Za-z]*))+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
             r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#,
             r#"(?:[A-Za-z0-9_-]+\.)*aws_(?:secret_access_key|session_token|security_token)[ \t]+)"#,
             r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=(-]|\\[!#%&(-/:-@\[\]-`{-~])[^\s"']*))"#,
