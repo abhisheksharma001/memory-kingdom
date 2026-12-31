@@ -1924,31 +1924,39 @@ impl<'r> Found<'r> {
 /// path). After a flag `main` read (`--password`, `--passwd`, or words of
 /// ASCII letters and digits joined by `-` before either, in any letter
 /// case: `--db-password`), a value that starts with `(` goes, as on
-/// `main` (F-B11e1's senior review, major 2). `main` read those words
-/// under `(?i)`, so a word may also hold `ſ` (U+017F) or the Kelvin sign
-/// (U+212A), the only characters outside ASCII that `(?i)[a-z0-9]` takes
-/// in `regex` 1.13.1 (the senior review r2, finding B). The other forms that share
-/// the value (`NAME_PASS=`, `MYSQL_PWD=`, `docker login -p`) do not end
-/// in a password word, and keep theirs. Cost: a password that starts with
-/// `/` after a single-dash flag stays. After a flag `main` did not read,
-/// a value that is only a separator (`:`, `:=`, `?=`, `+=`; `-password :
-/// '…'`) is not the flag's either: the search goes on from inside the
-/// match, and `main`'s name form reads the separator and the value after
-/// it (the senior review r2, finding D).
+/// `main` (F-B11e1's senior review, major 2). The other forms that share
+/// the value (`NAME_PASS=`, `MYSQL_PWD=`, `docker login -p`) do not end in
+/// a password word, and keep theirs. Cost: a password that starts with `/`
+/// after a single-dash flag stays. After a flag `main` did not read, a
+/// value that is only a separator (`:`, `:=`, `?=`, `+=`), or one glued to
+/// the `\` of an escaped quote (`:=\"…\"`), is not the flag's either: the
+/// search goes on from inside the match, and `main`'s name form reads the
+/// separator and the value after it (the senior review r2, finding D).
+/// `main` read its words under `(?i)`, so `ſ` (U+017F) reads as `s` and
+/// the Kelvin sign (U+212A) as `k`, the only characters outside ASCII
+/// that `(?i)[a-z0-9]` takes in `regex` 1.13.1; the flag is read that way
+/// here too (finding B, and the fourth fix round's sweep).
 fn not_a_flag_s_password(before: &str, value: &str) -> bool {
     let flag = before.trim_matches([' ', '\t']);
-    let name = flag.to_ascii_lowercase();
+    let name: String = flag
+        .chars()
+        .map(|c| match c {
+            '\u{17f}' => 's',
+            '\u{212a}' => 'k',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect();
     if !(name.ends_with("password") || name.ends_with("passwd")) {
         return false;
     }
-    let mains = flag.trim_start_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).strip_prefix("--").is_some_and(|words| {
+    let mains = name.trim_start_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).strip_prefix("--").is_some_and(|words| {
         let mut words = words.rsplit('-');
-        words.next().is_some_and(|last| last.eq_ignore_ascii_case("password") || last.eq_ignore_ascii_case("passwd"))
-            && words.all(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '\u{17f}' || c == '\u{212a}'))
+        words.next().is_some_and(|last| last == "password" || last == "passwd")
+            && words.all(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_alphanumeric()))
     });
     (value.starts_with('(') && !mains)
         || (value.starts_with('/') && flag.starts_with('-') && !flag.starts_with("--"))
-        || (!mains && matches!(value, ":" | ":=" | "?=" | "+="))
+        || (!mains && matches!(value.strip_suffix('\\').unwrap_or(value), ":" | ":=" | "?=" | "+="))
 }
 
 /// Whether `value` is made only of Laravel validation rules joined by `|`
