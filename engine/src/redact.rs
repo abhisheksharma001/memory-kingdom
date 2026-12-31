@@ -4574,9 +4574,26 @@ mod tests {
     /// next search at a match's secret (F-51.3b), reading every named group,
     /// as in F-B11a's property test.
     fn redact_without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
+        // F-B11e1's senior review r2, finding C: after a bare value that
+        // `main`'s first character would not take (`-`, `=`, a `\`), these
+        // rules read the rest of the command again from the match's start
+        // with `main`'s first character, as `main` did; the later secret
+        // goes, and is counted unless one of the rule's own matches took
+        // it. As on `main`, no such search starts before the last secret
+        // it found.
+        const MAIN_STARTS: [(&str, &str, &str); 3] = [
+            ("curl-user-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+            ("mysql-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+            ("wrapped-mysql-password", r#"(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^ \t\n\r\f\x0B'"<\[{$\\`=-]"#),
+        ];
         let (mut counts, mut spans) = (Vec::new(), Vec::new());
         for (id, regex) in rules {
             let (mut found, mut at, mut reach, mut counted_to) = (0, 0, 0, 0);
+            let variant = MAIN_STARTS.iter().find(|(rule, ..)| rule == id).map(|(_, new, old)| {
+                assert_eq!(regex.as_str().matches(new).count(), 1, "{id}");
+                regex::Regex::new(&regex.as_str().replacen(new, old, 1)).expect("compiles")
+            });
+            let (mut own, mut later, mut past) = (Vec::new(), Vec::new(), 0);
             while let Some(caps) = regex.captures_at(text, at) {
                 let whole = caps.get(0).expect("group 0 is the match");
                 let secret = regex.capture_names().flatten().find_map(|name| caps.name(name)).unwrap_or(whole);
@@ -4585,9 +4602,25 @@ mod tests {
                     found += 1;
                     counted_to = secret.end();
                 }
+                if let Some(variant) = &variant {
+                    own.push((secret.start(), secret.end()));
+                    if caps.name("u") == Some(secret) && text[secret.start()..].starts_with(['-', '=', '\\']) && whole.start() >= past {
+                        if let Some(other) = variant.captures_at(text, whole.start()) {
+                            let other_secret = variant.capture_names().flatten().find_map(|name| other.name(name)).expect("a secret");
+                            if other.get(0).expect("group 0 is the match").start() == whole.start() && other_secret.start() >= secret.end() {
+                                spans.push((other_secret.start(), other_secret.end()));
+                                later.push((other_secret.start(), other_secret.end()));
+                                past = other_secret.start();
+                            }
+                        }
+                    }
+                }
                 reach = reach.max(whole.end());
                 at = (whole.start() + 1).max(reach.saturating_sub(super::RESCAN_BYTES));
             }
+            later.sort_unstable();
+            later.dedup();
+            found += later.iter().filter(|(start, end)| !own.iter().any(|(from, to)| from < end && start < to)).count();
             if found > 0 {
                 counts.push((*id, found));
             }
