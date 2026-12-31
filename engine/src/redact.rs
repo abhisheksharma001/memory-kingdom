@@ -7569,4 +7569,56 @@ mod tests {
             assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_3_main_s_exec_form_at_a_path_costs_what_a_bare_program_does() {
+        // F-B11e1's third fix round: with `main`'s `docker exec` form back
+        // at any path, a run of words read each word whole before the
+        // program after it was tried, so a path word (`/opt/mysql-8/mysql`)
+        // sent the bounded backtracker over the rest of a long line before
+        // it came back for the `/` inside the word: 1 MB of 5,600-byte
+        // `docker exec db /opt/mysql-8/mysql … -p…` lines cost 0.09 s of
+        // CPU in process against 0.04 s on `main` and with a bare `mysql`
+        // (1.15 times `main` for the whole program, at D-103's limit). As
+        // `f_b11e1_attack_main_s_docker_exec_and_curl_shapes_a_little_longer_cost_what_shorter_ones_do`
+        // does, each line is one match of the rule's own regex, and a
+        // megabyte of the path's lines must cost under 1.3 times a megabyte
+        // of the bare program's lines of the same length, per byte (the
+        // median of 7 runs of this thread's CPU time).
+        let g = Gen::new(1637);
+        let rules = compile(RULES).expect("the rules compile");
+        let regex = rules.iter().find(|(rule, _)| *rule == "wrapped-mysql-password").map(|(_, regex)| regex).expect("listed");
+        let lines = |make: &dyn Fn() -> String| (0..).map(|_| make()).scan(0, |size, line| (*size < 1_000_000).then(|| { *size += line.len(); line })).collect::<Vec<_>>();
+        let docker = |n: usize, program: &str| {
+            lines(&|| {
+                let (head, tail) = (format!("docker exec db {program} -u root -e \"INSERT INTO t VALUES ("), format!(")\" -p{}", g.text(ALNUM, 16)));
+                let mut values = String::new();
+                while values.len() < n - head.len() - tail.len() {
+                    values.push_str(&format!("{},", g.text("123456789", 6)));
+                }
+                values.truncate(n - head.len() - tail.len());
+                format!("{head}{values}{tail}")
+            })
+        };
+        let cost = |lines: &[String]| {
+            let mut runs: Vec<f64> = (0..7)
+                .map(|_| {
+                    let started = f_b11d_attack_cpu_seconds();
+                    for line in lines {
+                        assert_eq!(regex.captures(line).map(|caps| caps.get(0).expect("whole").len()), Some(line.len()));
+                    }
+                    f_b11d_attack_cpu_seconds() - started
+                })
+                .collect();
+            runs.sort_by(f64::total_cmp);
+            runs[3] / lines.iter().map(String::len).sum::<usize>() as f64
+        };
+        for n in [5_600, 6_700] {
+            for path in ["/opt/mysql-8/mysql", "/usr/local/mysql/bin/mysql"] {
+                let ratio = cost(&docker(n, path)) / cost(&docker(n, "mysql"));
+                eprintln!("{path}, {n} bytes: {ratio:.2}");
+                assert!(ratio < 1.3, "{path}, {n} bytes: {ratio:.2} times the CPU per byte");
+            }
+        }
+    }
 }
