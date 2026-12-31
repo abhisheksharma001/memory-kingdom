@@ -4659,7 +4659,8 @@ mod tests {
     /// as in F-B11a's property test.
     fn redact_without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
         // F-B11e1's senior review r2, finding C: after a bare value that
-        // `main`'s first character would not take (`-`, `=`, a `\`), these
+        // `main`'s first character would not take (`-`, `=`, a `\`, or,
+        // in `wrapped-mysql-password`, a space outside ASCII), these
         // rules read the rest of the command again from the match's start
         // with `main`'s first character, as `main` did; the later secret
         // goes, and is counted unless one of the rule's own matches took
@@ -4668,7 +4669,7 @@ mod tests {
         const MAIN_STARTS: [(&str, &str, &str); 3] = [
             ("curl-user-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
             ("mysql-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
-            ("wrapped-mysql-password", r#"(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^ \t\n\r\f\x0B'"<\[{$\\`=-]"#),
+            ("wrapped-mysql-password", r#"(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
         ];
         let (mut counts, mut spans) = (Vec::new(), Vec::new());
         for (id, regex) in rules {
@@ -4688,7 +4689,7 @@ mod tests {
                 }
                 if let Some(variant) = &variant {
                     own.push((secret.start(), secret.end()));
-                    if caps.name("u") == Some(secret) && text[secret.start()..].starts_with(['-', '=', '\\']) && whole.start() >= past {
+                    if caps.name("u") == Some(secret) && text[secret.start()..].starts_with(|c: char| matches!(c, '-' | '=' | '\\') || c.is_whitespace()) && whole.start() >= past {
                         if let Some(other) = variant.captures_at(text, whole.start()) {
                             let other_secret = variant.capture_names().flatten().find_map(|name| other.name(name)).expect("a secret");
                             if other.get(0).expect("group 0 is the match").start() == whole.start() && other_secret.start() >= secret.end() {
