@@ -7339,4 +7339,34 @@ mod tests {
             assert!(ratio < 1.3, "{id}, {what}: {ratio:.2} times the CPU per byte");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_2_a_program_in_this_or_a_parent_folder_after_a_wrapper() {
+        // F-B11e1's second fix round, item 1: `main`'s `docker|podman|kubectl
+        // exec` form took a program at any path, so `docker exec db ./mysql
+        // -p…` lost its value on `main`, and kept it once m6 asked a path's
+        // last folder to be `bin/`. A path whose last folder is `.` or `..`
+        // (or ends in `bin`) is a program's, in every wrapper form; m6's data
+        // folders still are not.
+        let v = made_up(1631);
+        for (input, out) in [
+            (format!("docker exec db ./mysql -uroot -p{v} app"), "docker exec db ./mysql -uroot -p[REDACTED] app"),
+            (format!("kubectl exec -it db-0 -- ./mysql -uroot -p{v}"), "kubectl exec -it db-0 -- ./mysql -uroot -p[REDACTED]"),
+            (format!("ssh db1 ./mysqldump -uroot -p{v} app"), "ssh db1 ./mysqldump -uroot -p[REDACTED] app"),
+            (format!("podman exec db ../mysql -p{v}"), "podman exec db ../mysql -p[REDACTED]"),
+            (format!("timeout 10 ../../mysql -p{v} app"), "timeout 10 ../../mysql -p[REDACTED] app"),
+            (format!("docker-compose exec db ./bin/mysql -p{v}"), "docker-compose exec db ./bin/mysql -p[REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
+        }
+        for input in [
+            "ssh db1 find /var/lib/mysql -name '*.ibd' -print",
+            "timeout 60 find /var/lib/mysql -perm 600 -type f",
+            "docker run --rm -v data:/var/lib/mysql alpine find /var/lib/mysql -path '*/cache' -prune",
+            "ssh db1 find ./data/mysql -name '*.ibd' -print",
+            "ssh build gcc -I/usr/include/mysql main.c -pthread",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+    }
 }
