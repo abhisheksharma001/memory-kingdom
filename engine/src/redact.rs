@@ -71,16 +71,27 @@
 //! missed (MariaDB's `password('…')` in lower case outside a `password =`
 //! value, a dotenv line's spaces around `=` after a `_PASS` name, a
 //! secret-named name other than a `_PASS` or `MYSQL_PWD` name after
-//! Dockerfile's `ENV`, csh's `setenv` or fish's `set` and a space, a remote
-//! command in quotes after `ssh`, a bare password that starts with `<`,
-//! `[`, `{`, `$`, a backtick or a `\` before a letter, a digit, another
-//! `\` or a character outside ASCII, or, after a password flag, `docker
-//! login -p` or a shell's setting of a secret, with `-` or `=`, an `aws
-//! configure set` value under a name that is not an AWS secret's, a MySQL
-//! `REPLACE` value holding a doubled `''`, `SET PASSWORD FOR … = '…'`'s
-//! new password, and a later `mysql` command's password when a stray quote
+//! Dockerfile's `ENV`, csh's `setenv` or fish's `set` and a space, a
+//! Dockerfile `ENV` value on a continuation line, a remote command in
+//! quotes after `ssh`, `mysql` behind a wrapper not listed in
+//! `wrapped-mysql-password`'s comment (`nice`, `flock`, `xargs`, `gcloud
+//! compute ssh`), a bare password that starts with `<`, `[`, `{`, `$`, a backtick or a `\`
+//! before a letter, a digit, a `$`, another `\` or a character outside
+//! ASCII, or, after a password flag, `docker login -p` or a shell's
+//! setting of a secret, with `-` or `=`, or, after a password flag or a
+//! shell's setting of a secret, with `(`, or, after a single-dash password
+//! flag, with `/`, an `aws configure set` value under a name that is not
+//! an AWS secret's, a MySQL `REPLACE` value holding a doubled `''`, the
+//! part after a `\'` of an `IDENTIFIED BY` value (`secret-assignment`'s,
+//! which ends at the first quote), `SET PASSWORD FOR … = '…'`'s new
+//! password, and a later `mysql` command's password when a stray quote
 //! between it and an earlier `mysql` command on the line pairs with the
-//! quote after its `-p`; `main` stores all of these too), and a secret
+//! quote after its `-p`; `main` stores all of these too), `mysql` behind a
+//! wrapper at a path that does not end in `bin/` (`./mysql`) or that holds
+//! a character other than ASCII letters, digits and `_.~/+@%${}:-` before
+//! it, and the text of an XML element named with `ſ` or the Kelvin sign
+//! `K` for `s` or `k` (`<ſecret>…</ſecret>`; `main` takes both, the first
+//! after `docker exec`; F-B11e1's attack round, m6 and M3), and a secret
 //! glued inside an earlier match of the same rule that starts more than
 //! `RESCAN_BYTES` (1,024) bytes before that match's end. Personal data (names, email addresses) is not touched
 //! at all.
@@ -102,14 +113,15 @@
 //! the same run, from that `sk-` on, counted as a key (`openai-key`;
 //! F-B11d's attack round, O1). Since F-B11e1, a single-dash or joined
 //! password flag's next word goes (a Go help line's type word,
-//! `  -password string`, the next word of prose naming the flag, the
-//! first word of PowerShell's `-Password (ConvertTo-SecureString …)`, the
-//! word after `-p` glued to a value that ends in `password`, as in
-//! `mysql -ppassword app`), and after `docker run`, `ssh` or `timeout` a
-//! host named `mysql…` after another flag's value loses a port glued to
-//! `-p` (`ssh -l root mysql -p2222`), as an argument named `mysql…` or a
-//! path ending in one loses a value glued to a later `-p` in the same
-//! command (`ssh db1 ls /var/lib/mysql -pX`). The counts are per rule and can
+//! `  -password string`, the next word of prose naming the flag, a macOS
+//! `networksetup -setpppoepassword` service's name, a quoted variable
+//! (`-password "pass:${PW}"`, as `--password "$PW"` on `main`), the word
+//! after `-p` glued to a value that ends in `password` or `passwd`, as in
+//! `mysql -ppassword app`), and after a wrapper (`wrapped-mysql-password`:
+//! `docker`, `docker-compose`, `podman`, `kubectl`, `ssh`, `timeout`) a
+//! host or argument named `mysql…`, or a path ending in `bin/mysql…`,
+//! after another flag's value loses a port or value glued to a later `-p`
+//! in the same command (`ssh -l root mysql -p2222`). The counts are per rule and can
 //! overlap: one secret can be counted under more than one rule (an
 //! Atlassian token after `export JIRA_API_TOKEN=` under
 //! `atlassian-api-token` and `secret-assignment`, a legacy key after
@@ -737,12 +749,18 @@ const RULES: &[Rule] = &[
     //   `_`, is still a switch (`--no-password`, `--nopassword`,
     //   `--noPassword`); cost, as for `--password`: a help line's type word
     //   (Go's usage, `  -password string`), the next word of prose that
-    //   names the flag (`the -password option`), the first word of a
-    //   PowerShell expression (`-Password (ConvertTo-SecureString …`), and,
+    //   names the flag (`the -password option`), a first argument that is
+    //   not the password (`networksetup -setpppoepassword <service>
+    //   <password>` loses the service's name), a quoted variable
+    //   (`-password "pass:${PW}"`, as `--password "$PW"` on `main`), and,
     //   as a name may join its words with nothing, the next word after a
     //   word glued to a single dash that ends in `password` or `passwd`
     //   (`mysql -ppassword app` loses `app` too; prose in this repository's
-    //   docs, F-B11e1's corpus run);
+    //   docs, F-B11e1's corpus run); a value that starts with `(` (a
+    //   PowerShell expression, `-Password (ConvertTo-SecureString …)`), or
+    //   with `/` after a single dash (dscl's `-passwd <user_path>`), is kept
+    //   with no count (`not_a_flag_s_password`; F-B11e1's attack round,
+    //   m1);
     // - in the `--password`, `docker login -p`, `_PASS=` and `MYSQL_PWD=`
     //   forms, a bare value may start with a `\` before an ASCII
     //   punctuation character other than `$` (`\!…`, `\&…`; POSIX: "A
