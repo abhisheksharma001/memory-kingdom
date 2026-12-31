@@ -7632,4 +7632,30 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn f_b11e1_round_4_two_blanks_before_main_s_exec_program_hide_no_value() {
+        // F-B11e1's senior review r2, finding A: in `main`'s `docker|podman|
+        // kubectl exec` form, two blanks or tabs before the program let the
+        // run of words take the first blank with its word and read the
+        // program as one more word, so the match went on to a later
+        // `mysql…` or `mariadb…` word with a later `-p` and the value
+        // stayed. `main`'s form takes every blank before the program; the
+        // value goes, as on `main`, and the later decoy is left as `main`
+        // leaves it.
+        let v = made_up(1638);
+        let one = vec![("wrapped-mysql-password", 1)];
+        for (input, out, counts) in [
+            (format!("docker exec db  mysql -p{v} --datadir /var/lib/mysql -perm"), "docker exec db  mysql -p[REDACTED] --datadir /var/lib/mysql -perm", one.clone()),
+            (format!("docker exec db  mysql -uroot -p{v} -e 'source /srv/x' /opt/mysql -pXX"), "docker exec db  mysql -uroot -p[REDACTED] -e 'source /srv/x' /opt/mysql -pXX", one.clone()),
+            (format!("docker exec -it db  mysqldump -uroot -p{v} app > /backup/mysql -print"), "docker exec -it db  mysqldump -uroot -p[REDACTED] app > /backup/mysql -p[REDACTED]", vec![("mysql-password", 1), ("wrapped-mysql-password", 1)]),
+            (format!("kubectl exec -it db-0 --  mysql -p{v} -e x /srv/mysql -pX"), "kubectl exec -it db-0 --  mysql -p[REDACTED] -e x /srv/mysql -pX", one.clone()),
+            (format!("docker exec db  mysql -p{v} then mysqladmin -pK"), "docker exec db  mysql -p[REDACTED] then mysqladmin -pK", one.clone()),
+            (format!("docker exec  mysql -p{v}/mariadb -pK"), "docker exec  mysql -p[REDACTED] -pK", one.clone()),
+            (format!("podman exec db \t mysql -p{v} -e x /srv/mysql -pX"), "podman exec db \t mysql -p[REDACTED] -e x /srv/mysql -pX", one.clone()),
+            (format!("docker exec db\t\tmysql -p{v} -e x /srv/mysql -pX"), "docker exec db\t\tmysql -p[REDACTED] -e x /srv/mysql -pX", one.clone()),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), counts), "{input:?}");
+        }
+    }
 }
