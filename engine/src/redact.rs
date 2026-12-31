@@ -7053,9 +7053,10 @@ mod tests {
         // other than `exec` and `run` before them (`docker container exec`,
         // an alias of `docker exec`; `docker compose run`), `podman run`
         // and `kubectl run … --` put the program after more words. The
-        // wrapper forms read the program up to 16 words after `docker`,
-        // `docker-compose`, `podman`, `kubectl`, `ssh` or `timeout`, after a
-        // word that is not a flag or after `--`, so these go too.
+        // wrapper forms read the program after any number of words after
+        // `docker`, `docker-compose`, `podman`, `kubectl`, `ssh` or
+        // `timeout`, after a word that is not a flag or after `--`, so these
+        // go too.
         let v = made_up(1623);
         for (input, out) in [
             (format!("docker container exec -it db mysql -uroot -p{v}"), "docker container exec -it db mysql -uroot -p[REDACTED]"),
