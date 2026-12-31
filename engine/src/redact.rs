@@ -1539,7 +1539,10 @@ const RULES: &[Rule] = &[
     // `podman`, `kubectl`, `ssh` or `timeout`, any words, a word that is
     // not a flag (the container, image, service, pod, destination or
     // duration) or `--`, then the program, whose path's last folder, if
-    // any, ends in `bin` or is `.` or `..`. Each source read live on 2026-12-30 or 2026-12-31: `docker
+    // any, ends in `bin` or is `.` or `..`; or, as `main`'s `mysql-password`
+    // read it, `docker`, `podman` or `kubectl`, `exec`, any words and the
+    // program at any path (F-B11e1's third fix round, the senior review's
+    // major 1). Each source read live on 2026-12-30 or 2026-12-31: `docker
     // container exec [OPTIONS] CONTAINER COMMAND [ARG...]`, alias `docker
     // exec`, https://docs.docker.com/reference/cli/docker/container/exec/;
     // `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`,
@@ -1570,27 +1573,39 @@ const RULES: &[Rule] = &[
     // Bounding it instead in `mysql-password` would have cost that rule's
     // states (M3). Its words, flags and `NAME=value` end at an ASCII
     // space, tab or line break, and so does a bare value, not at any
-    // Unicode space, and a path before the program holds only ASCII letters,
-    // digits and `_.~/+@%${}:-`: Unicode classes cost many more states,
+    // Unicode space; outside the `exec` form a path before the program
+    // holds only ASCII letters, digits and `_.~/+@%${}:-`, and the word
+    // before the program only printable ASCII: Unicode classes cost many
+    // more states,
     // and with them this rule had 386, so `regex` read its groups with the
     // bounded backtracker only up to 5,433-byte matches, where `main`'s
     // `mysql-password` (311 states) read its `docker exec` form up to
     // 6,743, and 1 MB of 5,600-byte `docker exec … -e "…" -p…` lines cost
-    // 0.17 s of CPU against `main`'s 0.03 s (F-B11e1's fix round). Now 308
-    // states, so up to 6,808 bytes, counted with `regex-automata` 0.4.18's
-    // Thompson NFA. Costs: a value glued to `-p` runs on over a Unicode
-    // space (`-pabc` U+00A0 `def` loses `def` too), and a program whose
-    // path holds any other character before its last `/` (a letter outside
-    // ASCII, a space) stays. Cost: a host or argument named `mysql…` after
+    // 0.17 s of CPU against `main`'s 0.03 s (F-B11e1's fix round). Now 309
+    // states, so up to 6,786 bytes (`main`'s up to 6,743), counted with
+    // `regex-automata` 0.4.18's Thompson NFA; the `exec` form's path is the
+    // tail of its run of words, so it costs no class of its own. Costs: a
+    // value glued to `-p` runs on over a Unicode space (`-pabc` U+00A0
+    // `def` loses `def` too); outside the `exec` form, a program whose path
+    // holds any other character before its last `/` (a letter outside
+    // ASCII, a space) stays, and so does one after a container, host,
+    // image or duration word that holds a character outside printable
+    // ASCII (`ssh dé1 mysql -p…`). Cost: a host or argument named `mysql…` after
     // another flag's value, with a port or value glued to a later `-p`
-    // (`ssh -l root mysql -p2222`), loses it. A path before the program
-    // is one whose last folder ends in `bin` or is `.` or `..` (`/usr/bin/`,
-    // `./`, `../`; `main`'s `docker exec` form took any path, second fix
-    // round, item 1), so a data folder (`ssh db1 find /var/lib/mysql …
-    // -print`) is not read as one (m6); cost: a program in another folder
-    // (`timeout 10 /opt/mysql-8/mysql -p…`) stays, and a folder named
-    // `mysql…` given as `./mysql` (`ssh db1 find ./mysql -perm 600`) loses
-    // the letters after a later `-p`, as on `main` after `docker exec`.
+    // (`ssh -l root mysql -p2222`), loses it. Outside the `exec` form, a
+    // path before the program is one whose last folder ends in `bin` or is
+    // `.` or `..` (`/usr/bin/`, `./`, `../`; second fix round, item 1), so a
+    // data folder (`ssh db1 find /var/lib/mysql … -print`) is not read as
+    // one (m6); cost: a program in another folder (`timeout 10
+    // /opt/mysql-8/mysql -p…`) stays, and a folder named `mysql…` given as
+    // `./mysql` (`ssh db1 find ./mysql -perm 600`) loses the letters after
+    // a later `-p`. After `docker|podman|kubectl exec`, as on `main`, any
+    // path is a program's (`/opt/mysql-8/mysql`, `~/mysql`, a folder
+    // outside ASCII), so a data folder there (`docker exec db find
+    // /var/lib/mysql -print`) loses the letters after `-p`, `main`'s cost;
+    // so does one after `ssh exec` or `timeout exec`, which share the form
+    // for its states. `docker container exec`, the compose forms and
+    // `podman-compose` keep the path rule above.
     // The program's path may not start with `-`: that word is a flag (`ssh
     // build gcc -I/usr/include/mysql main.c -pthread` stays, as F-B11a's
     // near miss does with no wrapper). Missed: a remote command in quotes
@@ -1602,8 +1617,9 @@ const RULES: &[Rule] = &[
         pattern: concat!(
             r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
             r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^ \t\n\r\f\x0B;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^ \t\n\r\f\x0B;&|]*[ \t]+)*"#,
-            r#"(?:docker(?:-compose)?|podman|kubectl|ssh|timeout)(?:[ \t]+[^ \t\n\r\f\x0B;&|]+)*?[ \t]+(?:[^ \t\n\r\f\x0B;&|-][^ \t\n\r\f\x0B;&|]*|--)[ \t]+"#,
-            r#"(?:(?:[A-Za-z0-9_.~/+@%${}:][A-Za-z0-9_.~/+@%${}:-]*)?(?:bin|\.)/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"(?:docker|podman|kubectl|ssh|timeout)(?:[ \t]+exec(?:[ \t]+[^ \t\n\r\f\x0B;&|]*)*?[ \t/]"#,
+            r#"|(?:-compose)?(?:[ \t]+[^ \t\n\r\f\x0B;&|]+)*?[ \t]+(?:[!-%'-,.-:<-{}~][!-%'-:<-{}~]*|--)[ \t]+"#,
+            r#"(?:(?:[A-Za-z0-9_.~/+@%${}:][A-Za-z0-9_.~/+@%${}:-]*)?(?:bin|\.)/)?)(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
             r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^ \t\n\r\f\x0B'"]*))"#,
         ),
