@@ -78,23 +78,27 @@
 //! compute ssh`), a bare password that starts with `<`, `[`, `{`, `$`, a backtick or a `\`
 //! before a letter, a digit, a `$`, another `\` or a character outside
 //! ASCII, or, after a password flag, `docker login -p` or a shell's
-//! setting of a secret, with `-` or `=`, or, after a password flag or a
+//! setting of a secret, with `-` or `=`, or, after a password flag `main`
+//! did not read (one dash, `_` or nothing between words, camel case) or a
 //! shell's setting of a secret, with `(`, or, after a single-dash password
 //! flag, with `/`, an `aws configure set` value under a name that is not
 //! an AWS secret's, a MySQL `REPLACE` value holding a doubled `''`, the
 //! part after a `\'` of an `IDENTIFIED BY` value (`secret-assignment`'s,
 //! which ends at the first quote), `SET PASSWORD FOR … = '…'`'s new
-//! password, and a later `mysql` command's password when a stray quote
+//! password, a later `mysql` command's password when a stray quote
 //! between it and an earlier `mysql` command on the line pairs with the
-//! quote after its `-p`; `main` stores all of these too), `mysql` behind a
-//! wrapper at a path whose last folder neither ends in `bin` nor is `.` or
-//! `..` (`/opt/mysql-8/mysql`) or that holds a character other than ASCII
-//! letters, digits and `_.~/+@%${}:-` before its last `/`, and the text of
-//! an XML element named with `ſ` for `s` in a listed word other than
-//! `secret`, `password` and `passwd`, or with the Kelvin sign `K` for `k`
-//! (`<paſſphrase>…</paſſphrase>`; `main` takes both, the first after
-//! `docker exec`; F-B11e1's attack round, m6 and M3, and its second fix
-//! round), and a secret
+//! quote after its `-p`, and `mysql` behind a wrapper other than
+//! `docker|podman|kubectl exec` at a path whose last folder neither ends
+//! in `bin` nor is `.` or `..` (`timeout 10 /opt/mysql-8/mysql`) or that
+//! holds a character other than ASCII letters, digits and `_.~/+@%${}:-`
+//! before its last `/`, or after a container, host, image or duration
+//! word holding a character outside printable ASCII; `main` stores all of
+//! these too), and the text of an XML element whose name holds `ſ`
+//! anywhere but for an `s` of `secret`, `password` or `passwd`, or holds
+//! the Kelvin sign `K` (`<paſſphrase>…</paſſphrase>`,
+//! `<ſome_password>…</ſome_password>`; `main`, reading the name in Unicode
+//! letter case, takes it; F-B11e1's attack round, M3, its second fix
+//! round, and its senior review, finding 6), and a secret
 //! glued inside an earlier match of the same rule that starts more than
 //! `RESCAN_BYTES` (1,024) bytes before that match's end. Personal data (names, email addresses) is not touched
 //! at all.
@@ -287,7 +291,9 @@ macro_rules! secret_name {
 /// costs far fewer automaton states than Unicode's, except that `ſ`
 /// (U+017F, which Unicode case folding makes `s`) may stand for an `s` of
 /// `secret`, `password` or `passwd`, as `main` read them (second fix
-/// round, item 2). With `ſ` for every `s` and the Kelvin sign for every
+/// round, item 2). Anywhere else in the name (`<ſome_password>`), `ſ`
+/// and the Kelvin sign keep the element's text (F-B11e1's senior review,
+/// finding 6). With `ſ` for every `s` and the Kelvin sign for every
 /// `k` the rule would have 2,096 states, more than `main`'s 2,056. Keep it
 /// in step with `secret_name!()`.
 macro_rules! secret_element_name {
@@ -820,9 +826,11 @@ const RULES: &[Rule] = &[
     // round, item 2): 2,028 states, so up to 1,034 bytes (counted with
     // `regex-automata` 0.4.18's Thompson NFA; `main`'s 1,013-byte matches
     // now cost what 1,000-byte ones do, as a test checks). Cost: an
-    // element named with `ſ` for `s` in another listed word, or the Kelvin
-    // sign `K` for `k` (`<paſſphrase>…`, `<api_Key>…`), keeps its text;
-    // the other forms still read them, as `main`'s locked tests ask.
+    // element whose name holds `ſ` anywhere but for an `s` of `secret`,
+    // `password` or `passwd`, or holds the Kelvin sign `K`
+    // (`<paſſphrase>…`, `<ſome_password>…`, `<api_Key>…`), keeps its
+    // text, which `main` took (the senior review's finding 6); the other
+    // forms still read them, as `main`'s locked tests ask.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
@@ -1609,7 +1617,7 @@ const RULES: &[Rule] = &[
     // /opt/mysql-8/mysql -p…`) stays, and a folder named `mysql…` given as
     // `./mysql` (`ssh db1 find ./mysql -perm 600`) loses the letters after
     // a later `-p`. After `docker|podman|kubectl exec`, as on `main`, any
-    // path is a program's (`/opt/mysql-8/mysql`, `~/mysql`, a folder
+    // path is a program's (`/opt/mysql-8/mysql`, `$HOME/mysql`, a folder
     // outside ASCII), so a data folder there (`docker exec db find
     // /var/lib/mysql -print`) loses the letters after `-p`, `main`'s cost;
     // so does one after `ssh exec` or `timeout exec`, which share the form
