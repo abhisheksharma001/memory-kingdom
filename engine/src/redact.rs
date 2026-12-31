@@ -279,6 +279,20 @@ macro_rules! secret_name {
     };
 }
 
+/// `secret_name!()` as an XML element's name in `secret-assignment`, read
+/// in ASCII letter case (`(?-u:…)`, F-B11e1's attack round, M3), which
+/// costs far fewer automaton states than Unicode's, except that `ſ`
+/// (U+017F, which Unicode case folding makes `s`) may stand for an `s` of
+/// `secret`, `password` or `passwd`, as `main` read them (second fix
+/// round, item 2). With `ſ` for every `s` and the Kelvin sign for every
+/// `k` the rule would have 2,096 states, more than `main`'s 2,056. Keep it
+/// in step with `secret_name!()`.
+macro_rules! secret_element_name {
+    () => {
+        r#"(?-u:[A-Za-z0-9_.-]*(?:(?:(?:s|ſ)ecret|pa(?:s|ſ)(?:s|ſ)w(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?))"#
+    };
+}
+
 /// The text between a backslash-escaped pair of quotes (F-B11b), as JSON
 /// inside a JSON string writes a quoted value (RFC 8259 section 7: a
 /// quotation mark inside a string is escaped, `\"`): any run that holds no
@@ -795,14 +809,15 @@ const RULES: &[Rule] = &[
     // (2,080, so up to 1,008 bytes), and `main`'s matches of 1,009 to 1,020
     // bytes (a 1 KB JWT in a callback URL's `access_token=`) cost 1.5 to 2
     // times `main` (F-B11e1's attack round, M3). Since that round the XML
-    // element form reads its two secret names in ASCII letter case only
-    // (`(?-u:…)`), which saves more states than F-B11e1 added: 2,010
-    // states, so up to 1,043 bytes (counted with `regex-automata` 0.4.18's
-    // Thompson NFA; `main`'s 1,013-byte matches now cost what 1,000-byte
-    // ones do, as a test checks). Cost: an
-    // element named with `ſ` or the Kelvin sign `K` for `s` or `k`
-    // (`<ſecret>…</ſecret>`) keeps its text; the other forms still read
-    // them, as `main`'s locked tests ask.
+    // element form reads its two secret names in ASCII letter case
+    // (`secret_element_name!()`), which saves more states than F-B11e1
+    // added, but for `ſ` in `secret`, `password` and `passwd` (second fix
+    // round, item 2): 2,028 states, so up to 1,034 bytes (counted with
+    // `regex-automata` 0.4.18's Thompson NFA; `main`'s 1,013-byte matches
+    // now cost what 1,000-byte ones do, as a test checks). Cost: an
+    // element named with `ſ` for `s` in another listed word, or the Kelvin
+    // sign `K` for `k` (`<paſſphrase>…`, `<api_Key>…`), keeps its text;
+    // the other forms still read them, as `main`'s locked tests ask.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
@@ -825,7 +840,7 @@ const RULES: &[Rule] = &[
             r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?(?:property|prop|entry|setting|constructor-arg)[ \t\r\n]+(?:key|name)[ \t]*=[ \t]*["']"#, secret_name!(), r#"["']"#,
             r#"(?:[ \t\r\n]+(?:xdt:(?:Transform|Locator)|serializeAs|type)[ \t]*=[ \t]*(?:"[^"'\n=:<>\\-]*"|'[^"'\n=:<>\\-]*'))*?"#,
             r#"[ \t\r\n]*>\s*(?:<value>\s*)?(?P<k>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</"#,
-            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?(?-u:"#, secret_name!(), r#")[ \t]*>\s*(?P<m>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?(?-u:"#, secret_name!(), r#")[ \t]*>"#,
+            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_element_name!(), r#"[ \t]*>\s*(?P<m>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_element_name!(), r#"[ \t]*>"#,
         ),
     },
     // The module's own rule, not a vendor format (F-51.12): a name of
