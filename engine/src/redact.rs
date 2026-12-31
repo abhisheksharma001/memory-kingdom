@@ -7538,4 +7538,30 @@ mod tests {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_3_a_powershell_setting_with_no_space_is_counted_once() {
+        // F-B11e1's senior review, minor 4: `$env:DB_PASS=<value>` with no
+        // space around `=` was taken by `main`'s `_PASS=` form of
+        // `secret-assignment` and again by `shell-secret-setting`, so its
+        // lines cost two rules' work (1.24 times `main`'s CPU) and counted
+        // twice. `shell-secret-setting`'s `$env:` form now needs a space or
+        // tab before or after `=`; with none the value is `main`'s alone.
+        let v = made_up(1636);
+        for (input, out) in [
+            (format!("$env:DB_PASS={v}"), "$env:DB_PASS=[REDACTED]"),
+            (format!("$env:DB_PASS=\"{v}\""), "$env:DB_PASS=\"[REDACTED]\""),
+            (format!("$Env:MYSQL_PWD='{v}'"), "$Env:MYSQL_PWD='[REDACTED]'"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for (input, out) in [
+            (format!("$env:DB_PASS = {v}"), "$env:DB_PASS = [REDACTED]"),
+            (format!("$env:DB_PASS =\"{v}\""), "$env:DB_PASS =\"[REDACTED]\""),
+            (format!("$env:DB_PASS= '{v}'"), "$env:DB_PASS= '[REDACTED]'"),
+            (format!("$env:MYSQL_PWD\t=\t{v}"), "$env:MYSQL_PWD\t=\t[REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
+        }
+    }
 }
