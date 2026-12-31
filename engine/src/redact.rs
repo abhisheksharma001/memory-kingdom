@@ -7412,4 +7412,27 @@ mod tests {
             assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_2_an_element_named_with_a_long_s_loses_its_text() {
+        // F-B11e1's second fix round, item 2: `main` read an XML element's
+        // name in Unicode letter case, where `ſ` (U+017F) folds to `s`, so
+        // `<ſecret>…</ſecret>` lost its text there; since M3 the branch
+        // reads that name in ASCII letter case, for speed, and kept it. `ſ`
+        // may stand for an `s` of `secret`, `password` or `passwd` again.
+        // Pinned so a change shows: `ſ` in the other listed words and the
+        // Kelvin sign `K` (U+212A) for `k` still keep the text.
+        let v = made_up(1633);
+        for (input, out) in [
+            (format!("<ſecret>{v}</ſecret>"), "<ſecret>[REDACTED]</ſecret>"),
+            (format!("<client_ſecret>{v}</client_ſecret>"), "<client_ſecret>[REDACTED]</client_ſecret>"),
+            (format!("<paſſword>{v}</paſſword>"), "<paſſword>[REDACTED]</paſſword>"),
+            (format!("<db_paſswd>{v}</db_paſswd>"), "<db_paſswd>[REDACTED]</db_paſswd>"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for input in [format!("<paſſphrase>{v}</paſſphrase>"), format!("<api_\u{212a}ey>{v}</api_\u{212a}ey>")] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
 }
