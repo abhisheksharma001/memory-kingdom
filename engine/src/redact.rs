@@ -7662,4 +7662,32 @@ mod tests {
             assert_eq!(text_of(&input), (out.to_string(), counts), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_4_main_s_flag_words_may_hold_a_long_s_or_the_kelvin_sign() {
+        // F-B11e1's senior review r2, finding B: `main` reads its
+        // `--<words>-password` flag under `(?i)`, so a word's `[a-z0-9]`
+        // also takes `ſ` (U+017F) and the Kelvin sign (U+212A), the only
+        // two characters outside ASCII it takes (checked over every
+        // character with `regex` 1.13.1). The check for a flag `main` read,
+        // after which a value that starts with `(` goes, took ASCII words
+        // only, so these kept their value. Flags `main` did not read keep
+        // it, as on `main`.
+        let v = made_up(1639);
+        for (input, out) in [
+            (format!("tool --\u{17f}ome-password ({v}"), "tool --\u{17f}ome-password [REDACTED]"),
+            (format!("tool --db-\u{17f}ecret-password ({v}"), "tool --db-\u{17f}ecret-password [REDACTED]"),
+            (format!("tool --\u{212a}ube-password ({v}"), "tool --\u{212a}ube-password [REDACTED]"),
+            (format!("tool --\u{212a}ey-passwd ({v}"), "tool --\u{212a}ey-passwd [REDACTED]"),
+            (format!("TOOL --\u{17f}OME-PASSWORD ({v}"), "TOOL --\u{17f}OME-PASSWORD [REDACTED]"),
+            (format!("tool --\u{212a}ube-db-password ({v}x)"), "tool --\u{212a}ube-db-password [REDACTED]"),
+            (format!("tool --\u{17f}-password ({v}"), "tool --\u{17f}-password [REDACTED]"),
+            (format!("x=\"--\u{212a}ey-password ({v}"), "x=\"--\u{212a}ey-password [REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for input in [format!("tool --\u{17f}ome_password ({v}"), format!("tool -\u{17f}ome-password ({v}"), format!("tool --no-password ({v}")] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
 }
