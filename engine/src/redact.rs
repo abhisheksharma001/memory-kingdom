@@ -7495,7 +7495,7 @@ mod tests {
         for (input, out) in [
             (format!("docker exec db /opt/mysql-8/mysql -uroot -p{v} app"), "docker exec db /opt/mysql-8/mysql -uroot -p[REDACTED] app"),
             (format!("kubectl exec -it db-0 -- /opt/bitnami/mysql/mysql -uroot -p{v}"), "kubectl exec -it db-0 -- /opt/bitnami/mysql/mysql -uroot -p[REDACTED]"),
-            (format!("docker exec db ~/mysql -p{v}"), "docker exec db ~/mysql -p[REDACTED]"),
+            (format!("docker exec db $HOME/mysql -p{v}"), "docker exec db $HOME/mysql -p[REDACTED]"),
             (format!("docker exec -it mysql -p{v}"), "docker exec -it mysql -p[REDACTED]"),
             (format!("docker exec -it db /usr/local/mysql/mysql -p{v}"), "docker exec -it db /usr/local/mysql/mysql -p[REDACTED]"),
             (format!("podman exec db /srv/mysql -p{v}"), "podman exec db /srv/mysql -p[REDACTED]"),
