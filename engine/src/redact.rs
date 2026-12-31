@@ -1474,9 +1474,13 @@ const RULES: &[Rule] = &[
     // `{`, `$` or a backtick, and may start with a `\` before an ASCII
     // punctuation character other than a quote, a `\` or `$`). Its forms:
     // - a `_PASS` or `MYSQL_PWD` name, in capitals, with a space instead of
-    //   `=` (L8): after PowerShell's `$env:`, in any letter case, with
-    //   spaces around `=` (`$Env:<variable-name> = "<new-value>"`,
-    //   https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables);
+    //   `=` (L8): after PowerShell's `$env:`, in any letter case, with a
+    //   space or tab before or after `=` (`$Env:<variable-name> =
+    //   "<new-value>"`,
+    //   https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables;
+    //   with none, `secret-assignment`'s `_PASS=` and `MYSQL_PWD=` forms
+    //   take it, as on `main`, counted once: F-B11e1's senior review,
+    //   minor 4);
     //   and then a space and the value after Dockerfile's `ENV` at a line's
     //   start (`ENV <key> <value>`, https://docs.docker.com/reference/dockerfile/),
     //   csh's `setenv` (`setenv [name [value]]`, tcsh(1),
@@ -1523,7 +1527,7 @@ const RULES: &[Rule] = &[
     Rule {
         id: "shell-secret-setting",
         pattern: concat!(
-            r#"(?:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]*=[ \t]*"#,
+            r#"(?:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)(?:[ \t]+=[ \t]*|=[ \t]+)"#,
             r#"|(?:(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-(?:[A-RT-Za-df-mo-pr-z]+|-(?:[a-df-mo-prt-z]|ex|no)[-A-Za-z]*))+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
             r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#,
             r#"(?:[A-Za-z0-9_-]+\.)*aws_(?:secret_access_key|session_token|security_token)[ \t]+)"#,
