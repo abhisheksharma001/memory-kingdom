@@ -7735,4 +7735,32 @@ mod tests {
             assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_4_a_first_value_main_did_not_take_hides_no_later_password() {
+        // F-B11e1's senior review r2, finding C: a value glued to `-p`, or
+        // after curl's `user:`, may start with `-`, `=`, or a `\` before a
+        // punctuation mark since F-B11e1's first build, and `main`'s may
+        // not. Taking such a first value ended the match there, and the
+        // next search starts inside it, past the program, so a later
+        // password in the same command, which `main` removes, stayed. Both
+        // go now, each counted.
+        let v = made_up(1641);
+        for (input, out, rule) in [
+            (format!("mysql -p-x -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p=x -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p\\!x -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p- -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p== -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p-x -h db -p'{v}'"), "mysql -p[REDACTED] -h db -p'[REDACTED]'", "mysql-password"),
+            (format!("mysql -p-x -p=y -p{v} app"), "mysql -p[REDACTED] -p=y -p[REDACTED] app", "mysql-password"),
+            (format!("docker exec db mysql -p-x -p{v}"), "docker exec db mysql -p[REDACTED] -p[REDACTED]", "wrapped-mysql-password"),
+            (format!("ssh db1 mysql -p=x -uroot -p\"{v}\""), "ssh db1 mysql -p[REDACTED] -uroot -p\"[REDACTED]\"", "wrapped-mysql-password"),
+            (format!("curl -u a:-x -u b:{v}"), "curl -u a:[REDACTED] -u b:[REDACTED]", "curl-user-password"),
+            (format!("curl -u a:=x -u b:{v}"), "curl -u a:[REDACTED] -u b:[REDACTED]", "curl-user-password"),
+            (format!("curl -u a:\\!x --user b:'{v}' https://x.test"), "curl -u a:[REDACTED] --user b:'[REDACTED]' https://x.test", "curl-user-password"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![(rule, 2)]), "{input:?}");
+        }
+    }
 }
