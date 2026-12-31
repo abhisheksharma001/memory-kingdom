@@ -7263,23 +7263,22 @@ mod tests {
     #[test]
     fn f_b11e1_attack_a_data_folder_after_a_wrapper_is_not_a_program() {
         // F-B11e1's attack round, m6: in the wrapper forms a path before
-        // `mysql…` is the program's only when its last folder is `bin/`, so
-        // a data folder (`/var/lib/mysql`) is not one, and `find`'s later
-        // `-print`, `-perm` and `-path` keep their letters. Cost: a program
-        // in another folder behind a wrapper (`timeout 10 ./mysql -p…`)
-        // stays.
+        // `mysql…` is the program's only when its last folder is `.` or `..`
+        // or ends in `bin` (second fix round, item 1), so a data folder
+        // (`/var/lib/mysql`) is not one, and `find`'s later `-print`, `-perm`
+        // and `-path` keep their letters.
         let v = made_up(1629);
         for input in [
             "ssh db1 find /var/lib/mysql -name '*.ibd' -print".to_string(),
             "timeout 60 find /var/lib/mysql -perm 600 -type f".to_string(),
             "docker run --rm -v data:/var/lib/mysql alpine find /var/lib/mysql -path '*/cache' -prune".to_string(),
-            format!("timeout 10 ./mysql -p{v} app"),
         ] {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
         for (input, out) in [
             (format!("ssh db1 /usr/local/mysql/bin/mysqldump -p{v} app"), "ssh db1 /usr/local/mysql/bin/mysqldump -p[REDACTED] app"),
             (format!("timeout 10 bin/mysql -p{v}"), "timeout 10 bin/mysql -p[REDACTED]"),
+            (format!("timeout 10 ./mysql -p{v} app"), "timeout 10 ./mysql -p[REDACTED] app"),
         ] {
             assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
         }
