@@ -1554,16 +1554,21 @@ const RULES: &[Rule] = &[
     // bounded backtracker only up to 5,433-byte matches, where `main`'s
     // `mysql-password` (311 states) read its `docker exec` form up to
     // 6,743, and 1 MB of 5,600-byte `docker exec … -e "…" -p…` lines cost
-    // 0.17 s of CPU against `main`'s 0.03 s (F-B11e1's fix round). Now 309
-    // states, so up to 6,786 bytes, counted with `regex-automata` 0.4.18's
+    // 0.17 s of CPU against `main`'s 0.03 s (F-B11e1's fix round). Now 308
+    // states, so up to 6,808 bytes, counted with `regex-automata` 0.4.18's
     // Thompson NFA. Costs: a value glued to `-p` runs on over a Unicode
     // space (`-pabc` U+00A0 `def` loses `def` too), and a program whose
-    // path holds any other character before `bin/` (a letter outside
+    // path holds any other character before its last `/` (a letter outside
     // ASCII, a space) stays. Cost: a host or argument named `mysql…` after
     // another flag's value, with a port or value glued to a later `-p`
-    // (`ssh -l root mysql -p2222`), loses it; a program in a folder other
-    // than `bin/` (`timeout 10 ./mysql -p…`) stays, so a data folder
-    // (`ssh db1 find /var/lib/mysql … -print`) is not read as one (m6).
+    // (`ssh -l root mysql -p2222`), loses it. A path before the program
+    // is one whose last folder ends in `bin` or is `.` or `..` (`/usr/bin/`,
+    // `./`, `../`; `main`'s `docker exec` form took any path, second fix
+    // round, item 1), so a data folder (`ssh db1 find /var/lib/mysql …
+    // -print`) is not read as one (m6); cost: a program in another folder
+    // (`timeout 10 /opt/mysql-8/mysql -p…`) stays, and a folder named
+    // `mysql…` given as `./mysql` (`ssh db1 find ./mysql -perm 600`) loses
+    // the letters after a later `-p`, as on `main` after `docker exec`.
     // The program's path may not start with `-`: that word is a flag (`ssh
     // build gcc -I/usr/include/mysql main.c -pthread` stays, as F-B11a's
     // near miss does with no wrapper). Missed: a remote command in quotes
@@ -1576,7 +1581,7 @@ const RULES: &[Rule] = &[
             r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
             r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^ \t\n\r\f\x0B;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^ \t\n\r\f\x0B;&|]*[ \t]+)*"#,
             r#"(?:docker(?:-compose)?|podman|kubectl|ssh|timeout)(?:[ \t]+[^ \t\n\r\f\x0B;&|]+)*?[ \t]+(?:[^ \t\n\r\f\x0B;&|-][^ \t\n\r\f\x0B;&|]*|--)[ \t]+"#,
-            r#"(?:(?:[A-Za-z0-9_.~/+@%${}:][A-Za-z0-9_.~/+@%${}:-]*/)?bin/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"(?:(?:[A-Za-z0-9_.~/+@%${}:][A-Za-z0-9_.~/+@%${}:-]*)?(?:bin|\.)/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
             r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^ \t\n\r\f\x0B'"]*))"#,
         ),
