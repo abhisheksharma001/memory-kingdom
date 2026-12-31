@@ -185,6 +185,39 @@ const RESCAN_BYTES: usize = 1024;
 /// test checks the property for each id here.
 const RESUME_AT_MATCH_END: [&str; 2] = ["openai-key", "atlassian-api-token"];
 
+/// A bare value's first character in `curl-user-password`,
+/// `mysql-password` and `wrapped-mysql-password`, and `main`'s, which may
+/// not be `-` or `=` and takes no `\` (F-B11e1's first build widened it):
+/// for each rule, the two strings in its pattern and the variant's. After
+/// a value that `main`'s start would not take, a later password in the
+/// same command is read with the variant (`first_value_variant`; the
+/// senior review r2, finding C). A test checks that each pattern holds
+/// its string once.
+const FIRST_VALUE_STARTS: [(&str, &str, &str); 3] = [
+    ("curl-user-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+    ("mysql-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+    ("wrapped-mysql-password", r#"(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^ \t\n\r\f\x0B'"<\[{$\\`=-]"#),
+];
+
+/// The variant of `id`'s pattern with `main`'s first value character
+/// (`FIRST_VALUE_STARTS`), compiled once; `None` for any other rule.
+fn first_value_variant(id: &str) -> Option<&'static Regex> {
+    static VARIANTS: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
+    VARIANTS
+        .get_or_init(|| {
+            FIRST_VALUE_STARTS
+                .iter()
+                .filter_map(|(rule, new, old)| {
+                    let pattern = RULES.iter().find(|r| r.id == *rule)?.pattern;
+                    Regex::new(&pattern.replacen(new, old, 1)).ok().map(|regex| (*rule, regex))
+                })
+                .collect()
+        })
+        .iter()
+        .find(|(rule, _)| *rule == id)
+        .map(|(_, regex)| regex)
+}
+
 /// What a removed secret is replaced with. It matches no rule, so `redact`
 /// of its own output changes nothing, except in one class of inputs
 /// (F-51.3a, issue #230): when the first pass removes text that had stopped
@@ -1700,6 +1733,9 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
         let mut found = 0;
         let (mut at, mut reach) = (0, 0);
         let mut counted_to = 0;
+        let variant = first_value_variant(id);
+        let (mut own, mut later): (Vec<(usize, usize)>, Vec<(usize, usize)>) = (Vec::new(), Vec::new());
+        let (mut past, mut last): (usize, Option<(usize, Option<Found>)>) = (0, None);
         // `yaml-secret-block` is searched from header lines only (S1);
         // `YamlSearch` finds what its regex finds.
         let yaml = if regex.as_str() == YAML_SECRET_BLOCK { YamlSearch::get() } else { None };
@@ -1738,6 +1774,42 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             if !kept && secret.1 > counted_to {
                 found += 1;
                 counted_to = secret.1;
+            }
+            // A bare value that `main`'s first character would not take
+            // (`-`, `=`, a `\`): the next search starts inside it, past the
+            // program, so a later password of the same command, which
+            // `main` read, is read here with `main`'s start, from this
+            // match's start, and removed and counted too (the senior review
+            // r2, finding C).
+            // It is counted after the search, unless one of the rule's own
+            // matches took it too (a stray quote can carry the variant's
+            // search to a later command the rule reads by itself).
+            // As on `main`, no such search starts before the last secret it
+            // found. A search's result is kept: one that found nothing
+            // from a byte finds nothing from any later byte, and one that
+            // found a match starting at a byte finds it again from any byte
+            // up to there, so a long line of such commands costs about one
+            // search, not one per command.
+            if let Some(variant) = variant {
+                if !kept {
+                    own.push(secret);
+                }
+                if !kept && group == "u" && text[secret.0..].starts_with(['-', '=', '\\']) && whole.0 >= past {
+                    let next = match last {
+                        Some((from, None)) if from <= whole.0 => None,
+                        Some((from, Some(next))) if from <= whole.0 && whole.0 <= next.whole.0 => Some(next),
+                        _ => {
+                            let next = Found::at(variant, text, whole.0);
+                            last = Some((whole.0, next));
+                            next
+                        }
+                    };
+                    if let Some(next) = next.filter(|next| next.whole.0 == whole.0 && next.secret.0 >= secret.1) {
+                        spans.push(next.secret);
+                        later.push(next.secret);
+                        past = next.secret.0;
+                    }
+                }
             }
             // Search again from one byte into this match, not from its end,
             // so a match of the same rule that starts inside it is found too
@@ -1783,6 +1855,9 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
                 break;
             }
         }
+        later.sort_unstable();
+        later.dedup();
+        found += later.iter().filter(|(start, end)| !own.iter().any(|(from, to)| from < end && start < to)).count();
         if found > 0 {
             counts.push((*id, found));
         }
@@ -1817,6 +1892,7 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
 /// where the next search may start at the earliest (the secret's start but
 /// in `YamlSearch`), and the name of the group that holds the secret (empty
 /// when none does and the secret is the whole match).
+#[derive(Clone, Copy)]
 struct Found<'r> {
     whole: (usize, usize),
     secret: (usize, usize),
@@ -7795,5 +7871,21 @@ mod tests {
         ] {
             assert_eq!(text_of(&input), (out.to_string(), vec![(rule, 2)]), "{input:?}");
         }
+    }
+
+    #[test]
+    fn f_b11e1_round_4_each_first_value_variant_differs_from_its_rule_only_in_the_start() {
+        // `first_value_variant` replaces a rule's first value character
+        // with `main`'s by text; a pattern that no longer holds the string
+        // once would leave the variant equal to the rule, and finding C's
+        // later password would stay without a test failing elsewhere.
+        for (id, new, old) in super::FIRST_VALUE_STARTS {
+            let pattern = RULES.iter().find(|rule| rule.id == id).expect("listed").pattern;
+            assert_eq!(pattern.matches(new).count(), 1, "{id}");
+            let variant = super::first_value_variant(id).expect("compiles");
+            assert_eq!(variant.as_str(), pattern.replacen(new, old, 1), "{id}");
+            assert_ne!(variant.as_str(), pattern, "{id}");
+        }
+        assert!(super::first_value_variant("secret-assignment").is_none());
     }
 }
