@@ -1725,8 +1725,9 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // value that starts with `(` is an expression, and after a
             // single-dash flag one that starts with `/` is a path; neither
             // is removed or counted.
+            let not_a_flag_s = *id == "secret-assignment" && group == "x" && not_a_flag_s_password(&text[whole.0..secret.0], &text[secret.0..secret.1]);
             let kept = rule_list
-                || (*id == "secret-assignment" && group == "x" && not_a_flag_s_password(&text[whole.0..secret.0], &text[secret.0..secret.1]))
+                || not_a_flag_s
                 || (*id == "session-cookie" && (!text[secret.0..secret.1].bytes().any(|byte| byte.is_ascii_digit()) || text[secret.1..].starts_with('(')))
                 || (*id == "docker-config-auth" && !user_and_password(&text[secret.0..secret.1]));
             if !kept {
@@ -1757,8 +1758,12 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // start (`Found::resume`), a few bytes before its secret, as
             // that line can hold a header of its own (attack round,
             // 2026-12-25).
+            // A flag's value that is not its password (m1, finding D) is
+            // searched again from one byte into the match, not from the
+            // value, so another branch can read the flag's own name (`-password
+            // : '…'`, read by the name form as on `main`).
             reach = reach.max(whole.1);
-            at = (whole.0 + 1).max(resume).max(reach.saturating_sub(RESCAN_BYTES));
+            at = (whole.0 + 1).max(if not_a_flag_s { 0 } else { resume }).max(reach.saturating_sub(RESCAN_BYTES));
             // A rule on `RESUME_AT_MATCH_END` has no match that starts
             // inside this one and ends anywhere else, so its search starts
             // again at this match's end (F-B11d's attack round).
@@ -1849,7 +1854,11 @@ impl<'r> Found<'r> {
 /// in `regex` 1.13.1 (the senior review r2, finding B). The other forms that share
 /// the value (`NAME_PASS=`, `MYSQL_PWD=`, `docker login -p`) do not end
 /// in a password word, and keep theirs. Cost: a password that starts with
-/// `/` after a single-dash flag stays.
+/// `/` after a single-dash flag stays. After a flag `main` did not read,
+/// a value that is only a separator (`:`, `:=`, `?=`, `+=`; `-password :
+/// '…'`) is not the flag's either: the search goes on from inside the
+/// match, and `main`'s name form reads the separator and the value after
+/// it (the senior review r2, finding D).
 fn not_a_flag_s_password(before: &str, value: &str) -> bool {
     let flag = before.trim_matches([' ', '\t']);
     let name = flag.to_ascii_lowercase();
@@ -1861,7 +1870,9 @@ fn not_a_flag_s_password(before: &str, value: &str) -> bool {
         words.next().is_some_and(|last| last.eq_ignore_ascii_case("password") || last.eq_ignore_ascii_case("passwd"))
             && words.all(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '\u{17f}' || c == '\u{212a}'))
     });
-    (value.starts_with('(') && !mains) || (value.starts_with('/') && flag.starts_with('-') && !flag.starts_with("--"))
+    (value.starts_with('(') && !mains)
+        || (value.starts_with('/') && flag.starts_with('-') && !flag.starts_with("--"))
+        || (!mains && matches!(value, ":" | ":=" | "?=" | "+="))
 }
 
 /// Whether `value` is made only of Laravel validation rules joined by `|`
