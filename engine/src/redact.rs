@@ -67,9 +67,40 @@
 //! in it and no listed prefix (F-B11d), a legacy OpenAI key split by a line
 //! break before the 20th character after its `T3BlbkFJ` (anywhere in a key
 //! of the reported 51 characters) or with a `-` written `\u002d`, kept
-//! whole as on `main` (n5), and a secret glued inside an earlier match of
-//! the same rule that starts more than `RESCAN_BYTES` (1,024) bytes before
-//! that match's end. Personal data (names, email addresses) is not touched
+//! whole as on `main` (n5), the F-B11e1 forms its rules' comments name as
+//! missed (MariaDB's `password('…')` in lower case outside a `password =`
+//! value, a dotenv line's spaces around `=` after a `_PASS` name, a
+//! secret-named name other than a `_PASS` or `MYSQL_PWD` name after
+//! Dockerfile's `ENV`, csh's `setenv` or fish's `set` and a space, a
+//! Dockerfile `ENV` value on a continuation line, a remote command in
+//! quotes after `ssh`, `mysql` behind a wrapper not listed in
+//! `wrapped-mysql-password`'s comment (`nice`, `flock`, `xargs`, `gcloud
+//! compute ssh`), a bare password that starts with `<`, `[`, `{`, `$`, a backtick or a `\`
+//! before a letter, a digit, a `$`, another `\` or a character outside
+//! ASCII, or, after a password flag, `docker login -p` or a shell's
+//! setting of a secret, with `-` or `=`, or, after a password flag `main`
+//! did not read (one dash, `_` or nothing between words, camel case) or a
+//! shell's setting of a secret, with `(`, or, after a single-dash password
+//! flag, with `/`, an `aws configure set` value under a name that is not
+//! an AWS secret's, a MySQL `REPLACE` value holding a doubled `''`, the
+//! part after a `\'` of an `IDENTIFIED BY` value (`secret-assignment`'s,
+//! which ends at the first quote), `SET PASSWORD FOR … = '…'`'s new
+//! password, a later `mysql` command's password when a stray quote
+//! between it and an earlier `mysql` command on the line pairs with the
+//! quote after its `-p`, and `mysql` behind a wrapper other than
+//! `docker|podman|kubectl exec` at a path whose last folder neither ends
+//! in `bin` nor is `.` or `..` (`timeout 10 /opt/mysql-8/mysql`) or that
+//! holds a character other than ASCII letters, digits and `_.~/+@%${}:-`
+//! before its last `/`, or after a container, host, image or duration
+//! word holding a character outside printable ASCII; `main` stores all of
+//! these too), and the text of an XML element whose name holds `ſ`
+//! anywhere but for an `s` of `secret`, `password` or `passwd`, or holds
+//! the Kelvin sign `K` (`<paſſphrase>…</paſſphrase>`,
+//! `<ſome_password>…</ſome_password>`; `main`, reading the name in Unicode
+//! letter case, takes it; F-B11e1's attack round, M3, its second fix
+//! round, and its senior review, finding 6), and a secret
+//! glued inside an earlier match of the same rule that starts more than
+//! `RESCAN_BYTES` (1,024) bytes before that match's end. Personal data (names, email addresses) is not touched
 //! at all.
 //!
 //! It also removes text that is not a secret: the costs each rule's
@@ -87,16 +118,28 @@
 //! hyphenated name's `…sk-` included, and so does base64 or base64url text
 //! that holds `T3BlbkFJ` with an `sk-` 20 or more characters before it in
 //! the same run, from that `sk-` on, counted as a key (`openai-key`;
-//! F-B11d's attack round, O1). The counts are per rule and can overlap: one
-//! secret can be counted under more than one rule (an Atlassian token after
-//! `export JIRA_API_TOKEN=` under `atlassian-api-token` and
-//! `secret-assignment`, a legacy key after `Authorization: Bearer` under
-//! three), so they are not to be added up (O2).
+//! F-B11d's attack round, O1). Since F-B11e1, a single-dash or joined
+//! password flag's next word goes (a Go help line's type word,
+//! `  -password string`, the next word of prose naming the flag, a macOS
+//! `networksetup -setpppoepassword` service's name, a quoted variable
+//! (`-password "pass:${PW}"`, as `--password "$PW"` on `main`), the word
+//! after `-p` glued to a value that ends in `password` or `passwd`, as in
+//! `mysql -ppassword app`), and after a wrapper (`wrapped-mysql-password`:
+//! `docker`, `docker-compose`, `podman`, `kubectl`, `ssh`, `timeout`) a
+//! host or argument named `mysql…`, or a path ending in `bin/mysql…`,
+//! after another flag's value loses a port or value glued to a later `-p`
+//! in the same command (`ssh -l root mysql -p2222`). The counts are per rule and can
+//! overlap: one secret can be counted under more than one rule (an
+//! Atlassian token after `export JIRA_API_TOKEN=` under
+//! `atlassian-api-token` and `secret-assignment`, a legacy key after
+//! `Authorization: Bearer` under three, `SET PASSWORD = PASSWORD('…')`
+//! under `secret-assignment` and `sql-password`), so they are not to be
+//! added up (O2).
 //!
 //! Every rule was written from the format the vendor or standard publishes
 //! (the F-51.3 and F-51.12 tickets, and the comments of the rules F-B11a,
-//! F-B11b and F-B11c added or widened, give each source and the date it was
-//! read), except as follows. `secret-assignment`, `key-assignment`,
+//! F-B11b, F-B11c and F-B11e1 added or widened, give each source and the
+//! date it was read), except as follows. `secret-assignment`, `key-assignment`,
 //! `yaml-secret-block` and `name-value-secret` are this module's own rules,
 //! not formats anyone publishes (the forms they read are published; which
 //! names hold a secret is this module's choice). `openai-key`'s
@@ -141,6 +184,41 @@ const RESCAN_BYTES: usize = 1024;
 /// cost a search to the line's end each, about a second per megabyte. A
 /// test checks the property for each id here.
 const RESUME_AT_MATCH_END: [&str; 2] = ["openai-key", "atlassian-api-token"];
+
+/// A bare value's first character in `curl-user-password`,
+/// `mysql-password` and `wrapped-mysql-password`, and `main`'s, which may
+/// not be `-` or `=`, takes no `\` (F-B11e1's first build widened it) and
+/// no Unicode space (`wrapped-mysql-password`'s value is bounded by ASCII
+/// spaces only, `main`'s by any `\s`; the fourth fix round's sweep):
+/// for each rule, the two strings in its pattern and the variant's. After
+/// a value that `main`'s start would not take, a later password in the
+/// same command is read with the variant (`first_value_variant`; the
+/// senior review r2, finding C). A test checks that each pattern holds
+/// its string once.
+const FIRST_VALUE_STARTS: [(&str, &str, &str); 3] = [
+    ("curl-user-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+    ("mysql-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+    ("wrapped-mysql-password", r#"(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+];
+
+/// The variant of `id`'s pattern with `main`'s first value character
+/// (`FIRST_VALUE_STARTS`), compiled once; `None` for any other rule.
+fn first_value_variant(id: &str) -> Option<&'static Regex> {
+    static VARIANTS: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
+    VARIANTS
+        .get_or_init(|| {
+            FIRST_VALUE_STARTS
+                .iter()
+                .filter_map(|(rule, new, old)| {
+                    let pattern = RULES.iter().find(|r| r.id == *rule)?.pattern;
+                    Regex::new(&pattern.replacen(new, old, 1)).ok().map(|regex| (*rule, regex))
+                })
+                .collect()
+        })
+        .iter()
+        .find(|(rule, _)| *rule == id)
+        .map(|(_, regex)| regex)
+}
 
 /// What a removed secret is replaced with. It matches no rule, so `redact`
 /// of its own output changes nothing, except in one class of inputs
@@ -240,6 +318,22 @@ macro_rules! key_value {
 macro_rules! secret_name {
     () => {
         r#"[A-Za-z0-9_.-]*(?:(?:secret|passw(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?)"#
+    };
+}
+
+/// `secret_name!()` as an XML element's name in `secret-assignment`, read
+/// in ASCII letter case (`(?-u:…)`, F-B11e1's attack round, M3), which
+/// costs far fewer automaton states than Unicode's, except that `ſ`
+/// (U+017F, which Unicode case folding makes `s`) may stand for an `s` of
+/// `secret`, `password` or `passwd`, as `main` read them (second fix
+/// round, item 2). Anywhere else in the name (`<ſome_password>`), `ſ`
+/// and the Kelvin sign keep the element's text (F-B11e1's senior review,
+/// finding 6). With `ſ` for every `s` and the Kelvin sign for every
+/// `k` the rule would have 2,096 states, more than `main`'s 2,056. Keep it
+/// in step with `secret_name!()`.
+macro_rules! secret_element_name {
+    () => {
+        r#"(?-u:[A-Za-z0-9_.-]*(?:(?:(?:s|ſ)ecret|pa(?:s|ſ)(?:s|ſ)w(?:or)?d|passphrase|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)[A-Za-z0-9_.-]*|token(?:(?:[A-HJ-RT-Z0-9_.-]|I[A-Y0-9_.-]|S[A-Z])[A-Za-z0-9_.-]*|I)?))"#
     };
 }
 
@@ -681,19 +775,110 @@ const RULES: &[Rule] = &[
     //   `passwords` (`'passwords' => 'users'`, a password broker) stays and
     //   is not counted (B2; checked in `redact_with`); cost: a password
     //   written as a cast name, or under the name `passwords`, stays.
+    // F-B11e1 (2026-12-30) adds these, each source read live that day:
+    // - SQL Server's Unicode string `N'…'` after a secret name and `=`
+    //   (CREATE LOGIN, `PASSWORD = { 'password' | hashed_password HASHED }`,
+    //   https://learn.microsoft.com/en-us/sql/t-sql/statements/create-login-transact-sql?view=sql-server-ver17;
+    //   ALTER LOGIN's `OLD_PASSWORD = 'oldpassword'`,
+    //   https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-login-transact-sql?view=sql-server-ver17;
+    //   "The `N` prefix must be uppercase",
+    //   https://learn.microsoft.com/en-us/sql/t-sql/data-types/constants-transact-sql?view=sql-server-ver17):
+    //   the text between the quotes goes and the `N` stays (L2; `main` took
+    //   the `N` as a bare value and kept the text); an empty `N''` is as on
+    //   `main`;
+    // - the function form `PASSWORD('…')` or `OLD_PASSWORD('…')`, in single
+    //   or double quotes (MariaDB SET PASSWORD: "the literal text of the
+    //   password should be given",
+    //   https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/set-password;
+    //   CREATE USER's `{USING|AS} PASSWORD('password')`,
+    //   https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/create-user):
+    //   as the value after a secret name and `=` in any letter case
+    //   (`SET PASSWORD = PASSWORD('…')`); the quoted text goes (L3). With
+    //   the function's name in capitals it goes anywhere, under
+    //   `sql-password` (below).
+    // - the `--password` form takes one dash too, after a space or tab (so
+    //   a diff's removed line `-password …` stays, as F-B16's locked test
+    //   asks), and a name whose words
+    //   are joined by `_`, by nothing or in camel case (L7: `-password`,
+    //   `--db_password`, `--dbpassword`, `--adminPassword`; Go's flag
+    //   package: "One or two dashes may be used; they are equivalent", and
+    //   `-flag x  // non-boolean flags only`, https://pkg.go.dev/flag); a
+    //   name that is `no` before the password word, with or without `-` or
+    //   `_`, is still a switch (`--no-password`, `--nopassword`,
+    //   `--noPassword`); cost, as for `--password`: a help line's type word
+    //   (Go's usage, `  -password string`), the next word of prose that
+    //   names the flag (`the -password option`), a first argument that is
+    //   not the password (`networksetup -setpppoepassword <service>
+    //   <password>` loses the service's name), a quoted variable
+    //   (`-password "pass:${PW}"`, as `--password "$PW"` on `main`), and,
+    //   as a name may join its words with nothing, the next word after a
+    //   word glued to a single dash that ends in `password` or `passwd`
+    //   (`mysql -ppassword app` loses `app` too; prose in this repository's
+    //   docs, F-B11e1's corpus run); a value that starts with `(` (a
+    //   PowerShell expression, `-Password (ConvertTo-SecureString …)`)
+    //   after a flag `main` did not read (one dash, `_` or nothing between
+    //   words, camel case), or with `/` after a single dash (dscl's
+    //   `-passwd <user_path>`), is kept with no count
+    //   (`not_a_flag_s_password`; F-B11e1's attack round, m1, and senior
+    //   review, major 2);
+    // - in the `--password`, `docker login -p`, `_PASS=` and `MYSQL_PWD=`
+    //   forms, a bare value may start with a `\` before an ASCII
+    //   punctuation character other than `$` (`\!…`, `\&…`; POSIX: "A
+    //   <backslash> that is not quoted shall preserve the literal value of
+    //   the following character",
+    //   https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html;
+    //   F-B11a's senior review). It still cannot start with `-` (the next
+    //   flag; Python's argparse takes a value that starts with `-` as an
+    //   option, https://docs.python.org/3/library/argparse.html; and
+    //   Docker's `-p -` reads standard input), `=`, `<`, `[`, `{`, `$` or a
+    //   backtick, and a `\` before anything else (a letter, a digit, a
+    //   space, another `\`, a quote, a character outside ASCII: `\n`,
+    //   `\\\"`) is not taken. F-B11e1's attack round (m5): nor is `\$`, as in
+    //   `sh -c "tool --password \$DB_SECRET"` an outer shell's double quotes
+    //   turn `\$` back into `$` and the inner shell reads a variable; cost: a
+    //   password whose first character is a `$` written `\$` stays.
+    // Each of these matches starts at the name, flag or command word before
+    // its value, and no other match of this rule can start between them.
+    // F-B11e1's other forms, which need no secret name before them (a
+    // `_PASS` or `MYSQL_PWD` name after `$env:`, `ENV`, `setenv` or `set`,
+    // `aws configure set`, and `PASSWORD('…')` in capitals), are rules of
+    // their own (`shell-secret-setting`, `sql-password`), for speed: each
+    // form makes this rule's automaton larger, and `regex` 1.13.1 reads a
+    // match's groups with its bounded backtracker only when the match is at
+    // most 2,097,152 bits / the automaton's states long (256 KiB, its
+    // default; `regex-automata` 0.4.18, `nfa/thompson/backtrack.rs`), and
+    // with the PikeVM, several times slower, when it is longer. This rule
+    // has 2,056 states on `main`, so up to 1,020 bytes (2,097,152 / 2,056,
+    // rounded down; measured); issue #247's `api_key=` lines are 1,001
+    // bytes, and as branches here the new forms made them 1.3 times slower
+    // (D-103 allows 1.15). F-B11e1's first state added 24 states here
+    // (2,080, so up to 1,008 bytes), and `main`'s matches of 1,009 to 1,020
+    // bytes (a 1 KB JWT in a callback URL's `access_token=`) cost 1.5 to 2
+    // times `main` (F-B11e1's attack round, M3). Since that round the XML
+    // element form reads its two secret names in ASCII letter case
+    // (`secret_element_name!()`), which saves more states than F-B11e1
+    // added, but for `ſ` in `secret`, `password` and `passwd` (second fix
+    // round, item 2): 2,028 states, so up to 1,034 bytes (counted with
+    // `regex-automata` 0.4.18's Thompson NFA; `main`'s 1,013-byte matches
+    // now cost what 1,000-byte ones do, as a test checks). Cost: an
+    // element whose name holds `ſ` anywhere but for an `s` of `secret`,
+    // `password` or `passwd`, or holds the Kelvin sign `K`
+    // (`<paſſphrase>…`, `<ſome_password>…`, `<api_Key>…`), keeps its
+    // text, which `main` took (the senior review's finding 6); the other
+    // forms still read them, as `main`'s locked tests ask.
     Rule {
         id: "secret-assignment",
         pattern: concat!(
             r#"(?i)"#, secret_name!(), r#"(?:\\?["'])?[ \t]*(?:(?:[:?+]?=[ \t]*|:[ \t]+|:)"#,
-            r#"(?:"(?P<s>[^"\n]+)"|'(?P<t>[^'\n]+)'|\\"(?P<a>"#, escaped_value!(), r#")\\""#,
+            r#"(?:(?:(?-u:(?:old_)?password)[ \t]*\([ \t]*)?(?:"(?P<s>[^"\n]+)"|(?-i:N)?'(?P<t>[^'\n]+)')|\\"(?P<a>"#, escaped_value!(), r#")\\""#,
             r#"|(?P<u>(?:[^\s"',;=>:|\\]|\\[^\s"',;]|\|(?:[^\s"',;+1-9-]|[-+1-9][^\s"',;+1-9-]|[1-9]{2}|[-+]{2}|[-+1-9]{2}[^\s"',;]))[^\s"',;]*)))"#,
             r#"|(?:(?:^|[^:A-Za-z0-9_]):|\\?["'])"#, secret_name!(), r#"(?:\\?["'])?[ \t]*=>[ \t]*"#,
             r#"(?:"(?P<b>[^"\n]+)"|'(?P<c>[^'\n]+)'|\\"(?P<d>"#, escaped_value!(), r#")\\")"#,
             r#"|(?:(?-i:(?:^|[^A-Za-z0-9_])[A-Z][A-Z0-9_]*_PASS=)"#,
             r#"|(?-i:(?:^|[^A-Za-z0-9_])MYSQL_PWD=)"#,
-            r#"|(?:^|[^A-Za-z0-9_-])--(?:(?:[a-mo-z0-9][a-z0-9]*|n(?:[a-np-z0-9][a-z0-9]*)?|no[a-z0-9]+)-(?:[a-z0-9]+-)*)?passw(?:or)?d[ \t]+"#,
+            r#"|(?:(?:^|[^A-Za-z0-9_-])--|[ \t]-)(?:[a-mo-z0-9][a-z0-9_-]*|n(?:[a-np-z0-9_-][a-z0-9_-]*)?|no[a-z0-9][a-z0-9_-]*)?passw(?:or)?d[ \t]+"#,
             r#"|(?-u:\b)docker[ \t]+login(?:[ \t]+(?-i:-u|--username)(?:[ \t]+|=)[^\s;&|]+|[ \t]+[^\s;&|-][^\s;&|]*)*[ \t]+(?-i:-p)[ \t]+)"#,
-            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>[^\s"'<\[{$\\`=-][^\s"']*))"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=-]|\\[!#%&(-/:-@\[\]-`{-~])[^\s"']*))"#,
             r#"|(?-u:\b)password[ \t]+'(?P<y>[^'\s][^'\n]*)'"#,
             r#"|(?-u:\b)identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+(?:'(?P<z>[^'\s][^'\n]*)'|"(?P<q>[^"\s][^"\n]*)""#,
             r#"|\\"(?P<g>(?:[^"\\\s]|\\[^"\\\s]|\\\\(?:[^"\\\s]|\\[^\s]))(?:[^"\\\n]|\\[^"\\\n]|\\\\(?:[^"\\\n]|\\[^\n]))*)\\")"#,
@@ -703,7 +888,7 @@ const RULES: &[Rule] = &[
             r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?(?:property|prop|entry|setting|constructor-arg)[ \t\r\n]+(?:key|name)[ \t]*=[ \t]*["']"#, secret_name!(), r#"["']"#,
             r#"(?:[ \t\r\n]+(?:xdt:(?:Transform|Locator)|serializeAs|type)[ \t]*=[ \t]*(?:"[^"'\n=:<>\\-]*"|'[^"'\n=:<>\\-]*'))*?"#,
             r#"[ \t\r\n]*>\s*(?:<value>\s*)?(?P<k>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</"#,
-            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#"[ \t]*>\s*(?P<m>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_name!(), r#"[ \t]*>"#,
+            r#"|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_element_name!(), r#"[ \t]*>\s*(?P<m>(?:[^<\s${]|\$[^{<])[^<]*?)\s*</(?:[A-Za-z][A-Za-z0-9_.-]*:)?"#, secret_element_name!(), r#"[ \t]*>"#,
         ),
     },
     // The module's own rule, not a vendor format (F-51.12): a name of
@@ -777,13 +962,24 @@ const RULES: &[Rule] = &[
     // backslash-escaped quotes (`-u \"admin:…\"`, `admin:\"…\"`), as a
     // command inside a JSON string writes them (RFC 8259 section 7, read
     // live 2026-12-24).
+    // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
+    // start with `-` or `=` (after `user:`, nothing else can be meant), or
+    // with a `\` before an ASCII punctuation character other than a quote,
+    // a `\` or `$`, as `mysql-password`'s. That made 312 NFA states (309 on
+    // `main`), so `regex` read this rule's groups with its bounded
+    // backtracker only up to 6,721-byte matches (6,786 on `main`;
+    // `secret-assignment`'s comment says why that matters). F-B11e1's fix
+    // round: the user before `:` ends at an ASCII space, tab or line break,
+    // not at any Unicode space, which saves more states than the value
+    // start added: 305, so up to 6,875 bytes. Cost: none known (a user
+    // name holding a Unicode space is now read whole).
     Rule {
         id: "curl-user-password",
         pattern: concat!(
             r#"(?i)(?-u:\b)curl(?-u:\b)(?:[^\n]|\\\r?\n)*?[ \t](?:-u[ \t]*|--(?:proxy-)?user(?:[ \t]+|=))"#,
             r#"(?:'[^':\n]*:(?P<s>[^'\n]+)'|"[^":\n]*:(?P<t>[^"\n]+)"|\\"[^"\\:\n]*:(?P<e>"#, escaped_value!(), r#")\\""#,
-            r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^\s'":]*):"#,
-            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*)))"#,
+            r#"|(?:'[^'\n]*'|"[^"\n]*"|\\"[^"\\\n]*\\"|[^ \t\n\r\f\x0B'":]*):"#,
+            r#"(?:'(?P<v>[^'\n]+)'|"(?P<w>[^"\n]+)"|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^\s'"]*)))"#,
         ),
     },
     // F-B11a: `-p` and a password with no space after `mysql…` or
@@ -800,8 +996,9 @@ const RULES: &[Rule] = &[
     // a space), `;`, `&`, `|`, `(`, a backtick, a double quote (F-B11b: a
     // command inside a JSON string or `ssh host "…"`) or `-c '`, then
     // after any of `sudo`, `exec`, `env`, `nohup` or `time` with their `-`
-    // flags, `NAME=value`, and `docker`, `podman` or `kubectl exec …`, and
-    // as a path's last part; the search for `-p` ends at `;`, `&` or `|`
+    // flags and `NAME=value`, and as a path's last part (after `docker`,
+    // `podman` or `kubectl exec …`, `wrapped-mysql-password`'s since
+    // F-B11e1's attack round); the search for `-p` ends at `;`, `&` or `|`
     // outside quotes. A rule of its own, for the reason
     // `curl-user-password` gives: a `secret-assignment` value between the
     // program and `-p` (`mysql -e "… IDENTIFIED BY '…'" -p…`) would be
@@ -812,15 +1009,53 @@ const RULES: &[Rule] = &[
     // section 7, read live 2026-12-24). Cost of the double quote: prose that
     // quotes `"mysql … -p"` before another double quote on the line loses
     // the text between the two quotes.
+    // F-B11e1 (2026-12-30; F-B11a's senior review): a bare password may
+    // now start with `-` or `=` (glued to
+    // `-p`, it is the password: "there must be no space"), or with a `\`
+    // before an ASCII punctuation character other than a quote, a `\` or
+    // `$` (POSIX: "A
+    // <backslash> that is not quoted shall preserve the literal value of
+    // the following character",
+    // https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html);
+    // it still cannot start with `<`, `[`, `{`, `$` or a backtick (a
+    // placeholder, a variable, a command's output), and a `\` before any
+    // other character (`\n`, a quote escaped twice in a JSON string or in
+    // code, `\\\"`, F-B11e2's) is not taken, nor `\$` (F-B11e1's attack
+    // round, m5: in `sh -c "mysqldump -p\$MYSQL_PWD"` an outer shell's
+    // double quotes turn `\$` back into `$`, and the inner shell reads a
+    // variable; cost: a password whose first character is a `$` written
+    // `\$` stays). Missed, on
+    // `main` too (found by F-B11e1's property test): the search for `-p`
+    // pairs quotes, so a stray quote on the line pairs with the quote after
+    // a later command's `-p`, and the match runs on to a `-p` after that,
+    // over the later command's password (`$ mysql -u root app "x$ mysqldump
+    // -p"…" app $ mysqldump -p"…"` keeps the first `…`).
+    // F-B11e1's attack round (2026-12-31): the program behind a wrapper is
+    // `wrapped-mysql-password`'s (at the end of the list), `main`'s
+    // `docker|podman|kubectl exec` form here included. As branches of this
+    // rule, the wrappers' runs of words, unbounded, made a line of many
+    // short commands cost a search to the line's end per command (300 KB
+    // of `# ssh -x "mysql -p…" ` took about 3 s of CPU, and `main`'s `docker
+    // exec` form did the same; M1), and their states lowered the length up
+    // to which `regex` 1.13.1 reads this rule's groups with its bounded
+    // backtracker, 2,097,152 bits / its NFA states (`secret-assignment`'s
+    // comment says why that matters; M3). This rule is now `main`'s
+    // without that form: 270 states (311 on `main`, 452 at F-B11e1's first
+    // state), so matches up to 7,767 bytes (6,743 on `main`), counted with
+    // `regex-automata` 0.4.18's Thompson NFA and measured. Missed, on `main`
+    // too: a line of many commands with `sudo`'s flags glued to the next
+    // word's quote (`-x"sudo -y"mysql -p…"`, 100 KB costs about 0.4 s) keeps
+    // a search alive to the line's end per command, as the `sudo` flags'
+    // run is not bounded (bounding it costs states; logged for a later
+    // step).
     Rule {
         id: "mysql-password",
         pattern: concat!(
             r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
-            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+"#,
-            r#"|(?:docker|podman|kubectl)[ \t]+exec(?:[ \t]+[^\s;&|]+)*?[ \t]+)*"#,
+            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^\s;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*[ \t]+)*"#,
             r#"(?:[^\s'";&|`(]*/)?(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
             r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
-            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>[^\s'"<\[{$\\`=-][^\s'"]*))"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^\s'"]*))"#,
         ),
     },
     // F-B11a: a `.netrc` entry's `password` token, after `machine <name>`, or
@@ -1216,6 +1451,235 @@ const RULES: &[Rule] = &[
     // placeholder of 20 or more such characters after `ATATT3x`, and a run
     // of them glued after a token, go.
     Rule { id: "atlassian-api-token", pattern: r"ATATT3x[A-Za-z0-9_=-]{20,}(?:(?:%3[Dd]|\\u003[Dd])[0-9A-Fa-f]{8}(?-u:\b))?" },
+    // F-B11e1: MySQL's current password after `REPLACE` (MySQL 8.4 ALTER
+    // USER, `IDENTIFIED BY 'auth_string' [REPLACE 'current_auth_string']`,
+    // also after `IDENTIFIED WITH auth_plugin BY …` and `BY RANDOM
+    // PASSWORD`, https://dev.mysql.com/doc/refman/8.4/en/alter-user.html;
+    // SET PASSWORD, `= 'auth_string'` or `TO RANDOM` and then `[REPLACE
+    // 'current_auth_string']`, https://dev.mysql.com/doc/refman/8.4/en/set-password.html;
+    // both read live 2026-12-30: "REPLACE specifies the account current
+    // password to be replaced, as a cleartext (unencrypted) string"), in
+    // any letter case, across spaces, tabs and line breaks; only that
+    // password goes (`secret-assignment` takes the new one). A rule of its
+    // own, for the reason `curl-user-password` gives: its match runs from
+    // `IDENTIFIED` or `SET` over the new password, which a
+    // `secret-assignment` match starting at the same word takes, so as a
+    // branch of that rule one of the two would be hidden. The quoted text
+    // may not start with a space, as `IDENTIFIED BY`'s. `REPLACE` alone (a
+    // statement, a function, prose) is not this form. Missed: a value
+    // holding a doubled `''`. `SET PASSWORD FOR … = '…'`'s new password is
+    // still F-B11a's stated miss of `secret-assignment`; this rule passes
+    // over it to the `REPLACE` value.
+    // Also the text of the function form `PASSWORD('…')` or
+    // `OLD_PASSWORD('…')`, with the name in capitals, in single or double
+    // quotes, anywhere (MariaDB SET PASSWORD: "the literal text of the
+    // password should be given",
+    // https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/set-password;
+    // CREATE USER's `{USING|AS} PASSWORD('password')`,
+    // https://mariadb.com/docs/server/reference/sql-statements/account-management-sql-statements/create-user;
+    // L3): `SET PASSWORD FOR … = PASSWORD('…')`, `USING PASSWORD('…')`,
+    // `SELECT PASSWORD('…')`. After a secret name and `=` the call goes in
+    // any letter case under `secret-assignment`, so `SET PASSWORD =
+    // PASSWORD('…')` is counted under both. A lower-case call elsewhere
+    // stays, as code calls one (`Form::password('password')`, a prompt
+    // library's `password('…')`); missed: MariaDB's `using password('…')`
+    // in lower case. Not a branch of `secret-assignment`, for speed (that
+    // rule's comment says why).
+    // F-B11e1's attack round (2026-12-31): a quoted value passes over a
+    // `\` and the character after it, as MySQL reads `\'` as a quote unless
+    // `NO_BACKSLASH_ESCAPES` is on (MySQL 8.4 manual, section 11.1.1,
+    // https://dev.mysql.com/doc/refman/8.4/en/string-literals.html, read
+    // live 2026-12-31; m2); every value may also be in backslash-escaped
+    // quotes (`PASSWORD(\"…\")`, `REPLACE \"…\"`, as a command's JSON output
+    // writes them; RFC 8259 section 7; m3), as F-B11b's forms read them.
+    // The account after `FOR` is at most four words without `=` or `;`
+    // (`'app'@'%'`, `CURRENT_USER()`): read as any run of characters up to
+    // `=` or `;`, it kept a search alive to the end of a line with neither,
+    // so a line of `SET PASSWORD FOR x PASSWORD('…') ` again and again cost a
+    // search to the line's end per match (300 KB took about 2.4 s of CPU;
+    // M2). Missed: an account of more than four words. Still missed, as on
+    // `main`: `secret-assignment`'s `IDENTIFIED BY` value ends at the first
+    // quote, so the part of a new password after a `\'` stays.
+    Rule {
+        id: "sql-password",
+        pattern: concat!(
+            r#"(?i)(?-u:\b)(?:(?:identified[ \t\r\n]+(?:with[ \t\r\n]+[A-Za-z0-9_'"`]+[ \t\r\n]+)?by[ \t\r\n]+"#,
+            r#"(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\\"(?:"#, escaped_value!(), r#")\\"|random[ \t\r\n]+password)"#,
+            r#"|set[ \t\r\n]+password(?:[ \t\r\n]+for[ \t\r\n]+[^\s=;]+(?:[ \t]+[^\s=;]+){0,3}?)?"#,
+            r#"(?:[ \t\r\n]*=[ \t\r\n]*(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\\"(?:"#, escaped_value!(), r#")\\")|[ \t\r\n]+to[ \t\r\n]+random))"#,
+            r#"[ \t\r\n]+replace[ \t\r\n]+(?:'(?P<s>(?:[^'\\\s]|\\.)(?:[^'\\\n]|\\.)*)'|"(?P<t>(?:[^"\\\s]|\\.)(?:[^"\\\n]|\\.)*)"|\\"(?P<e>"#, escaped_value!(), r#")\\")"#,
+            r#"|(?-i:(?:OLD_)?PASSWORD)[ \t]*\([ \t]*(?:'(?P<j>(?:[^'\\\n]|\\.)+)'|"(?P<l>(?:[^"\\\n]|\\.)+)"|\\"(?P<k>"#, escaped_value!(), r#")\\"))"#,
+        ),
+    },
+    // F-B11e1: a secret set by a shell command, then its value, in quotes,
+    // in backslash-escaped quotes or bare, as `secret-assignment`'s flag
+    // forms read it (a bare value may not start with `-`, `=`, `<`, `[`,
+    // `{`, `$` or a backtick, and may start with a `\` before an ASCII
+    // punctuation character other than a quote, a `\` or `$`). Its forms:
+    // - a `_PASS` or `MYSQL_PWD` name, in capitals, with a space instead of
+    //   `=` (L8): after PowerShell's `$env:`, in any letter case, with a
+    //   space or tab before or after `=` (`$Env:<variable-name> =
+    //   "<new-value>"`,
+    //   https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables;
+    //   with none, `secret-assignment`'s `_PASS=` and `MYSQL_PWD=` forms
+    //   take it, as on `main`, counted once: F-B11e1's senior review,
+    //   minor 4);
+    //   and then a space and the value after Dockerfile's `ENV` at a line's
+    //   start (`ENV <key> <value>`, https://docs.docker.com/reference/dockerfile/),
+    //   csh's `setenv` (`setenv [name [value]]`, tcsh(1),
+    //   https://man.freebsd.org/cgi/man.cgi?query=tcsh&sektion=1), and
+    //   fish's `set` with one or more flags (`set -gx NAME VALUE`,
+    //   https://fishshell.com/docs/current/cmds/set.html), none of them
+    //   `-e`, `--erase`, `-q`, `--query`, `-S`, `--show`, `-n` or
+    //   `--names`, alone or in a cluster (`-ge`), which erase, test or show
+    //   names and set no value (the same page, read live 2026-12-31;
+    //   F-B11e1's second fix round, item 3). Missed: a
+    //   dotenv line's spaces around `=` (`DB_PASS = …`; python-dotenv:
+    //   "Spaces before and after keys, equal signs, and values are
+    //   ignored", https://github.com/theskumar/python-dotenv), which F-B11a
+    //   keeps as a constant in code (`FIRST_PASS = 1`, a locked near miss);
+    //   a secret-named name that is not a `_PASS` or `MYSQL_PWD` name after
+    //   `ENV`, `setenv` or `set` and a space (`ENV MYSQL_ROOT_PASSWORD …`;
+    //   its `=` forms are taken); a name not in capitals; Dockerfile's
+    //   `env` in lower case; and fish's `set` with no flag;
+    // - `aws configure set`, `--…` options with their values, and the name
+    //   of an AWS secret (`aws_secret_access_key`, `aws_session_token`, or
+    //   its older name `aws_security_token`, botocore's
+    //   `SharedCredentialProvider`, botocore/credentials.py at
+    //   `38c6ba6ff57c`, read with `gh api` 2026-12-30), which may hold a
+    //   profile (`profile.dev.aws_secret_access_key`), then a space and the
+    //   value (F-B11c's senior review, m4: `aws configure set varname value
+    //   [--profile profile-name]`, AWS CLI 2.44.10,
+    //   https://docs.aws.amazon.com/cli/latest/reference/configure/set.html);
+    //   other settings (`region`, `output`) stay.
+    // Not branches of `secret-assignment`, for speed (that rule's comment
+    // says why); none needs a secret name before it. Each match starts at
+    // the command word before its value, and no other match of this rule
+    // can start between them.
+    // F-B11e1's attack round (2026-12-31): after `ENV`, the value is the
+    // rest of the line, as the legacy form takes it (`ENV ONE TWO=
+    // THREE=world` sets `ONE` to `"TWO= THREE=world"`, Dockerfile
+    // reference, read live 2026-12-31; m4); `$env:`, `setenv`, `set` and
+    // `aws configure set` keep one word. `ENV` may also follow a written
+    // `\n`, as a command's JSON output writes a Dockerfile (RFC 8259
+    // section 7; m3), its value then ending at the next `\n`, `\"` or `"`,
+    // or in `\"…\"`. In the other forms a bare value may not start with
+    // `(`: fish's command substitution (`set -gx DB_PASS (pass show db)`)
+    // or a PowerShell expression, not a password (m1). Missed: a value on
+    // a continuation line (`ENV DB_PASS \` and the value on the next line).
+    Rule {
+        id: "shell-secret-setting",
+        pattern: concat!(
+            r#"(?:\$(?i:env):(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)(?:[ \t]+=[ \t]*|=[ \t]+)"#,
+            r#"|(?:(?-u:\b)setenv|(?-u:\b)set(?:[ \t]+-(?:[A-RT-Za-df-mo-pr-z]+|-(?:[a-df-mo-prt-z]|ex|no)[-A-Za-z]*))+)[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
+            r#"|(?-u:\b)aws[ \t]+configure[ \t]+set(?:[ \t]+--[a-z-]+(?:[ \t]+|=)[^\s;&|-][^\s;&|]*)*[ \t]+"#,
+            r#"(?:[A-Za-z0-9_-]+\.)*aws_(?:secret_access_key|session_token|security_token)[ \t]+)"#,
+            r#"(?:"(?P<v>[^"\n]+)"|'(?P<w>[^'\n]+)'|\\"(?P<f>"#, escaped_value!(), r#")\\"|(?P<x>(?:[^\s"'<\[{$\\`=(-]|\\[!#%&(-/:-@\[\]-`{-~])[^\s"']*))"#,
+            r#"|(?m:^)[ \t]*ENV[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
+            r#"(?:"(?P<n>[^"\n]+)"|'(?P<o>[^'\n]+)'|(?P<r>(?:[^\s"'<\[{$\\`=-]|\\[!#%&(-/:-@\[\]-`{-~])[^\r\n]*))"#,
+            r#"|\\n[ \t]*ENV[ \t]+(?:[A-Z][A-Z0-9_]*_PASS|MYSQL_PWD)[ \t]+"#,
+            r#"(?:\\"(?P<e>"#, escaped_value!(), r#")\\"|'(?P<g>[^'\n]+)'|(?P<y>(?:[^\s"'<\[{$\\`=-]|\\[!#%&(-/:-@\[\]-`{-~])(?:[^\\"\r\n]|\\[^n\r\n])*))"#,
+        ),
+    },
+    // F-B11e1's attack round (2026-12-31): `mysql-password`'s value glued
+    // to `-p`, when the program follows a wrapper and its words, at a
+    // command's start as `mysql-password` reads it (after `sudo`, `exec`,
+    // `env`, `nohup`, `time` and `NAME=value`): `docker`, `docker-compose`,
+    // `podman`, `kubectl`, `ssh` or `timeout`, any words, a word that is
+    // not a flag (the container, image, service, pod, destination or
+    // duration) or `--`, then the program, whose path's last folder, if
+    // any, ends in `bin` or is `.` or `..`; or, as `main`'s `mysql-password`
+    // read it, `docker`, `podman` or `kubectl`, `exec`, any words and the
+    // program at any path (F-B11e1's third fix round, the senior review's
+    // major 1). Each source read live on 2026-12-30 or 2026-12-31: `docker
+    // container exec [OPTIONS] CONTAINER COMMAND [ARG...]`, alias `docker
+    // exec`, https://docs.docker.com/reference/cli/docker/container/exec/;
+    // `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`,
+    // https://docs.docker.com/reference/cli/docker/container/run/; `docker
+    // compose exec [OPTIONS] SERVICE COMMAND [ARGS...]`,
+    // https://docs.docker.com/reference/cli/docker/compose/exec/, and
+    // `docker compose run [OPTIONS] SERVICE [COMMAND] [ARGS...]`,
+    // https://docs.docker.com/reference/cli/docker/compose/run/; `podman
+    // run [options] image [command [arg …]]`,
+    // https://docs.podman.io/en/latest/markdown/podman-run.1.html;
+    // `kubectl run NAME --image=image … -- [COMMAND] [args...]`,
+    // https://kubernetes.io/docs/reference/kubectl/generated/kubectl_run/;
+    // ssh's `[destination] [command [argument ...]]`,
+    // https://man.openbsd.org/ssh; and `timeout [option]… duration command
+    // [arg]…`, GNU Coreutils,
+    // https://www.gnu.org/software/coreutils/manual/html_node/timeout-invocation.html.
+    // So `docker container exec` and `run`, `docker compose run`,
+    // `docker-compose run`, `podman run` and `kubectl run … --` go too (the
+    // attack round's m7). A rule of its own, not branches of
+    // `mysql-password`: there, a wrapper's run of words kept a search
+    // alive from the wrapper to the line's end while that rule found a
+    // program glued to a quote inside it (`# ssh -x "mysql -p…" `, again
+    // and again), so each match cost a search to the line's end (M1). Here
+    // every match has a wrapper, a space and the program, and a search
+    // alive from an earlier wrapper can take a later match's words as its
+    // own, so it ends at the first match after it: the run needs no bound
+    // (the attack round suggested 16 words; a bound unrolls into states).
+    // Bounding it instead in `mysql-password` would have cost that rule's
+    // states (M3). Its words, flags and `NAME=value` end at an ASCII
+    // space, tab or line break, and so does a bare value, not at any
+    // Unicode space; outside the `exec` form a path before the program
+    // holds only ASCII letters, digits and `_.~/+@%${}:-`, and the word
+    // before the program only printable ASCII: Unicode classes cost many
+    // more states,
+    // and with them this rule had 386, so `regex` read its groups with the
+    // bounded backtracker only up to 5,433-byte matches, where `main`'s
+    // `mysql-password` (311 states) read its `docker exec` form up to
+    // 6,743, and 1 MB of 5,600-byte `docker exec … -e "…" -p…` lines cost
+    // 0.17 s of CPU against `main`'s 0.03 s (F-B11e1's fix round). Now 309
+    // states, so up to 6,786 bytes (`main`'s up to 6,743), counted with
+    // `regex-automata` 0.4.18's Thompson NFA; the `exec` form's path is the
+    // tail of its run of words, so it costs no class of its own, and each
+    // word is read lazily, so the program after a `/` inside a word is
+    // tried before the rest of the line (read whole first, a path word
+    // cost 2.9 times a bare `mysql` on a long line; third fix round), and
+    // so is each run of blanks, so the program after two blanks is tried
+    // before it is read as one more word (read whole first, the match went
+    // on to a later `mysql…` word and its `-p`, and the value stayed; the
+    // senior review r2, finding A). Costs: a
+    // value glued to `-p` runs on over a Unicode space (`-pabc` U+00A0
+    // `def` loses `def` too); outside the `exec` form, a program whose path
+    // holds any other character before its last `/` (a letter outside
+    // ASCII, a space) stays, and so does one after a container, host,
+    // image or duration word that holds a character outside printable
+    // ASCII (`ssh dé1 mysql -p…`). Cost: a host or argument named `mysql…` after
+    // another flag's value, with a port or value glued to a later `-p`
+    // (`ssh -l root mysql -p2222`), loses it. Outside the `exec` form, a
+    // path before the program is one whose last folder ends in `bin` or is
+    // `.` or `..` (`/usr/bin/`, `./`, `../`; second fix round, item 1), so a
+    // data folder (`ssh db1 find /var/lib/mysql … -print`) is not read as
+    // one (m6); cost: a program in another folder (`timeout 10
+    // /opt/mysql-8/mysql -p…`) stays, and a folder named `mysql…` given as
+    // `./mysql` (`ssh db1 find ./mysql -perm 600`) loses the letters after
+    // a later `-p`. After `docker|podman|kubectl exec`, as on `main`, any
+    // path is a program's (`/opt/mysql-8/mysql`, `$HOME/mysql`, a folder
+    // outside ASCII), so a data folder there (`docker exec db find
+    // /var/lib/mysql -print`) loses the letters after `-p`, `main`'s cost;
+    // so does one after `ssh exec` or `timeout exec`, which share the form
+    // for its states. `docker container exec`, the compose forms and
+    // `podman-compose` keep the path rule above.
+    // The program's path may not start with `-`: that word is a flag (`ssh
+    // build gcc -I/usr/include/mysql main.c -pthread` stays, as F-B11a's
+    // near miss does with no wrapper). Missed: a remote command in quotes
+    // (`ssh db1 'mysql -p…'`; in double quotes `mysql-password` takes it),
+    // and the wrappers `nice`,
+    // `flock`, `xargs` and `gcloud compute ssh` (logged for F-B11e2).
+    Rule {
+        id: "wrapped-mysql-password",
+        pattern: concat!(
+            r#"(?-i:(?:(?m:^)|[;&|`("]|[$%#>+][ \t]|[ \t]-c[ \t]+')[ \t]*"#,
+            r#"(?:(?:sudo|exec|env|nohup|time)(?:[ \t]+-[^ \t\n\r\f\x0B;&|]*)*[ \t]+|[A-Za-z_][A-Za-z0-9_]*=[^ \t\n\r\f\x0B;&|]*[ \t]+)*"#,
+            r#"(?:docker|podman|kubectl|ssh|timeout)(?:[ \t]+exec(?:[ \t]+?[^ \t\n\r\f\x0B;&|]*?)*?[ \t/]"#,
+            r#"|(?:-compose)?(?:[ \t]+[^ \t\n\r\f\x0B;&|]+)*?[ \t]+(?:[!-%'-,.-:<-{}~][!-%'-:<-{}~]*|--)[ \t]+"#,
+            r#"(?:(?:[A-Za-z0-9_.~/+@%${}:][A-Za-z0-9_.~/+@%${}:-]*)?(?:bin|\.)/)?)(?:mysql[a-z]*|mariadb(?:-[a-z]+)?)(?:\.exe)?"#,
+            r#"[ \t](?:(?:'[^'\n]*'|"[^"\n]*"|[^\n;&|]|\\\r?\n)*?[ \t])??-p)"#,
+            r#"(?:'(?P<s>[^'\n]+)'|"(?P<t>[^"\n]+)"|\\"(?P<e>"#, escaped_value!(), r#")\\"|(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])[^ \t\n\r\f\x0B'"]*))"#,
+        ),
+    },
 ];
 
 /// Remove every format on the rule list from `text` (F-51.3, PRD FR-23),
@@ -1271,6 +1735,11 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
         let mut found = 0;
         let (mut at, mut reach) = (0, 0);
         let mut counted_to = 0;
+        let variant = first_value_variant(id);
+        let mut own: Vec<(usize, usize)> = Vec::new();
+        let mut later: Vec<(usize, usize)> = Vec::new();
+        let mut past = 0;
+        let mut last: Option<(usize, Option<Found>)> = None;
         // `yaml-secret-block` is searched from header lines only (S1);
         // `YamlSearch` finds what its regex finds.
         let yaml = if regex.as_str() == YAML_SECRET_BLOCK { YamlSearch::get() } else { None };
@@ -1292,7 +1761,13 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // senior review m3), and a Docker `auth` value that is not
             // base64 of `user:password` is not a credential. None is removed
             // or counted.
+            // F-B11e1's attack round (m1): after a password flag, a bare
+            // value that starts with `(` is an expression, and after a
+            // single-dash flag one that starts with `/` is a path; neither
+            // is removed or counted.
+            let not_a_flag_s = *id == "secret-assignment" && group == "x" && not_a_flag_s_password(&text[whole.0..secret.0], &text[secret.0..secret.1]);
             let kept = rule_list
+                || not_a_flag_s
                 || (*id == "session-cookie" && (!text[secret.0..secret.1].bytes().any(|byte| byte.is_ascii_digit()) || text[secret.1..].starts_with('(')))
                 || (*id == "docker-config-auth" && !user_and_password(&text[secret.0..secret.1]));
             if !kept {
@@ -1303,6 +1778,42 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             if !kept && secret.1 > counted_to {
                 found += 1;
                 counted_to = secret.1;
+            }
+            // A bare value that `main`'s first character would not take
+            // (`-`, `=`, a `\`, a Unicode space): the next search starts inside it, past the
+            // program, so a later password of the same command, which
+            // `main` read, is read here with `main`'s start, from this
+            // match's start, and removed and counted too (the senior review
+            // r2, finding C).
+            // It is counted after the search, unless one of the rule's own
+            // matches took it too (a stray quote can carry the variant's
+            // search to a later command the rule reads by itself).
+            // As on `main`, no such search starts before the last secret it
+            // found. A search's result is kept: one that found nothing
+            // from a byte finds nothing from any later byte, and one that
+            // found a match starting at a byte finds it again from any byte
+            // up to there, so a long line of such commands costs about one
+            // search, not one per command.
+            if let Some(variant) = variant {
+                if !kept {
+                    own.push(secret);
+                }
+                if !kept && group == "u" && text[secret.0..].starts_with(|c: char| matches!(c, '-' | '=' | '\\') || c.is_whitespace()) && whole.0 >= past {
+                    let next = match last {
+                        Some((from, None)) if from <= whole.0 => None,
+                        Some((from, Some(next))) if from <= whole.0 && whole.0 <= next.whole.0 => Some(next),
+                        _ => {
+                            let next = Found::at(variant, text, whole.0);
+                            last = Some((whole.0, next));
+                            next
+                        }
+                    };
+                    if let Some(next) = next.filter(|next| next.whole.0 == whole.0 && next.secret.0 >= secret.1) {
+                        spans.push(next.secret);
+                        later.push(next.secret);
+                        past = next.secret.0;
+                    }
+                }
             }
             // Search again from one byte into this match, not from its end,
             // so a match of the same rule that starts inside it is found too
@@ -1323,8 +1834,12 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
             // start (`Found::resume`), a few bytes before its secret, as
             // that line can hold a header of its own (attack round,
             // 2026-12-25).
+            // A flag's value that is not its password (m1, finding D) is
+            // searched again from one byte into the match, not from the
+            // value, so another branch can read the flag's own name (`-password
+            // : '…'`, read by the name form as on `main`).
             reach = reach.max(whole.1);
-            at = (whole.0 + 1).max(resume).max(reach.saturating_sub(RESCAN_BYTES));
+            at = (whole.0 + 1).max(if not_a_flag_s { 0 } else { resume }).max(reach.saturating_sub(RESCAN_BYTES));
             // A rule on `RESUME_AT_MATCH_END` has no match that starts
             // inside this one and ends anywhere else, so its search starts
             // again at this match's end (F-B11d's attack round).
@@ -1344,6 +1859,9 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
                 break;
             }
         }
+        later.sort_unstable();
+        later.dedup();
+        found += later.iter().filter(|(start, end)| !own.iter().any(|(from, to)| from < end && start < to)).count();
         if found > 0 {
             counts.push((*id, found));
         }
@@ -1378,6 +1896,7 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
 /// where the next search may start at the earliest (the secret's start but
 /// in `YamlSearch`), and the name of the group that holds the secret (empty
 /// when none does and the secret is the whole match).
+#[derive(Clone, Copy)]
 struct Found<'r> {
     whole: (usize, usize),
     secret: (usize, usize),
@@ -1398,6 +1917,50 @@ impl<'r> Found<'r> {
             .unwrap_or(("", whole));
         Some(Found { whole: (whole.start(), whole.end()), secret: (secret.start(), secret.end()), resume: secret.start(), group })
     }
+}
+
+/// F-B11e1's attack round (m1): whether `secret-assignment`'s bare value
+/// after a password flag (`before`, from the match's start to the value:
+/// `--password `, ` -passwd `, ` -adminPassword `) is not its password: a
+/// value that starts with `(` (a PowerShell subexpression, `-Password
+/// (ConvertTo-SecureString …)`), or, after a single-dash flag, with `/`
+/// (dscl's `-passwd user_path [old_password | new_password]`, a record's
+/// path). After a flag `main` read (`--password`, `--passwd`, or words of
+/// ASCII letters and digits joined by `-` before either, in any letter
+/// case: `--db-password`), a value that starts with `(` goes, as on
+/// `main` (F-B11e1's senior review, major 2). The other forms that share
+/// the value (`NAME_PASS=`, `MYSQL_PWD=`, `docker login -p`) do not end in
+/// a password word, and keep theirs. Cost: a password that starts with `/`
+/// after a single-dash flag stays. After a flag `main` did not read, a
+/// value that is only a separator (`:`, `:=`, `?=`, `+=`), or one glued to
+/// the `\` of an escaped quote (`:=\"…\"`), is not the flag's either: the
+/// search goes on from inside the match, and `main`'s name form reads the
+/// separator and the value after it (the senior review r2, finding D).
+/// `main` read its words under `(?i)`, so `ſ` (U+017F) reads as `s` and
+/// the Kelvin sign (U+212A) as `k`, the only characters outside ASCII
+/// that `(?i)[a-z0-9]` takes in `regex` 1.13.1; the flag is read that way
+/// here too (finding B, and the fourth fix round's sweep).
+fn not_a_flag_s_password(before: &str, value: &str) -> bool {
+    let flag = before.trim_matches([' ', '\t']);
+    let name: String = flag
+        .chars()
+        .map(|c| match c {
+            '\u{17f}' => 's',
+            '\u{212a}' => 'k',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect();
+    if !(name.ends_with("password") || name.ends_with("passwd")) {
+        return false;
+    }
+    let mains = name.trim_start_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).strip_prefix("--").is_some_and(|words| {
+        let mut words = words.rsplit('-');
+        words.next().is_some_and(|last| last == "password" || last == "passwd")
+            && words.all(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    });
+    (value.starts_with('(') && !mains)
+        || (value.starts_with('/') && flag.starts_with('-') && !flag.starts_with("--"))
+        || (!mains && matches!(value.strip_suffix('\\').unwrap_or(value), ":" | ":=" | "?=" | "+="))
 }
 
 /// Whether `value` is made only of Laravel validation rules joined by `|`
@@ -1779,7 +2342,7 @@ mod tests {
 
     /// The rule ids, written out apart from `RULES`, so a rule removed from
     /// the list fails the property test instead of dropping out of it.
-    const EXPECTED: [&str; 52] = [
+    const EXPECTED: [&str; 55] = [
         "pem-private-key", "github-token", "gitlab-token", "npm-token", "pypi-token",
         "huggingface-token", "docker-token", "vault-token", "sentry-token", "grafana-token",
         "tailscale-key", "doppler-token", "linear-key", "buildkite-token", "aws-access-key-id",
@@ -1790,7 +2353,7 @@ mod tests {
         "url-password", "secret-assignment", "key-assignment", "curl-user-password", "mysql-password",
         "netrc-password", "python-auth-password", "yaml-secret-block", "base64-private-key", "azure-sas-signature",
         "docker-config-auth", "session-cookie", "jwk-private-key", "aws-secret-access-key", "odbc-password",
-        "name-value-secret", "atlassian-api-token",
+        "name-value-secret", "atlassian-api-token", "sql-password", "shell-secret-setting", "wrapped-mysql-password",
     ];
 
     const ALNUM: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -1981,7 +2544,7 @@ mod tests {
                         let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump"]);
                         match g.below(3) {
                             0 => format!("$ {prog} -u root -p{quoted} app_db"),
-                            1 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{quoted} -e 'select 1'"),
+                            1 => format!("$ sudo {prog} -h 127.0.0.1 -P 3306 -p{quoted} -e 'select 1'"),
                             _ => format!("$ {prog} -u root \\\n  -p{quoted} app_db"),
                         }
                     }
@@ -2145,6 +2708,58 @@ mod tests {
                 let t = format!("ATATT3xFfGF0{}={}", g.body(URLSAFE, 171), g.text("0123456789ABCDEF", 8));
                 (t.clone(), t)
             }
+            "sql-password" => {
+                // F-B11e1: MySQL's current password after `REPLACE`, in
+                // `ALTER USER … IDENTIFIED BY` or `SET PASSWORD`, or the text
+                // of `PASSWORD('…')` in capitals, after other words, so the
+                // glued letter of `contexts` stays outside them.
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let new = g.text(ALNUM, 12);
+                let line = match g.below(4) {
+                    0 => format!("ALTER USER USER() IDENTIFIED BY '{new}' REPLACE '{secret}' RETAIN CURRENT PASSWORD;"),
+                    1 => format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE \"{secret}\";"),
+                    2 => format!("mysql> SET PASSWORD = '{new}' REPLACE '{secret}';"),
+                    _ => format!("mysql> SET PASSWORD FOR 'app'@'%' = PASSWORD('{secret}');"),
+                };
+                (line, secret)
+            }
+            "shell-secret-setting" => {
+                // F-B11e1: a `_PASS` or `MYSQL_PWD` name set by PowerShell's
+                // `$env:`, csh's `setenv` or fish's `set -gx`, or an AWS
+                // secret set by `aws configure set`, after a prompt, so the
+                // glued letter of `contexts` stays outside them.
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let name = pick(g, &["DB_PASS", "SMTP_PASS", "MYSQL_PWD"]);
+                let line = match g.below(4) {
+                    0 => format!("PS C:\\> $env:{name} = '{secret}'"),
+                    1 => format!("% setenv {name} {secret}"),
+                    2 => format!("> set -gx {name} {secret}"),
+                    _ => format!("$ aws configure set {} {secret}", pick(g, &["aws_secret_access_key", "profile.dev.aws_secret_access_key", "aws_session_token"])),
+                };
+                (line, secret)
+            }
+            "wrapped-mysql-password" => {
+                // F-B11e1's attack round: `mysql-password`'s value glued to
+                // `-p`, with the program behind `docker`, `docker-compose`,
+                // `podman`, `kubectl`, `ssh` or `timeout` and their words,
+                // after a prompt, so the glued letter of `contexts` stays
+                // outside them.
+                let secret = format!("{}{}", g.text(ALNUM, 1), g.body("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&*+-./:;=?@^_|~,", 10));
+                let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb", "mariadb-dump"]);
+                let quoted = match g.below(3) {
+                    0 => secret.clone(),
+                    1 => format!("'{secret}'"),
+                    _ => format!("\"{secret}\""),
+                };
+                let line = match g.below(5) {
+                    0 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{quoted} -e 'select 1'"),
+                    1 => format!("$ docker compose exec db {prog} -uroot -p{quoted} app_db"),
+                    2 => format!("$ ssh db1 {prog} -uroot -p{quoted} app_db"),
+                    3 => format!("$ kubectl exec -it db-0 -- {prog} -uroot -p{quoted}"),
+                    _ => format!("$ timeout 10 {prog} -uroot -p{quoted} -e 'select 1'"),
+                };
+                (line, secret)
+            }
             other => panic!("no fake for rule {other}: add one before adding the rule"),
         }
     }
@@ -2198,7 +2813,7 @@ mod tests {
     #[test]
     fn fr23_no_listed_format_survives_in_any_context() {
         // Property test for "a format on the rule list SHALL NOT be persisted":
-        // 52 rules, 8 contexts, 40 generated secrets each.
+        // 55 rules, 8 contexts, 40 generated secrets each.
         for rule in EXPECTED {
             for seed in 0..40u64 {
                 let g = Gen::new(seed * 1000 + 7);
@@ -2395,7 +3010,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((caught, planted_n), (16_640, 16_640));
+        assert_eq!((caught, planted_n), (17_600, 17_600));
         // Out of list: secrets in forms the list does not name. Published,
         // pinned so a change shows, and not a goal.
         let g = Gen::new(77);
@@ -3189,7 +3804,7 @@ mod tests {
                 let pw = quoted(g);
                 match g.below(3) {
                     0 => format!("$ {prog} -u root -p{pw} app_db"),
-                    1 => format!("$ docker exec db {prog} -h 127.0.0.1 -P 3306 -p{pw} -e 'select 1'"),
+                    1 => format!("$ sudo {prog} -h 127.0.0.1 -P 3306 -p{pw} -e 'select 1'"),
                     _ => format!("$ {prog} -u root \\\n  -p{pw} app_db"),
                 }
             }
@@ -3612,12 +4227,13 @@ mod tests {
             (format!("/usr/local/bin/mysqldump -p'{v}' app"), "/usr/local/bin/mysqldump -p'[REDACTED]' app".to_string()),
             (format!("out=$(mysqldump -p{v} app)"), "out=$(mysqldump -p[REDACTED] app)".to_string()),
             (format!("env -i HOST=db mysql -p{v} app"), "env -i HOST=db mysql -p[REDACTED] app".to_string()),
-            (format!("docker exec -it db mysql -uroot -p\"{v}\""), "docker exec -it db mysql -uroot -p\"[REDACTED]\"".to_string()),
             (format!("x; MYSQL_HOST=db exec mysql -h db -p{v}"), "x; MYSQL_HOST=db exec mysql -h db -p[REDACTED]".to_string()),
             (format!("run `mysql -e 'select 1; select 2' -p{v} app`"), "run `mysql -e 'select 1; select 2' -p[REDACTED] app`".to_string()),
         ] {
             assert_eq!(text_of(&input), (output, vec![("mysql-password", 1)]), "{input:?}");
         }
+        let input = format!("docker exec -it db mysql -uroot -p\"{v}\"");
+        assert_eq!(text_of(&input), ("docker exec -it db mysql -uroot -p\"[REDACTED]\"".to_string(), vec![("wrapped-mysql-password", 1)]));
     }
 
     #[test]
@@ -4046,9 +4662,27 @@ mod tests {
     /// next search at a match's secret (F-51.3b), reading every named group,
     /// as in F-B11a's property test.
     fn redact_without_the_term(text: &str, rules: &[(&'static str, regex::Regex)]) -> (String, Vec<(&'static str, usize)>) {
+        // F-B11e1's senior review r2, finding C: after a bare value that
+        // `main`'s first character would not take (`-`, `=`, a `\`, or,
+        // in `wrapped-mysql-password`, a space outside ASCII), these
+        // rules read the rest of the command again from the match's start
+        // with `main`'s first character, as `main` did; the later secret
+        // goes, and is counted unless one of the rule's own matches took
+        // it. As on `main`, no such search starts before the last secret
+        // it found.
+        const MAIN_STARTS: [(&str, &str, &str); 3] = [
+            ("curl-user-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+            ("mysql-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+            ("wrapped-mysql-password", r#"(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
+        ];
         let (mut counts, mut spans) = (Vec::new(), Vec::new());
         for (id, regex) in rules {
             let (mut found, mut at, mut reach, mut counted_to) = (0, 0, 0, 0);
+            let variant = MAIN_STARTS.iter().find(|(rule, ..)| rule == id).map(|(_, new, old)| {
+                assert_eq!(regex.as_str().matches(new).count(), 1, "{id}");
+                regex::Regex::new(&regex.as_str().replacen(new, old, 1)).expect("compiles")
+            });
+            let (mut own, mut later, mut past) = (Vec::new(), Vec::new(), 0);
             while let Some(caps) = regex.captures_at(text, at) {
                 let whole = caps.get(0).expect("group 0 is the match");
                 let secret = regex.capture_names().flatten().find_map(|name| caps.name(name)).unwrap_or(whole);
@@ -4057,9 +4691,25 @@ mod tests {
                     found += 1;
                     counted_to = secret.end();
                 }
+                if let Some(variant) = &variant {
+                    own.push((secret.start(), secret.end()));
+                    if caps.name("u") == Some(secret) && text[secret.start()..].starts_with(|c: char| matches!(c, '-' | '=' | '\\') || c.is_whitespace()) && whole.start() >= past {
+                        if let Some(other) = variant.captures_at(text, whole.start()) {
+                            let other_secret = variant.capture_names().flatten().find_map(|name| other.name(name)).expect("a secret");
+                            if other.get(0).expect("group 0 is the match").start() == whole.start() && other_secret.start() >= secret.end() {
+                                spans.push((other_secret.start(), other_secret.end()));
+                                later.push((other_secret.start(), other_secret.end()));
+                                past = other_secret.start();
+                            }
+                        }
+                    }
+                }
                 reach = reach.max(whole.end());
                 at = (whole.start() + 1).max(reach.saturating_sub(super::RESCAN_BYTES));
             }
+            later.sort_unstable();
+            later.dedup();
+            found += later.iter().filter(|(start, end)| !own.iter().any(|(from, to)| from < end && start < to)).count();
             if found > 0 {
                 counts.push((*id, found));
             }
@@ -5886,6 +6536,1426 @@ mod tests {
             let text = format!("{head}%3D031D38D6{after} ok");
             let want = format!("{REDACTED}%3D031D38D6{after} ok");
             assert_eq!(text_of(&text), (want, vec![("atlassian-api-token", 1)]), "{text:?}");
+        }
+    }
+
+    /// Not a test. One fake of an F-B11e1 shape, built here at test time:
+    /// the text, the value that must not survive, and the rule that counts
+    /// it alone. Shapes: 0 SQL Server's `PASSWORD = N'…'` (L2); 1 the
+    /// function form `PASSWORD('…')` (L3); 2 MySQL's `REPLACE '…'` (L4); 3
+    /// single-dash, joined and camel-case password flags (L7); 4 a `_PASS`
+    /// or `MYSQL_PWD` name and a space after `$env:`, `ENV`, `setenv` or
+    /// `set` (L8); 5 `mysql` behind `docker
+    /// compose exec`, `docker run`, `ssh` or `timeout`; 6 a bare value that
+    /// starts with a symbol; 7 `aws configure set`. A text that a rule reads
+    /// at a line's start has a line before it, so the contexts' prefixes
+    /// leave that line's start in place.
+    fn fake_f_b11e1(shape: usize, g: &Gen) -> (String, String, &'static str) {
+        const REST: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#%*+-./:=?@^_~";
+        let pick = |g: &Gen, items: &[&str]| items[g.below(items.len())].to_string();
+        let value = |g: &Gen| format!("{}{}", g.text(ALNUM, 1), g.text(REST, 11 + g.below(30)));
+        let secret = value(g);
+        let quoted = match g.below(3) {
+            0 => secret.clone(),
+            1 => format!("'{secret}'"),
+            _ => format!("\"{secret}\""),
+        };
+        match shape {
+            0 => {
+                let text = match g.below(4) {
+                    0 => format!("CREATE LOGIN app_user WITH PASSWORD = N'{secret}';"),
+                    1 => format!("ALTER LOGIN app_user WITH PASSWORD = N'{secret}' OLD_PASSWORD = N'{}';", value(g)),
+                    2 => format!("sqlcmd -S db1 -Q \"CREATE LOGIN app WITH PASSWORD=N'{secret}', CHECK_POLICY=OFF\""),
+                    _ => format!("ALTER LOGIN [app] WITH PASSWORD = N'{secret}' MUST_CHANGE, CHECK_EXPIRATION = ON;"),
+                };
+                (text, secret, "secret-assignment")
+            }
+            1 => {
+                let (text, rule) = match g.below(6) {
+                    0 => (format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{secret}');"), "sql-password"),
+                    1 => (format!("SET PASSWORD = PASSWORD('{secret}');"), "sql-password"),
+                    2 => (format!("CREATE USER app@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{secret}');"), "sql-password"),
+                    3 => (format!("ALTER USER app IDENTIFIED VIA mysql_native_password AS PASSWORD(\"{secret}\");"), "sql-password"),
+                    4 => (format!("SET PASSWORD FOR app@localhost = OLD_PASSWORD('{secret}');"), "sql-password"),
+                    _ => (format!("set password = password('{secret}');"), "secret-assignment"),
+                };
+                (text, secret, rule)
+            }
+            2 => {
+                let new = value(g);
+                let text = match g.below(6) {
+                    0 => format!("ALTER USER CURRENT_USER() IDENTIFIED BY '{new}' REPLACE '{secret}' RETAIN CURRENT PASSWORD;"),
+                    1 => format!("mysql> SET PASSWORD = '{new}' REPLACE '{secret}';"),
+                    2 => format!("alter user app identified with caching_sha2_password by '{new}'\n  replace '{secret}';"),
+                    3 => format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{secret}';"),
+                    4 => format!("mysql> SET PASSWORD TO RANDOM REPLACE \"{secret}\";"),
+                    _ => format!("mysql -e \"ALTER USER USER() IDENTIFIED BY '{new}' REPLACE '{secret}'\""),
+                };
+                (text, secret, "sql-password")
+            }
+            3 => {
+                let flag = pick(g, &["-password", "--db_password", "--dbpassword", "--adminPassword", "-adminPassword", "--DB-PASSWORD", "-passwd"]);
+                let text = match g.below(3) {
+                    0 => format!("$ ./tool connect {flag} {quoted} -host db1"),
+                    1 => format!("$ app serve {flag}\t{quoted}"),
+                    _ => format!("$ java -jar admin.jar -user admin {flag} {quoted}"),
+                };
+                (text, secret, "secret-assignment")
+            }
+            4 => {
+                let name = pick(g, &["DB_PASS", "SMTP_PASS", "RABBITMQ_DEFAULT_PASS", "MYSQL_PWD"]);
+                let text = match g.below(6) {
+                    0 => format!("PS> ${}:{name} = \"{secret}\"", pick(g, &["env", "Env", "ENV"])),
+                    1 => format!("# Dockerfile\nENV {name} {quoted}\n"),
+                    2 => format!("% setenv {name} {quoted}"),
+                    3 => format!("~> set {} {name} {quoted}", pick(g, &["-gx", "-x", "-Ux", "--global --export"])),
+                    4 => format!("#!/bin/csh\nsetenv {name} {quoted}\n"),
+                    _ => format!("PS C:\\> $Env:{name} ='{secret}'"),
+                };
+                (text, secret, "shell-secret-setting")
+            }
+            5 => {
+                let prog = pick(g, &["mysql", "mysqldump", "mysqladmin", "mariadb"]);
+                let text = match g.below(8) {
+                    0 => format!("$ docker compose exec db {prog} -uroot -p{quoted} app_db"),
+                    1 => format!("$ docker-compose exec -T db {prog} -u root -p{quoted} app_db < dump.sql"),
+                    2 => format!("$ docker compose -f compose.dev.yml exec db {prog} -p{quoted} app_db"),
+                    3 => format!("$ docker run --rm -it mysql:8 {prog} -h db.internal -uroot -p{quoted}"),
+                    4 => format!("$ ssh db1 {prog} -uroot -p{quoted} app_db"),
+                    5 => format!("$ ssh -p 2222 deploy@db1 {prog} -p{quoted} app_db"),
+                    6 => format!("$ timeout 10 {prog} -uroot -p{quoted} -e 'select 1'"),
+                    _ => format!("$ timeout -s KILL 30s {prog} -p{quoted} ping"),
+                };
+                (text, secret, "wrapped-mysql-password")
+            }
+            6 => {
+                let any = pick(g, &["-", "=", "\\!", "\\%", "\\&"]);
+                let escaped = pick(g, &["\\!", "\\%", "\\&", "\\#"]);
+                match g.below(5) {
+                    0 => {
+                        let v = format!("{any}{secret}");
+                        (format!("$ mysql -uroot -p{v} app_db"), v, "mysql-password")
+                    }
+                    1 => {
+                        let v = format!("{any}{secret}");
+                        (format!("$ curl -s -u admin:{v} https://api.example.test/v1"), v, "curl-user-password")
+                    }
+                    2 => {
+                        let v = format!("{escaped}{secret}");
+                        (format!("$ tool connect --password {v}"), v, "secret-assignment")
+                    }
+                    3 => {
+                        let v = format!("{escaped}{secret}");
+                        (format!("$ docker login -u someone -p {v} registry.example.test"), v, "secret-assignment")
+                    }
+                    _ => {
+                        let v = format!("{escaped}{secret}");
+                        (format!("export DB_PASS={v}"), v, "secret-assignment")
+                    }
+                }
+            }
+            _ => {
+                let key = g.text(BASE64, 40);
+                let text = match g.below(4) {
+                    0 => format!("$ aws configure set aws_secret_access_key {key}"),
+                    1 => format!("$ aws configure set profile.dev.aws_secret_access_key {key} --profile dev"),
+                    2 => format!("$ aws configure set default.aws_secret_access_key {key}"),
+                    _ => format!("$ aws configure set --profile ci aws_secret_access_key {key}"),
+                };
+                (text, key, "shell-secret-setting")
+            }
+        }
+    }
+
+    /// Not a test. As `check_f_b11a_shape`, for one F-B11e1 shape: 40 fakes
+    /// in the 8 contexts lose every 8 characters in a row of their value,
+    /// and alone are counted by the shape's rule; each exact case gives its
+    /// text and counts, and a second pass leaves that text; each near miss
+    /// and stated miss comes back byte for byte with no count.
+    /// One exact case of an F-B11e1 shape: the input, the output and the
+    /// counts.
+    type F11e1Case = (String, String, Vec<(&'static str, usize)>);
+
+    fn check_f_b11e1_shape(shape: usize, exact: &[F11e1Case], near: &[String]) {
+        for seed in 0..40u64 {
+            let g = Gen::new(seed * 1000 + 15 + shape as u64);
+            let (planted, secret, rule) = fake_f_b11e1(shape, &g);
+            for input in contexts(&planted) {
+                let (out, counts) = text_of(&input);
+                assert!(leaks(&out, &secret).is_none(), "shape {shape} seed {seed}: {input:?} -> {out:?}");
+                assert!(!counts.is_empty(), "shape {shape} seed {seed}: {input:?}");
+            }
+            let (_, counts) = text_of(&planted);
+            assert!(counts.iter().any(|(id, n)| *id == rule && *n >= 1), "shape {shape} seed {seed}: {planted:?} {counts:?}");
+        }
+        for (input, output, counts) in exact {
+            assert_eq!(text_of(input), (output.clone(), counts.clone()), "shape {shape}: {input:?}");
+            assert_eq!(&text_of(output).0, output, "shape {shape}, a second pass: {input:?}");
+        }
+        for input in near {
+            assert_eq!(text_of(input), (input.clone(), vec![]), "shape {shape}: {input:?}");
+        }
+    }
+
+    /// Not a test. Each `(input, output, counts)` with one count of `rule`,
+    /// as owned strings.
+    fn f_b11e1_exact(rule: &'static str, list: &[(String, &str)]) -> Vec<F11e1Case> {
+        list.iter().map(|(input, output)| (input.clone(), output.to_string(), vec![(rule, 1)])).collect()
+    }
+
+    #[test]
+    fn f_b11e1_a_sql_server_unicode_password_goes_and_its_n_stays() {
+        // L2 (F-B11a's attack round): SQL Server writes a Unicode string
+        // `N'…'` (CREATE LOGIN `PASSWORD = { 'password' | hashed_password
+        // HASHED }`, ALTER LOGIN's `OLD_PASSWORD = 'oldpassword'`; "the `N`
+        // prefix must be uppercase"). `main` took the `N` as a bare value
+        // and kept the quoted text after it.
+        let (v, w) = (made_up(1601), made_up(1602));
+        let mut exact = f_b11e1_exact("secret-assignment", &[
+            (format!("CREATE LOGIN app WITH PASSWORD = N'{v}';"), "CREATE LOGIN app WITH PASSWORD = N'[REDACTED]';"),
+            (format!("PASSWORD=N'{v}', CHECK_POLICY=OFF"), "PASSWORD=N'[REDACTED]', CHECK_POLICY=OFF"),
+        ]);
+        exact.push((
+            format!("ALTER LOGIN app WITH PASSWORD = N'{v}' OLD_PASSWORD = N'{w}';"),
+            "ALTER LOGIN app WITH PASSWORD = N'[REDACTED]' OLD_PASSWORD = N'[REDACTED]';".to_string(),
+            vec![("secret-assignment", 2)],
+        ));
+        let near = owned(&["SELECT N'abc' AS name;", "WHERE login = N'app_user'", "PASSWORD = N''"]);
+        check_f_b11e1_shape(0, &exact, &near[..2]);
+        // An empty `N''` is as on `main`: the `N` goes and is counted.
+        assert_eq!(text_of(&near[2]), ("PASSWORD = [REDACTED]''".to_string(), vec![("secret-assignment", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_a_password_function_s_value_goes() {
+        // L3: MySQL's and MariaDB's `PASSWORD('…')` and `OLD_PASSWORD('…')`
+        // hold the password's literal text (MariaDB SET PASSWORD, CREATE
+        // USER `{USING|AS} PASSWORD('password')`). In capitals anywhere; in
+        // any letter case after a secret name and `=`.
+        let v = made_up(1603);
+        let mut exact = f_b11e1_exact("sql-password", &[
+            (format!("SET PASSWORD FOR 'app'@'%' = PASSWORD('{v}');"), "SET PASSWORD FOR 'app'@'%' = PASSWORD('[REDACTED]');"),
+            (format!("CREATE USER safe@'%' IDENTIFIED VIA ed25519 USING PASSWORD('{v}');"), "CREATE USER safe@'%' IDENTIFIED VIA ed25519 USING PASSWORD('[REDACTED]');"),
+            (format!("SELECT PASSWORD(\"{v}\");"), "SELECT PASSWORD(\"[REDACTED]\");"),
+            (format!("SET PASSWORD FOR app = OLD_PASSWORD( '{v}' );"), "SET PASSWORD FOR app = OLD_PASSWORD( '[REDACTED]' );"),
+        ]);
+        // After a secret name and `=`, any letter case, under
+        // `secret-assignment`; in capitals there, under both rules.
+        exact.push((format!("set password = password('{v}');"), "set password = password('[REDACTED]');".to_string(), vec![("secret-assignment", 1)]));
+        exact.push((
+            format!("SET PASSWORD = PASSWORD('{v}');"),
+            "SET PASSWORD = PASSWORD('[REDACTED]');".to_string(),
+            vec![("secret-assignment", 1), ("sql-password", 1)],
+        ));
+        // A call in code with a lower-case name stays (a form field, a
+        // prompt), and so does an empty call; stated miss: MariaDB's
+        // lower-case `using password('…')`.
+        let near = vec![
+            "Form::password('password')".to_string(),
+            "{!! Form::password('password', ['class' => 'form-control']) !!}".to_string(),
+            "const pw = await prompts.password('Your password?');".to_string(),
+            "SELECT PASSWORD(); SELECT PASSWORD('');".to_string(),
+            format!("create user safe@'%' identified via ed25519 using password('{v}');"),
+        ];
+        check_f_b11e1_shape(1, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11e1_a_replace_clause_s_current_password_goes() {
+        // L4: MySQL 8.4's `REPLACE 'current_auth_string'` after `IDENTIFIED
+        // BY '…'`, `IDENTIFIED BY RANDOM PASSWORD` or SET PASSWORD's `=
+        // '…'` and `TO RANDOM`: "the account current password to be
+        // replaced, as a cleartext (unencrypted) string".
+        let (v, w) = (made_up(1604), made_up(1605));
+        let both = vec![("secret-assignment", 1), ("sql-password", 1)];
+        let exact = vec![
+            (
+                format!("ALTER USER CURRENT_USER() IDENTIFIED BY '{w}' REPLACE '{v}' RETAIN CURRENT PASSWORD;"),
+                "ALTER USER CURRENT_USER() IDENTIFIED BY '[REDACTED]' REPLACE '[REDACTED]' RETAIN CURRENT PASSWORD;".to_string(),
+                both.clone(),
+            ),
+            (format!("SET PASSWORD = '{w}' REPLACE '{v}';"), "SET PASSWORD = '[REDACTED]' REPLACE '[REDACTED]';".to_string(), both.clone()),
+            (
+                format!("SET PASSWORD FOR 'app'@'%' = '{w}' REPLACE \"{v}\";"),
+                format!("SET PASSWORD FOR 'app'@'%' = '{w}' REPLACE \"[REDACTED]\";"),
+                vec![("sql-password", 1)],
+            ),
+            (
+                format!("ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '{v}';"),
+                "ALTER USER USER() IDENTIFIED BY RANDOM PASSWORD REPLACE '[REDACTED]';".to_string(),
+                vec![("sql-password", 1)],
+            ),
+            (format!("SET PASSWORD TO RANDOM REPLACE '{v}';"), "SET PASSWORD TO RANDOM REPLACE '[REDACTED]';".to_string(), vec![("sql-password", 1)]),
+        ];
+        // `REPLACE` as a word, a statement or a function, and in prose.
+        let near = owned(&[
+            "replace 'foo' with 'bar' in every file",
+            "SELECT REPLACE('a-b', '-', '_'); REPLACE INTO t VALUES ('x');",
+            "sorted by 'name', then replace 'a' by 'b'",
+            "s.replace('identified', 'by')",
+        ]);
+        check_f_b11e1_shape(2, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11e1_single_dash_joined_and_camel_case_password_flags_go() {
+        // L7, the rest: Go's flag package reads `-flag x` as `--flag x`
+        // ("One or two dashes may be used; they are equivalent"), and a
+        // flag's name may join its words with `_`, with nothing or in camel
+        // case. `--no-password` and its joined forms are switches, and a
+        // name glued to `-file`, `-stdin` or `less` is another flag.
+        let v = made_up(1606);
+        let exact = f_b11e1_exact("secret-assignment", &[
+            (format!("tool -password {v} -host db1"), "tool -password [REDACTED] -host db1"),
+            (format!("app --db_password {v}"), "app --db_password [REDACTED]"),
+            (format!("app --dbpassword '{v}'"), "app --dbpassword '[REDACTED]'"),
+            (format!("app --adminPassword \"{v}\""), "app --adminPassword \"[REDACTED]\""),
+            (format!("New-Thing -AdminPassword {v}"), "New-Thing -AdminPassword [REDACTED]"),
+            (format!("tool -passwd {v}"), "tool -passwd [REDACTED]"),
+        ]);
+        let near = owned(&[
+            "tool -password",
+            "tool -password=",
+            "pg_dump --no-password appdb; tool --nopassword host; tool --no_password host; tool --noPassword host",
+            "tool --password-file /run/secrets/db --password-stdin",
+            "use --passwordless login; a one-time-password generator; x-password y",
+            "tool -password $DB_PASS",
+        ]);
+        check_f_b11e1_shape(3, &exact, &near);
+        // Pinned cost (the step's known cost): a help line's type word goes.
+        // A PowerShell expression after the flag stays, with no count (the
+        // attack round's m1).
+        assert_eq!(text_of("  -password string\n    \tthe database password"), ("  -password [REDACTED]\n    \tthe database password".to_string(), vec![("secret-assignment", 1)]));
+        assert_eq!(
+            text_of("New-LocalUser -Name app -Password (ConvertTo-SecureString $p -AsPlainText -Force)"),
+            ("New-LocalUser -Name app -Password (ConvertTo-SecureString $p -AsPlainText -Force)".to_string(), vec![])
+        );
+    }
+
+    #[test]
+    fn f_b11e1_a_pass_name_and_a_space_goes() {
+        // L8: a `_PASS` or `MYSQL_PWD` name with a space instead of `=`:
+        // PowerShell's `$Env:<variable-name> = "<new-value>"`, Dockerfile's
+        // `ENV <key> <value>`, csh's `setenv name value` and fish's `set -gx
+        // NAME VALUE`. The name stays in capitals.
+        let v = made_up(1607);
+        let exact = f_b11e1_exact("shell-secret-setting", &[
+            (format!("$env:DB_PASS = \"{v}\""), "$env:DB_PASS = \"[REDACTED]\""),
+            (format!("$Env:MYSQL_PWD = '{v}'"), "$Env:MYSQL_PWD = '[REDACTED]'"),
+            (format!("FROM mysql:8\nENV MYSQL_PWD {v}\n"), "FROM mysql:8\nENV MYSQL_PWD [REDACTED]\n"),
+            (format!("setenv DB_PASS {v}"), "setenv DB_PASS [REDACTED]"),
+            (format!("set -gx DB_PASS {v}"), "set -gx DB_PASS [REDACTED]"),
+        ]);
+        // Other names, no value, a variable, a name not in capitals, and a
+        // constant in indented code.
+        let near = owned(&[
+            "ENV NODE_ENV production\nENV PATH /usr/local/bin:$PATH",
+            "setenv PATH /usr/bin; set -gx EDITOR vim; set -gx PATH $PATH $HOME/bin",
+            "$env:Path = \"C:\\bin\"",
+            "set -gx DB_PASS\nENV DB_PASS $DB_PASS",
+            "setenv db_pass x1; ENV Db_Pass x2",
+            "    DEVSTAT_MATCH_PASS = 0x04,\n        const FLAGS_PASS = sys::IORING_MSG_RING_FLAGS_PASS;",
+            "FIRST_PASS: u32",
+        ]);
+        check_f_b11e1_shape(4, &exact, &near);
+        // Stated misses, as on `main`: a secret-named name (not `_PASS` or
+        // `MYSQL_PWD`) after `ENV`, `setenv` or `set -gx` and a space; and a
+        // dotenv line's spaces around `=`, which F-B11a's locked near miss
+        // `FIRST_PASS = 1` keeps (a constant in code).
+        for input in [
+            format!("ENV MYSQL_ROOT_PASSWORD {v}"),
+            format!("setenv API_TOKEN {v}"),
+            format!("set -gx GITHUB_TOKEN {v}"),
+            format!("DB_PASS = {v}\n"),
+            format!("export SMTP_PASS = \"{v}\""),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_mysql_behind_a_wrapper_goes() {
+        // F-B11a's senior review: `docker compose exec SERVICE COMMAND`
+        // (with the global flags before `exec`), `docker-compose`, `docker
+        // run [OPTIONS] IMAGE [COMMAND]`, ssh's `destination [command]` and
+        // `timeout [option]... duration command`. For `docker run`, `ssh` and
+        // `timeout`, the program follows a word that is not a flag (the
+        // image, the destination or the duration).
+        let v = made_up(1608);
+        let exact = f_b11e1_exact("wrapped-mysql-password", &[
+            (format!("docker compose exec db mysql -uroot -p{v} app"), "docker compose exec db mysql -uroot -p[REDACTED] app"),
+            (format!("docker-compose exec -T db mysqldump -p{v} app > a.sql"), "docker-compose exec -T db mysqldump -p[REDACTED] app > a.sql"),
+            (format!("docker compose -f compose.yml exec db mysql -p'{v}'"), "docker compose -f compose.yml exec db mysql -p'[REDACTED]'"),
+            (format!("docker run --rm -it mysql:8 mysql -h db -uroot -p{v}"), "docker run --rm -it mysql:8 mysql -h db -uroot -p[REDACTED]"),
+            (format!("ssh db1 mysql -uroot -p{v} app"), "ssh db1 mysql -uroot -p[REDACTED] app"),
+            (format!("ssh -p 2222 deploy@db1 mysqldump -p{v} app"), "ssh -p 2222 deploy@db1 mysqldump -p[REDACTED] app"),
+            (format!("timeout 10 mysql -uroot -p{v} app"), "timeout 10 mysql -uroot -p[REDACTED] app"),
+            (format!("sudo timeout -s KILL 30s mysqladmin -p{v} ping"), "sudo timeout -s KILL 30s mysqladmin -p[REDACTED] ping"),
+        ]);
+        // A port or a name after a flag, a host named `mysql`, a password
+        // prompt, and a quoted remote command (stated miss).
+        let near = vec![
+            "docker run --name db -p 3306:3306 -d mysql:8".to_string(),
+            "docker run -d -p3306:3306 --name mysql mysql:8".to_string(),
+            "docker compose up -d mysql && docker compose ps -a".to_string(),
+            "ssh mysql -p2222; ssh -p 2222 mysql".to_string(),
+            "docker compose exec db mysql -uroot -p app".to_string(),
+            "timeout 10 mysql -uroot -p app".to_string(),
+            format!("ssh db1 'mysql -uroot -p{v} app'"),
+        ];
+        check_f_b11e1_shape(5, &exact, &near);
+        // Pinned cost: a host named `mysql` after another flag's value, with
+        // a port glued to `-p` after it, loses the port.
+        assert_eq!(text_of("ssh -l root mysql -p2222"), ("ssh -l root mysql -p[REDACTED]".to_string(), vec![("wrapped-mysql-password", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_a_bare_value_that_starts_with_a_symbol_goes() {
+        // F-B11a's senior review: in `mysql`'s `-p` (the value is glued to
+        // the flag) and after curl's `user:`, a value may start with `-` or
+        // `=`; in those two and the `--password`, `docker login -p` and
+        // `_PASS=` forms, with a backslash before a symbol (POSIX: "A
+        // <backslash> that is not quoted shall preserve the literal value of
+        // the following character").
+        let v = made_up(1609);
+        let exact = vec![
+            (format!("mysql -uroot -p-{v} app"), "mysql -uroot -p[REDACTED] app".to_string(), vec![("mysql-password", 1)]),
+            (format!("mysql -p={v}"), "mysql -p[REDACTED]".to_string(), vec![("mysql-password", 1)]),
+            (format!("mysql -p\\%{v} app"), "mysql -p[REDACTED] app".to_string(), vec![("mysql-password", 1)]),
+            (format!("curl -u admin:={v} https://x.test"), "curl -u admin:[REDACTED] https://x.test".to_string(), vec![("curl-user-password", 1)]),
+            (format!("curl -u admin:-{v} https://x.test"), "curl -u admin:[REDACTED] https://x.test".to_string(), vec![("curl-user-password", 1)]),
+            (format!("tool --password \\!{v}"), "tool --password [REDACTED]".to_string(), vec![("secret-assignment", 1)]),
+            (format!("docker login -u me -p \\%{v} reg.example.test"), "docker login -u me -p [REDACTED] reg.example.test".to_string(), vec![("secret-assignment", 1)]),
+            (format!("export DB_PASS=\\&{v}"), "export DB_PASS=[REDACTED]".to_string(), vec![("secret-assignment", 1)]),
+        ];
+        // Stated misses, as on `main`: a variable, a placeholder, a
+        // template, a command's output, a next flag, Docker's `-` for
+        // standard input, and an escape of a letter (`\n` in escaped text).
+        let near = owned(&[
+            "mysql -u root -p$MYSQL_PWD app; mysql -p<password> app; mysql -p[password] app",
+            "mysql -p{password} app; mysql -p`cat $HOME/.pw` app",
+            "curl -u admin:$TOKEN https://x.test; curl -u admin:<password> https://x.test",
+            "tool --password -v; docker login -u me -p - registry.example.test",
+            "tool --password \\nnext line",
+        ]);
+        check_f_b11e1_shape(6, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11e1_aws_configure_set_s_secret_goes() {
+        // F-B11c's senior review, m4: `aws configure set varname value
+        // [--profile profile-name]` (AWS CLI 2.44.10), a secret-named
+        // variable with no access key id beside it.
+        let g = Gen::new(1610);
+        let (k, t) = (g.text(BASE64, 40), g.text(ALNUM, 60));
+        let exact = f_b11e1_exact("shell-secret-setting", &[
+            (format!("aws configure set aws_secret_access_key {k}"), "aws configure set aws_secret_access_key [REDACTED]"),
+            (format!("aws configure set profile.dev.aws_secret_access_key {k} --profile dev"), "aws configure set profile.dev.aws_secret_access_key [REDACTED] --profile dev"),
+            (format!("aws configure set --profile ci aws_session_token {t}"), "aws configure set --profile ci aws_session_token [REDACTED]"),
+        ]);
+        let near = owned(&[
+            "aws configure set region us-east-1",
+            "aws configure set default.s3.max_concurrent_requests 20",
+            "aws configure get aws_secret_access_key",
+            "aws configure set aws_secret_access_key",
+        ]);
+        check_f_b11e1_shape(7, &exact, &near);
+    }
+
+    #[test]
+    fn f_b11e1_the_f_b14_near_misses_are_redacted_as_before() {
+        // Must not (F-B11): no more redaction than on `main` on F-B14's
+        // near misses, here with the new forms' words around them.
+        for (input, output, counts) in [
+            ("task_test_RunnerHarness", "ta[REDACTED]", vec![("stripe-key", 1)]),
+            ("token:refresh_success", "token:[REDACTED]", vec![("secret-assignment", 1)]),
+            ("password: string;", "password: [REDACTED];", vec![("secret-assignment", 1)]),
+            ("-password: string;", "-password: [REDACTED];", vec![("secret-assignment", 1)]),
+        ] {
+            assert_eq!(text_of(input), (output.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_starting_at_the_secret_finds_what_starting_before_it_finds() {
+        // The property `redact`'s search loop relies on (F-51.3b), for the
+        // F-B11e1 rule and branches, whose matches start at a word before
+        // their secret: glued layouts of the new shapes and F-B11a's, with
+        // and without the term, give the same text and counts.
+        // `mysql-password` is checked on its own, with no quote glued
+        // between two shapes: its program's search for `-p` pairs quotes, so
+        // a stray quote between two commands on one line lets one match run
+        // over the next command and hide its password, on `main` too (a
+        // stated miss, pinned by
+        // `f_b11e1_a_stray_quote_between_two_mysql_commands_hides_the_second`).
+        let rules = compile(RULES).expect("the rules compile");
+        let (mysql, others): (Vec<_>, Vec<_>) = rules.into_iter().partition(|(id, _)| *id == "mysql-password" || *id == "wrapped-mysql-password");
+        let glue = ["", "", " ", "\t", "\n", "x", "_", ":", "=", "'", "\"", "-", "é", "$ ", "; ", " | ", "N", "(", "\\"];
+        let mut changed = [0, 0];
+        for (n, rules, quotes) in [(0, &others, true), (1, &mysql, false)] {
+            for seed in 0..3000u64 {
+                let g = Gen::new(seed + 16_000);
+                let mut input = String::new();
+                for _ in 0..2 + g.below(4) {
+                    let mut piece = glue[g.below(glue.len())];
+                    if !quotes && (piece == "'" || piece == "\"") {
+                        piece = " ";
+                    }
+                    input.push_str(piece);
+                    let planted = if g.below(4) == 0 { fake_f_b11a(g.below(8), &g).0 } else { fake_f_b11e1(g.below(8), &g).0 };
+                    input.push_str(&planted);
+                }
+                let Redacted::Text { text, counts } = super::redact_with(&input, Some(rules.as_slice())) else { panic!("withheld: {input:?}") };
+                if text != input {
+                    changed[n] += 1;
+                }
+                assert_eq!((text, counts), redact_without_the_term(&input, rules), "seed {seed}: {input:?}");
+            }
+        }
+        eprintln!("changed {changed:?}");
+        assert!(changed[0] >= 2900 && changed[1] >= 900, "{changed:?}");
+    }
+
+    #[test]
+    fn f_b11e1_a_value_between_two_of_the_same_shape_is_not_hidden() {
+        // F-B11a's lesson, for each F-B11e1 shape: two of its values on one
+        // text, with a value of another listed rule between them, glued in
+        // turn by nothing, a space and a line break: none of the three may
+        // survive.
+        for shape in 0..8 {
+            for seed in 0..60u64 {
+                let g = Gen::new(seed * 41 + 1600 + shape as u64);
+                let (first, first_secret, _) = fake_f_b11e1(shape, &g);
+                let (second, second_secret, _) = fake_f_b11e1(shape, &g);
+                let other = EXPECTED[g.below(EXPECTED.len())];
+                let (middle, middle_secret) = fake(other, &g);
+                let glue = ["", " ", "\n"][g.below(3)];
+                let input = format!("{first}{glue}{middle}{glue}{second}");
+                let out = text_of(&input).0;
+                // As in `f51_3b_tokens_run_together_leave_nothing_of_any_of_them`,
+                // 8 characters that are also in the input outside the three
+                // secrets are not a leak (`supabase-secret-key`'s `_secret_`
+                // is in `aws_secret_access_key`).
+                let rest = input.replace(first_secret.as_str(), " ").replace(middle_secret.as_str(), " ").replace(second_secret.as_str(), " ");
+                for secret in [&first_secret, &middle_secret, &second_secret] {
+                    let chars: Vec<char> = secret.chars().collect();
+                    let piece = chars.windows(8).map(|w| w.iter().collect::<String>()).find(|p| out.contains(p.as_str()) && !rest.contains(p.as_str()));
+                    assert!(piece.is_none(), "shape {shape} seed {seed} ({other}): {piece:?} of {input:?} -> {out:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11e1_long_runs_of_the_new_words_cost_little_cpu() {
+        // Each new form starts at a word or a line's start before its value:
+        // 256 KiB runs of those words with no value, and a megabyte of lines
+        // of about 1 KB of them that end in a value, must cost little of
+        // this thread's CPU time through all the rules (D-103: about a
+        // second per megabyte at most). Measured in the step's Status.
+        let g = Gen::new(1611);
+        let units = [
+            "-password ", "--a_b_c_password ", "--xpassword --", "PASSWORD(", "PASSWORD = N", "set password = password(",
+            "IDENTIFIED BY 'x' REPLACE ", "SET PASSWORD FOR x ", "$env:A_PASS = ", "ENV A_PASS \n", "setenv A_PASS ",
+            "set -gx A_PASS ", "A_PASS = \n", "docker compose exec x ", "docker compose -f a ", "docker run x ", "ssh h ",
+            "timeout 1 ", "aws configure set --profile p ", "aws configure set aws_secret_access_key ",
+        ];
+        let mut worst = (0.0, "");
+        for unit in units {
+            let run = unit.repeat(256 * 1024 / unit.len());
+            let line = || format!("{}{} -p{}\n", unit.repeat(1000 / unit.len()), "mysql", g.text(ALNUM, 16));
+            let mut lines = String::new();
+            while lines.len() < 1_000_000 - 2_000 {
+                lines.push_str(&line());
+            }
+            for text in [run, lines] {
+                let started = f_b11d_attack_cpu_seconds();
+                let _ = text_of(&text);
+                let spent = f_b11d_attack_cpu_seconds() - started;
+                if spent > worst.0 {
+                    worst = (spent, unit);
+                }
+                assert!(spent < 1.0, "{unit:?}: {spent:.3} s of CPU for {} bytes", text.len());
+            }
+        }
+        eprintln!("worst {:.3} s of CPU for {:?}", worst.0, worst.1);
+    }
+
+    #[test]
+    fn f_b11e1_a_stray_quote_between_two_mysql_commands_hides_the_second() {
+        // Stated miss, as on `main` (found by F-B11e1's property test):
+        // `mysql-password`'s search for `-p` pairs quotes, so a stray `"`
+        // pairs with the `"` after a later command's `-p`, and the first
+        // match runs on to the `-p` after that, over the later password.
+        let (a, b) = (made_up(1610), made_up(1611));
+        let input = format!("$ mysql -u root app \"x$ mysqldump -h db -p\"{a}\" app $ mysqldump -u root -p\"{b}\" app");
+        let out = format!("$ mysql -u root app \"x$ mysqldump -h db -p\"{a}\" app $ mysqldump -u root -p\"[REDACTED]\" app");
+        assert_eq!(text_of(&input), (out, vec![("mysql-password", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_a_backslash_run_after_a_flag_stays() {
+        // A `\` before another `\` does not start a bare value: test code
+        // and JSON write a command's quoted password with its quotes escaped
+        // twice (`-p\\\"…\\\"`), and taking the backslashes kept the
+        // password and removed only them (this repository's own sources,
+        // F-B11e1's corpus run). The twice-escaped value itself is F-B11e2's
+        // (L5, the rest), kept as on `main`.
+        let v = made_up(1612);
+        for input in [
+            format!("$ mysql -u root -p\\\\\\\"{v}\\\\\\\" app"),
+            format!("curl -u admin:\\\\\\\"{v}\\\\\\\" https://x.test"),
+            format!("tool --password \\\\\\\"{v}\\\\\\\""),
+            "mysql -p\\\\x app".to_string(),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_a_flag_s_path_after_a_wrapper_is_not_a_program() {
+        // A word that starts with `-` is a flag, never `mysql-password`'s
+        // program, even when it ends in a path's `/mysql`: after `ssh`,
+        // `timeout` or `docker run`, a compiler's `-I…/mysql` or
+        // `-L…/mysql` and a later `-pthread`, `-pipe` or `-pg` stay, as
+        // F-B11a's locked near miss `gcc -I/usr/include/mysql main.c
+        // -pthread -o app` stays with no wrapper (F-B11e1's corpus run
+        // found the cost in this repository's own docs, a `docker run`
+        // earlier on the line).
+        for input in [
+            "ssh build gcc -I/usr/include/mysql main.c -pthread -o app",
+            "timeout 60 gcc -I/usr/include/mysql main.c -pthread -o app",
+            "docker run --rm img gcc -I/usr/include/mysql main.c -pipe -o app",
+            "docker run --rm img cc -L/usr/lib/mysql -pg x.c",
+            "`docker run --name db img`, `gcc -I/usr/include/mysql … -pthread`",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        let v = made_up(1613);
+        for (input, out, rule) in [
+            (format!("ssh db1 /usr/bin/mysql -uroot -p{v} app"), "ssh db1 /usr/bin/mysql -uroot -p[REDACTED] app", "wrapped-mysql-password"),
+            (format!("timeout 10 ./bin/mysql -p{v} app"), "timeout 10 ./bin/mysql -p[REDACTED] app", "wrapped-mysql-password"),
+            (format!("$ /opt/-x/mysql -p{v} app"), "$ /opt/-x/mysql -p[REDACTED] app", "mysql-password"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![(rule, 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_a_shell_setting_s_value_may_start_with_an_escaped_symbol() {
+        // `shell-secret-setting` reads a bare value as the flag forms do: a
+        // `\` before an ASCII punctuation character other than a quote or a
+        // `\` may start it (POSIX: "A <backslash> that is not quoted shall
+        // preserve the literal value of the following character"), and a
+        // `\` before a letter or a character outside ASCII may not, there
+        // and in the other three rules' bare values (stated misses, as on
+        // `main`).
+        let v = made_up(1614);
+        for (input, out) in [
+            (format!("% setenv DB_PASS \\!{v}"), "% setenv DB_PASS [REDACTED]"),
+            (format!("$ aws configure set aws_secret_access_key \\%{v}"), "$ aws configure set aws_secret_access_key [REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
+        }
+        for input in [
+            format!("% setenv DB_PASS \\n{v}"),
+            format!("% setenv DB_PASS \\é{v}"),
+            format!("$ mysql -u root -p\\é{v} app"),
+            format!("curl -u admin:\\é{v} https://x.test"),
+            format!("tool --password \\é{v}"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_wrapped_commands_on_one_long_line_cost_little_cpu() {
+        // F-B11e1's attack round, M1: one line of many short commands behind
+        // a wrapper word (`# ssh -x "mysql -p…" `, again and again), as a
+        // Read of a minified file or one long log line can hold. A wrapper's
+        // run of words kept a search alive to the line's end, so every match
+        // scanned the rest of the line: about 3 s of CPU for 300 KB, and
+        // past the hook's 5 s as a tool result. `main`'s `docker exec` form
+        // did the same. Each line of 256 KiB must cost under half a second
+        // of this thread's CPU time, and every value must go.
+        let g = Gen::new(1620);
+        let wrappers = [
+            "ssh -x", "timeout -x", "docker run -x", "docker compose exec -x", "docker-compose exec -x", "docker exec -x",
+            "podman exec -x", "kubectl exec -x",
+        ];
+        for wrapper in wrappers {
+            let (mut line, mut values) = (String::new(), Vec::new());
+            while line.len() < 256 * 1024 {
+                let v = g.text(ALNUM, 12);
+                line.push_str(&format!("# {wrapper} \"mysql -p{v}\" "));
+                values.push(v);
+            }
+            let started = f_b11d_attack_cpu_seconds();
+            let out = text_of(&line).0;
+            let spent = f_b11d_attack_cpu_seconds() - started;
+            assert!(values.iter().all(|v| !out.contains(v.as_str())), "{wrapper:?}");
+            assert!(spent < 0.5, "{wrapper:?}: {spent:.3} s of CPU for {} bytes", line.len());
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_more_wrapper_words_before_the_program_go() {
+        // F-B11e1's attack round, m7: `docker` and `podman` subcommands
+        // other than `exec` and `run` before them (`docker container exec`,
+        // an alias of `docker exec`; `docker compose run`), `podman run`
+        // and `kubectl run … --` put the program after more words. The
+        // wrapper forms read the program after any number of words after
+        // `docker`, `docker-compose`, `podman`, `kubectl`, `ssh` or
+        // `timeout`, after a word that is not a flag or after `--`, so these
+        // go too.
+        let v = made_up(1623);
+        for (input, out) in [
+            (format!("docker container exec -it db mysql -uroot -p{v}"), "docker container exec -it db mysql -uroot -p[REDACTED]"),
+            (format!("docker container run --rm mysql:8 mysql -h db -p{v}"), "docker container run --rm mysql:8 mysql -h db -p[REDACTED]"),
+            (format!("docker compose run --rm db mysql -h db -uroot -p{v} app"), "docker compose run --rm db mysql -h db -uroot -p[REDACTED] app"),
+            (format!("docker-compose run db mysqldump -p{v} app > a.sql"), "docker-compose run db mysqldump -p[REDACTED] app > a.sql"),
+            (format!("podman run --rm mysql:8 mysql -h db -p{v}"), "podman run --rm mysql:8 mysql -h db -p[REDACTED]"),
+            (format!("kubectl run -it --rm client --image=mysql:8 -- mysql -h db -p{v}"), "kubectl run -it --rm client --image=mysql:8 -- mysql -h db -p[REDACTED]"),
+            (format!("kubectl -n prod exec -it db-0 -- mysql -uroot -p{v}"), "kubectl -n prod exec -it db-0 -- mysql -uroot -p[REDACTED]"),
+            (
+                format!("ssh -i k -o A=1 -J j -p 22 -l u host sudo -u mysql mysql -p{v}"),
+                "ssh -i k -o A=1 -J j -p 22 -l u host sudo -u mysql mysql -p[REDACTED]",
+            ),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_set_password_for_calls_on_one_long_line_cost_little_cpu() {
+        // F-B11e1's attack round, M2: `SET PASSWORD FOR x PASSWORD('…') `
+        // again and again on one line. `sql-password`'s account after `FOR`
+        // was any run of characters up to an `=` or a `;`, so with neither
+        // on the line it kept a search alive to the line's end, and every
+        // later `PASSWORD('…')` or `REPLACE` match scanned the rest of the
+        // line: about 2.4 s of CPU for 300 KB. Each line of 256 KiB must
+        // cost under half a second of this thread's CPU time, and every
+        // value must go.
+        let g = Gen::new(1621);
+        for unit in ["SET PASSWORD FOR x PASSWORD('{v}') ", "SET PASSWORD FOR x IDENTIFIED BY 'a' REPLACE '{v}' "] {
+            let (mut line, mut values) = (String::new(), Vec::new());
+            while line.len() < 256 * 1024 {
+                let v = g.text(ALNUM, 12);
+                line.push_str(&unit.replace("{v}", &v));
+                values.push(v);
+            }
+            let started = f_b11d_attack_cpu_seconds();
+            let out = text_of(&line).0;
+            let spent = f_b11d_attack_cpu_seconds() - started;
+            assert!(values.iter().all(|v| !out.contains(v.as_str())), "{unit:?}");
+            assert!(spent < 0.5, "{unit:?}: {spent:.3} s of CPU for {} bytes", line.len());
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_old_shapes_a_little_longer_cost_what_shorter_ones_do() {
+        // F-B11e1's attack round, M3: `regex` 1.13.1 reads a match's groups
+        // with its bounded backtracker only when the match is at most
+        // 2,097,152 bits / the rule's NFA states long (`regex-automata`
+        // 0.4.18, `nfa/thompson/backtrack.rs`), and with the PikeVM, about
+        // twice as slow, when it is longer. F-B11e1's first states lowered
+        // that length for `secret-assignment` (2,056 states on `main`, 1,020
+        // bytes; 2,080, 1,008) and `mysql-password` (311, 6,743; 452,
+        // 4,639), so `main`'s shapes in between (a 1 KB JWT in a callback
+        // URL, a `mysql -e` with a long query) cost 1.5 to 3.6 times `main`
+        // (D-103 allows 1.15). Reading the groups of each line's one match
+        // with the rule's own regex, a megabyte of lines whose match is past
+        // the first lengths but within `main`'s must cost under 1.3 times
+        // a megabyte of shorter matches, per byte: the median of 7 runs of
+        // this thread's CPU time; 1.3, not 1.15, for noise, as the slow
+        // engine costs twice as much and more here. The whole program's
+        // paired times are in the step's Status. A JSON member's match ends
+        // before its closing quote.
+        let g = Gen::new(1622);
+        let rules = compile(RULES).expect("the rules compile");
+        let regex = |id: &str| rules.iter().find(|(rule, _)| *rule == id).map(|(_, regex)| regex).expect("listed");
+        let lines = |make: &dyn Fn() -> String| (0..).map(|_| make()).scan(0, |size, line| (*size < 1_000_000).then(|| { *size += line.len(); line })).collect::<Vec<_>>();
+        let password = |n: usize| lines(&|| format!("password={}", g.text(ALNUM, n - 9)));
+        let json = |n: usize| lines(&|| format!("\"password\": \"{}\"", g.text(ALNUM, n - 14)));
+        let mysql = |n: usize| {
+            lines(&|| {
+                let (head, tail) = ("mysql -u root -e \"INSERT INTO t VALUES (", format!(")\" -p{}", g.text(ALNUM, 16)));
+                let mut values = String::new();
+                while values.len() < n - head.len() - tail.len() {
+                    values.push_str(&format!("{},", g.text("123456789", 6)));
+                }
+                values.truncate(n - head.len() - tail.len());
+                format!("{head}{values}{tail}")
+            })
+        };
+        let cost = |id: &str, lines: &[String]| {
+            let regex = regex(id);
+            let mut runs: Vec<f64> = (0..7)
+                .map(|_| {
+                    let started = f_b11d_attack_cpu_seconds();
+                    for line in lines {
+                        assert_eq!(regex.captures(line).map(|caps| caps.get(0).expect("whole").len()), Some(line.trim_end_matches('"').len()), "{id}");
+                    }
+                    f_b11d_attack_cpu_seconds() - started
+                })
+                .collect();
+            runs.sort_by(f64::total_cmp);
+            runs[3] / lines.iter().map(String::len).sum::<usize>() as f64
+        };
+        for (id, what, short, long) in [
+            ("secret-assignment", "password=, 1,000 and 1,013 bytes", password(1_000), password(1_013)),
+            ("secret-assignment", "a JSON member, 1,000 and 1,013 bytes", json(1_000), json(1_013)),
+            ("mysql-password", "mysql -e, 4,600 and 5,600 bytes", mysql(4_600), mysql(5_600)),
+            ("mysql-password", "mysql -e, 4,600 and 6,700 bytes", mysql(4_600), mysql(6_700)),
+        ] {
+            let ratio = cost(id, &long) / cost(id, &short);
+            eprintln!("{id}, {what}: {ratio:.2}");
+            assert!(ratio < 1.3, "{id}, {what}: {ratio:.2} times the CPU per byte");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_a_flag_s_expression_or_path_is_not_its_password() {
+        // F-B11e1's attack round, m1: a flag whose first argument is not
+        // the password lost that argument with a count, so the trace said
+        // a secret was removed while it stayed. A value that starts with
+        // `(` (a PowerShell subexpression, fish's command substitution) is
+        // not taken after a password flag `main` did not read (one dash, `_`
+        // or nothing between words, camel case; after `main`'s `--password`
+        // it goes, as on `main`: the senior review's major 2) or a shell
+        // setting, nor one that starts with `/` after a single-dash flag (dscl's `-passwd
+        // user_path [old_password | new_password]`, a record's path). They
+        // stay with no count; the password after them stays too, as on
+        // `main`. A quoted value, and a two-dash flag's path, still go.
+        // Cost: a password that starts with `/` after a single-dash flag
+        // stays (`tool -password /…`).
+        let v = made_up(1624);
+        for input in [
+            format!("New-LocalUser -Name app -Password (ConvertTo-SecureString '{v}' -AsPlainText -Force)"),
+            format!("dscl . -passwd /Local/Default/app OldPw1x {v}"),
+            format!("set -gx DB_PASS (pass show db/{v})"),
+            format!("tool -password /{v}"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+        for (input, out) in [
+            (format!("tool --password /{v}"), "tool --password [REDACTED]"),
+            (format!("tool -password '({v}'"), "tool -password '[REDACTED]'"),
+            (format!("tool -password {v} -host db1"), "tool -password [REDACTED] -host db1"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        let input = format!("tool --password (get-secret {v})");
+        assert_eq!(text_of(&input), (format!("tool --password [REDACTED] {v})"), vec![("secret-assignment", 1)]), "{input:?}");
+        // Stated cost: an argument before the password still goes with a
+        // count, and the password stays (macOS `networksetup
+        // -setpppoepassword service password`).
+        let input = format!("networksetup -setpppoepassword Ethernet {v}");
+        assert_eq!(text_of(&input), (format!("networksetup -setpppoepassword [REDACTED] {v}"), vec![("secret-assignment", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_attack_an_escaped_quote_does_not_end_a_sql_value() {
+        // F-B11e1's attack round, m2: MySQL reads `\'` inside a string as a
+        // quote unless `NO_BACKSLASH_ESCAPES` is on (MySQL 8.4 manual,
+        // section 11.1.1, String Literals), so `sql-password`'s quoted
+        // values pass over a backslash and the character after it.
+        let v = made_up(1625);
+        for (input, out, counts) in [
+            (format!("SELECT PASSWORD('ab\\'{v}');"), "SELECT PASSWORD('[REDACTED]');", vec![("sql-password", 1)]),
+            (format!("SELECT PASSWORD(\"ab\\\"{v}\");"), "SELECT PASSWORD(\"[REDACTED]\");", vec![("sql-password", 1)]),
+            (
+                format!("ALTER USER USER() IDENTIFIED BY 'Nn1x' REPLACE 'ab\\'{v}';"),
+                "ALTER USER USER() IDENTIFIED BY '[REDACTED]' REPLACE '[REDACTED]';",
+                vec![("secret-assignment", 1), ("sql-password", 1)],
+            ),
+            // `secret-assignment`'s `IDENTIFIED BY` value still ends at the
+            // first quote (F-B11a's form, as on `main`): `cd` stays.
+            (
+                format!("ALTER USER USER() IDENTIFIED BY 'ab\\'cd' REPLACE '{v}';"),
+                "ALTER USER USER() IDENTIFIED BY '[REDACTED]'cd' REPLACE '[REDACTED]';",
+                vec![("secret-assignment", 1), ("sql-password", 1)],
+            ),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_the_new_sql_and_dockerfile_forms_go_inside_a_json_string() {
+        // F-B11e1's attack round, m3: a Bash result that prints JSON
+        // (`kubectl get … -o json`, `docker inspect`, `jq .`) writes a quote
+        // as `\"` and a line break as `\n` (RFC 8259 section 7). Like
+        // F-B11b's forms, `sql-password` reads a value in `\"…\"`, and
+        // `shell-secret-setting` reads `ENV` after a written `\n` as well
+        // as at a line's start, its value ending at the next `\n`, `\"` or
+        // `"`.
+        let v = made_up(1626);
+        for (input, out, counts) in [
+            (
+                format!(r#"{{"q": "SET PASSWORD FOR 'app'@'%' = PASSWORD(\"{v}\")"}}"#),
+                r#"{"q": "SET PASSWORD FOR 'app'@'%' = PASSWORD(\"[REDACTED]\")"}"#,
+                vec![("sql-password", 1)],
+            ),
+            (
+                format!(r#"{{"q": "ALTER USER USER() IDENTIFIED BY \"Nn1x\" REPLACE \"{v}\""}}"#),
+                r#"{"q": "ALTER USER USER() IDENTIFIED BY \"[REDACTED]\" REPLACE \"[REDACTED]\""}"#,
+                vec![("secret-assignment", 1), ("sql-password", 1)],
+            ),
+            (
+                format!(r#"{{"dockerfile": "FROM mysql:8\nENV MYSQL_PWD {v}\n"}}"#),
+                r#"{"dockerfile": "FROM mysql:8\nENV MYSQL_PWD [REDACTED]\n"}"#,
+                vec![("shell-secret-setting", 1)],
+            ),
+            (
+                format!(r#"{{"dockerfile": "FROM app\nENV DB_PASS \"{v}\""}}"#),
+                r#"{"dockerfile": "FROM app\nENV DB_PASS \"[REDACTED]\""}"#,
+                vec![("shell-secret-setting", 1)],
+            ),
+            (
+                format!(r#"{{"dockerfile": "FROM app\nENV DB_PASS {v}"}}"#),
+                r#"{"dockerfile": "FROM app\nENV DB_PASS [REDACTED]"}"#,
+                vec![("shell-secret-setting", 1)],
+            ),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_a_dockerfile_env_value_runs_to_the_line_s_end() {
+        // F-B11e1's attack round, m4: the legacy `ENV <key> <value>` form
+        // takes the rest of the line as the value (Dockerfile reference:
+        // `ENV ONE TWO= THREE=world` sets `ONE` to `"TWO= THREE=world"`).
+        // The `$env:`, `setenv` and `set` forms keep one word.
+        let v = made_up(1627);
+        for (input, out) in [
+            (format!("FROM app\nENV DB_PASS correct horse {v}\nRUN make"), "FROM app\nENV DB_PASS [REDACTED]\nRUN make"),
+            (format!("ENV MYSQL_PWD {v} x\r\nUSER app"), "ENV MYSQL_PWD [REDACTED]\r\nUSER app"),
+            (format!("setenv DB_PASS {v} more"), "setenv DB_PASS [REDACTED] more"),
+            (format!("set -gx DB_PASS {v} more"), "set -gx DB_PASS [REDACTED] more"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_an_escaped_dollar_is_a_variable_and_stays() {
+        // F-B11e1's attack round, m5: in `sh -c "… -p\$VAR"` the outer
+        // shell's double quotes turn `\$` back into `$`, and the inner shell
+        // reads a variable. `$` is not in the set of symbols a `\` may come
+        // before at a bare value's start, so these stay, as on `main`.
+        // Cost: a password whose first character is a `$` written `\$`
+        // stays too.
+        for input in [
+            "docker exec db sh -c \"mysqldump -uroot -p\\$MYSQL_ROOT_PASSWORD app\" > a.sql",
+            "bash -c \"mysql -uroot -p\\${MYSQL_PWD} -e 'select 1'\"",
+            "sh -c \"curl -u admin:\\$TOKEN https://x.test\"",
+            "sh -c \"tool --password \\$DB_SECRET\"",
+            "sh -c \"aws configure set aws_secret_access_key \\$AWS_SECRET\"",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        let v = made_up(1628);
+        let input = format!("mysql -p\\!{v} app; curl -u admin:\\&{v} https://x.test");
+        let out = "mysql -p[REDACTED] app; curl -u admin:[REDACTED] https://x.test".to_string();
+        assert_eq!(text_of(&input), (out, vec![("curl-user-password", 1), ("mysql-password", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_attack_a_data_folder_after_a_wrapper_is_not_a_program() {
+        // F-B11e1's attack round, m6: in the wrapper forms a path before
+        // `mysql…` is the program's only when its last folder is `.` or `..`
+        // or ends in `bin` (second fix round, item 1), so a data folder
+        // (`/var/lib/mysql`) is not one, and `find`'s later `-print`, `-perm`
+        // and `-path` keep their letters.
+        let v = made_up(1629);
+        for input in [
+            "ssh db1 find /var/lib/mysql -name '*.ibd' -print".to_string(),
+            "timeout 60 find /var/lib/mysql -perm 600 -type f".to_string(),
+            "docker run --rm -v data:/var/lib/mysql alpine find /var/lib/mysql -path '*/cache' -prune".to_string(),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+        for (input, out) in [
+            (format!("ssh db1 /usr/local/mysql/bin/mysqldump -p{v} app"), "ssh db1 /usr/local/mysql/bin/mysqldump -p[REDACTED] app"),
+            (format!("timeout 10 bin/mysql -p{v}"), "timeout 10 bin/mysql -p[REDACTED]"),
+            (format!("timeout 10 ./mysql -p{v} app"), "timeout 10 ./mysql -p[REDACTED] app"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_attack_main_s_docker_exec_and_curl_shapes_a_little_longer_cost_what_shorter_ones_do() {
+        // F-B11e1's fix round, after M3: `main`'s `docker exec … mysql …
+        // -p…` form moved to `wrapped-mysql-password`, whose 386 NFA states
+        // read groups with the bounded backtracker only up to 5,433-byte
+        // matches, where `main`'s `mysql-password` (311 states) read them
+        // up to 6,743; and `curl-user-password` grew from 309 states (6,786
+        // bytes) to 312 (6,721). `main`'s matches in between (a `docker
+        // exec` with a long `-e` query, a `curl` with a long header) took
+        // the PikeVM: 1 MB of 5,600-byte `docker exec` lines cost 0.17 s of
+        // CPU in process against 0.03 s on `main`. As
+        // `f_b11e1_attack_old_shapes_a_little_longer_cost_what_shorter_ones_do`
+        // does, each line is one match of the rule's own regex, and a
+        // megabyte of the longer lines must cost under 1.3 times a megabyte
+        // of shorter ones per byte (the median of 7 runs of this thread's
+        // CPU time).
+        let g = Gen::new(1630);
+        let rules = compile(RULES).expect("the rules compile");
+        let regex = |id: &str| rules.iter().find(|(rule, _)| *rule == id).map(|(_, regex)| regex).expect("listed");
+        let lines = |make: &dyn Fn() -> String| (0..).map(|_| make()).scan(0, |size, line| (*size < 1_000_000).then(|| { *size += line.len(); line })).collect::<Vec<_>>();
+        let padded = |n: usize, head: &str, tail: String| {
+            let mut middle = String::new();
+            while middle.len() < n - head.len() - tail.len() {
+                middle.push_str(&format!("{},", g.text("123456789", 6)));
+            }
+            middle.truncate(n - head.len() - tail.len());
+            format!("{head}{middle}{tail}")
+        };
+        let docker = |n: usize| lines(&|| padded(n, "docker exec db mysql -u root -e \"INSERT INTO t VALUES (", format!(")\" -p{}", g.text(ALNUM, 16))));
+        let curl = |n: usize| lines(&|| padded(n, "curl -H \"X-Trace: ", format!("\" -u admin:{} https://x.test", g.text(ALNUM, 16))));
+        let cost = |id: &str, lines: &[String]| {
+            let regex = regex(id);
+            let mut runs: Vec<f64> = (0..7)
+                .map(|_| {
+                    let started = f_b11d_attack_cpu_seconds();
+                    for line in lines {
+                        assert_eq!(regex.captures(line).map(|caps| caps.get(0).expect("whole").len()), Some(line.trim_end_matches(" https://x.test").len()), "{id}");
+                    }
+                    f_b11d_attack_cpu_seconds() - started
+                })
+                .collect();
+            runs.sort_by(f64::total_cmp);
+            runs[3] / lines.iter().map(String::len).sum::<usize>() as f64
+        };
+        for (id, what, short, long) in [
+            ("wrapped-mysql-password", "docker exec, 4,600 and 5,600 bytes", docker(4_600), docker(5_600)),
+            ("wrapped-mysql-password", "docker exec, 4,600 and 6,700 bytes", docker(4_600), docker(6_700)),
+            ("curl-user-password", "curl, 6,000 and 6,770 bytes", curl(6_000), curl(6_770)),
+        ] {
+            let ratio = cost(id, &long) / cost(id, &short);
+            eprintln!("{id}, {what}: {ratio:.2}");
+            assert!(ratio < 1.3, "{id}, {what}: {ratio:.2} times the CPU per byte");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_2_a_program_in_this_or_a_parent_folder_after_a_wrapper() {
+        // F-B11e1's second fix round, item 1: `main`'s `docker|podman|kubectl
+        // exec` form took a program at any path, so `docker exec db ./mysql
+        // -p…` lost its value on `main`, and kept it once m6 asked a path's
+        // last folder to be `bin/`. A path whose last folder is `.` or `..`
+        // (or ends in `bin`) is a program's, in every wrapper form; m6's data
+        // folders still are not.
+        let v = made_up(1631);
+        for (input, out) in [
+            (format!("docker exec db ./mysql -uroot -p{v} app"), "docker exec db ./mysql -uroot -p[REDACTED] app"),
+            (format!("kubectl exec -it db-0 -- ./mysql -uroot -p{v}"), "kubectl exec -it db-0 -- ./mysql -uroot -p[REDACTED]"),
+            (format!("ssh db1 ./mysqldump -uroot -p{v} app"), "ssh db1 ./mysqldump -uroot -p[REDACTED] app"),
+            (format!("podman exec db ../mysql -p{v}"), "podman exec db ../mysql -p[REDACTED]"),
+            (format!("timeout 10 ../../mysql -p{v} app"), "timeout 10 ../../mysql -p[REDACTED] app"),
+            (format!("docker-compose exec db ./bin/mysql -p{v}"), "docker-compose exec db ./bin/mysql -p[REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
+        }
+        for input in [
+            "ssh db1 find /var/lib/mysql -name '*.ibd' -print",
+            "timeout 60 find /var/lib/mysql -perm 600 -type f",
+            "docker run --rm -v data:/var/lib/mysql alpine find /var/lib/mysql -path '*/cache' -prune",
+            "ssh db1 find ./data/mysql -name '*.ibd' -print",
+            "ssh build gcc -I/usr/include/mysql main.c -pthread",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_2_fish_s_set_that_sets_no_value_takes_none() {
+        // F-B11e1's second fix round, item 3: fish's `set` with `-e` or
+        // `--erase`, `-q` or `--query`, `-S` or `--show`, or `-n` or
+        // `--names` erases, tests or shows the names after it and sets no
+        // value (https://fishshell.com/docs/current/cmds/set.html, read live
+        // 2026-12-31), so the word after a `_PASS` name there is another
+        // name, kept, and nothing counts. Its other flags still set one.
+        let v = made_up(1632);
+        for input in [
+            "set -e DB_PASS DB_USER",
+            "set --erase DB_PASS DB_USER",
+            "set -q DB_PASS DB_USER",
+            "set --query DB_PASS DB_USER",
+            "set -S DB_PASS DB_USER",
+            "set --show DB_PASS DB_USER",
+            "set -n DB_PASS DB_USER",
+            "set --names DB_PASS DB_USER",
+            "set -ge DB_PASS DB_USER",
+            "set -g -e MYSQL_PWD DB_USER",
+            "set -qx DB_PASS DB_USER",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+        for (input, out) in [
+            (format!("set -gx DB_PASS {v}"), "set -gx DB_PASS [REDACTED]"),
+            (format!("set --global --export DB_PASS {v}"), "set --global --export DB_PASS [REDACTED]"),
+            (format!("set -U MYSQL_PWD {v}"), "set -U MYSQL_PWD [REDACTED]"),
+            (format!("set -a DB_PASS {v}"), "set -a DB_PASS [REDACTED]"),
+            (format!("set --no-event -l DB_PASS {v}"), "set --no-event -l DB_PASS [REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_2_an_element_named_with_a_long_s_loses_its_text() {
+        // F-B11e1's second fix round, item 2: `main` read an XML element's
+        // name in Unicode letter case, where `ſ` (U+017F) folds to `s`, so
+        // `<ſecret>…</ſecret>` lost its text there; since M3 the branch
+        // reads that name in ASCII letter case, for speed, and kept it. `ſ`
+        // may stand for an `s` of `secret`, `password` or `passwd` again.
+        // Pinned so a change shows: `ſ` in the other listed words and the
+        // Kelvin sign `K` (U+212A) for `k` still keep the text.
+        let v = made_up(1633);
+        for (input, out) in [
+            (format!("<ſecret>{v}</ſecret>"), "<ſecret>[REDACTED]</ſecret>"),
+            (format!("<client_ſecret>{v}</client_ſecret>"), "<client_ſecret>[REDACTED]</client_ſecret>"),
+            (format!("<paſſword>{v}</paſſword>"), "<paſſword>[REDACTED]</paſſword>"),
+            (format!("<db_paſswd>{v}</db_paſswd>"), "<db_paſswd>[REDACTED]</db_paſswd>"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for input in [format!("<paſſphrase>{v}</paſſphrase>"), format!("<api_\u{212a}ey>{v}</api_\u{212a}ey>")] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_3_main_s_exec_form_takes_a_program_at_any_path() {
+        // F-B11e1's senior review, major 1: `main`'s `docker|podman|kubectl
+        // exec` form took a program at any path, a folder outside ASCII
+        // included, and `exec -it mysql -p…` with no container word; since
+        // m6 asked a path's last folder to end in `bin` or be `.` or `..`,
+        // the branch kept those values. That form takes any path again; the
+        // new wrappers (`ssh`, `timeout`, `docker run`, the compose forms,
+        // `docker container exec`) keep m6's rule, so a data folder there is
+        // still not a program.
+        let v = made_up(1634);
+        for (input, out) in [
+            (format!("docker exec db /opt/mysql-8/mysql -uroot -p{v} app"), "docker exec db /opt/mysql-8/mysql -uroot -p[REDACTED] app"),
+            (format!("kubectl exec -it db-0 -- /opt/bitnami/mysql/mysql -uroot -p{v}"), "kubectl exec -it db-0 -- /opt/bitnami/mysql/mysql -uroot -p[REDACTED]"),
+            (format!("docker exec db $HOME/mysql -p{v}"), "docker exec db $HOME/mysql -p[REDACTED]"),
+            (format!("docker exec -it mysql -p{v}"), "docker exec -it mysql -p[REDACTED]"),
+            (format!("docker exec -it db /usr/local/mysql/mysql -p{v}"), "docker exec -it db /usr/local/mysql/mysql -p[REDACTED]"),
+            (format!("podman exec db /srv/mysql -p{v}"), "podman exec db /srv/mysql -p[REDACTED]"),
+            (format!("docker exec db tools/mysql -p{v}"), "docker exec db tools/mysql -p[REDACTED]"),
+            (format!("docker exec db /mysql -p{v}"), "docker exec db /mysql -p[REDACTED]"),
+            (format!("docker exec db /opt/\u{e9}t\u{e9}/mysql -p{v}"), "docker exec db /opt/\u{e9}t\u{e9}/mysql -p[REDACTED]"),
+            (format!("sudo docker exec -u 0 db /opt/mysql/bin/../mysql -p{v}"), "sudo docker exec -u 0 db /opt/mysql/bin/../mysql -p[REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("wrapped-mysql-password", 1)]), "{input:?}");
+        }
+        for input in [
+            "docker compose exec db find /var/lib/mysql -name '*.ibd' -print",
+            "docker-compose exec db find /var/lib/mysql -perm 600",
+            "docker container exec db find /var/lib/mysql -path '*/cache' -prune",
+            "podman run --rm img find /var/lib/mysql -print",
+        ] {
+            assert_eq!(text_of(input), (input.to_string(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_3_main_s_password_flag_takes_a_value_that_starts_with_a_paren() {
+        // F-B11e1's senior review, major 2: `main` removed a bare value that
+        // starts with `(` after `--password` and after `--<words>-password`
+        // joined by `-`, in any letter case; since m1 the branch kept it as a
+        // PowerShell expression after every password flag. m1's rule applies
+        // to the flags `main` did not read (one dash, `_` or nothing between
+        // words, camel case) only.
+        let v = made_up(1635);
+        for (input, out) in [
+            (format!("mysqladmin --password ({v} status"), "mysqladmin --password [REDACTED] status"),
+            (format!("mysql --password ({v}"), "mysql --password [REDACTED]"),
+            (format!("tool --password ({v}x)"), "tool --password [REDACTED]"),
+            (format!("tool --db-password (x{v}"), "tool --db-password [REDACTED]"),
+            (format!("TOOL --DB-PASSWORD ({v}"), "TOOL --DB-PASSWORD [REDACTED]"),
+            (format!("x=\"--password ({v}\""), "x=\"--password [REDACTED]\""),
+            (format!("run(--passwd ({v}"), "run(--passwd [REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for input in [
+            format!("Set-Thing -Password (ConvertTo-SecureString {v})"),
+            format!("tool --db_password ({v}"),
+            format!("tool --adminPassword ({v}"),
+            format!("tool --dbpassword ({v}"),
+            format!("tool -passwd ({v}"),
+        ] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_3_a_powershell_setting_with_no_space_is_counted_once() {
+        // F-B11e1's senior review, minor 4: `$env:DB_PASS=<value>` with no
+        // space around `=` was taken by `main`'s `_PASS=` form of
+        // `secret-assignment` and again by `shell-secret-setting`, so its
+        // lines cost two rules' work (1.24 times `main`'s CPU) and counted
+        // twice. `shell-secret-setting`'s `$env:` form now needs a space or
+        // tab before or after `=`; with none the value is `main`'s alone.
+        let v = made_up(1636);
+        for (input, out) in [
+            (format!("$env:DB_PASS={v}"), "$env:DB_PASS=[REDACTED]"),
+            (format!("$env:DB_PASS=\"{v}\""), "$env:DB_PASS=\"[REDACTED]\""),
+            (format!("$Env:MYSQL_PWD='{v}'"), "$Env:MYSQL_PWD='[REDACTED]'"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for (input, out) in [
+            (format!("$env:DB_PASS = {v}"), "$env:DB_PASS = [REDACTED]"),
+            (format!("$env:DB_PASS =\"{v}\""), "$env:DB_PASS =\"[REDACTED]\""),
+            (format!("$env:DB_PASS= '{v}'"), "$env:DB_PASS= '[REDACTED]'"),
+            (format!("$env:MYSQL_PWD\t=\t{v}"), "$env:MYSQL_PWD\t=\t[REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("shell-secret-setting", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_3_main_s_exec_form_at_a_path_costs_what_a_bare_program_does() {
+        // F-B11e1's third fix round: with `main`'s `docker exec` form back
+        // at any path, a run of words read each word whole before the
+        // program after it was tried, so a path word (`/opt/mysql-8/mysql`)
+        // sent the bounded backtracker over the rest of a long line before
+        // it came back for the `/` inside the word: 1 MB of 5,600-byte
+        // `docker exec db /opt/mysql-8/mysql … -p…` lines cost 0.09 s of
+        // CPU in process against 0.04 s on `main` and with a bare `mysql`
+        // (1.15 times `main` for the whole program, at D-103's limit). As
+        // `f_b11e1_attack_main_s_docker_exec_and_curl_shapes_a_little_longer_cost_what_shorter_ones_do`
+        // does, each line is one match of the rule's own regex, and a
+        // megabyte of the path's lines must cost under 1.3 times a megabyte
+        // of the bare program's lines of the same length, per byte (the
+        // median of 7 runs of this thread's CPU time).
+        let g = Gen::new(1637);
+        let rules = compile(RULES).expect("the rules compile");
+        let regex = rules.iter().find(|(rule, _)| *rule == "wrapped-mysql-password").map(|(_, regex)| regex).expect("listed");
+        let lines = |make: &dyn Fn() -> String| (0..).map(|_| make()).scan(0, |size, line| (*size < 1_000_000).then(|| { *size += line.len(); line })).collect::<Vec<_>>();
+        let docker = |n: usize, program: &str| {
+            lines(&|| {
+                let (head, tail) = (format!("docker exec db {program} -u root -e \"INSERT INTO t VALUES ("), format!(")\" -p{}", g.text(ALNUM, 16)));
+                let mut values = String::new();
+                while values.len() < n - head.len() - tail.len() {
+                    values.push_str(&format!("{},", g.text("123456789", 6)));
+                }
+                values.truncate(n - head.len() - tail.len());
+                format!("{head}{values}{tail}")
+            })
+        };
+        let cost = |lines: &[String]| {
+            let mut runs: Vec<f64> = (0..7)
+                .map(|_| {
+                    let started = f_b11d_attack_cpu_seconds();
+                    for line in lines {
+                        assert_eq!(regex.captures(line).map(|caps| caps.get(0).expect("whole").len()), Some(line.len()));
+                    }
+                    f_b11d_attack_cpu_seconds() - started
+                })
+                .collect();
+            runs.sort_by(f64::total_cmp);
+            runs[3] / lines.iter().map(String::len).sum::<usize>() as f64
+        };
+        for n in [5_600, 6_700] {
+            for path in ["/opt/mysql-8/mysql", "/usr/local/mysql/bin/mysql"] {
+                let ratio = cost(&docker(n, path)) / cost(&docker(n, "mysql"));
+                eprintln!("{path}, {n} bytes: {ratio:.2}");
+                assert!(ratio < 1.3, "{path}, {n} bytes: {ratio:.2} times the CPU per byte");
+            }
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_4_two_blanks_before_main_s_exec_program_hide_no_value() {
+        // F-B11e1's senior review r2, finding A: in `main`'s `docker|podman|
+        // kubectl exec` form, two blanks or tabs before the program let the
+        // run of words take the first blank with its word and read the
+        // program as one more word, so the match went on to a later
+        // `mysql…` or `mariadb…` word with a later `-p` and the value
+        // stayed. `main`'s form takes every blank before the program; the
+        // value goes, as on `main`, and the later decoy is left as `main`
+        // leaves it.
+        let v = made_up(1638);
+        let one = vec![("wrapped-mysql-password", 1)];
+        for (input, out, counts) in [
+            (format!("docker exec db  mysql -p{v} --datadir /var/lib/mysql -perm"), "docker exec db  mysql -p[REDACTED] --datadir /var/lib/mysql -perm", one.clone()),
+            (format!("docker exec db  mysql -uroot -p{v} -e 'source /srv/x' /opt/mysql -pXX"), "docker exec db  mysql -uroot -p[REDACTED] -e 'source /srv/x' /opt/mysql -pXX", one.clone()),
+            (format!("docker exec -it db  mysqldump -uroot -p{v} app > /backup/mysql -print"), "docker exec -it db  mysqldump -uroot -p[REDACTED] app > /backup/mysql -p[REDACTED]", vec![("mysql-password", 1), ("wrapped-mysql-password", 1)]),
+            (format!("kubectl exec -it db-0 --  mysql -p{v} -e x /srv/mysql -pX"), "kubectl exec -it db-0 --  mysql -p[REDACTED] -e x /srv/mysql -pX", one.clone()),
+            (format!("docker exec db  mysql -p{v} then mysqladmin -pK"), "docker exec db  mysql -p[REDACTED] then mysqladmin -pK", one.clone()),
+            (format!("docker exec  mysql -p{v}/mariadb -pK"), "docker exec  mysql -p[REDACTED] -pK", one.clone()),
+            (format!("podman exec db \t mysql -p{v} -e x /srv/mysql -pX"), "podman exec db \t mysql -p[REDACTED] -e x /srv/mysql -pX", one.clone()),
+            (format!("docker exec db\t\tmysql -p{v} -e x /srv/mysql -pX"), "docker exec db\t\tmysql -p[REDACTED] -e x /srv/mysql -pX", one.clone()),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), counts), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_4_main_s_flag_words_may_hold_a_long_s_or_the_kelvin_sign() {
+        // F-B11e1's senior review r2, finding B: `main` reads its
+        // `--<words>-password` flag under `(?i)`, so a word's `[a-z0-9]`
+        // also takes `ſ` (U+017F) and the Kelvin sign (U+212A), the only
+        // two characters outside ASCII it takes (checked over every
+        // character with `regex` 1.13.1). The check for a flag `main` read,
+        // after which a value that starts with `(` goes, took ASCII words
+        // only, so these kept their value. Flags `main` did not read keep
+        // it, as on `main`.
+        let v = made_up(1639);
+        for (input, out) in [
+            (format!("tool --\u{17f}ome-password ({v}"), "tool --\u{17f}ome-password [REDACTED]"),
+            (format!("tool --db-\u{17f}ecret-password ({v}"), "tool --db-\u{17f}ecret-password [REDACTED]"),
+            (format!("tool --\u{212a}ube-password ({v}"), "tool --\u{212a}ube-password [REDACTED]"),
+            (format!("tool --\u{212a}ey-passwd ({v}"), "tool --\u{212a}ey-passwd [REDACTED]"),
+            (format!("TOOL --\u{17f}OME-PASSWORD ({v}"), "TOOL --\u{17f}OME-PASSWORD [REDACTED]"),
+            (format!("tool --\u{212a}ube-db-password ({v}x)"), "tool --\u{212a}ube-db-password [REDACTED]"),
+            (format!("tool --\u{17f}-password ({v}"), "tool --\u{17f}-password [REDACTED]"),
+            (format!("x=\"--\u{212a}ey-password ({v}"), "x=\"--\u{212a}ey-password [REDACTED]"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        for input in [format!("tool --\u{17f}ome_password ({v}"), format!("tool -\u{17f}ome-password ({v}"), format!("tool --no-password ({v}")] {
+            assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_4_a_separator_after_a_new_flag_spelling_is_not_its_value() {
+        // F-B11e1's senior review r2, finding D: after the flag spellings
+        // F-B11e1 added (one dash, words joined by `_` or by nothing, camel
+        // case) and a blank, a separator (`:`, `:=`, `?=`, `+=`) was taken
+        // as the flag's whole value, so `main`'s name form, which removed
+        // the value after it, could not read the line. A lone separator is
+        // not the flag's value; the name form reads it, as on `main`.
+        // After `main`'s own `--password` form the separator still goes,
+        // as on `main`.
+        let v = made_up(1640);
+        for (input, out) in [
+            (format!("x -password : '{v}'"), "x -password : '[REDACTED]'"),
+            (format!("x -password : {v}"), "x -password : [REDACTED]"),
+            (format!("x -db-password :\"{v}\""), "x -db-password :\"[REDACTED]\""),
+            (format!("x --db_password : \"{v}\""), "x --db_password : \"[REDACTED]\""),
+            (format!("x --adminPassword :'{v}'"), "x --adminPassword :'[REDACTED]'"),
+            (format!("x --dbpassword : \"{v}\""), "x --dbpassword : \"[REDACTED]\""),
+            (format!("  -adminPassword : \"{v}\""), "  -adminPassword : \"[REDACTED]\""),
+            (format!("x -password := '{v}'"), "x -password := '[REDACTED]'"),
+            (format!("x -password ?= '{v}'"), "x -password ?= '[REDACTED]'"),
+            (format!("x -password += '{v}'"), "x -password += '[REDACTED]'"),
+            (format!("x -password :\t'{v}'"), "x -password :\t'[REDACTED]'"),
+            (format!("x -password := {v}"), "x -password := [REDACTED]"),
+            (format!("x -Password : \\\"{v}\\\""), "x -Password : \\\"[REDACTED]\\\""),
+            (format!("x --password : \"{v}\""), &format!("x --password [REDACTED] \"{v}\"")),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_4_a_first_value_main_did_not_take_hides_no_later_password() {
+        // F-B11e1's senior review r2, finding C: a value glued to `-p`, or
+        // after curl's `user:`, may start with `-`, `=`, or a `\` before a
+        // punctuation mark since F-B11e1's first build, and `main`'s may
+        // not. Taking such a first value ended the match there, and the
+        // next search starts inside it, past the program, so a later
+        // password in the same command, which `main` removes, stayed. Both
+        // go now, each counted.
+        let v = made_up(1641);
+        for (input, out, rule) in [
+            (format!("mysql -p-x -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p=x -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p\\!x -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p- -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p== -p{v}"), "mysql -p[REDACTED] -p[REDACTED]", "mysql-password"),
+            (format!("mysql -p-x -h db -p'{v}'"), "mysql -p[REDACTED] -h db -p'[REDACTED]'", "mysql-password"),
+            (format!("mysql -p-x -p=y -p{v} app"), "mysql -p[REDACTED] -p=y -p[REDACTED] app", "mysql-password"),
+            (format!("docker exec db mysql -p-x -p{v}"), "docker exec db mysql -p[REDACTED] -p[REDACTED]", "wrapped-mysql-password"),
+            (format!("ssh db1 mysql -p=x -uroot -p\"{v}\""), "ssh db1 mysql -p[REDACTED] -uroot -p\"[REDACTED]\"", "wrapped-mysql-password"),
+            (format!("curl -u a:-x -u b:{v}"), "curl -u a:[REDACTED] -u b:[REDACTED]", "curl-user-password"),
+            (format!("curl -u a:=x -u b:{v}"), "curl -u a:[REDACTED] -u b:[REDACTED]", "curl-user-password"),
+            (format!("curl -u a:\\!x --user b:'{v}' https://x.test"), "curl -u a:[REDACTED] --user b:'[REDACTED]' https://x.test", "curl-user-password"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![(rule, 2)]), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn f_b11e1_round_4_each_first_value_variant_differs_from_its_rule_only_in_the_start() {
+        // `first_value_variant` replaces a rule's first value character
+        // with `main`'s by text; a pattern that no longer holds the string
+        // once would leave the variant equal to the rule, and finding C's
+        // later password would stay without a test failing elsewhere.
+        for (id, new, old) in super::FIRST_VALUE_STARTS {
+            let pattern = RULES.iter().find(|rule| rule.id == id).expect("listed").pattern;
+            assert_eq!(pattern.matches(new).count(), 1, "{id}");
+            let variant = super::first_value_variant(id).expect("compiles");
+            assert_eq!(variant.as_str(), pattern.replacen(new, old, 1), "{id}");
+            assert_ne!(variant.as_str(), pattern, "{id}");
+        }
+        assert!(super::first_value_variant("secret-assignment").is_none());
+    }
+
+    #[test]
+    fn f_b11e1_round_4_a_separator_is_not_the_value_of_a_flag_with_a_long_s_or_before_an_escaped_quote() {
+        // F-B11e1's fourth fix round, the second grammar sweep's mutation
+        // mode, finding D's other shapes: a flag word that holds `ſ` or the
+        // Kelvin sign, which `main`'s name form reads under `(?i)` as `s`
+        // and `k` (`-paſſword := '…'`), and a separator glued to an escaped
+        // quote (`--db_password :=\"…\"`, the value read was `:=\`). In
+        // both the separator was taken as the flag's value, and the
+        // password `main` removed stayed.
+        let v = made_up(1642);
+        for (input, out) in [
+            (format!("tool --db_password\t :\\\"{v}\\\" x"), "tool --db_password\t :\\\"[REDACTED]\\\" x"),
+            (format!("tool -pa\u{17f}\u{17f}word := {v} st"), "tool -pa\u{17f}\u{17f}word := [REDACTED] st"),
+            (format!("(--dbpa\u{17f}sword :\t'{v}' s"), "(--dbpa\u{17f}sword :\t'[REDACTED]' s"),
+            (format!("a\u{e9} --adminPas\u{17f}word : \\\"{v}\\\""), "a\u{e9} --adminPas\u{17f}word : \\\"[REDACTED]\\\""),
+            (format!("a\u{e9} -pas\u{17f}word ?=  '{v}' -"), "a\u{e9} -pas\u{17f}word ?=  '[REDACTED]' -"),
+            (format!("tool --\u{212a}ube-dbpa\u{17f}sword ?= \\\"{v}\\\" "), "tool --\u{212a}ube-dbpa\u{17f}sword ?= \\\"[REDACTED]\\\" "),
+            (format!("(tool --db_password :=\\\"{v}\\\")"), "(tool --db_password :=\\\"[REDACTED]\\\")"),
+            (format!("tool -Pa\u{17f}sword :\t{v} -h"), "tool -Pa\u{17f}sword :\t[REDACTED] -h"),
+            (format!("x=\"--\u{212a}ey-db_pas\u{17f}word\t:\t\"{v}\" -"), "x=\"--\u{212a}ey-db_pas\u{17f}word\t:\t\"[REDACTED]\" -"),
+            (format!("mysqladmin -db-pas\u{17f}word : '{v}' -"), "mysqladmin -db-pas\u{17f}word : '[REDACTED]' -"),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+        let input = format!("mysqladmin -pas\u{17f}word\t:\t\\\"{v}\\\" ");
+        let out = "mysqladmin -p[REDACTED]\t:\t\\\"[REDACTED]\\\" ".to_string();
+        assert_eq!(text_of(&input), (out, vec![("secret-assignment", 1), ("mysql-password", 1)]), "{input:?}");
+        // `main`'s own form reads a flag whose word holds `ſ` as it reads
+        // `--password`: the separator goes, as on `main`.
+        let input = format!("tool --pa\u{17f}\u{17f}word : \"{v}\"");
+        assert_eq!(text_of(&input), (format!("tool --pa\u{17f}\u{17f}word [REDACTED] \"{v}\""), vec![("secret-assignment", 1)]));
+        let input = format!("tool --db-pa\u{17f}\u{17f}word ({v}");
+        assert_eq!(text_of(&input), ("tool --db-pa\u{17f}\u{17f}word [REDACTED]".to_string(), vec![("secret-assignment", 1)]));
+    }
+
+    #[test]
+    fn f_b11e1_round_4_a_first_value_that_starts_with_a_unicode_space_hides_no_later_password() {
+        // F-B11e1's fourth fix round, the second grammar sweep's pair mode:
+        // `wrapped-mysql-password`'s bare value ends at an ASCII space only,
+        // so it may start with another Unicode space (`-p` and a no-break
+        // space), which `main`'s `\s` did not take; as in finding C, taking
+        // it hid a later password of the same command that `main` removed.
+        let v = made_up(1643);
+        for (input, out) in [
+            (format!("docker exec db mysql -p\u{a0}x -p{v}"), "docker exec db mysql -p[REDACTED] -p[REDACTED]".to_string()),
+            (format!("docker exec -it db mysql -p\u{2003}x -h db -p'{v}' app"), "docker exec -it db mysql -p[REDACTED] -h db -p'[REDACTED]' app".to_string()),
+            (format!("ssh db1 mysql -p\u{3000}x -p\"{v}\""), "ssh db1 mysql -p[REDACTED] -p\"[REDACTED]\"".to_string()),
+            (
+                format!("sudo docker exec -it $HOME/bin/mysql.exe -p\u{a0}x --defaults-file=/etc/my.cnf -p{v} < dump.sql"),
+                "sudo docker exec -it $HOME/bin/mysql.exe -p[REDACTED] --defaults-file=/etc/my.cnf -p[REDACTED] < dump.sql".to_string(),
+            ),
+            (format!("kubectl exec db -- mariadb -p\u{2028}x -p{v}"), "kubectl exec db -- mariadb -p[REDACTED] -p[REDACTED]".to_string()),
+        ] {
+            assert_eq!(text_of(&input), (out, vec![("wrapped-mysql-password", 2)]), "{input:?}");
         }
     }
 }
