@@ -7693,4 +7693,35 @@ mod tests {
             assert_eq!(text_of(&input), (input.clone(), vec![]), "{input:?}");
         }
     }
+
+    #[test]
+    fn f_b11e1_round_4_a_separator_after_a_new_flag_spelling_is_not_its_value() {
+        // F-B11e1's senior review r2, finding D: after the flag spellings
+        // F-B11e1 added (one dash, words joined by `_` or by nothing, camel
+        // case) and a blank, a separator (`:`, `:=`, `?=`, `+=`) was taken
+        // as the flag's whole value, so `main`'s name form, which removed
+        // the value after it, could not read the line. A lone separator is
+        // not the flag's value; the name form reads it, as on `main`.
+        // After `main`'s own `--password` form the separator still goes,
+        // as on `main`.
+        let v = made_up(1640);
+        for (input, out) in [
+            (format!("x -password : '{v}'"), "x -password : '[REDACTED]'"),
+            (format!("x -password : {v}"), "x -password : [REDACTED]"),
+            (format!("x -db-password :\"{v}\""), "x -db-password :\"[REDACTED]\""),
+            (format!("x --db_password : \"{v}\""), "x --db_password : \"[REDACTED]\""),
+            (format!("x --adminPassword :'{v}'"), "x --adminPassword :'[REDACTED]'"),
+            (format!("x --dbpassword : \"{v}\""), "x --dbpassword : \"[REDACTED]\""),
+            (format!("  -adminPassword : \"{v}\""), "  -adminPassword : \"[REDACTED]\""),
+            (format!("x -password := '{v}'"), "x -password := '[REDACTED]'"),
+            (format!("x -password ?= '{v}'"), "x -password ?= '[REDACTED]'"),
+            (format!("x -password += '{v}'"), "x -password += '[REDACTED]'"),
+            (format!("x -password :\t'{v}'"), "x -password :\t'[REDACTED]'"),
+            (format!("x -password := {v}"), "x -password := [REDACTED]"),
+            (format!("x -Password : \\\"{v}\\\""), "x -Password : \\\"[REDACTED]\\\""),
+            (format!("x --password : \"{v}\""), &format!("x --password [REDACTED] \"{v}\"")),
+        ] {
+            assert_eq!(text_of(&input), (out.to_string(), vec![("secret-assignment", 1)]), "{input:?}");
+        }
+    }
 }
