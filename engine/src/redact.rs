@@ -87,11 +87,14 @@
 //! password, and a later `mysql` command's password when a stray quote
 //! between it and an earlier `mysql` command on the line pairs with the
 //! quote after its `-p`; `main` stores all of these too), `mysql` behind a
-//! wrapper at a path that does not end in `bin/` (`./mysql`) or that holds
-//! a character other than ASCII letters, digits and `_.~/+@%${}:-` before
-//! it, and the text of an XML element named with `ſ` or the Kelvin sign
-//! `K` for `s` or `k` (`<ſecret>…</ſecret>`; `main` takes both, the first
-//! after `docker exec`; F-B11e1's attack round, m6 and M3), and a secret
+//! wrapper at a path whose last folder neither ends in `bin` nor is `.` or
+//! `..` (`/opt/mysql-8/mysql`) or that holds a character other than ASCII
+//! letters, digits and `_.~/+@%${}:-` before its last `/`, and the text of
+//! an XML element named with `ſ` for `s` in a listed word other than
+//! `secret`, `password` and `passwd`, or with the Kelvin sign `K` for `k`
+//! (`<paſſphrase>…</paſſphrase>`; `main` takes both, the first after
+//! `docker exec`; F-B11e1's attack round, m6 and M3, and its second fix
+//! round), and a secret
 //! glued inside an earlier match of the same rule that starts more than
 //! `RESCAN_BYTES` (1,024) bytes before that match's end. Personal data (names, email addresses) is not touched
 //! at all.
@@ -1535,8 +1538,8 @@ const RULES: &[Rule] = &[
     // `env`, `nohup`, `time` and `NAME=value`): `docker`, `docker-compose`,
     // `podman`, `kubectl`, `ssh` or `timeout`, any words, a word that is
     // not a flag (the container, image, service, pod, destination or
-    // duration) or `--`, then the program, whose path, if any, ends in
-    // `bin/`. Each source read live on 2026-12-30 or 2026-12-31: `docker
+    // duration) or `--`, then the program, whose path's last folder, if
+    // any, ends in `bin` or is `.` or `..`. Each source read live on 2026-12-30 or 2026-12-31: `docker
     // container exec [OPTIONS] CONTAINER COMMAND [ARG...]`, alias `docker
     // exec`, https://docs.docker.com/reference/cli/docker/container/exec/;
     // `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]`,
@@ -1567,7 +1570,7 @@ const RULES: &[Rule] = &[
     // Bounding it instead in `mysql-password` would have cost that rule's
     // states (M3). Its words, flags and `NAME=value` end at an ASCII
     // space, tab or line break, and so does a bare value, not at any
-    // Unicode space, and a path before `bin/` holds only ASCII letters,
+    // Unicode space, and a path before the program holds only ASCII letters,
     // digits and `_.~/+@%${}:-`: Unicode classes cost many more states,
     // and with them this rule had 386, so `regex` read its groups with the
     // bounded backtracker only up to 5,433-byte matches, where `main`'s
