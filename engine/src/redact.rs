@@ -774,10 +774,12 @@ const RULES: &[Rule] = &[
     //   word glued to a single dash that ends in `password` or `passwd`
     //   (`mysql -ppassword app` loses `app` too; prose in this repository's
     //   docs, F-B11e1's corpus run); a value that starts with `(` (a
-    //   PowerShell expression, `-Password (ConvertTo-SecureString …)`), or
-    //   with `/` after a single dash (dscl's `-passwd <user_path>`), is kept
-    //   with no count (`not_a_flag_s_password`; F-B11e1's attack round,
-    //   m1);
+    //   PowerShell expression, `-Password (ConvertTo-SecureString …)`)
+    //   after a flag `main` did not read (one dash, `_` or nothing between
+    //   words, camel case), or with `/` after a single dash (dscl's
+    //   `-passwd <user_path>`), is kept with no count
+    //   (`not_a_flag_s_password`; F-B11e1's attack round, m1, and senior
+    //   review, major 2);
     // - in the `--password`, `docker login -p`, `_PASS=` and `MYSQL_PWD=`
     //   forms, a bare value may start with a `\` before an ASCII
     //   punctuation character other than `$` (`\!…`, `\&…`; POSIX: "A
@@ -1819,17 +1821,25 @@ impl<'r> Found<'r> {
 /// value that starts with `(` (a PowerShell subexpression, `-Password
 /// (ConvertTo-SecureString …)`), or, after a single-dash flag, with `/`
 /// (dscl's `-passwd user_path [old_password | new_password]`, a record's
-/// path). The other forms that share the value (`NAME_PASS=`,
-/// `MYSQL_PWD=`, `docker login -p`) do not end in a password word, and
-/// keep theirs. Cost: a password that starts with `/` after a single-dash
-/// flag stays.
+/// path). After a flag `main` read (`--password`, `--passwd`, or words of
+/// ASCII letters and digits joined by `-` before either, in any letter
+/// case: `--db-password`), a value that starts with `(` goes, as on
+/// `main` (F-B11e1's senior review, major 2). The other forms that share
+/// the value (`NAME_PASS=`, `MYSQL_PWD=`, `docker login -p`) do not end
+/// in a password word, and keep theirs. Cost: a password that starts with
+/// `/` after a single-dash flag stays.
 fn not_a_flag_s_password(before: &str, value: &str) -> bool {
     let flag = before.trim_matches([' ', '\t']);
     let name = flag.to_ascii_lowercase();
     if !(name.ends_with("password") || name.ends_with("passwd")) {
         return false;
     }
-    value.starts_with('(') || (value.starts_with('/') && flag.starts_with('-') && !flag.starts_with("--"))
+    let mains = flag.trim_start_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).strip_prefix("--").is_some_and(|words| {
+        let mut words = words.rsplit('-');
+        words.next().is_some_and(|last| last.eq_ignore_ascii_case("password") || last.eq_ignore_ascii_case("passwd"))
+            && words.all(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+    });
+    (value.starts_with('(') && !mains) || (value.starts_with('/') && flag.starts_with('-') && !flag.starts_with("--"))
 }
 
 /// Whether `value` is made only of Laravel validation rules joined by `|`
