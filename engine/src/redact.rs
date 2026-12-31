@@ -1843,7 +1843,10 @@ impl<'r> Found<'r> {
 /// path). After a flag `main` read (`--password`, `--passwd`, or words of
 /// ASCII letters and digits joined by `-` before either, in any letter
 /// case: `--db-password`), a value that starts with `(` goes, as on
-/// `main` (F-B11e1's senior review, major 2). The other forms that share
+/// `main` (F-B11e1's senior review, major 2). `main` read those words
+/// under `(?i)`, so a word may also hold `ſ` (U+017F) or the Kelvin sign
+/// (U+212A), the only characters outside ASCII that `(?i)[a-z0-9]` takes
+/// in `regex` 1.13.1 (the senior review r2, finding B). The other forms that share
 /// the value (`NAME_PASS=`, `MYSQL_PWD=`, `docker login -p`) do not end
 /// in a password word, and keep theirs. Cost: a password that starts with
 /// `/` after a single-dash flag stays.
@@ -1856,7 +1859,7 @@ fn not_a_flag_s_password(before: &str, value: &str) -> bool {
     let mains = flag.trim_start_matches(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).strip_prefix("--").is_some_and(|words| {
         let mut words = words.rsplit('-');
         words.next().is_some_and(|last| last.eq_ignore_ascii_case("password") || last.eq_ignore_ascii_case("passwd"))
-            && words.all(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+            && words.all(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '\u{17f}' || c == '\u{212a}'))
     });
     (value.starts_with('(') && !mains) || (value.starts_with('/') && flag.starts_with('-') && !flag.starts_with("--"))
 }
