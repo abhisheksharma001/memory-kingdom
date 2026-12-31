@@ -2986,18 +2986,8 @@ mod tests {
                 for (rule, secret, range) in planted {
                     if let Some(piece) = leaks(&out, &secret) {
                         let mut elsewhere = input.clone();
-                        elsewhere.replace_range(range.clone(), " ");
-                        // A session cookie's value that a `(` follows is kept
-                        // as a call, a stated cost (F-B11c's senior review,
-                        // m3 and n2); since a 53rd id moved the draws
-                        // (F-B11e1), glued text can run a fake's value into a
-                        // `(` (seed 585).
-                        let kept_as_call = rule == "session-cookie" && {
-                            let pattern = RULES.iter().find(|r| r.id == "session-cookie").expect("listed").pattern;
-                            let caps = regex::Regex::new(pattern).expect("compiles").captures_at(&input, range.start).expect("the fake matches");
-                            input[caps.name("s").expect("the value").end()..].starts_with('(')
-                        };
-                        assert!(elsewhere.contains(piece.as_str()) || kept_as_call, "{rule} seed {seed} {alphabet:?}: {piece:?} survives in {out:?}");
+                        elsewhere.replace_range(range, " ");
+                        assert!(elsewhere.contains(piece.as_str()), "{rule} seed {seed} {alphabet:?}: {piece:?} survives in {out:?}");
                     }
                 }
             }
