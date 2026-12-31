@@ -187,7 +187,9 @@ const RESUME_AT_MATCH_END: [&str; 2] = ["openai-key", "atlassian-api-token"];
 
 /// A bare value's first character in `curl-user-password`,
 /// `mysql-password` and `wrapped-mysql-password`, and `main`'s, which may
-/// not be `-` or `=` and takes no `\` (F-B11e1's first build widened it):
+/// not be `-` or `=`, takes no `\` (F-B11e1's first build widened it) and
+/// no Unicode space (`wrapped-mysql-password`'s value is bounded by ASCII
+/// spaces only, `main`'s by any `\s`; the fourth fix round's sweep):
 /// for each rule, the two strings in its pattern and the variant's. After
 /// a value that `main`'s start would not take, a later password in the
 /// same command is read with the variant (`first_value_variant`; the
@@ -196,7 +198,7 @@ const RESUME_AT_MATCH_END: [&str; 2] = ["openai-key", "atlassian-api-token"];
 const FIRST_VALUE_STARTS: [(&str, &str, &str); 3] = [
     ("curl-user-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
     ("mysql-password", r#"(?P<u>(?:[^\s'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
-    ("wrapped-mysql-password", r#"(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^ \t\n\r\f\x0B'"<\[{$\\`=-]"#),
+    ("wrapped-mysql-password", r#"(?P<u>(?:[^ \t\n\r\f\x0B'"<\[{$\\`]|\\[!#%&(-/:-@\[\]-`{-~])"#, r#"(?P<u>[^\s'"<\[{$\\`=-]"#),
 ];
 
 /// The variant of `id`'s pattern with `main`'s first value character
@@ -1776,7 +1778,7 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
                 counted_to = secret.1;
             }
             // A bare value that `main`'s first character would not take
-            // (`-`, `=`, a `\`): the next search starts inside it, past the
+            // (`-`, `=`, a `\`, a Unicode space): the next search starts inside it, past the
             // program, so a later password of the same command, which
             // `main` read, is read here with `main`'s start, from this
             // match's start, and removed and counted too (the senior review
@@ -1794,7 +1796,7 @@ fn redact_with(text: &str, rules: Option<&[(&'static str, Regex)]>) -> Redacted 
                 if !kept {
                     own.push(secret);
                 }
-                if !kept && group == "u" && text[secret.0..].starts_with(['-', '=', '\\']) && whole.0 >= past {
+                if !kept && group == "u" && text[secret.0..].starts_with(|c: char| matches!(c, '-' | '=' | '\\') || c.is_whitespace()) && whole.0 >= past {
                     let next = match last {
                         Some((from, None)) if from <= whole.0 => None,
                         Some((from, Some(next))) if from <= whole.0 && whole.0 <= next.whole.0 => Some(next),
